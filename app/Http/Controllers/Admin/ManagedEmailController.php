@@ -41,9 +41,21 @@ class ManagedEmailController extends Controller
         $template = LaunchEmailTemplates::get(is_string($model) ? $model : null);
         $type = ManagedEmailAudience::normalize($template['type'] ?? $request->query('type'));
         $recipients = $this->recipients($type)->orderBy('name')
-            ->get(['id', 'name', 'email', 'account_type', 'user_type']);
+            ->get(['id', 'name', 'email', 'account_type', 'user_type', 'is_service_provider',
+                'profession', 'service_category', 'service_subcategories', 'pro_service_categories']);
+
+        // Prestataires joignables qui n'ont déclaré aucun métier : ils ne figurent sur
+        // aucune page Services et aucune demande ne leur est proposée.
+        $withoutTradeIds = app(\App\Services\ProviderSkills::class)
+            ->withoutAnyTrade($recipients->filter(fn (User $user) => $user->isRegisteredAsProfessional() || $user->is_service_provider))
+            ->map(fn (User $user) => $user->id)->all();
+        $preselectWithoutTrade = ($template['preselect'] ?? null) === LaunchEmailTemplates::PRESELECT_WITHOUT_TRADE;
 
         return view('admin.emails.create', [
+            'withoutTradeIds' => $withoutTradeIds,
+            // Le modèle « prestataires sans métier » coche d'avance les seuls comptes concernés.
+            'preselectedIds' => $preselectWithoutTrade ? $withoutTradeIds : [],
+            'initialFilter' => $preselectWithoutTrade ? LaunchEmailTemplates::PRESELECT_WITHOUT_TRADE : 'tous',
             'emailType' => $type,
             'template' => $template,
             'templateBlocks' => $template['blocks'] ?? null,

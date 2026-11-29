@@ -11,14 +11,19 @@
     const empty = document.getElementById('recipientEmpty');
     const box = (row) => row.querySelector('input');
     const plural = (count, one, many) => count + ' ' + (count > 1 ? many : one);
-    let filter = 'tous';
+    // Un modèle peut ouvrir le studio sur une liste précise (prestataires sans métier).
+    let filter = list.dataset.initialFilter || 'tous';
+
+    // « sans-metier » ne dépend pas du type de compte : la ligne porte sa propre marque.
+    const matches = (row) => filter === 'tous'
+        || (filter === 'sans-metier' ? row.dataset.sansMetier === '1' : row.dataset.type === filter);
 
     // Affiche la liste choisie, réduite par la recherche.
     function show() {
         const query = search.value.toLocaleLowerCase();
         let shown = 0;
         rows.forEach((row) => {
-            const hidden = (filter !== 'tous' && row.dataset.type !== filter)
+            const hidden = !matches(row)
                 || !row.textContent.toLocaleLowerCase().includes(query);
             row.classList.toggle('d-none', hidden);
             shown += hidden ? 0 : 1;

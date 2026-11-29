@@ -16,10 +16,10 @@
 @else
 <p class="small mb-2"><strong>Newsletter.</strong> Elle peut présenter les offres payantes. Elle ne part qu’aux comptes inscrits à la newsletter, avec un lien de désinscription.</p>
 @endif
-<p class="small text-muted mb-1">Partir d’un modèle pour l’ouverture officielle :</p>
+<p class="small text-muted mb-1">Partir d’un modèle :</p>
 <ul class="small mb-0">
 @foreach($templates as $key => $model)
-<li><a href="{{ route('admin.emails.create', ['modele' => $key]) }}">{{ $model['label'] }}</a> — {{ $model['type'] === \App\Support\ManagedEmailAudience::SERVICE ? 'message de service, tous les comptes actifs' : 'newsletter, inscrits uniquement' }}</li>
+<li><a href="{{ route('admin.emails.create', ['modele' => $key]) }}">{{ $model['label'] }}</a> — @if(($model['preselect'] ?? null) === \App\Support\LaunchEmailTemplates::PRESELECT_WITHOUT_TRADE) message de service, prestataires sans métier présélectionnés @else {{ $model['type'] === \App\Support\ManagedEmailAudience::SERVICE ? 'message de service, tous les comptes actifs' : 'newsletter, inscrits uniquement' }} @endif</li>
 @endforeach
 </ul>
 </div></section>
@@ -48,19 +48,20 @@
         'tous' => ['Tous', $recipients->count()],
         'particuliers' => ['Particuliers', $recipients->count() - $professionalCount],
         'professionnels' => ['Professionnels', $professionalCount],
+        'sans-metier' => ['Prestataires sans métier', count($withoutTradeIds)],
     ];
 @endphp
 <div class="btn-group flex-wrap mb-3" role="group" aria-label="Trier les destinataires">
 @foreach($recipientFilters as $filter => [$label, $total])
-<button type="button" class="btn btn-outline-secondary {{ $filter === 'tous' ? 'active' : '' }}" data-recipient-filter="{{ $filter }}" aria-pressed="{{ $filter === 'tous' ? 'true' : 'false' }}">{{ $label }} <span class="badge bg-light text-dark border ms-1" data-joignables="{{ $filter }}">{{ $total }}</span></button>
+<button type="button" class="btn btn-outline-secondary {{ $filter === $initialFilter ? 'active' : '' }}" data-recipient-filter="{{ $filter }}" aria-pressed="{{ $filter === $initialFilter ? 'true' : 'false' }}">{{ $label }} <span class="badge bg-light text-dark border ms-1" data-joignables="{{ $filter }}">{{ $total }}</span></button>
 @endforeach
 </div>
 <div class="d-flex flex-wrap gap-2 mb-3"><button type="button" id="selectAll" class="btn btn-sm btn-outline-primary">Sélectionner la liste affichée</button><button type="button" id="selectNone" class="btn btn-sm btn-outline-secondary">Tout désélectionner</button></div>
 <label for="recipientSearch" class="visually-hidden">Rechercher un destinataire</label><input id="recipientSearch" class="form-control mb-2" placeholder="Rechercher un nom ou une adresse">
-<div style="max-height:280px;overflow:auto" id="recipientList">
+<div style="max-height:280px;overflow:auto" id="recipientList" data-initial-filter="{{ $initialFilter }}">
 @foreach($recipients as $recipient)
 @php $isProfessional = $recipient->isRegisteredAsProfessional(); @endphp
-<label class="recipient d-flex gap-2 border-bottom py-2" data-type="{{ $isProfessional ? 'professionnels' : 'particuliers' }}"><input type="checkbox" name="recipients[]" value="{{ $recipient->id }}" @checked(in_array($recipient->id, old('recipients', [])))><span style="overflow-wrap:anywhere">{{ $recipient->name }}@if($isProfessional) <span class="badge bg-light text-dark border ms-1">Professionnel</span>@endif<small class="d-block text-muted">{{ $recipient->email }}</small></span></label>
+<label class="recipient d-flex gap-2 border-bottom py-2" data-sans-metier="{{ in_array($recipient->id, $withoutTradeIds, true) ? '1' : '0' }}" data-type="{{ $isProfessional ? 'professionnels' : 'particuliers' }}"><input type="checkbox" name="recipients[]" value="{{ $recipient->id }}" @checked(in_array($recipient->id, old('recipients', $preselectedIds)))><span style="overflow-wrap:anywhere">{{ $recipient->name }}@if($isProfessional) <span class="badge bg-light text-dark border ms-1">Professionnel</span>@endif<small class="d-block text-muted">{{ $recipient->email }}</small></span></label>
 @endforeach
 <p class="small text-muted py-3 mb-0 d-none" id="recipientEmpty">Aucun compte joignable dans cette liste.</p>
 </div>

@@ -16,10 +16,13 @@ class DemandPublicationContinuation
     /** Situation du parcours guidé à reprendre après la connexion (clé du catalogue uniquement). */
     public const SITUATION_SESSION_KEY = 'publication.resume_situation';
 
+    /** Après la connexion, ouvrir « Mes compétences » (lien d'un e-mail adressé à un prestataire). */
+    public const SKILLS_SESSION_KEY = 'publication.resume_skills';
+
     public static function remember(Request $request): void
     {
-        if (in_array($request->query('continue'), ['demand', 'provider', 'ad'], true)) {
-            $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::SITUATION_SESSION_KEY]);
+        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'skills'], true)) {
+            $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
 
         if ($request->query('continue') === 'demand') {
@@ -38,6 +41,8 @@ class DemandPublicationContinuation
             if ($id && self::accessibleAd($id)) {
                 $request->session()->put(self::AD_SESSION_KEY, $id);
             }
+        } elseif ($request->query('continue') === 'skills') {
+            $request->session()->put(self::SKILLS_SESSION_KEY, true);
         }
     }
 
@@ -73,6 +78,7 @@ class DemandPublicationContinuation
         $resumeDemand = $request->session()->pull(self::SESSION_KEY, false);
         $adId = $request->session()->pull(self::AD_SESSION_KEY);
         $situation = $request->session()->pull(self::SITUATION_SESSION_KEY);
+        $resumeSkills = $request->session()->pull(self::SKILLS_SESSION_KEY, false);
 
         // Destinations fixes : les paramètres ne peuvent pas fournir une URL de retour.
         if ($resumeProvider) {
@@ -89,6 +95,10 @@ class DemandPublicationContinuation
 
         if (is_int($adId) && self::accessibleAd($adId)) {
             return route('ads.show', $adId).'#ad-contact-author';
+        }
+
+        if ($resumeSkills) {
+            return route('service-provider.mes-services');
         }
 
         return route('feed');

@@ -11,12 +11,20 @@ namespace App\Support;
  *  - « lancement-offres » : pourquoi payer alors que publier est gratuit, avec
  *    le comparatif. Information commerciale, réservée aux inscrits à la newsletter.
  *
+ * Un troisième modèle sert après l'ouverture :
+ *  - « prestataires-sans-metier » : invite un prestataire qui n'a déclaré aucun
+ *    métier à en choisir un. Message de service ; le studio présélectionne les
+ *    seuls comptes concernés (clé « preselect »).
+ *
  * Un modèle ne fait que préremplir le studio : l'administrateur relit, corrige
  * et valide avant tout envoi. Aucun chiffre n'y est écrit en dur ; les prix
  * viennent du bloc « comparatif » (App\Support\OfferComparison).
  */
 class LaunchEmailTemplates
 {
+    /** Présélection du studio : les prestataires qui n'ont déclaré aucun métier. */
+    public const PRESELECT_WITHOUT_TRADE = 'sans-metier';
+
     /** @return array<string, array{label: string, type: string, subject: string, eyebrow: string, headline: string, blocks: list<array<string, string>>}> */
     public static function all(): array
     {
@@ -79,6 +87,35 @@ class LaunchEmailTemplates
                         .self::oneTimeSentence()
                     ),
                     self::button('Comparer les offres', route('public.provider-offers')),
+                ],
+            ],
+            'prestataires-sans-metier' => [
+                'label' => 'Prestataires sans métier : inviter à choisir son métier',
+                'type' => ManagedEmailAudience::SERVICE,
+                'preselect' => self::PRESELECT_WITHOUT_TRADE,
+                'subject' => 'Votre profil Prokejem n’a pas encore de métier',
+                'eyebrow' => 'Votre profil prestataire',
+                'headline' => 'Choisissez votre métier pour être trouvé',
+                'blocks' => [
+                    self::text(
+                        "Bonjour,\n\n"
+                        ."Vous avez un compte professionnel sur Prokejem, mais votre profil n’indique pas encore votre métier.\n\n"
+                        ."Tant qu’aucun métier n’est choisi, votre profil ne figure sur aucune page de service et aucune demande de client ne vous est proposée."
+                    ),
+                    self::text(
+                        "COMMENT FAIRE\n\n"
+                        ."1. Cliquez sur le bouton à la fin de ce message et connectez-vous.\n"
+                        ."2. La page « Mes compétences » s’ouvre.\n"
+                        ."3. Ajoutez votre métier. Vous pourrez en ajouter d’autres ensuite.\n\n"
+                        .'Votre profil apparaît alors sur la page de votre métier, et les demandes qui lui correspondent vous sont proposées.'
+                    ),
+                    self::text(
+                        "Une question ? Écrivez-nous depuis la page « Contact » du site.\n\n"
+                        .'L’équipe Prokejem'
+                    ),
+                    // Le bouton passe par la connexion, puis ouvre « Mes compétences » : une
+                    // adresse protégée seule ramènerait un prestataire déconnecté à l'accueil.
+                    self::button('Me connecter et choisir mon métier', route('login', ['continue' => 'skills'])),
                 ],
             ],
         ];

@@ -148,6 +148,7 @@ class LoginController extends Controller
                 $resumeProvider = $request->session()->get(DemandPublicationContinuation::PROVIDER_SESSION_KEY, false);
                 $contactAd = $request->session()->get(DemandPublicationContinuation::AD_SESSION_KEY);
                 $resumeSituation = $request->session()->get(DemandPublicationContinuation::SITUATION_SESSION_KEY);
+                $resumeSkills = $request->session()->get(DemandPublicationContinuation::SKILLS_SESSION_KEY, false);
                 try {
                     $this->guard()->logout();
                     $request->session()->invalidate();
@@ -164,6 +165,7 @@ class LoginController extends Controller
                     DemandPublicationContinuation::PROVIDER_SESSION_KEY,
                     DemandPublicationContinuation::AD_SESSION_KEY,
                     DemandPublicationContinuation::SITUATION_SESSION_KEY,
+                    DemandPublicationContinuation::SKILLS_SESSION_KEY,
                 ]);
                 if ($resumeProvider) {
                     $request->session()->put(DemandPublicationContinuation::PROVIDER_SESSION_KEY, true);
@@ -174,6 +176,8 @@ class LoginController extends Controller
                     }
                 } elseif (is_int($contactAd)) {
                     $request->session()->put(DemandPublicationContinuation::AD_SESSION_KEY, $contactAd);
+                } elseif ($resumeSkills) {
+                    $request->session()->put(DemandPublicationContinuation::SKILLS_SESSION_KEY, true);
                 }
                 $request->session()->put(EmailVerificationCodeController::PENDING_USER_SESSION_KEY, $user->id);
 

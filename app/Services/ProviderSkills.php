@@ -53,6 +53,35 @@ class ProviderSkills
     }
 
     /**
+     * Parmi ces membres, ceux qui n'ont déclaré aucun métier : aucune compétence
+     * enregistrée (une compétence en pause reste un métier déclaré) et rien dans
+     * les colonnes de l'ancien profil. Ils ne figurent sur aucune page Services
+     * et aucune demande ne leur correspond.
+     *
+     * Une seule requête pour toute la liste, quel que soit le nombre de membres.
+     *
+     * @param  Collection<int, User>  $users
+     * @return Collection<int, User>
+     */
+    public function withoutAnyTrade(Collection $users): Collection
+    {
+        if ($users->isEmpty()) {
+            return $users->values();
+        }
+
+        $withRecords = UserService::query()
+            ->whereIn('user_id', $users->map(fn (User $user) => $user->getKey())->all())
+            ->distinct()
+            ->pluck('user_id')
+            ->flip();
+
+        return $users
+            ->reject(fn (User $user) => $withRecords->has($user->getKey()))
+            ->filter(fn (User $user) => $this->clean($this->legacyCategories($user))->isEmpty())
+            ->values();
+    }
+
+    /**
      * Recopie les compétences actives dans les colonnes du profil.
      *
      * Métier principal : conservé s'il reste une compétence active, s'il désigne
