@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Conseils pratiques - Prokejem')
+@section('meta_description', 'Des conseils courts et concrets pour publier une demande, choisir un prestataire, envoyer une proposition claire et organiser une mission sur Prokejem.')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/guides.css') }}?v={{ @filemtime(public_path('css/guides.css')) ?: 1 }}">

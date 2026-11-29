@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Ad;
+use App\Models\User;
+use Illuminate\Support\Str;
+
+/**
+ * Données structurées (schema.org) des pages publiques.
+ *
+ * Deux règles :
+ *  - n'y mettre que ce que la page affiche déjà à un visiteur ;
+ *  - aucun chiffre qui ne soit pas mesuré (pas de note sans avis, pas de prix
+ *    quand l'annonce est « à négocier »).
+ *
+ * Une page qui n'est pas proposée aux moteurs de recherche ne reçoit rien.
+ */
+class SeoStructuredData
+{
+    private const SERVICE_DOMAINS = ['service', 'services'];
+
+    /**
+     * Fiche d'une annonce : fil d'Ariane, et description du service pour une offre.
+     */
+    public static function forAd(Ad $ad, ?string $domain = null): ?array
+    {
+        if (! self::adIsIndexable($ad)) {
+            return null;
+        }
+
+        $url = route('ads.show', $ad);
+        $graph = [
+            self::breadcrumb([
+                ['Accueil', route('homepage')],
+                ['Annonces', route('ads.index')],
+                [(string) $ad->title, $url],
+            ]),
+        ];
+
+        $domain = $domain ?: $ad->publication_domain;
+        if ($ad->service_type === 'offre' && in_array($domain, self::SERVICE_DOMAINS, true)) {
+            $graph[] = self::serviceNode($ad, $url);
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => $graph];
+    }
+
+    /**
+     * Profil public d'un membre.
+     */
+    public static function forProfile(User $user): ?array
+    {
+        if (! $user->profile_public || ! $user->is_active) {
+            return null;
+        }
+
+        $url = route('profile.public', $user->id);
+        $person = self::filled([
+            '@type' => 'Person',
+            'name' => (string) $user->name,
+            'url' => $url,
+            'jobTitle' => self::text($user->profession, 120),
+            'description' => self::text($user->bio, 300),
+            'image' => $user->avatar ? storage_url($user->avatar) : null,
+            'address' => $user->city ? self::filled([
+                '@type' => 'PostalAddress',
+                'addressLocality' => self::text($user->city, 120),
+                'addressCountry' => self::text($user->country, 80),
+            ]) : null,
+        ]);
+
+        return [
+            '@context' => 'https://schema.org',
+            '@type' => 'ProfilePage',
+            'url' => $url,
+            'name' => 'Profil de '.$user->name,
+            'dateCreated' => $user->created_at?->toAtomString(),
+            'mainEntity' => $person,
+        ];
+    }
+
+    private static function adIsIndexable(Ad $ad): bool
+    {
+        return $ad->visibility === 'public'
+            && $ad->status === 'active'
+            && (bool) $ad->user?->is_active
+            && (! $ad->expires_at || $ad->expires_at->isFuture());
+    }
+
+    private static function serviceNode(Ad $ad, string $url): array
+    {
+        $photo = collect($ad->photos ?? [])
+            ->first(fn ($path) => is_string($path) && preg_match('/\.(jpe?g|png|webp)$/i', $path));
+        $place = self::text($ad->city ?: $ad->location, 120);
+        $owner = $ad->user;
+
+        return self::filled([
+            '@type' => 'Service',
+            'name' => (string) $ad->title,
+            'description' => self::text($ad->description ?: $ad->title, 300),
+            'url' => $url,
+            'serviceType' => self::text($ad->category, 120),
+            'image' => $photo ? storage_url($photo) : null,
+            'areaServed' => $place ? ['@type' => 'Place', 'name' => $place] : null,
+            'provider' => $owner ? self::filled([
+                '@type' => 'Person',
+                'name' => (string) $owner->name,
+                'url' => $owner->profile_public ? route('profile.public', $owner->id) : null,
+            ]) : null,
+            'offers' => self::offerNode($ad, $url),
+        ]);
+    }
+
+    /**
+     * Le prix n'est transmis que s'il est affiché tel quel sur l'annonce :
+     * prix fixe ou tarif horaire. « À négocier » ne donne aucun montant.
+     */
+    private static function offerNode(Ad $ad, string $url): ?array
+    {
+        $type = $ad->effective_price_type;
+        if ($ad->price === null || ! in_array($type, ['fixed', 'hourly'], true) || (float) $ad->price <= 0) {
+            return null;
+        }
+
+        $price = number_format((float) $ad->price, 2, '.', '');
+        $offer = ['@type' => 'Offer', 'url' => $url, 'price' => $price, 'priceCurrency' => 'EUR'];
+
+        if ($type === 'hourly') {
+            $offer['priceSpecification'] = [
+                '@type' => 'UnitPriceSpecification',
+                'price' => $price,
+                'priceCurrency' => 'EUR',
+                'unitCode' => 'HUR',
+            ];
+        }
+
+        return $offer;
+    }
+
+    private static function breadcrumb(array $steps): array
+    {
+        $items = [];
+        foreach (array_values($steps) as $index => [$name, $url]) {
+            $items[] = ['@type' => 'ListItem', 'position' => $index + 1, 'name' => $name, 'item' => $url];
+        }
+
+        return ['@type' => 'BreadcrumbList', 'itemListElement' => $items];
+    }
+
+    /**
+     * Texte brut, sans balises, limité en longueur. Chaîne vide : null.
+     */
+    private static function text(mixed $value, int $limit): ?string
+    {
+        if (! is_string($value) && ! is_numeric($value)) {
+            return null;
+        }
+
+        $plain = Str::squish(strip_tags(html_entity_decode((string) $value, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+        return $plain === '' ? null : Str::limit($plain, $limit);
+    }
+
+    /**
+     * Retire les champs vides pour ne jamais publier une propriété sans valeur.
+     */
+    private static function filled(array $node): array
+    {
+        return array_filter($node, fn ($value) => $value !== null && $value !== '' && $value !== []);
+    }
+}

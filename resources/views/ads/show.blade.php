@@ -15,6 +15,7 @@
     @if($ad->visibility !== 'public' || !$ad->user?->is_active || $ad->status !== 'active' || ($ad->expires_at && !$ad->expires_at->isFuture()))
         <meta name="robots" content="noindex,nofollow">
     @endif
+    @include('partials.structured-data', ['pkStructuredData' => \App\Support\SeoStructuredData::forAd($ad, $publicationDomain ?? null)])
 @endpush
 
 @push('styles')

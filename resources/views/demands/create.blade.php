@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Trouver un professionnel - Prokejem')
+@section('meta_description', 'Décrivez votre besoin et publiez-le gratuitement sur Prokejem : les prestataires intéressés vous envoient leurs propositions, vous comparez et vous choisissez.')
 
 @push('styles')
 <style>

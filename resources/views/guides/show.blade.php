@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', $guide['title'].' - Prokejem')
+@section('meta_description', Str::limit(Str::squish($guide['summary']), 160))
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/guides.css') }}?v={{ @filemtime(public_path('css/guides.css')) ?: 1 }}">

@@ -3,6 +3,7 @@
 @extends('layouts.app')
 
 @section('title', 'Décrire mon besoin - Prokejem')
+@section('meta_description', 'Répondez à quelques questions : Prokejem compose le texte de votre demande, que vous publiez gratuitement auprès des prestataires.')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/demand-guided.css') }}?v={{ @filemtime(public_path('css/demand-guided.css')) ?: 1 }}">

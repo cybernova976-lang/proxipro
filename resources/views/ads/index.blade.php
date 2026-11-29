@@ -27,6 +27,7 @@
     .category-chip { display: inline-block; padding: 8px 16px; background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 25px; color: #4a5568; font-size: 0.85rem; margin: 3px; cursor: pointer; transition: all 0.3s; text-decoration: none; }
     .category-chip:hover, .category-chip.active { background: #4f46e5; border-color: #4f46e5; color: white; }
     
+    .ads-index-title { color: #2d3748; font-size: 1.35rem; font-weight: 700; line-height: 1.3; margin: 0 0 12px; }
     .results-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; flex-wrap: wrap; gap: 15px; }
     .results-count { color: #2d3748; font-size: 1.1rem; }
     .results-count strong { color: #4338ca; }
@@ -301,6 +302,18 @@
             </div>
 
             <div class="col-lg-12">
+
+                @php
+                    // Titre principal de la page : un seul, et il dit ce que la liste contient.
+                    $pkAdsType = request('service_type') ?: request('type');
+                    $pkAdsHeading = match (true) {
+                        (bool) $isMyAds => 'Mes annonces',
+                        in_array($pkAdsType, ['offre', 'offres'], true) => 'Offres de services',
+                        in_array($pkAdsType, ['demande', 'demandes'], true) => 'Demandes de services',
+                        default => 'Offres et demandes de services',
+                    };
+                @endphp
+                <h1 class="ads-index-title">{{ $pkAdsHeading }}</h1>
 
                 <div class="results-header">
                     <div class="results-count">

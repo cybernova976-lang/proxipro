@@ -8,6 +8,10 @@
 @section('og_image', $user->avatar ? storage_url($user->avatar) : asset('images/social-card.png'))
 @section('og_url', route('profile.public', $user->id))
 
+@push('meta')
+    @include('partials.structured-data', ['pkStructuredData' => \App\Support\SeoStructuredData::forProfile($user)])
+@endpush
+
 @section('content')
 @php
     $isOwnProfile = auth()->check() && auth()->id() === $user->id;
