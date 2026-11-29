@@ -8,11 +8,15 @@ use App\Mail\WelcomeMail;
 use App\Models\BlockedEmail;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\UserService;
 use App\Rules\EmailNotBlocked;
+use App\Services\ProviderSkills;
 use App\Services\ReferralService;
+use App\Support\MarketplaceCategoryRegistry;
 use App\Support\UserLoginHistory;
 use Illuminate\Foundation\Auth\RegistersUsers;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -106,7 +110,12 @@ class RegisterController extends Controller
         // Proceed with normal registration (from RegistersUsers trait)
         $this->validator($request->all())->validate();
 
-        event(new \Illuminate\Auth\Events\Registered($user = $this->create($request->all())));
+        // Le compte et le métier d'un professionnel sont créés ensemble, ou pas du tout :
+        // un compte prestataire sans métier n'apparaît sur aucune page Services et
+        // ne reçoit aucune demande.
+        $user = DB::transaction(fn () => $this->create($request->all()));
+
+        event(new \Illuminate\Auth\Events\Registered($user));
 
         // Check if email verification is enabled in admin settings
         $verificationEnabled = true;
@@ -262,6 +271,12 @@ class RegisterController extends Controller
             $rules['company_name'] = ['required', 'string', 'max:255'];
             $rules['business_type'] = ['required', 'in:entreprise,auto_entrepreneur'];
             $rules['siret'] = ['nullable', 'string', 'size:14'];
+
+            // Le métier vient du catalogue : une catégorie, puis un métier de cette catégorie.
+            $catalog = MarketplaceCategoryRegistry::enabledServices();
+            $tradeCategory = is_string($data['trade_category'] ?? null) ? $data['trade_category'] : '';
+            $rules['trade_category'] = ['required', 'string', Rule::in(array_keys($catalog))];
+            $rules['trade'] = ['required', 'string', Rule::in($catalog[$tradeCategory]['subcategories'] ?? [])];
         } else {
             $rules['firstname'] = ['required', 'string', 'max:255'];
             $rules['lastname'] = ['required', 'string', 'max:255'];
@@ -274,6 +289,10 @@ class RegisterController extends Controller
             'business_type.required' => 'Veuillez choisir entre Entreprise ou Auto-entrepreneur.',
             'business_type.in' => 'Type d\'activité invalide.',
             'siret.size' => 'Le SIRET doit contenir exactement 14 chiffres.',
+            'trade_category.required' => 'Choisissez la catégorie de votre activité.',
+            'trade_category.in' => 'Veuillez choisir une catégorie dans la liste proposée.',
+            'trade.required' => 'Choisissez votre métier.',
+            'trade.in' => 'Veuillez choisir un métier de cette catégorie dans la liste proposée.',
 
             'email.required' => 'L\'adresse e-mail est obligatoire.',
             'email.email' => 'Veuillez entrer une adresse e-mail valide.',
@@ -368,6 +387,20 @@ class RegisterController extends Controller
         $user->max_active_ads = $maxActiveAds;
         $user->is_active = true;
         $user->save();
+
+        // Métier choisi à l'inscription : il devient la première compétence du
+        // prestataire, puis le profil est recalculé à partir d'elle (ProviderSkills).
+        if ($isProfessionnel && ! empty($data['trade']) && ! empty($data['trade_category'])) {
+            UserService::create([
+                'user_id' => $user->id,
+                'main_category' => $data['trade_category'],
+                'subcategory' => $data['trade'],
+                'experience_years' => 0,
+                'description' => null,
+                'is_active' => true,
+            ]);
+            app(ProviderSkills::class)->sync($user);
+        }
 
         // La case cochée à l'inscription vaut acceptation de la version en cours des conditions.
         if (! empty($data['terms']) && ($terms = \App\Models\TermsVersion::current())) {

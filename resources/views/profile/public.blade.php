@@ -9,7 +9,11 @@
 @section('og_url', route('profile.public', $user->id))
 
 @push('meta')
-    @include('partials.structured-data', ['pkStructuredData' => \App\Support\SeoStructuredData::forProfile($user)])
+    @if($user->hasIndexableProfile())
+        @include('partials.structured-data', ['pkStructuredData' => \App\Support\SeoStructuredData::forProfile($user)])
+    @else
+        <meta name="robots" content="noindex,follow">
+    @endif
 @endpush
 
 @section('content')

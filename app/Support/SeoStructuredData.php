@@ -51,7 +51,7 @@ class SeoStructuredData
      */
     public static function forProfile(User $user): ?array
     {
-        if (! $user->profile_public || ! $user->is_active) {
+        if (! $user->profile_public || ! $user->is_active || ! $user->hasIndexableProfile()) {
             return null;
         }
 

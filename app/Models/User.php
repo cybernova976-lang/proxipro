@@ -267,6 +267,31 @@ class User extends Authenticatable
         return (bool) ($this->is_verified || $this->identity_verified);
     }
 
+    /**
+     * Un profil n'est proposé aux moteurs de recherche que s'il a quelque chose à
+     * montrer : un métier, une compétence active ou une présentation. Un compte
+     * tout juste créé, sans rien de cela, reste consultable mais n'est pas indexé.
+     */
+    public function hasIndexableProfile(): bool
+    {
+        return filled($this->profession)
+            || filled($this->service_category)
+            || filled($this->bio)
+            || $this->services()->where('is_active', true)->exists();
+    }
+
+    /** Même règle que hasIndexableProfile(), pour une requête (sitemap). */
+    public function scopeWithIndexableProfile($query)
+    {
+        $table = $query->getModel()->getTable();
+
+        return $query->where(fn ($profile) => $profile
+            ->whereRaw("TRIM(COALESCE({$table}.profession, '')) <> ''")
+            ->orWhereRaw("TRIM(COALESCE({$table}.service_category, '')) <> ''")
+            ->orWhereRaw("TRIM(COALESCE({$table}.bio, '')) <> ''")
+            ->orWhereHas('services', fn ($services) => $services->where('is_active', true)));
+    }
+
     /** Membres qui portent le badge « Profil vérifié » : même règle que hasVerifiedProfileBadge(). */
     public function scopeWithVerifiedProfileBadge($query)
     {

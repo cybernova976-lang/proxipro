@@ -76,6 +76,8 @@ class SeoController extends Controller
                 ->where(fn ($query) => $query
                     ->where('user_type', 'professionnel')
                     ->orWhere('is_service_provider', true))
+                // Un profil sans métier, sans compétence et sans présentation n'a rien à montrer.
+                ->withIndexableProfile()
                 ->when($hiddenAuthorIds !== [], fn ($query) => $query->whereNotIn('id', $hiddenAuthorIds))
                 ->select(['id', 'updated_at'])
                 ->latest('updated_at')

@@ -210,6 +210,50 @@
                         </div>
                     </div>
 
+                    {{-- Métier : demandé dès l'inscription, sinon le prestataire n'apparaît sur aucune page Services. --}}
+                    @php
+                        $registerTradeCatalog = collect(\App\Support\MarketplaceCategoryRegistry::enabledServices())
+                            ->map(fn (array $category) => array_values($category['subcategories'] ?? []))
+                            ->all();
+                        $selectedTradeCategory = old('trade_category');
+                    @endphp
+                    <fieldset>
+                        <legend class="block text-sm font-medium text-gray-700 mb-1.5">Votre métier *</legend>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="trade_category" class="sr-only">Catégorie de votre activité</label>
+                                <select
+                                    id="trade_category"
+                                    name="trade_category"
+                                    class="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white @error('trade_category') border-red-400 @enderror"
+                                >
+                                    <option value="">-- Catégorie --</option>
+                                    @foreach(array_keys($registerTradeCatalog) as $tradeCategoryName)
+                                        <option value="{{ $tradeCategoryName }}" {{ $selectedTradeCategory === $tradeCategoryName ? 'selected' : '' }}>{{ $tradeCategoryName }}</option>
+                                    @endforeach
+                                </select>
+                                @error('trade_category')
+                                    <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            <div>
+                                <label for="trade" class="sr-only">Votre métier dans cette catégorie</label>
+                                <select
+                                    id="trade"
+                                    name="trade"
+                                    data-selected-trade="{{ old('trade') }}"
+                                    class="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white @error('trade') border-red-400 @enderror"
+                                >
+                                    <option value="">-- Choisissez d'abord une catégorie --</option>
+                                </select>
+                                @error('trade')
+                                    <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-1.5">Il décide de la page où les clients vous trouvent et des demandes qui vous sont proposées. Vous pourrez en ajouter d'autres ensuite.</p>
+                    </fieldset>
+
                 </div>
 
                 @php
@@ -361,8 +405,46 @@
 
 <script>
     const registerCitiesByCountry = @json($locationCities);
+    const registerTradesByCategory = {!! Illuminate\Support\Js::encode($registerTradeCatalog) !!};
 
     let currentAccountType = 'particulier';
+
+    // Métiers de la catégorie choisie par un professionnel.
+    function populateRegisterTrades() {
+        const categorySelect = document.getElementById('trade_category');
+        const tradeSelect = document.getElementById('trade');
+        if (!categorySelect || !tradeSelect) return;
+
+        const trades = registerTradesByCategory[categorySelect.value] || [];
+        const requestedTrade = tradeSelect.dataset.selectedTrade || '';
+
+        tradeSelect.innerHTML = '';
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = trades.length ? '-- Votre métier --' : "-- Choisissez d'abord une catégorie --";
+        tradeSelect.appendChild(placeholder);
+
+        trades.forEach(trade => {
+            const option = document.createElement('option');
+            option.value = trade;
+            option.textContent = trade;
+            tradeSelect.appendChild(option);
+        });
+
+        tradeSelect.disabled = trades.length === 0;
+        if (requestedTrade && trades.includes(requestedTrade)) {
+            tradeSelect.value = requestedTrade;
+        }
+    }
+
+    // Le métier n'est exigé que d'un professionnel : un champ obligatoire resté
+    // masqué empêcherait un particulier d'envoyer le formulaire.
+    function requireRegisterTrade(required) {
+        ['trade_category', 'trade'].forEach(id => {
+            const field = document.getElementById(id);
+            if (field) field.required = required;
+        });
+    }
 
     function populateRegisterCities() {
         const countrySelect = document.getElementById('country');
@@ -429,6 +511,7 @@
 
             fieldsParticulier.classList.remove('hidden');
             fieldsProfessionnel.classList.add('hidden');
+            requireRegisterTrade(false);
         } else {
             btnProfessionnel.className = 'flex-1 py-3 px-3 rounded-lg border-2 text-center transition-all group border-indigo-600 bg-indigo-50';
             btnProfessionnel.querySelector('div:first-child').className = 'text-lg mb-1';
@@ -440,7 +523,8 @@
 
             fieldsParticulier.classList.add('hidden');
             fieldsProfessionnel.classList.remove('hidden');
-            
+            requireRegisterTrade(true);
+
             // Réinitialiser le sélecteur de type de business
             resetBusinessTypeSelector();
         }
@@ -607,6 +691,15 @@
         const citySelect = document.getElementById('city');
 
         populateRegisterCities();
+        populateRegisterTrades();
+
+        document.getElementById('trade_category')?.addEventListener('change', function() {
+            const tradeSelect = document.getElementById('trade');
+            if (tradeSelect) {
+                tradeSelect.dataset.selectedTrade = '';
+            }
+            populateRegisterTrades();
+        });
 
         countrySelect?.addEventListener('change', function() {
             if (citySelect) {

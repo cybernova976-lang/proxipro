@@ -46,9 +46,10 @@ class SearchIndexingTest extends TestCase
             Ad::create(array_merge($attributes, ['status' => 'inactive'])),
             Ad::create(array_merge($attributes, ['user_id' => User::factory()->create(['is_active' => false])->id])),
         ]);
-        $provider = User::factory()->create(['is_active' => true, 'profile_public' => true, 'is_service_provider' => true]);
-        $privateProvider = User::factory()->create(['is_active' => true, 'profile_public' => false, 'is_service_provider' => true]);
-        $inactiveProvider = User::factory()->create(['is_active' => false, 'profile_public' => true, 'is_service_provider' => true]);
+        // Tous ont un métier : seuls le profil privé et le compte inactif sont écartés pour cette raison.
+        $provider = User::factory()->create(['is_active' => true, 'profile_public' => true, 'is_service_provider' => true, 'profession' => 'Plombier']);
+        $privateProvider = User::factory()->create(['is_active' => true, 'profile_public' => false, 'is_service_provider' => true, 'profession' => 'Plombier']);
+        $inactiveProvider = User::factory()->create(['is_active' => false, 'profile_public' => true, 'is_service_provider' => true, 'profession' => 'Plombier']);
 
         $response = $this->get(route('sitemap'))->assertOk()
             ->assertSee(route('homepage'), false)
