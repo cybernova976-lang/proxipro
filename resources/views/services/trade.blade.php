@@ -31,7 +31,7 @@
     <div class="pk-svc__shell">
         @include('services.partials.breadcrumb', ['pkSvcTrail' => $breadcrumb])
 
-        <header class="pk-svc-hero">
+        <header class="pk-svc-hero {{ mb_strlen($pkSvcHeading) > 48 ? 'is-long' : '' }}">
             <div class="pk-svc-hero__text">
                 <a class="pk-svc-hero__kicker" href="{{ route('services.category', $category['slug']) }}"><i class="{{ $category['icon'] }}" aria-hidden="true"></i> {{ $category['name'] }}</a>
                 <h1>{{ $pkSvcHeading }}</h1>
