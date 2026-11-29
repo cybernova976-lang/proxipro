@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Ad;
 use App\Models\User;
+use App\Services\ServicePageDirectory;
 use App\Support\MarketplaceGuideCatalog;
+use App\Support\ServicePageCatalog;
 use Illuminate\Http\Response;
 
 class SeoController extends Controller
@@ -29,11 +31,32 @@ class SeoController extends Controller
             'priority' => '0.6',
         ]));
 
+        // Pages « Services » : l'accueil et les catégories toujours ; un métier ou
+        // une ville seulement si un prestataire ou une offre y figure.
+        $urls->push(['loc' => route('services.index'), 'lastmod' => null, 'priority' => '0.8']);
+        $serviceCategories = ServicePageCatalog::categories();
+        foreach ($serviceCategories as $category) {
+            $urls->push(['loc' => route('services.category', $category['slug']), 'lastmod' => null, 'priority' => '0.7']);
+        }
+
         // Les comptes internes ou de test (config feed.hidden_author_ids) ne sont
         // pas soumis aux moteurs de recherche : ni leurs annonces, ni leur profil.
         $hiddenAuthorIds = Ad::hiddenAuthorIds();
 
         try {
+            $supply = app(ServicePageDirectory::class)->supply();
+            foreach ($serviceCategories as $category) {
+                foreach ($category['trades'] as $trade) {
+                    if (! isset($supply[$trade['name']])) {
+                        continue;
+                    }
+                    $urls->push(['loc' => route('services.trade', [$category['slug'], $trade['slug']]), 'lastmod' => null, 'priority' => '0.7']);
+                    foreach (array_keys($supply[$trade['name']]) as $citySlug) {
+                        $urls->push(['loc' => route('services.city', [$category['slug'], $trade['slug'], $citySlug]), 'lastmod' => null, 'priority' => '0.6']);
+                    }
+                }
+            }
+
             Ad::marketplaceActive()
                 ->excludingHiddenAuthors()
                 ->where('visibility', 'public')

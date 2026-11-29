@@ -644,7 +644,7 @@
                 @foreach($homeCategoryNames as $catName)
                     @if(isset($categoriesWithSubs[$catName]))
                     @php $catData = $categoriesWithSubs[$catName]; @endphp
-                    <a href="{{ route('ads.index', ['category' => $catName, 'service_type' => 'offre']) }}" class="cat-card reveal">
+                    <a href="{{ route('services.category', \App\Support\ServicePageCatalog::slug($catName)) }}" class="cat-card reveal">
                         <div class="cat-icon" style="background:{{ $catData['color'] }};"><i class="{{ $catData['icon'] }}"></i></div>
                         <div class="cat-info">
                             <h5>{{ $catName }}</h5>
@@ -655,7 +655,7 @@
                 @endforeach
             </div>
             <div class="text-center">
-                <a href="{{ route('ads.index', ['service_type' => 'offre']) }}" class="btn-see-all">
+                <a href="{{ route('services.index') }}" class="btn-see-all">
                     Explorer tous les services <i class="fas fa-arrow-right"></i>
                 </a>
                 <a href="{{ route('feed.professionals') }}" class="home-directory-link">Consulter l’annuaire <i class="fas fa-arrow-right" aria-hidden="true"></i></a>

@@ -11,5 +11,7 @@ Disallow: /api/
 # meme contenu que /ads, a ne pas explorer. /ads et /ads/123 restent ouverts.
 Disallow: /ads?
 Disallow: /annonces?
+# Formulaire de demande deja regle sur un metier : meme page que /demande.
+Disallow: /demande?
 
 Sitemap: https://www.prokejem.fr/sitemap.xml

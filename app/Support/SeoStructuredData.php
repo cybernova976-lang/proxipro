@@ -80,6 +80,20 @@ class SeoStructuredData
         ];
     }
 
+    /**
+     * Fil d'Ariane d'une page publique : il doit reprendre celui que la page affiche.
+     *
+     * @param  list<array{0: string, 1: string}>  $steps  [libellé, adresse]
+     */
+    public static function forBreadcrumb(array $steps): ?array
+    {
+        if (count($steps) < 2) {
+            return null;
+        }
+
+        return ['@context' => 'https://schema.org'] + self::breadcrumb($steps);
+    }
+
     private static function adIsIndexable(Ad $ad): bool
     {
         return $ad->visibility === 'public'

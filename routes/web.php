@@ -59,6 +59,20 @@ Route::get('/conseils', [MarketplaceGuideController::class, 'index'])->name('gui
 Route::get('/conseils/{slug}', [MarketplaceGuideController::class, 'show'])
     ->where('slug', '[a-z0-9-]+')
     ->name('guides.show');
+
+// Pages publiques « Services » : catégorie, métier, puis métier + ville.
+// Une page métier + ville n'existe que si un prestataire ou une offre y figure.
+Route::get('/services', [\App\Http\Controllers\ServicePageController::class, 'index'])->name('services.index');
+Route::get('/services/{category}', [\App\Http\Controllers\ServicePageController::class, 'category'])
+    ->where('category', '[a-z0-9-]+')
+    ->name('services.category');
+Route::get('/services/{category}/{trade}', [\App\Http\Controllers\ServicePageController::class, 'trade'])
+    ->where(['category' => '[a-z0-9-]+', 'trade' => '[a-z0-9-]+'])
+    ->name('services.trade');
+Route::get('/services/{category}/{trade}/{city}', [\App\Http\Controllers\ServicePageController::class, 'trade'])
+    ->where(['category' => '[a-z0-9-]+', 'trade' => '[a-z0-9-]+', 'city' => '[a-z0-9-]+'])
+    ->name('services.city');
+
 Route::post('/usage/events', UsageAnalyticsController::class)
     ->middleware([\App\Http\Middleware\BackgroundSignal::class, 'throttle:120,1,usage.store:'])
     ->name('usage.store');
