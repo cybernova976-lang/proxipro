@@ -3,6 +3,14 @@
 @section('title', 'Annonces - Prokejem')
 @section('meta_description', 'Découvrez les offres de services et les demandes publiées sur Prokejem : bricolage, ménage, jardinage, cours et autres services. Recherchez par métier et par ville.')
 
+{{-- Une variante de la liste (filtre, tri, page, recherche) reprend le contenu de /ads : --}}
+{{-- elle ne doit pas être indexée. Seule la liste sans paramètre l'est. --}}
+@push('meta')
+    @if(request()->getQueryString())
+        <meta name="robots" content="noindex,follow">
+    @endif
+@endpush
+
 @push('styles')
 <style>
     * { font-family: 'Poppins', sans-serif; }
@@ -296,7 +304,7 @@
                         $filterCategories = array_keys(\App\Support\MarketplaceCategoryRegistry::enabledAll());
                     @endphp
                     @foreach($filterCategories as $cat)
-                        <a href="{{ request()->fullUrlWithQuery(['category' => $cat]) }}" class="category-chip {{ request('category') == $cat ? 'active' : '' }}">{{ $cat }}</a>
+                        <a href="{{ request()->fullUrlWithQuery(['category' => $cat]) }}" rel="nofollow" class="category-chip {{ request('category') == $cat ? 'active' : '' }}">{{ $cat }}</a>
                     @endforeach
                  </div>
             </div>
@@ -322,7 +330,7 @@
                             près de <strong>{{ request('location') }}</strong>
                         @endif
                         @if($newPromotionRules && ! $isMyAds)
-                            <a href="{{ request()->fullUrlWithQuery(['urgent' => $urgentOnly ? null : 1, 'page' => null]) }}"
+                            <a href="{{ request()->fullUrlWithQuery(['urgent' => $urgentOnly ? null : 1, 'page' => null]) }}" rel="nofollow"
                                class="category-chip {{ $urgentOnly ? 'active' : '' }}" style="margin-left:.5rem;"
                                aria-pressed="{{ $urgentOnly ? 'true' : 'false' }}"><i class="fas fa-fire me-1" aria-hidden="true"></i>Urgentes</a>
                         @endif
@@ -332,9 +340,9 @@
                             <i class="fas fa-sort me-1"></i>Trier
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><a class="dropdown-item" href="{{ request()->fullUrlWithQuery(['sort' => 'newest']) }}">Plus récentes</a></li>
-                            <li><a class="dropdown-item" href="{{ request()->fullUrlWithQuery(['sort' => 'price_low']) }}">Prix croissant</a></li>
-                            <li><a class="dropdown-item" href="{{ request()->fullUrlWithQuery(['sort' => 'price_high']) }}">Prix décroissant</a></li>
+                            <li><a class="dropdown-item" rel="nofollow" href="{{ request()->fullUrlWithQuery(['sort' => 'newest']) }}">Plus récentes</a></li>
+                            <li><a class="dropdown-item" rel="nofollow" href="{{ request()->fullUrlWithQuery(['sort' => 'price_low']) }}">Prix croissant</a></li>
+                            <li><a class="dropdown-item" rel="nofollow" href="{{ request()->fullUrlWithQuery(['sort' => 'price_high']) }}">Prix décroissant</a></li>
                         </ul>
                     </div>
                 </div>

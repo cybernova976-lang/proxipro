@@ -7,5 +7,9 @@ Disallow: /profile/edit
 Disallow: /service-orders
 Disallow: /propositions
 Disallow: /api/
+# Variantes de la liste des annonces (filtre, tri, pagination, recherche) :
+# meme contenu que /ads, a ne pas explorer. /ads et /ads/123 restent ouverts.
+Disallow: /ads?
+Disallow: /annonces?
 
 Sitemap: https://www.prokejem.fr/sitemap.xml

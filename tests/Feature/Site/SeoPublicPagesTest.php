@@ -57,6 +57,43 @@ class SeoPublicPagesTest extends TestCase
             ->assertSee('<h1 class="ads-index-title">Demandes de services</h1>', false);
     }
 
+    public function test_listing_variants_are_kept_away_from_search_engines(): void
+    {
+        // La liste sans paramètre reste la seule version proposée aux moteurs.
+        $main = $this->get(route('ads.index'))->assertOk()
+            ->assertDontSee('<meta name="robots" content="noindex', false)
+            ->assertSee('<link rel="canonical" href="'.route('ads.index').'">', false);
+
+        // Filtre, tri, page, recherche : même contenu, donc jamais indexé.
+        $variants = [
+            ['category' => 'Bricolage & Travaux'],
+            ['sort' => 'price_low'],
+            ['page' => 2],
+            ['q' => 'jardin'],
+            ['type' => 'offres'],
+            ['category' => 'Cours & Formation', 'sort' => 'newest', 'page' => 2],
+        ];
+        foreach ($variants as $query) {
+            $this->get(route('ads.index', $query))->assertOk()
+                ->assertSee('<meta name="robots" content="noindex,follow">', false)
+                ->assertSee('<link rel="canonical" href="'.route('ads.index').'">', false);
+        }
+
+        // Les liens de catégorie, de tri et « Urgentes » ne sont pas des invitations à explorer.
+        preg_match_all('/<a\b[^>]*href="[^"]*[?;&](?:category|sort|urgent)=[^"]*"[^>]*>/', $main->getContent(), $links);
+        $this->assertGreaterThanOrEqual(4, count($links[0]), 'Liens de filtre introuvables dans la page.');
+        foreach ($links[0] as $link) {
+            $this->assertStringContainsString('rel="nofollow"', $link, "Lien de filtre sans nofollow : {$link}");
+        }
+
+        // Et le fichier robots.txt interdit de les explorer, sans fermer /ads ni les fiches.
+        $rules = array_map('trim', file(public_path('robots.txt')));
+        $this->assertContains('Disallow: /ads?', $rules);
+        $this->assertContains('Disallow: /annonces?', $rules);
+        $this->assertNotContains('Disallow: /ads', $rules);
+        $this->assertNotContains('Disallow: /ads/', $rules);
+    }
+
     public function test_public_offer_describes_the_service_with_its_displayed_price(): void
     {
         $owner = User::factory()->create(['name' => 'Camille Martin', 'is_active' => true, 'profile_public' => true]);
