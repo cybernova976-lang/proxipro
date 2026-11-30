@@ -50,7 +50,7 @@ class PublicSiteFeatureTest extends TestCase
         $response->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertSee('Besoin réel de plomberie')
-            ->assertSee('name="location"', false)
+            ->assertSee('id="pkSearchField"', false)
             ->assertSee(route('ads.show', $ad), false)
             ->assertSee('data-site-share-trigger', false)
             ->assertSee('id="sitePlatformShareModal"', false)

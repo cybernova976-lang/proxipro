@@ -1,0 +1,60 @@
+<footer class="ph-footer" id="home-footer">
+    <div class="ph-wrap">
+        <div class="ph-footer__grid">
+            <div class="ph-footer__brand">
+                <x-brand-mark variant="wordmark" :size="36" :decorative="false" />
+                <p>La plateforme pour décrire un besoin, comparer des propositions et travailler avec un prestataire de confiance.</p>
+                <button type="button" class="ph-footer__share" data-site-share-trigger><i class="fas fa-share-nodes" aria-hidden="true"></i>Partager {{ config('app.name', 'Prokejem') }}</button>
+                @if(collect(config('site.social', []))->filter()->isNotEmpty())
+                <div class="ph-footer__social">
+                    @foreach(config('site.social') as $network => $url)
+                        @if($url)
+                            <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ ucfirst($network) }}"><i class="fab fa-{{ $network }}{{ $network === 'linkedin' ? '-in' : ($network === 'facebook' ? '-f' : '') }}" aria-hidden="true"></i></a>
+                        @endif
+                    @endforeach
+                </div>
+                @endif
+            </div>
+            <div>
+                <h3>Plateforme</h3>
+                <ul>
+                    <li><a href="{{ url('/ads') }}">Annonces des membres</a></li>
+                    <li><a href="{{ route('feed.professionals') }}">Consulter l’annuaire</a></li>
+                    <li><a href="{{ route('guides.index') }}">Conseils pratiques</a></li>
+                    <li><a href="{{ route('register') }}">Créer un compte</a></li>
+                    <li><a href="{{ route('contact.index') }}">Nous contacter</a></li>
+                </ul>
+            </div>
+            <div>
+                <h3>Informations</h3>
+                <ul>
+                    <li><a href="{{ route('legal.terms') }}">Conditions d’utilisation</a></li>
+                    <li><a href="{{ route('legal.privacy') }}">Confidentialité</a></li>
+                    <li><a href="{{ route('legal.cookies') }}">Cookies</a></li>
+                    <li><a href="{{ route('legal.platform-rules') }}">Règles de la marketplace</a></li>
+                    <li><a href="{{ route('public.provider-offers') }}">Offres prestataires</a></li>
+                    <li><a href="{{ route('legal.pro-terms') }}">Conditions Espace PRO</a></li>
+                    <li><a href="{{ route('legal.mentions') }}">Mentions légales</a></li>
+                </ul>
+            </div>
+            <div>
+                <h3>Contact</h3>
+                <ul>
+                    <li><a href="{{ route('contact.index') }}"><i class="fas fa-paper-plane" aria-hidden="true"></i>Formulaire de contact</a></li>
+                    @if(config('site.support_email'))
+                        <li><a href="mailto:{{ config('site.support_email') }}"><i class="fas fa-envelope" aria-hidden="true"></i>{{ config('site.support_email') }}</a></li>
+                    @endif
+                    @if(config('site.contact_phone'))
+                        <li><a href="tel:{{ preg_replace('/\s+/', '', config('site.contact_phone')) }}"><i class="fas fa-phone" aria-hidden="true"></i>{{ config('site.contact_phone') }}</a></li>
+                    @endif
+                    @if(config('site.contact_location'))
+                        <li><span><i class="fas fa-map-marker-alt" aria-hidden="true"></i>{{ config('site.contact_location') }}</span></li>
+                    @endif
+                </ul>
+            </div>
+        </div>
+        <div class="ph-footer__bottom">
+            <span>&copy; {{ date('Y') }} {{ config('app.name', 'Prokejem') }}. Tous droits réservés.</span>
+        </div>
+    </div>
+</footer>

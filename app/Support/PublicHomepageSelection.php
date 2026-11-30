@@ -18,7 +18,7 @@ final class PublicHomepageSelection
 
     private const AD_CANDIDATES_PER_TYPE = 40;
 
-    public const MAX_FEATURED_PROVIDERS = 3;
+    public const MAX_FEATURED_PROVIDERS = 4;
 
     public static function showcaseAds(): Collection
     {

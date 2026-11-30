@@ -72,8 +72,12 @@ class MobileExperienceFeatureTest extends TestCase
             ->assertSee('aria-controls="mobileMenu"', false)
             ->assertSee('aria-expanded="false"', false)
             ->assertSee('id="mobileMenu" aria-hidden="true"', false)
-            ->assertSee('aria-label="Revenir en haut de la page"', false)
-            ->assertSee('html.pwa-install-available #scrollTopBtn', false);
+            ->assertSee('aria-label="Revenir en haut de la page"', false);
+
+        $this->assertStringContainsString(
+            'html.pwa-install-available #scrollTopBtn',
+            file_get_contents(public_path('css/public-home.css'))
+        );
     }
 
     public function test_mobile_messaging_uses_dynamic_viewport_and_safe_input_spacing(): void

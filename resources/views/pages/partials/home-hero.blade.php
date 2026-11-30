@@ -1,43 +1,47 @@
-<header class="hero" id="home-hero">
-    <picture class="home-hero-media home-hero-background" aria-hidden="true">
-        <img src="{{ asset('images/home/artisan-maison-panorama-1920.webp') }}" srcset="{{ asset('images/home/artisan-maison-panorama-960.webp') }} 960w, {{ asset('images/home/artisan-maison-panorama-1920.webp') }} 1920w" sizes="100vw" width="1920" height="960" alt="" fetchpriority="high" decoding="async">
+@php
+    $homeTiles = $situationTiles ?? [];
+    $homeTileFallback = [];
+    if (count($homeTiles) < 4) {
+        foreach (array_slice(array_keys(\App\Support\MarketplaceCategoryRegistry::enabledServices()), 0, 7) as $homeUniverse) {
+            $homeTileFallback[] = ['label' => $homeUniverse, 'url' => route('demand.create', ['category' => $homeUniverse])];
+        }
+    }
+@endphp
+<header class="ph-hero" id="home-hero">
+    <picture class="ph-hero__photo" aria-hidden="true">
+        <source media="(max-width: 1024px)" srcset="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+        <img src="{{ asset('images/home/artisan-maison-panorama-1920.webp') }}" srcset="{{ asset('images/home/artisan-maison-panorama-960.webp') }} 960w, {{ asset('images/home/artisan-maison-panorama-1920.webp') }} 1920w" sizes="54vw" width="1920" height="960" alt="" fetchpriority="high" decoding="async">
     </picture>
-    <div class="container hero-grid">
-        <div class="home-hero-intro">
-            <p class="hero-label"><span class="hero-label-dot"></span>Particuliers · Indépendants · Entreprises</p>
-            <h1 class="hero-title">
-                Trouvez le bon prestataire, <span class="accent">près de chez vous.</span>
-            </h1>
-            <p class="hero-desc">Bricolage, ménage, jardinage, cours, informatique… Trouvez de l’aide ou faites découvrir votre savoir-faire.</p>
-            <nav class="home-paths" aria-label="Choisissez votre parcours">
-                <a href="#home-search" class="home-path home-path-client"><i class="fas fa-search" aria-hidden="true"></i><span><strong>Je cherche un service</strong><small>Explorer les offres ou publier un besoin</small></span></a>
-                <a href="{{ route('register', ['continue' => 'provider']) }}" class="home-path"><i class="fas fa-toolbox" aria-hidden="true"></i><span><strong>Je propose mes services</strong><small>Créer mon profil prestataire</small></span></a>
-            </nav>
+    <div class="ph-wrap">
+        <div class="ph-hero__col">
+            <p class="ph-chip"><i></i>Services du quotidien<span class="ph-chip__more">· Particuliers et professionnels</span></p>
+            <h1 class="ph-hero__title">Décrivez votre problème, <span>recevez des propositions.</span></h1>
+            <p class="ph-lead">Touchez ce qui vous arrive. Les prestataires concernés vous répondent, et c’est vous qui choisissez.</p>
+
+            <section class="ph-picker" id="home-search" aria-labelledby="home-picker-title">
+                <h2 id="home-picker-title">Quel est votre problème ?</h2>
+                <p class="ph-picker__sub">Quelques questions simples, et votre demande s’écrit toute seule.</p>
+                <ul class="ph-tiles">
+                    @foreach($homeTiles as $homeTile)
+                        <li><a class="ph-tile" href="{{ $homeTile['url'] }}"><img src="{{ $homeTile['picto_url'] }}" alt="" width="38" height="38"><span>{{ $homeTile['label'] }}</span></a></li>
+                    @endforeach
+                    @foreach($homeTileFallback as $homeUniverse)
+                        <li><a class="ph-tile" href="{{ $homeUniverse['url'] }}"><img src="{{ asset('img/pk-situations/autre-besoin.svg') }}" alt="" width="38" height="38"><span>{{ $homeUniverse['label'] }}</span></a></li>
+                    @endforeach
+                    <li><a class="ph-tile ph-tile--other" href="{{ route('demand.create') }}"><img src="{{ asset('img/pk-situations/autre-besoin.svg') }}" alt="" width="38" height="38"><span>Autre besoin</span></a></li>
+                </ul>
+                {{-- Le texte tapé n'a pas d'attribut name : il ne part jamais dans une adresse. --}}
+                <form class="ph-ask" id="pkSearchForm" role="search" action="{{ route('demand.create') }}" method="GET">
+                    <div class="ph-field">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <input id="pkSearchField" type="search" aria-label="Décrivez votre besoin en quelques mots" placeholder="Ou écrivez : fuite, ménage…" autocomplete="off" maxlength="80" role="combobox" aria-expanded="false" aria-controls="pkSearchSuggest" aria-autocomplete="list">
+                        <ul class="ph-suggest" id="pkSearchSuggest" role="listbox" hidden></ul>
+                    </div>
+                    <button type="submit" class="ph-btn">Décrire mon besoin <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+                </form>
+                <p class="ph-free"><b>Publier un besoin est gratuit.</b> Vous ne payez que la prestation que vous acceptez.</p>
+                <script type="application/json" id="pkSearchConfig">{!! Illuminate\Support\Js::encode($searchConfig ?? []) !!}</script>
+            </section>
         </div>
-        <div class="search-card home-discovery-card" id="home-search" role="search" aria-labelledby="home-search-title">
-            <h2 class="search-card-title" id="home-search-title">Quel service recherchez-vous ?</h2>
-            <form action="{{ route('ads.index') }}" method="GET" class="home-discovery-fields">
-                <input type="hidden" name="service_type" value="offre">
-                <div class="home-discovery-control">
-                    <label class="home-field-label" for="home-service">Service recherché</label>
-                    <div class="search-field"><i class="fas fa-search" aria-hidden="true"></i><input id="home-service" name="q" type="search" placeholder="Plombier, ménage, cours…" maxlength="120"></div>
-                </div>
-                <div class="home-discovery-control">
-                    <label class="home-field-label" for="home-location">Ville ou code postal <span>(facultatif)</span></label>
-                    <div class="search-field"><i class="fas fa-map-marker-alt" aria-hidden="true"></i><input id="home-location" type="text" name="location" placeholder="Votre ville" maxlength="120"></div>
-                </div>
-                <button type="submit" class="btn-hero-search">Voir les services <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-            </form>
-            <p class="home-search-note">Ou <a href="{{ route('demand.create') }}">Publier mon besoin <i class="fas fa-arrow-right" aria-hidden="true"></i></a> gratuitement.</p>
-            <p class="home-location-note">Services et profils publics, consultables sans compte.</p>
-        </div>
-    </div>
-    <div class="container home-hero-reassurance">
-        <div class="hero-trust">
-            <span class="hero-trust-item"><i class="fas fa-user-shield" aria-hidden="true"></i> Identité contrôlée quand le badge est affiché</span>
-            <span class="hero-trust-item"><i class="fas fa-comments" aria-hidden="true"></i> Messagerie pour échanger directement</span>
-            <span class="hero-trust-item"><i class="fas fa-star" aria-hidden="true"></i> Avis liés aux missions terminées</span>
-        </div>
-        <p class="home-platform-role">PROKEJEM vous met en relation. Vous choisissez le prestataire et convenez ensemble de la prestation.</p>
     </div>
 </header>

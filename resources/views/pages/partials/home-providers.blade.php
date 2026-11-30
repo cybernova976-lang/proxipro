@@ -1,27 +1,38 @@
 @if($featuredPros->isNotEmpty())
-<section class="section home-providers" id="prestataires">
-    <div class="container">
-        <div class="section-head">
-            <span class="section-pill">Des savoir-faire à découvrir</span>
-            <h2 class="section-title">Des prestataires à découvrir</h2>
-            <p class="section-desc">Consultez leurs services et leurs réalisations.</p>
+<section class="ph-block home-providers" id="prestataires" aria-labelledby="home-providers-title">
+    <div class="ph-wrap">
+        <div class="ph-head">
+            <div>
+                <p class="ph-eyebrow">Des personnes, des savoir-faire</p>
+                <h2 class="ph-title" id="home-providers-title">Des prestataires à découvrir</h2>
+                <p class="ph-intro">Un visage, un métier et une ville. Vous savez à qui vous parlez avant d’écrire.</p>
+            </div>
+            <a class="ph-more" href="{{ route('feed.professionals') }}">Consulter l’annuaire <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </div>
-        <div class="home-provider-grid" aria-label="Prestataires à découvrir">
+        <div class="ph-pros">
             @foreach($featuredPros as $pro)
-            <a href="{{ route('profile.public', $pro->id) }}" class="home-provider-item">
-                <img src="{{ storage_url($pro->avatar) }}" alt="" width="64" height="64" loading="lazy">
-                <div class="home-provider-info">
-                    <h3>{{ $pro->company_name ?: $pro->name }} @if($pro->identity_verified)<i class="fas fa-check-circle" aria-label="Profil vérifié"></i>@endif</h3>
-                    <p class="home-provider-profession">{{ $pro->profession }}</p>
-                    <p class="home-provider-location">{{ $pro->city }}{{ $pro->country ? ', '.$pro->country : '' }}</p>
-                    @if($pro->verified_reviews_count > 0)<p class="home-provider-rating"><i class="fas fa-star" aria-hidden="true"></i> {{ number_format((float) $pro->verified_reviews_avg, 1, ',', ' ') }} · {{ $pro->verified_reviews_count }} avis de mission</p>@endif
-                    <p class="home-provider-bio">{{ Str::limit(strip_tags($pro->bio), 100) }}</p>
-                    <span class="home-provider-open">Voir le profil <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+            @php $proName = $pro->company_name ?: $pro->name; @endphp
+            <a href="{{ route('profile.public', $pro->id) }}" class="ph-pro">
+                <div class="ph-pro__ph">
+                    @if($pro->identity_verified)
+                        <span class="ph-badge"><i class="fas fa-shield-halved" aria-hidden="true"></i>Profil vérifié</span>
+                    @endif
+                    <img src="{{ storage_url($pro->avatar) }}" alt="" width="320" height="200" loading="lazy" decoding="async" data-provider-photo>
+                    <span class="ph-pro__initial" data-provider-photo-fallback aria-hidden="true" hidden>{{ Str::upper(Str::substr($proName, 0, 1)) }}</span>
+                </div>
+                <div class="ph-pro__bd">
+                    <h3 class="ph-pro__name">{{ $proName }}</h3>
+                    <p class="ph-pro__job">{{ $pro->profession }}</p>
+                    <p class="ph-pro__city"><i class="fas fa-location-dot" aria-hidden="true"></i>{{ $pro->city }}{{ $pro->country ? ' · '.$pro->country : '' }}</p>
+                    @if($pro->verified_reviews_count > 0)
+                        <p class="ph-pro__rating"><i class="fas fa-star" aria-hidden="true"></i> {{ number_format((float) $pro->verified_reviews_avg, 1, ',', ' ') }} · {{ $pro->verified_reviews_count }} avis de mission</p>
+                    @endif
+                    <p class="ph-pro__bio">{{ Str::limit(strip_tags($pro->bio), 110) }}</p>
+                    <span class="ph-pro__see">Voir le profil</span>
                 </div>
             </a>
             @endforeach
         </div>
-        <div class="text-center"><a href="{{ route('feed.professionals') }}" class="btn-see-all">Consulter l’annuaire <i class="fas fa-arrow-right" aria-hidden="true"></i></a></div>
     </div>
 </section>
 @endif

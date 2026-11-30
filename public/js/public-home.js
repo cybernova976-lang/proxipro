@@ -1,5 +1,8 @@
+/* Accueil public : images de secours, menu mobile, retour en haut, barre d'action mobile. */
 (() => {
     'use strict';
+
+    // Photo d'annonce introuvable : on affiche le repère « Photo indisponible ».
     document.querySelectorAll('[data-publication-image]').forEach(image => {
         const showFallback = () => {
             image.hidden = true;
@@ -13,56 +16,59 @@
         if (image.complete && image.naturalWidth === 0) showFallback();
     });
 
-    const tabs = [...document.querySelectorAll('.home-journey-tabs [role="tab"]')];
-    const tablist = document.querySelector('.home-journey-tabs');
-    if (tablist && tabs.length) {
-        const select = (selected, focus = false) => {
-            tabs.forEach(tab => {
-                const active = tab === selected;
-                tab.setAttribute('aria-selected', String(active));
-                tab.tabIndex = active ? 0 : -1;
-                const panel = document.getElementById(tab.getAttribute('aria-controls'));
-                panel.hidden = !active;
-                panel.setAttribute('role', 'tabpanel');
-                panel.setAttribute('aria-labelledby', tab.id);
-                panel.tabIndex = 0;
-            });
-            if (focus) selected.focus();
+    // Photo de prestataire introuvable : on affiche son initiale.
+    document.querySelectorAll('[data-provider-photo]').forEach(image => {
+        const showInitial = () => {
+            image.hidden = true;
+            const fallback = image.parentElement?.querySelector('[data-provider-photo-fallback]');
+            if (fallback) fallback.hidden = false;
         };
-        tablist.hidden = false;
-        document.getElementById('comment-ca-marche').classList.add('home-journeys-enhanced');
-        tabs.forEach((tab, index) => {
-            tab.addEventListener('click', () => select(tab));
-            tab.addEventListener('keydown', event => {
-                let next;
-                if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-                if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
-                if (event.key === 'Home') next = 0;
-                if (event.key === 'End') next = tabs.length - 1;
-                if (next === undefined) return;
-                event.preventDefault();
-                select(tabs[next], true);
-            });
-        });
-        select(tabs[0]);
-    }
-
-    // Close the mobile menu after local navigation; no impact on form submissions.
-    document.querySelectorAll('#mobileMenu a[href^="#"]').forEach(link => {
-        link.addEventListener('click', () => {
-            if (document.getElementById('navBurger')?.getAttribute('aria-expanded') === 'true') {
-                window.toggleMobileMenu();
-            }
-        });
+        image.addEventListener('error', showInitial, {once: true});
+        if (image.complete && image.naturalWidth === 0) showInitial();
     });
 
+    const nav = document.getElementById('mainNav');
+    const menu = document.getElementById('mobileMenu');
+    const burger = document.getElementById('navBurger');
+    const burgerIcon = document.getElementById('burgerIcon');
+    const setMenu = open => {
+        if (!menu || !burger) return;
+        menu.hidden = !open;
+        menu.setAttribute('aria-hidden', open ? 'false' : 'true');
+        burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        burger.setAttribute('aria-label', open ? 'Fermer le menu' : 'Ouvrir le menu');
+        if (burgerIcon) burgerIcon.className = open ? 'fas fa-times' : 'fas fa-bars';
+    };
+    if (menu && burger) {
+        burger.addEventListener('click', () => setMenu(menu.hidden));
+        menu.querySelectorAll('a, button').forEach(item => item.addEventListener('click', () => setMenu(false)));
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !menu.hidden) { setMenu(false); burger.focus(); }
+        });
+    }
+
+    const scrollTop = document.getElementById('scrollTopBtn');
+    const onScroll = () => {
+        if (nav) nav.classList.toggle('is-scrolled', window.scrollY > 20);
+        if (scrollTop) scrollTop.hidden = window.scrollY <= 400;
+    };
+    window.addEventListener('scroll', onScroll, {passive: true});
+    onScroll();
+    if (scrollTop) {
+        scrollTop.addEventListener('click', () => {
+            const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            window.scrollTo({top: 0, behavior: reduced ? 'auto' : 'smooth'});
+        });
+    }
+
+    // Barre d'action mobile : seulement quand le premier écran et le pied de page sont hors champ.
     const cta = document.getElementById('home-mobile-cta');
     const hero = document.getElementById('home-hero');
     const footer = document.getElementById('home-footer');
     if (cta && hero && footer && 'IntersectionObserver' in window) {
         let heroVisible = true;
         let footerVisible = false;
-        const mobile = window.matchMedia('(max-width: 767px)');
+        const mobile = window.matchMedia('(max-width: 640px)');
         const update = () => { cta.hidden = !mobile.matches || heroVisible || footerVisible; };
         const observer = new IntersectionObserver(entries => {
             entries.forEach(entry => {

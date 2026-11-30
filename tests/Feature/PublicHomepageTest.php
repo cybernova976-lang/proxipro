@@ -16,9 +16,11 @@ class PublicHomepageTest extends TestCase
     public function test_guest_homepage_prioritizes_actions_without_activity_counters(): void
     {
         $response = $this->get(route('homepage'))->assertOk()
-            ->assertSee('Trouvez le bon prestataire,')
-            ->assertSee('Service recherché')
-            ->assertSee('Voir les services')
+            ->assertSee('Décrivez votre problème,')
+            ->assertSee('Quel est votre problème ?')
+            ->assertSee('Décrire mon besoin')
+            ->assertSee('Protégé par Prokejem')
+            ->assertSee('href="'.route('demand.create', ['situation' => 'fuite-eau']).'"', false)
             ->assertSee(route('demand.create'), false)
             ->assertSee(route('register'), false)
             ->assertSee('Explorer tous les services')
@@ -70,10 +72,11 @@ class PublicHomepageTest extends TestCase
             ->assertViewHas('featuredPros', fn ($profiles) => $profiles->modelKeys() === [$provider->id])
             ->assertViewHas('latestAds', fn ($ads) => $ads->count() === 2)
             ->assertSeeInOrder([
+                'Quel est votre problème ?',
                 'Découvrez les annonces des membres',
-                'Explorez les services',
-                'Comment ça marche ?',
+                'Trois gestes, pas un de plus.',
                 'Des prestataires à découvrir',
+                'Explorez les services',
             ])
             ->assertSee(route('profile.public', $provider), false);
     }
@@ -85,20 +88,19 @@ class PublicHomepageTest extends TestCase
             ->assertRedirect(route('feed'));
     }
 
-    public function test_guest_discovery_has_server_rendered_seo_and_two_clear_journeys(): void
+    public function test_guest_discovery_has_server_rendered_seo_and_one_clear_gesture(): void
     {
         $response = $this->get(route('homepage'))->assertOk()
             ->assertSee('<meta name="description"', false)
             ->assertSee('<link rel="canonical"', false)
             ->assertSee('application/ld+json', false)
-            ->assertSee('name="service_type" value="offre"', false)
-            ->assertSee('id="home-service" name="q"', false)
-            ->assertSee('id="home-location"', false)
-            ->assertSee('Publier mon besoin')
-            ->assertSee('Je cherche un service')
-            ->assertSee('Je propose mes services')
-            ->assertSee('home-client-panel')
-            ->assertSee('home-provider-panel')
+            ->assertSee('id="pkSearchForm" role="search" action="'.route('demand.create').'"', false)
+            ->assertSee('id="pkSearchConfig"', false)
+            ->assertSee('js/pk-search.js', false)
+            ->assertSee('Devenir prestataire')
+            ->assertSee('Créer mon profil prestataire')
+            ->assertSee('Trois gestes, pas un de plus.')
+            ->assertDontSee('Je cherche un service')
             ->assertSee('aria-label="Choisir mon parcours" hidden', false)
             ->assertSee('Quelques réponses, tout simplement.')
             ->assertSee('Combien coûte un profil prestataire ?')
@@ -109,7 +111,15 @@ class PublicHomepageTest extends TestCase
             ->assertDontSee('réservés aux professionnels qui remplissent');
 
         $this->assertSame(1, substr_count($response->getContent(), '<h1 '));
-        $this->assertStringNotContainsString('id="home-provider-panel" hidden', $response->getContent());
+        // Le texte tapé dans la recherche ne part jamais dans une adresse : le champ n'a pas d'attribut name.
+        $this->assertMatchesRegularExpression('/<input id="pkSearchField" type="search"(?![^>]*\sname=)[^>]*>/', $response->getContent());
+        // Aucun style ni script en ligne dans la vue : tout vit dans public/css et public/js.
+        foreach (glob(resource_path('views/pages/partials/home-*.blade.php')) + [999 => resource_path('views/pages/home.blade.php')] as $file) {
+            $this->assertStringNotContainsString('<style', file_get_contents($file), basename($file));
+            $this->assertLessThanOrEqual(200, count(file($file)), basename($file));
+        }
+        // Un seul bouton plein sur le premier écran.
+        $this->assertSame(1, substr_count($response->getContent(), 'class="ph-btn"'));
     }
 
     public function test_homepage_does_not_promote_expired_or_nonpublic_ads_or_inactive_owners(): void
@@ -223,9 +233,9 @@ class PublicHomepageTest extends TestCase
         $this->assertSame('ATELIER CYBER NOVA', $valid->fresh()->name);
     }
 
-    public function test_three_complete_profiles_with_realizations_can_be_featured_without_an_offer_or_an_invented_badge(): void
+    public function test_four_complete_profiles_with_realizations_can_be_featured_without_an_offer_or_an_invented_badge(): void
     {
-        $providers = collect(range(1, 4))->map(function () {
+        $providers = collect(range(1, 5))->map(function () {
             $provider = $this->createShowcaseProvider([
                 'profession' => 'Réparateur de machines anciennes',
                 'bio' => str_repeat('é', 40),
@@ -241,8 +251,9 @@ class PublicHomepageTest extends TestCase
 
         $response = $this->get(route('homepage'))->assertOk()
             ->assertViewHas('featuredPros', fn ($profiles) => $profiles->modelKeys() === [
-                $verified->id, $providers[0]->id, $providers[1]->id,
+                $verified->id, $providers[0]->id, $providers[1]->id, $providers[2]->id,
             ]);
+        $this->assertSame(1, substr_count($response->getContent(), 'Profil vérifié</span>'));
 
         $this->assertFalse($response->viewData('featuredPros')[1]->identity_verified);
         $this->assertSame(0, $response->viewData('featuredPros')[1]->verified_reviews_count);

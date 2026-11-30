@@ -1,10 +1,13 @@
 @if($latestAds->isNotEmpty())
-<section class="section home-latest-ads" id="publications" aria-labelledby="home-publications-title">
-    <div class="container">
-        <div class="section-head">
-            <span class="section-pill">La communauté</span>
-            <h2 class="section-title" id="home-publications-title">Découvrez les annonces des membres</h2>
-            <p class="section-desc">Des services proposés et des besoins à concrétiser. Une publication vous intéresse ? Échangez avec son auteur.</p>
+<section class="ph-block home-latest-ads" id="publications" aria-labelledby="home-publications-title">
+    <div class="ph-wrap">
+        <div class="ph-head">
+            <div>
+                <p class="ph-eyebrow">La communauté</p>
+                <h2 class="ph-title" id="home-publications-title">Découvrez les annonces des membres</h2>
+                <p class="ph-intro">Des services proposés et des besoins à concrétiser. Échangez directement avec leur auteur.</p>
+            </div>
+            <a class="ph-more" href="{{ url('/ads') }}">Voir toutes les annonces <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </div>
         <div class="home-recent-grid">
             @foreach($latestAds as $ad)
@@ -38,7 +41,7 @@
             </article>
             @endforeach
         </div>
-        <p class="home-publication-note"><i class="fas fa-comments" aria-hidden="true"></i> Connectez-vous ou créez un compte gratuitement pour contacter les auteurs dans la messagerie.</p>
+        <p class="ph-note"><i class="fas fa-comments" aria-hidden="true"></i>Connectez-vous ou créez un compte gratuitement pour contacter les auteurs dans la messagerie.</p>
     </div>
 </section>
 @endif

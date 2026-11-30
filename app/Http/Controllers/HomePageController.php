@@ -6,12 +6,15 @@ use App\Models\Ad;
 use App\Models\Review;
 use App\Models\ServiceOrder;
 use App\Support\PublicHomepageSelection;
+use App\Support\ServiceSituationCatalog;
+use App\Support\TerritoryResolver;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 
 class HomePageController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         if (Auth::check()) {
             return redirect()->route('feed');
@@ -76,6 +79,47 @@ class HomePageController extends Controller
             'featuredPros' => $featuredPros,
             'verifiedReviews' => $verifiedReviews,
             'categoriesWithSubs' => $categoriesWithSubs,
-        ]);
+        ] + $this->problemPicker($request, $serviceCategories, $featuredPros->isNotEmpty()));
+    }
+
+    /**
+     * Tuiles « Quel est votre problème ? » et index de la recherche du premier écran.
+     * Mêmes situations que l'accueil connecté : elles ouvrent le parcours guidé /demande.
+     */
+    private function problemPicker(Request $request, array $serviceCategories, bool $hasProviders): array
+    {
+        try {
+            $territory = app(TerritoryResolver::class)->forUser(null, (array) ($request->attributes->get('user_geo') ?? []));
+            $catalog = app(ServiceSituationCatalog::class);
+            $tiles = $catalog->tiles($territory);
+            $situations = $catalog->searchIndex($territory);
+        } catch (\Throwable $exception) {
+            report($exception);
+            $tiles = [];
+            $situations = [];
+        }
+
+        $trades = [];
+        foreach ($serviceCategories as $parent => $data) {
+            foreach ((array) ($data['subcategories'] ?? []) as $subcategory) {
+                $trades[] = [
+                    'label' => (string) $subcategory,
+                    'parent' => (string) $parent,
+                    'url' => route('demand.create', ['category' => $parent, 'subcategory' => $subcategory]),
+                ];
+            }
+        }
+
+        return [
+            'situationTiles' => array_values($tiles),
+            'searchConfig' => [
+                'situations' => $situations,
+                'trades' => $trades,
+                'providersUrl' => $hasProviders ? route('feed.professionals') : null,
+                'providersLabel' => 'Voir les prestataires',
+                'fallbackUrl' => route('demand.create'),
+                'fallbackLabel' => 'Je ne trouve pas : décrire mon besoin',
+            ],
+        ];
     }
 }
