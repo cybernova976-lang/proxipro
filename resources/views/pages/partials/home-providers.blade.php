@@ -14,13 +14,15 @@
             @php $proName = $pro->company_name ?: $pro->name; @endphp
             <a href="{{ route('profile.public', $pro->id) }}" class="ph-pro">
                 <div class="ph-pro__ph">
+                    <span class="ph-pro__avatar">
+                        <img src="{{ storage_url($pro->avatar) }}" alt="" width="148" height="148" loading="lazy" decoding="async" data-provider-photo>
+                        <span class="ph-pro__initial" data-provider-photo-fallback aria-hidden="true" hidden>{{ Str::upper(Str::substr($proName, 0, 1)) }}</span>
+                    </span>
+                </div>
+                <div class="ph-pro__bd">
                     @if($pro->identity_verified)
                         <span class="ph-badge"><i class="fas fa-shield-halved" aria-hidden="true"></i>Profil vérifié</span>
                     @endif
-                    <img src="{{ storage_url($pro->avatar) }}" alt="" width="320" height="200" loading="lazy" decoding="async" data-provider-photo>
-                    <span class="ph-pro__initial" data-provider-photo-fallback aria-hidden="true" hidden>{{ Str::upper(Str::substr($proName, 0, 1)) }}</span>
-                </div>
-                <div class="ph-pro__bd">
                     <h3 class="ph-pro__name">{{ $proName }}</h3>
                     <p class="ph-pro__job">{{ $pro->profession }}</p>
                     <p class="ph-pro__city"><i class="fas fa-location-dot" aria-hidden="true"></i>{{ $pro->city }}{{ $pro->country ? ' · '.$pro->country : '' }}</p>

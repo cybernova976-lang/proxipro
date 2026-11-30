@@ -139,12 +139,14 @@
 .ph-pros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
 .ph-pro { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--ph-line); border-radius: 18px; background: #fff; box-shadow: 0 3px 12px rgba(20, 33, 61, .04); }
 .ph-pro:hover { border-color: #b1aaf2; box-shadow: 0 6px 18px rgba(20, 33, 61, .07); }
-.ph-pro__ph { position: relative; flex: none; height: 200px; overflow: hidden; background: linear-gradient(160deg, var(--ph-100), var(--ph-200)); }
-.ph-pro__ph img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
-.ph-pro__ph img[hidden] { display: none; }
-.ph-pro__initial { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ph-700); font-size: 64px; font-weight: 800; }
+.ph-pro__ph { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 188px; background: linear-gradient(160deg, var(--ph-100), var(--ph-200)); }
+/* Photo ou logo du membre, toujours carré et entier : jamais recadré dans un cadre large. */
+.ph-pro__avatar { position: relative; flex: none; width: 148px; height: 148px; overflow: hidden; border: 4px solid #fff; border-radius: 24px; background: #fff; box-shadow: 0 8px 22px rgba(49, 46, 129, .18); }
+.ph-pro__avatar img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.ph-pro__avatar img[hidden] { display: none; }
+.ph-pro__initial { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ph-50); color: var(--ph-700); font-size: 56px; font-weight: 800; }
 .ph-pro__initial[hidden] { display: none; }
-.ph-badge { position: absolute; z-index: 1; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #fff; color: var(--ph-ok); font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(15, 23, 42, .10); }
+.ph-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 4px 10px; border-radius: 999px; background: #e9f6f3; color: var(--ph-ok); font-size: 12px; font-weight: 700; }
 .ph-pro__bd { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 16px 18px 18px; }
 .ph-pro__name { font-size: 17px; font-weight: 800; letter-spacing: -.2px; line-height: 1.3; color: var(--ph-ink); overflow-wrap: anywhere; }
 .ph-pro__job { margin: 3px 0 10px; font-size: 14px; font-weight: 500; color: var(--ph-text); }
@@ -274,9 +276,9 @@ html.pwa-install-available #scrollTopBtn { bottom: calc(84px + env(safe-area-ins
     .ph-pros { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .ph-pro { display: grid; grid-template-columns: 112px minmax(0, 1fr); }
     .ph-pro__ph { height: 100%; min-height: 150px; }
-    .ph-pro__initial { font-size: 40px; }
-    .ph-badge { top: 8px; left: 8px; padding: 6px; gap: 0; font-size: 0; }
-    .ph-badge i { font-size: 13px; }
+    .ph-pro__avatar { width: 84px; height: 84px; border-width: 3px; border-radius: 18px; }
+    .ph-pro__initial { font-size: 34px; }
+    .ph-badge { margin-bottom: 6px; padding: 3px 9px; font-size: 11.5px; }
     .ph-pro__bd { padding: 14px; }
     .ph-pro__name { font-size: 15.5px; }
     .ph-pro__bio { display: none; }
