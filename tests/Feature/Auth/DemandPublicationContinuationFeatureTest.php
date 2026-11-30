@@ -88,9 +88,12 @@ class DemandPublicationContinuationFeatureTest extends TestCase
         Socialite::shouldReceive('driver')->once()->with('google')->andReturn($driver);
 
         $this->get(route('login', ['continue' => 'demand']));
+        // Un nouveau compte Google accepte d'abord les conditions, puis reprend sa demande.
         $this->get(route('social.callback', ['provider' => 'google']))
-            ->assertRedirect(route('demand.create', ['resume' => 1]))
+            ->assertRedirect(route('terms.accept.show'))
             ->assertSessionMissing(DemandPublicationContinuation::SESSION_KEY);
+        $this->post(route('terms.accept.store'), ['accept' => '1'])
+            ->assertRedirect(route('demand.create', ['resume' => 1]));
         $this->assertAuthenticated();
         $this->assertDatabaseCount('ads', 0);
     }

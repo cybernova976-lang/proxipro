@@ -163,9 +163,12 @@ class AdminUserProfile
         $acceptance = $user->accepted_terms_version_id
             ? TermsAcceptance::with('version')->where('user_id', $user->id)->where('terms_version_id', $user->accepted_terms_version_id)->first()
             : null;
-        $rows[] = $acceptance
-            ? ['label' => 'Conditions d’utilisation', 'value' => 'Version '.($acceptance->version?->version ?? $user->accepted_terms_version_id).' acceptée le '.$acceptance->accepted_at->format('d/m/Y')]
-            : ['label' => 'Conditions d’utilisation', 'value' => 'Aucune acceptation enregistrée'];
+        $rows[] = match (true) {
+            (bool) $acceptance => ['label' => 'Conditions d’utilisation', 'value' => 'Version '.($acceptance->version?->version ?? $user->accepted_terms_version_id).' acceptée le '.$acceptance->accepted_at->format('d/m/Y')],
+            // Sans version publiée : le texte accepté est désigné par sa date de mise à jour.
+            $user->terms_accepted_at !== null => ['label' => 'Conditions d’utilisation', 'value' => 'Texte du '.($user->terms_accepted_version ?: '—').' accepté le '.$user->terms_accepted_at->format('d/m/Y')],
+            default => ['label' => 'Conditions d’utilisation', 'value' => 'Aucune acceptation enregistrée'],
+        };
         if ($user->pro_terms_accepted_at) {
             $rows[] = ['label' => 'Conditions professionnelles', 'value' => 'Version '.($user->pro_terms_version ?: '—').' acceptée le '.$user->pro_terms_accepted_at->format('d/m/Y')];
         }

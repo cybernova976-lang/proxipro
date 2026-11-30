@@ -5,13 +5,24 @@ namespace App\Http\Controllers;
 use App\Models\TermsVersion;
 use Illuminate\Http\Request;
 
-/** Page où un membre lit le résumé d'une nouvelle version des conditions et l'accepte. */
+/**
+ * Page où un membre accepte les conditions : la fin d'une inscription avec Google,
+ * ou une nouvelle version publiée par l'administrateur.
+ */
 class TermsAcceptanceController extends Controller
 {
+    /** Message et fenêtre d'accueil de l'inscription avec Google, montrés une fois les conditions acceptées. */
+    public const AFTER_ACCEPTANCE_KEY = 'terms.after_acceptance';
+
     public function show(Request $request)
     {
+        $user = $request->user();
+        if ($user->needsInitialTermsAcceptance()) {
+            return view('legal.accept-terms-initial', ['email' => $user->email]);
+        }
+
         $version = TermsVersion::current();
-        if (! $version || TermsVersion::isPaused() || $request->user()->hasAcceptedTerms($version)) {
+        if (! $version || TermsVersion::isPaused() || $user->hasAcceptedTerms($version)) {
             return redirect()->intended(route('feed'));
         }
 
@@ -23,8 +34,9 @@ class TermsAcceptanceController extends Controller
 
     public function store(Request $request)
     {
-        $version = TermsVersion::current();
-        if (! $version) {
+        $user = $request->user();
+        $initial = $user->needsInitialTermsAcceptance();
+        if (! $initial && ! TermsVersion::current()) {
             return redirect()->route('feed');
         }
 
@@ -33,9 +45,20 @@ class TermsAcceptanceController extends Controller
             ['accept.accepted' => 'Cochez la case pour accepter les conditions.']
         );
 
-        $request->user()->acceptTerms($version, $request->ip(), 'prompt');
+        if (! $initial) {
+            $user->acceptTerms(TermsVersion::current(), $request->ip(), 'prompt');
+
+            return redirect()->intended(route('feed'))
+                ->with('info', 'Merci : vous avez accepté les conditions d’utilisation.');
+        }
+
+        $user->acceptCurrentTerms($request->ip(), 'google');
+        $after = (array) $request->session()->pull(self::AFTER_ACCEPTANCE_KEY, []);
+        if (! empty($after['welcome'])) {
+            $request->session()->flash('show_provider_welcome', true);
+        }
 
         return redirect()->intended(route('feed'))
-            ->with('info', 'Merci : vous avez accepté les conditions d’utilisation.');
+            ->with('success', $after['success'] ?? 'Merci : vous avez accepté les conditions d’utilisation.');
     }
 }

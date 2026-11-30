@@ -203,6 +203,7 @@ class User extends Authenticatable
             'identity_verified' => 'boolean',
             'identity_verified_at' => 'datetime',
             'pro_terms_accepted_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
             'is_active' => 'boolean',
             'email_notifications' => 'boolean',
             'profile_public' => 'boolean',
@@ -695,7 +696,45 @@ class User extends Authenticatable
             ['user_id' => $this->id, 'terms_version_id' => $version->id],
             ['accepted_at' => now(), 'ip' => $ip, 'source' => $source]
         );
-        $this->forceFill(['accepted_terms_version_id' => $version->id])->saveQuietly();
+        $this->forceFill([
+            'accepted_terms_version_id' => $version->id,
+            'terms_accepted_at' => now(),
+            'terms_accepted_version' => $version->version,
+            'terms_accepted_ip' => $ip,
+        ])->saveQuietly();
+    }
+
+    /**
+     * Acceptation des conditions en vigueur : la version publiée par l'administrateur
+     * s'il y en a une, sinon le texte daté de la page des conditions. La preuve est
+     * enregistrée dans les deux cas.
+     */
+    public function acceptCurrentTerms(?string $ip, string $source): void
+    {
+        if ($version = TermsVersion::current()) {
+            $this->acceptTerms($version, $ip, $source);
+
+            return;
+        }
+
+        $this->forceFill([
+            'terms_accepted_at' => now(),
+            'terms_accepted_version' => mb_substr((string) config('legal.terms_updated'), 0, 32),
+            'terms_accepted_ip' => $ip,
+        ])->saveQuietly();
+    }
+
+    /**
+     * Un compte ouvert avec Google n'a coché aucune case : il doit accepter les
+     * conditions une première fois avant d'utiliser le site. Ce n'est pas une
+     * nouvelle version, c'est la fin de l'inscription : ni la date d'entrée en
+     * vigueur ni la suspension décidée par l'administrateur ne s'y appliquent.
+     */
+    public function needsInitialTermsAcceptance(): bool
+    {
+        return $this->isOAuthUser()
+            && $this->terms_accepted_at === null
+            && $this->accepted_terms_version_id === null;
     }
 
     public function ads()

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\TermsAcceptanceController;
 use App\Models\BlockedEmail;
 use App\Models\User;
 use App\Support\UserLoginHistory;
@@ -102,9 +103,8 @@ class SocialAuthController extends Controller
                 $user->save();
 
                 $this->loginWithGoogle($user);
-                session()->flash('show_provider_welcome', true);
 
-                return redirect()->to(\App\Support\DemandPublicationContinuation::destination(request()))->with('success', 'Votre compte a été réactivé et connecté via '.ucfirst($provider).' !');
+                return $this->continueAfterLogin($user, 'Votre compte a été réactivé et connecté via '.ucfirst($provider).' !', true);
             }
 
             // ── 4. Utilisateur existant actif ──
@@ -128,7 +128,7 @@ class SocialAuthController extends Controller
 
                 $this->loginWithGoogle($user);
 
-                return redirect()->to(\App\Support\DemandPublicationContinuation::destination(request()))->with('success', 'Connexion réussie via '.ucfirst($provider).' !');
+                return $this->continueAfterLogin($user, 'Connexion réussie via '.ucfirst($provider).' !', false);
             }
 
             // ── 5. Nouvel utilisateur → Création du compte ──
@@ -148,13 +148,10 @@ class SocialAuthController extends Controller
             $user->role = 'user';
             $user->save();
 
-            // Marquer comme nouvel utilisateur OAuth pour afficher le modal de bienvenue
-            session()->flash('show_provider_welcome', true);
-
-            // Connecter l'utilisateur
+            // Connecter l'utilisateur, puis lui faire accepter les conditions (aucune case cochée chez Google).
             $this->loginWithGoogle($user);
 
-            return redirect()->to(\App\Support\DemandPublicationContinuation::destination(request()))->with('success', 'Bienvenue ! Votre compte a été créé via '.ucfirst($provider).'.');
+            return $this->continueAfterLogin($user, 'Bienvenue ! Votre compte a été créé via '.ucfirst($provider).'.', true);
 
         } catch (\Laravel\Socialite\Two\InvalidStateException $e) {
             \Log::warning('Social auth invalid state (user may have used back button): '.$e->getMessage());
@@ -174,6 +171,29 @@ class SocialAuthController extends Controller
     {
         Auth::login($user, false);
         UserLoginHistory::record($user, 'google');
+    }
+
+    /**
+     * Reprend là où le membre allait. Un compte Google qui n'a jamais accepté les
+     * conditions passe d'abord par la page d'acceptation : le message et la fenêtre
+     * d'accueil attendent qu'il ait accepté.
+     */
+    private function continueAfterLogin(User $user, string $message, bool $welcome)
+    {
+        $destination = \App\Support\DemandPublicationContinuation::destination(request());
+
+        if ($user->needsInitialTermsAcceptance()) {
+            session()->put('url.intended', $destination);
+            session()->put(TermsAcceptanceController::AFTER_ACCEPTANCE_KEY, ['success' => $message, 'welcome' => $welcome]);
+
+            return redirect()->route('terms.accept.show');
+        }
+
+        if ($welcome) {
+            session()->flash('show_provider_welcome', true);
+        }
+
+        return redirect()->to($destination)->with('success', $message);
     }
 
     /**

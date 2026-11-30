@@ -125,7 +125,10 @@ class AdContactContinuationFeatureTest extends TestCase
         $driver->shouldReceive('user')->once()->andReturn($socialUser);
         Socialite::shouldReceive('driver')->once()->with('google')->andReturn($driver);
         $this->get(route('login', ['continue' => 'ad', 'ad' => $ad->id]))->assertOk();
+        // Un nouveau compte Google accepte d'abord les conditions, puis revient au bloc de contact.
         $this->get(route('social.callback', ['provider' => 'google']))
+            ->assertRedirect(route('terms.accept.show'));
+        $this->post(route('terms.accept.store'), ['accept' => '1'])
             ->assertRedirect(route('ads.show', $ad).'#ad-contact-author');
         $this->assertDatabaseCount('messages', 0);
     }

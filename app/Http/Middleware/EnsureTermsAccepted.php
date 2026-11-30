@@ -13,6 +13,9 @@ use Symfony\Component\HttpFoundation\Response;
  * proposée une fois par session ; à partir de cette date, elle est obligatoire
  * pour continuer. Sans version publiée, ou si l'administrateur a suspendu la
  * demande, rien n'est demandé.
+ *
+ * Exception : un compte ouvert avec Google, qui n'a jamais rien accepté, doit
+ * le faire avant toute autre page, même sans version publiée (fin de l'inscription).
  */
 class EnsureTermsAccepted
 {
@@ -24,6 +27,21 @@ class EnsureTermsAccepted
         $user = $request->user();
         if (! $user || $request->routeIs(...self::OPEN_ROUTES)) {
             return $next($request);
+        }
+
+        if ($user->needsInitialTermsAcceptance()) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'message' => 'Acceptez les conditions d’utilisation pour continuer.',
+                    'reason' => 'terms_required',
+                    'accept_url' => route('terms.accept.show'),
+                ], 409)->header('Cache-Control', 'no-store');
+            }
+            if ($request->isMethod('get')) {
+                $request->session()->put('url.intended', $request->fullUrl());
+            }
+
+            return redirect()->route('terms.accept.show');
         }
 
         $version = TermsVersion::current();

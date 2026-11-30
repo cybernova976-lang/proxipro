@@ -28,6 +28,7 @@
                     </svg>
                     Continuer avec Google
                 </a>
+                @include('auth.partials.google-terms-notice')
             </div>
 
             <!-- Séparateur -->

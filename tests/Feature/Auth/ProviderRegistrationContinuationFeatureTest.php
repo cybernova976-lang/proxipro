@@ -171,10 +171,13 @@ class ProviderRegistrationContinuationFeatureTest extends TestCase
         Socialite::shouldReceive('driver')->once()->with('google')->andReturn($driver);
 
         $this->get(route('register', ['continue' => 'provider']))->assertOk();
+        // Un nouveau compte Google accepte d'abord les conditions, puis reprend son parcours.
         $this->get(route('social.callback', ['provider' => 'google']))
-            ->assertRedirect(route('service-provider.start'))
+            ->assertRedirect(route('terms.accept.show'))
             ->assertSessionMissing(DemandPublicationContinuation::PROVIDER_SESSION_KEY)
             ->assertSessionMissing(DemandPublicationContinuation::SESSION_KEY);
+        $this->post(route('terms.accept.store'), ['accept' => '1'])
+            ->assertRedirect(route('service-provider.start'));
         $this->assertAuthenticated();
         $this->assertFalse((bool) User::where('email', 'social.provider.continuation@example.test')->firstOrFail()->is_service_provider);
     }

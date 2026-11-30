@@ -118,7 +118,8 @@ class AdminUserProfileFactsTest extends TestCase
 
     public function test_only_the_three_most_recent_successful_logins_appear_on_the_members_admin_profile(): void
     {
-        $member = User::factory()->create();
+        // Inscrit par e-mail, conditions acceptées : la connexion Google ne les redemande pas.
+        $member = User::factory()->create(['terms_accepted_at' => now()]);
         $otherMember = User::factory()->create();
         $start = Carbon::parse('2026-11-27 08:07:15', 'UTC');
         $profileUrl = route('admin.users.show', $member->id);
