@@ -236,6 +236,9 @@
         .search-field {
             min-width: 100%;
         }
+        /* Les deux onglets tiennent côte à côte, chacun sur une ligne. */
+        .tabs-container { display: flex; width: 100%; }
+        .tab-btn { flex: 1; padding: 12px 10px; font-size: .9rem; text-align: center; white-space: nowrap; }
     }
 </style>
 @endpush

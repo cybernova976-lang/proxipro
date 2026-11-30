@@ -13,7 +13,7 @@
 
     @if($pkParent)
         <p class="pk-adjust__line">Cet avoir corrige la facture
-            <a href="{{ route('pro.invoices.show', $pkParent->id) }}">{{ $pkParent->invoice_number }}</a>
+            <a href="{{ route('pro.invoices.show', $pkParent->id) }}" class="text-nowrap">{{ $pkParent->invoice_number }}</a>
             du {{ ($pkParent->finalized_at ?? $pkParent->created_at)->format('d/m/Y') }}.
             @if($invoice->credit_reason) Motif : {{ $invoice->credit_reason }}@endif
         </p>
@@ -21,14 +21,14 @@
 
     @foreach($pkDeposits as $pkDeposit)
         <p class="pk-adjust__line">Acompte déjà facturé :
-            <a href="{{ route('pro.invoices.show', $pkDeposit->id) }}">{{ $pkDeposit->invoice_number }}</a>
+            <a href="{{ route('pro.invoices.show', $pkDeposit->id) }}" class="text-nowrap">{{ $pkDeposit->invoice_number }}</a>
             — {{ number_format($pkDeposit->creditableTotal(), 2, ',', ' ') }} € TTC ({{ mb_strtolower($pkDeposit->getStatusLabel()) }}).
         </p>
     @endforeach
 
     @foreach($pkCredits as $pkCredit)
         <p class="pk-adjust__line">Avoir
-            <a href="{{ route('pro.invoices.show', $pkCredit->id) }}">{{ $pkCredit->invoice_number }}</a>
+            <a href="{{ route('pro.invoices.show', $pkCredit->id) }}" class="text-nowrap">{{ $pkCredit->invoice_number }}</a>
             du {{ $pkCredit->finalized_at->format('d/m/Y') }} — {{ number_format($pkCredit->total, 2, ',', ' ') }} € TTC.
             @if($pkCredit->credit_reason) Motif : {{ $pkCredit->credit_reason }}@endif
         </p>

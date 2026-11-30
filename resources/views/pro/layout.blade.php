@@ -27,6 +27,7 @@
     @yield('styles')
     </style>
     @stack('head')
+    <link rel="stylesheet" href="{{ asset('css/mobile-fixes.css') }}?v={{ @filemtime(public_path('css/mobile-fixes.css')) ?: 1 }}">
 </head>
 <body @class(['pro-no-sidebar' => $proNavGroups === []])>
     @include('pro.layout.topbar')

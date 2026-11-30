@@ -161,7 +161,7 @@
 .ph-cat { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 64px; padding: 12px 14px; border: 1px solid var(--ph-line); border-radius: 14px; background: #fff; color: var(--ph-ink) !important; font-size: 14.5px; font-weight: 700; line-height: 1.3; }
 .ph-cat:hover { border-color: var(--ph-500); background: var(--ph-50); }
 .ph-cat__ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--ph-50); color: var(--ph-700); font-size: 16px; }
-.ph-cat > span:last-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ph-cat > span:last-of-type { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .ph-cat > i { flex: none; color: #94a3b8; font-size: 12px; }
 
 /* ---------- Avis de mission ---------- */
@@ -284,7 +284,7 @@ html.pwa-install-available #scrollTopBtn { bottom: calc(84px + env(safe-area-ins
     .ph-pro__bio { display: none; }
     .ph-pro__see { height: 40px; font-size: 13.5px; }
     .ph-cats { gap: 8px; }
-    .ph-cat { min-height: 56px; padding: 10px; gap: 9px; font-size: 13px; }
+    .ph-cat { min-height: 56px; padding: 10px 8px; gap: 8px; font-size: 12.5px; }
     .ph-cat__ic { width: 30px; height: 30px; border-radius: 9px; font-size: 13px; }
     .ph-cat > i { display: none; }
     .ph-review { padding: 18px; }

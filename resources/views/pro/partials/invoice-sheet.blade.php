@@ -76,7 +76,7 @@
 <div class="pk-subject">
     @if($invoice->subject && $invoice->subject !== 'Facture')
     <div class="pk-label">Objet</div>
-    <div class="pk-subject-text">{{ $invoice->subject }}</div>
+    <div class="pk-subject-text">{!! preg_replace('/\b([A-Z]{2,5}(?:-[A-Z0-9]+){2,})\b/', '<span style="white-space: nowrap;">$1</span>', e($invoice->subject)) !!}</div>
     @endif
 </div>
 

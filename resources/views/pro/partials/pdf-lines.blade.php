@@ -19,7 +19,7 @@
     <tbody>
         @foreach((array) $pkItems as $item)
         <tr>
-            <td>{{ $item['description'] ?? '' }}@include('pro.partials.document-line-note')</td>
+            <td>{!! preg_replace('/\b([A-Z]{2,5}(?:-[A-Z0-9]+){2,})\b/', '<span style="white-space: nowrap;">$1</span>', e($item['description'] ?? '')) !!}@include('pro.partials.document-line-note')</td>
             <td class="pk-num">{{ $pkQuantity($item['quantity'] ?? '') }}</td>
             <td class="pk-num">{{ \App\Support\Money::eur($item['unit_price'] ?? 0) }}</td>
             <td class="pk-num pk-line-total">{{ \App\Support\Money::eur($item['total'] ?? ((float) ($item['quantity'] ?? 0) * (float) ($item['unit_price'] ?? 0))) }}</td>

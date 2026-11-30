@@ -6750,6 +6750,7 @@
 @if($pkClientSurface && !request()->routeIs('employment.*'))
     <link rel="stylesheet" href="{{ asset('css/client-space.css') }}?v={{ filemtime(public_path('css/client-space.css')) }}">
 @endif
+    <link rel="stylesheet" href="{{ asset('css/mobile-fixes.css') }}?v={{ @filemtime(public_path('css/mobile-fixes.css')) ?: 1 }}">
 </head>
 <body class="device-{{ $deviceType ?? 'desktop' }}{{ ($isMobile ?? false) ? ' is-mobile' : '' }}{{ ($isTablet ?? false) ? ' is-tablet' : '' }}{{ request()->routeIs('feed.mockup', 'feed.mockup.preview') ? ' feed-mockup-route' : '' }}{{ $pkClientSurface ? ' has-client-space' : '' }}{{ $pkClientSpaceVisible ? ' has-space-menu' : '' }}{{ request()->routeIs('feed') ? ' pk-route-feed' : '' }}">
     {{-- Variables JS pour détection appareil côté client --}}

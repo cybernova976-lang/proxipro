@@ -1,0 +1,33 @@
+/*
+ * Affichage sur téléphone : règles communes aux pages des gabarits principal et prestataire.
+ * Chargé après les styles des gabarits, pour corriger ce qui débordait ou se coupait à 360 px.
+ */
+@media (max-width: 768px) {
+    /* Le gabarit autorisait la coupure « n'importe où » : une cellule ou un bouton rétrécissait
+       jusqu'à couper un mot en deux (« Gére / r »). Un mot ne se coupe plus que s'il ne tient
+       pas seul sur une ligne. */
+    main h1, main h2, main h3, main h4, main p, main a { overflow-wrap: break-word; }
+    /* Les cellules gardent la coupure souple du gabarit (sinon les tableaux sans défilement
+       s'élargissent et sortent de l'écran), sauf dans un tableau qui défile de côté. */
+    main .table-responsive td, main .table-responsive th { overflow-wrap: break-word; }
+
+    /* Un bouton garde la largeur de son libellé au lieu d'être écrasé par ses voisins :
+       c'est la rangée de boutons qui passe à la ligne. Il ne se replie que si son libellé
+       est plus large que l'écran. */
+    main .btn { flex-shrink: 0; max-width: 100%; }
+    main .btn.w-100, main .d-grid > .btn, main .btn-block { flex-shrink: 1; }
+    main .btn-sm { white-space: nowrap; }
+    main .d-flex:has(> .btn):not(.flex-nowrap):not(.flex-column) { flex-wrap: wrap; }
+    main .card-header.d-flex { flex-wrap: wrap; gap: 8px; }
+    main .badge { white-space: nowrap; }
+    main .btn-submit { justify-content: center; }
+}
+
+@media (max-width: 575px) {
+    main .btn-submit { width: 100%; padding: 14px 20px; }
+}
+
+/* Menu du compte : une colonne quand deux ne laissent pas la place au libellé le plus long. */
+@media (max-width: 420px) {
+    .account-nav { grid-template-columns: minmax(0, 1fr) !important; }
+}

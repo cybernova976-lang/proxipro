@@ -943,7 +943,7 @@
                             @endif
                             <button type="submit" class="btn-verify verification-submit-btn" id="submitVerificationBtn" {{ (isset($missingFields) && count($missingFields) > 0) ? 'disabled' : '' }}>
                                 <i class="fas fa-paper-plane"></i>
-                                <span>Envoyer ma demande de vérification</span>
+                                <span>Envoyer ma demande</span>
                             </button>
                         </div>
                     </div>

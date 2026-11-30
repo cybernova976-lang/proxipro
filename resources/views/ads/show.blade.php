@@ -142,7 +142,7 @@
     }
 
     @media (max-width: 576px) {
-        .ad-detail-container { padding: 10px 6px; }
+        .ad-detail-container { padding: 10px 12px; }
         .ad-main-card { border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.08); }
         .ad-image-section { min-height: 210px; }
         .ad-photo-gallery, .ad-image-placeholder { height: 220px; }

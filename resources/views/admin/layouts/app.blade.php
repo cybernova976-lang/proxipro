@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="{{ asset('css/form-validation.css') }}?v=20260902">
     <script defer src="{{ asset('js/form-validation.js') }}?v=20260902"></script>
+    <script defer src="{{ asset('js/admin-tables.js') }}?v={{ @filemtime(public_path('js/admin-tables.js')) ?: 1 }}"></script>
     <style>
         :root {
             --sidebar-width: 250px;
@@ -219,6 +220,7 @@
             display: block;
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/admin-mobile.css') }}?v={{ @filemtime(public_path('css/admin-mobile.css')) ?: 1 }}">
 </head>
 <body class="device-{{ $deviceType ?? 'desktop' }}{{ ($isMobile ?? false) ? ' is-mobile' : '' }}">
     <!-- Sidebar -->

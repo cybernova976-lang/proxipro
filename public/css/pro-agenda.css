@@ -220,3 +220,10 @@
 .today-day { font-weight: 700; color: var(--pro-indigo-700); letter-spacing: -.03em; }
 .quick-action-btn i { color: var(--pro-indigo-500) !important; }
 .quick-action-btn:hover { background: var(--pro-hover); }
+
+/* Téléphone : montants et références jamais coupés, libellés des compteurs sur une ligne quand c'est possible. */
+.timeline-amount, .agenda-stat-value { white-space: nowrap; }
+@media (max-width: 640px) {
+    .agenda-stat-card { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+    .agenda-stat-label { display: block; line-height: 1.35; }
+}

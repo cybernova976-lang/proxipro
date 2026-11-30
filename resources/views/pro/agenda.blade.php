@@ -124,7 +124,7 @@
                                                         <i class="fas fa-handshake me-1"></i>Interaction
                                                     @endif
                                                 </span>
-                                                <h6 class="timeline-title mt-2 mb-1">{{ $event['title'] }}</h6>
+                                                <h6 class="timeline-title mt-2 mb-1">{!! preg_replace('/\b([A-Z]{2,5}(?:-[A-Z0-9]+){2,})\b/', '<span style="white-space: nowrap;">$1</span>', e($event['title'])) !!}</h6>
                                                 <span class="timeline-client">
                                                     <i class="fas fa-user me-1"></i>{{ $event['client'] }}
                                                 </span>

@@ -295,7 +295,11 @@
 @media (max-width: 575.98px) {
     .usage-kpi-grid, .demand-funnel-grid, .business-grid { grid-template-columns:1fr; }
     .usage-kpi { padding:15px; }
-    .usage-bars { height:210px; }
+    /* Les 30 jours tiennent dans l'écran : barres plus fines, une date sur cinq. */
+    .usage-bars { height:210px; gap:2px; overflow-x:hidden; padding-inline:12px; }
+    .usage-bar-day { min-width:0; flex:1 1 0; }
+    .usage-bar-day small { visibility:hidden; }
+    .usage-bar-day:nth-child(5n+1) small { visibility:visible; }
     .usage-bar-stack { height:170px; }
 }
 </style>

@@ -682,8 +682,15 @@
             grid-template-columns: 1fr;
         }
         
+        /* Deux colonnes comme à la création : à trois, la dernière sortait de l'écran. */
         .category-grid {
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            width: 100%;
+        }
+
+        .subcategory-grid {
+            grid-template-columns: minmax(0, 1fr);
         }
         
         .form-actions {

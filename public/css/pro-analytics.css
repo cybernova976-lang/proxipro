@@ -117,3 +117,12 @@
 .analytics-chart { position: relative; width: 100%; }
 .analytics-chart:has(canvas:not([hidden])) { height: 220px; }
 .analytics-chart--tall:has(canvas:not([hidden])) { height: 280px; }
+
+/* Téléphone : un montant ne se sépare jamais de son unité (« 0,00 » puis « € » à la ligne).
+   Le pictogramme passe au-dessus pour laisser toute la largeur de la carte au chiffre. */
+.kpi-value, .mini-stat-value { white-space: nowrap; }
+@media (max-width: 640px) {
+    .analytics-kpi-card { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+    .kpi-content { min-width: 0; width: 100%; }
+    .kpi-value { font-size: 1.25rem; }
+}

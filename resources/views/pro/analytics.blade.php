@@ -66,7 +66,7 @@
                 </div>
                 <div class="kpi-content">
                     <span class="kpi-value">{{ $stats['average_rating'] }}<small>/5</small></span>
-                    <span class="kpi-label">Note moyenne ({{ $stats['reviews_count'] }} avis)</span>
+                    <span class="kpi-label">Note moyenne ({{ $stats['reviews_count'] }}&nbsp;avis)</span>
                 </div>
             </div>
         </div>

@@ -362,7 +362,7 @@ class VerificationPaymentFlowTest extends TestCase
         $response->assertOk();
         $response->assertSee('Publier');
         $response->assertSee('La vérification de profil est');
-        $response->assertSee('Envoyer ma demande de vérification');
+        $response->assertSee('Envoyer ma demande');
         $response->assertDontSee('5,00 €');
         $response->assertDontSee('paiement sécurisé');
         $response->assertDontSee('Continuer vers le paiement');

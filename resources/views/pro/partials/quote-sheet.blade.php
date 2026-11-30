@@ -63,7 +63,7 @@
 
 <div class="pk-subject">
     <div class="pk-label">Objet</div>
-    <div class="pk-subject-text">{{ $quote->subject }}</div>
+    <div class="pk-subject-text">{!! preg_replace('/\b([A-Z]{2,5}(?:-[A-Z0-9]+){2,})\b/', '<span style="white-space: nowrap;">$1</span>', e($quote->subject)) !!}</div>
 </div>
 
 @include('pro.partials.pdf-lines', ['pkItems' => $quote->items, 'pkFirstColumn' => 'Description'])
