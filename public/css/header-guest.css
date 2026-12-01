@@ -1,16 +1,24 @@
 /*
- * En-tête du gabarit principal vu par un visiteur non connecté : « Connexion » et
- * « Créer un compte » côte à côte, à droite. Mêmes boutons que l'en-tête de l'accueil
- * (public-home.css). Tout est préfixé pk-guest-.
+ * En-tête vu par un visiteur non connecté (accueil public et gabarit principal) :
+ * un seul bouton « S'identifier », qui ouvre Connexion et Inscription.
+ * Vue : partials/guest-identify. Tout est préfixé pk-ident.
  */
-.pk-guest-auth { display: flex; align-items: center; gap: 10px; grid-column: 3; justify-self: end; margin-left: auto; }
-.pk-guest-auth__btn { display: inline-flex; align-items: center; justify-content: center; height: 42px; padding: 0 18px; border: 1.5px solid #4f46e5; border-radius: 11px; background: #fff; color: #4338ca; font-size: 14.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.pk-guest-auth__btn:hover { background: #eef2ff; color: #4338ca; }
-.pk-guest-auth__btn:focus-visible { outline: 3px solid #6366f1; outline-offset: 3px; }
-.pk-guest-auth__btn--soft { border-color: #e0e7ff; background: #eef2ff; }
-.pk-guest-auth__btn--soft:hover { border-color: #c7d2fe; background: #e0e7ff; }
+.pk-ident { position: relative; flex: none; grid-column: 3; justify-self: end; margin-left: auto; }
+.pk-ident .pk-ident__toggle { display: inline-flex; align-items: center; justify-content: center; height: 42px; padding: 0 18px; border: 1.5px solid #4f46e5; border-radius: 11px; background: #fff; color: #4338ca; font-size: 14.5px; font-weight: 700; white-space: nowrap; list-style: none; cursor: pointer; user-select: none; }
+.pk-ident .pk-ident__toggle::-webkit-details-marker { display: none; }
+.pk-ident .pk-ident__toggle::marker { content: ''; }
+.pk-ident .pk-ident__toggle:hover, .pk-ident[open] .pk-ident__toggle { background: #eef2ff; }
+.pk-ident .pk-ident__toggle:focus-visible, .pk-ident .pk-ident__btn:focus-visible { outline: 3px solid #6366f1; outline-offset: 3px; }
+
+.pk-ident__menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 1050; display: grid; gap: 8px; width: 220px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; box-shadow: 0 16px 38px rgba(15, 23, 42, .16); }
+.pk-ident .pk-ident__btn { display: flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border: 1.5px solid #4f46e5; border-radius: 11px; background: #fff; color: #4338ca; font-size: 14.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.pk-ident .pk-ident__btn:hover { background: #eef2ff; color: #4338ca; }
+.pk-ident .pk-ident__btn--soft { border-color: #e0e7ff; background: #eef2ff; }
+.pk-ident .pk-ident__btn--soft:hover { border-color: #c7d2fe; background: #e0e7ff; }
+
+/* Le nom reste écrit à côté du logo sur téléphone : un visiteur n'a que ce bouton dans l'en-tête. */
+.header-modern .navbar-brand-modern .brand-text.brand-text--guest { display: inline !important; }
 
 @media (max-width: 640px) {
-    .pk-guest-auth { gap: clamp(4px, 1.7vw, 8px); }
-    .pk-guest-auth__btn { height: 38px; padding: 0 clamp(6px, 2.6vw, 11px); font-size: clamp(12px, 3.6vw, 13.5px); }
+    .pk-ident .pk-ident__toggle { height: 38px; padding: 0 clamp(9px, 3.2vw, 14px); font-size: clamp(12.5px, 3.7vw, 13.5px); }
 }

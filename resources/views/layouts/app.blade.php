@@ -6753,6 +6753,7 @@
     <link rel="stylesheet" href="{{ asset('css/mobile-fixes.css') }}?v={{ @filemtime(public_path('css/mobile-fixes.css')) ?: 1 }}">
     @guest
     <link rel="stylesheet" href="{{ asset('css/header-guest.css') }}?v={{ @filemtime(public_path('css/header-guest.css')) ?: 1 }}">
+    <script defer src="{{ asset('js/guest-identify.js') }}?v={{ @filemtime(public_path('js/guest-identify.js')) ?: 1 }}"></script>
     @endguest
 </head>
 <body class="device-{{ $deviceType ?? 'desktop' }}{{ ($isMobile ?? false) ? ' is-mobile' : '' }}{{ ($isTablet ?? false) ? ' is-tablet' : '' }}{{ request()->routeIs('feed.mockup', 'feed.mockup.preview') ? ' feed-mockup-route' : '' }}{{ $pkClientSurface ? ' has-client-space' : '' }}{{ $pkClientSpaceVisible ? ' has-space-menu' : '' }}{{ request()->routeIs('feed') ? ' pk-route-feed' : '' }}">
@@ -6777,7 +6778,7 @@
                             <div class="brand-logo prokejem-logo-shell">
                                 <x-brand-mark :size="38" />
                             </div>
-                            <span class="brand-text d-none d-sm-inline">{{ config('app.name', 'Prokejem') }}</span>
+                            <span class="brand-text {{ Auth::check() ? 'd-none d-sm-inline' : 'brand-text--guest' }}">{{ config('app.name', 'Prokejem') }}</span>
                         </a>
                         @auth
                         <a href="{{ route('feed') }}" class="header-home-link d-lg-none">
@@ -7075,11 +7076,7 @@
                         </div>
                     </div>
                     @else
-                    {{-- Visiteur : les deux accès au compte, côte à côte (styles : public/css/header-guest.css). --}}
-                    <div class="pk-guest-auth" data-guest-auth>
-                        <a href="{{ route('login') }}" class="pk-guest-auth__btn">Connexion</a>
-                        <a href="{{ route('register') }}" class="pk-guest-auth__btn pk-guest-auth__btn--soft">Créer un compte</a>
-                    </div>
+                    @include('partials.guest-identify')
                     @endauth
                 </div>
             </div>

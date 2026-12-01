@@ -228,18 +228,31 @@
     const iosDevice = /iphone|ipad|ipod/i.test(window.navigator.userAgent)
         || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
 
-    if (standalone || !installSurfaceAllowed || installDismissed()) return;
+    if (standalone) return;
+
+    // Boutons permanents « Installer l'application » (pied de page) : toujours proposés quand
+    // l'installation est possible, même si la pastille flottante a été refusée.
+    const installTriggers = document.querySelectorAll('[data-pwa-install-trigger]');
+    const floatingAllowed = installSurfaceAllowed && !installDismissed();
+    if (!floatingAllowed && !installTriggers.length) return;
 
     let deferredInstallPrompt = null;
 
     const showInstallButton = () => {
+        installTriggers.forEach((trigger) => { trigger.hidden = false; });
+        if (!floatingAllowed) return;
         installButton.hidden = false;
         document.documentElement.classList.add('pwa-install-available');
     };
 
-    const hideInstallButton = () => {
+    const hideFloatingButton = () => {
         installButton.hidden = true;
         document.documentElement.classList.remove('pwa-install-available');
+    };
+
+    const hideInstallButton = () => {
+        installTriggers.forEach((trigger) => { trigger.hidden = true; });
+        hideFloatingButton();
     };
 
     const hideIosDialog = () => {
@@ -262,11 +275,10 @@
         } catch (error) {
             // Stockage indisponible (navigation privée) : le bouton disparaît au moins pour cette page.
         }
-        deferredInstallPrompt = null;
-        hideInstallButton();
+        hideFloatingButton();
     });
 
-    installAction.addEventListener('click', async () => {
+    const startInstall = async () => {
         if (deferredInstallPrompt) {
             deferredInstallPrompt.prompt();
             await deferredInstallPrompt.userChoice;
@@ -280,7 +292,10 @@
             document.body.style.overflow = 'hidden';
             iosDialogClose.focus();
         }
-    });
+    };
+
+    installAction.addEventListener('click', startInstall);
+    installTriggers.forEach((trigger) => trigger.addEventListener('click', startInstall));
 
     iosDialogClose.addEventListener('click', hideIosDialog);
     iosDialog.addEventListener('click', (event) => {

@@ -46,8 +46,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="preload" as="image" type="image/webp" media="(min-width: 1025px)" href="{{ asset('images/home/artisan-maison-panorama-1920.webp') }}" imagesrcset="{{ asset('images/home/artisan-maison-panorama-960.webp') }} 960w, {{ asset('images/home/artisan-maison-panorama-1920.webp') }} 1920w" imagesizes="54vw" fetchpriority="high">
     <link rel="stylesheet" href="{{ asset('css/public-home.css') }}?v={{ @filemtime(public_path('css/public-home.css')) ?: 1 }}">
+    <link rel="stylesheet" href="{{ asset('css/header-guest.css') }}?v={{ @filemtime(public_path('css/header-guest.css')) ?: 1 }}">
     <script defer src="{{ asset('js/pk-search.js') }}?v={{ @filemtime(public_path('js/pk-search.js')) ?: 1 }}"></script>
     <script defer src="{{ asset('js/public-home.js') }}?v={{ @filemtime(public_path('js/public-home.js')) ?: 1 }}"></script>
+    <script defer src="{{ asset('js/guest-identify.js') }}?v={{ @filemtime(public_path('js/guest-identify.js')) ?: 1 }}"></script>
 </head>
 <body class="public-home">
 <div class="ph-page">

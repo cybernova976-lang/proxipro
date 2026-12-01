@@ -187,28 +187,16 @@
                         <span class="hidden" id="company-icon">🏢</span>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">SIRET</label>
-                            <input 
-                                name="siret" 
-                                type="text" 
-                                placeholder="12345678901234"
-                                maxlength="14"
-                                value="{{ old('siret') }}"
-                                class="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 placeholder:text-gray-400"
-                            >
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Téléphone</label>
-                            <input 
-                                name="phone" 
-                                type="tel" 
-                                placeholder="01 23 45 67 89"
-                                value="{{ old('phone') }}"
-                                class="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 placeholder:text-gray-400"
-                            >
-                        </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1.5">SIRET</label>
+                        <input 
+                            name="siret" 
+                            type="text" 
+                            placeholder="12345678901234"
+                            maxlength="14"
+                            value="{{ old('siret') }}"
+                            class="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 placeholder:text-gray-400"
+                        >
                     </div>
 
                     {{-- Métier : demandé dès l'inscription, sinon le prestataire n'apparaît sur aucune page Services. --}}
@@ -308,6 +296,23 @@
                             <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                         @enderror
                     </div>
+                </div>
+
+                <div>
+                    <label for="phone" class="block text-sm font-medium text-gray-700 mb-1.5">Téléphone mobile <span class="font-normal text-gray-400">(facultatif)</span></label>
+                    <div class="flex">
+                        <span id="phone-dial" class="inline-flex items-center px-3 text-sm font-medium text-gray-600 bg-gray-50 border border-r-0 border-gray-300 rounded-l-lg whitespace-nowrap" data-dial-codes="{{ json_encode(\App\Support\PhoneNumber::dialCodes()) }}">+{{ \App\Support\PhoneNumber::dialCodes()[$selectedCountry] ?? '' }}</span>
+                        <input
+                            id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="25"
+                            placeholder="Votre numéro" value="{{ old('phone') }}"
+                            class="w-full min-w-0 px-3 py-2.5 text-sm border border-gray-300 rounded-r-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 placeholder:text-gray-400 @error('phone') border-red-400 @enderror"
+                        >
+                    </div>
+                    @error('phone')
+                        <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
+                    @else
+                        <p class="text-xs text-gray-500 mt-1">L'indicatif suit le pays choisi. Ce numéro sert à recevoir un code par SMS si vous oubliez votre mot de passe.</p>
+                    @enderror
                 </div>
 
                 <div>
@@ -702,11 +707,21 @@
             populateRegisterTrades();
         });
 
+        const phoneDial = document.getElementById('phone-dial');
+        const updatePhoneDial = function() {
+            if (!phoneDial) return;
+            let codes = {};
+            try { codes = JSON.parse(phoneDial.dataset.dialCodes || '{}'); } catch (error) { codes = {}; }
+            const code = codes[countrySelect?.value || ''];
+            phoneDial.textContent = code ? '+' + code : '+';
+        };
+
         countrySelect?.addEventListener('change', function() {
             if (citySelect) {
                 citySelect.dataset.selectedCity = '';
             }
             populateRegisterCities();
+            updatePhoneDial();
         });
 
         citySelect?.addEventListener('change', function() {

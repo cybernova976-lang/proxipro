@@ -2,8 +2,7 @@
     <div class="ph-wrap">
         <div class="ph-top__bar">
             <a href="{{ url('/') }}" class="ph-logo">
-                <x-brand-mark variant="wordmark" :size="36" :decorative="false" class="ph-logo__word" />
-                <x-brand-mark :size="32" :decorative="false" class="ph-logo__symbol" />
+                <x-brand-mark variant="wordmark" :size="36" :decorative="false" />
             </a>
             <div class="ph-nav">
                 <a href="{{ url('/ads') }}">Annonces</a>
@@ -11,10 +10,7 @@
                 <a href="#comment-ca-marche">Comment ça marche</a>
                 <a href="{{ route('register', ['continue' => 'provider']) }}">Devenir prestataire</a>
             </div>
-            <div class="ph-top__auth">
-                <a href="{{ route('login') }}" class="ph-btn-out ph-top__login">Connexion</a>
-                <a href="{{ route('register') }}" class="ph-btn-out ph-btn-out--soft ph-top__register">Créer un compte</a>
-            </div>
+            @include('partials.guest-identify')
             <button type="button" class="ph-burger" id="navBurger" aria-label="Ouvrir le menu" aria-controls="mobileMenu" aria-expanded="false">
                 <i class="fas fa-bars" id="burgerIcon" aria-hidden="true"></i>
             </button>

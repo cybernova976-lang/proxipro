@@ -45,6 +45,12 @@ final class PhoneNumber
 
     private const FRENCH_AREA = ['33', '262', '590', '596', '594'];
 
+    /** @return array<string, string> indicatif de chaque pays proposé à l'inscription */
+    public static function dialCodes(): array
+    {
+        return self::DIAL_CODES;
+    }
+
     public static function international(?string $phone, ?string $country): ?string
     {
         $raw = trim((string) $phone);

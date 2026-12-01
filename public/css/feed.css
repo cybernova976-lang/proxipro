@@ -878,6 +878,10 @@
 .pk-discover .pk-intent__field { border-radius: 11px; background: #fff; border-color: #ced9e7; min-height: 50px; font-size: 16px; }
 .pk-discover .pk-intent > .pk-btn { min-height: 50px; border-radius: 11px; padding: 10px 18px; box-shadow: none; }
 .pk-intent__submit-short { display: none; }
+/* Sur ordinateur, la recherche garde une largeur de lecture : elle ne s'étire pas sur toute la ligne. */
+@media (min-width: 600px) {
+  .pk-discover .pk-intent { flex: 0 1 640px; }
+}
 .pk-search-area { display: flex; align-items: center; gap: 10px; min-width: 180px; padding: 4px 14px; border-left: 1px solid var(--pk-rule); font-size: .82rem; }
 .pk-search-area > i { color: var(--pk-600); }
 .pk-search-area > i:last-child { font-size: .6rem; margin-left: auto; }

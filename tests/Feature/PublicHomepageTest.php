@@ -420,21 +420,37 @@ class PublicHomepageTest extends TestCase
         return $ad;
     }
 
-    public function test_a_visitor_finds_create_an_account_right_next_to_login_in_both_headers(): void
+    public function test_a_visitor_has_a_single_identify_button_that_opens_login_and_registration(): void
     {
-        // Accueil : les deux boutons se suivent, et le symbole remplace le logo complet sur téléphone.
-        $this->get('/')->assertOk()
-            ->assertSeeInOrder(['class="ph-top__auth"', 'ph-top__login">Connexion</a>', 'ph-top__register">Créer un compte</a>', 'id="navBurger"'], false)
-            ->assertSee('ph-logo__symbol', false);
+        $login = 'href="'.route('login').'" class="pk-ident__btn">Connexion</a>';
+        $register = 'href="'.route('register').'" class="pk-ident__btn pk-ident__btn--soft">Inscription</a>';
 
-        // Autres pages publiques (gabarit principal) : mêmes boutons, à droite de l'en-tête.
+        // Accueil : le logo complet (symbole et nom), un seul bouton, puis le menu.
+        $this->get('/')->assertOk()
+            ->assertSee('css/header-guest.css', false)
+            ->assertSee('js/guest-identify.js', false)
+            ->assertSeeInOrder(['class="ph-logo"', 'prokejem-logo-transparent.png', '<details class="pk-ident" data-guest-auth>', 'class="pk-ident__toggle">S\'identifier</summary>', $login, $register, 'id="navBurger"'], false)
+            ->assertDontSee('ph-top__register', false)
+            ->assertDontSee('ph-logo__symbol', false);
+
+        // Autres pages publiques (gabarit principal) : même bouton, et le nom reste écrit sur téléphone.
         $this->get(route('ads.index'))->assertOk()
             ->assertSee('css/header-guest.css', false)
-            ->assertSeeInOrder(['data-guest-auth', 'href="'.route('login').'" class="pk-guest-auth__btn">Connexion</a>', 'href="'.route('register').'" class="pk-guest-auth__btn pk-guest-auth__btn--soft">Créer un compte</a>'], false);
+            ->assertSee('<span class="brand-text brand-text--guest">'.config('app.name').'</span>', false)
+            ->assertSeeInOrder(['data-guest-auth', 'class="pk-ident__toggle">S\'identifier</summary>', $login, $register], false);
 
-        // Un membre connecté ne les voit pas.
+        // Un membre connecté ne le voit pas.
         $this->actingAs(User::factory()->create())->get(route('ads.index'))->assertOk()
             ->assertDontSee('data-guest-auth', false)
-            ->assertDontSee('css/header-guest.css', false);
+            ->assertDontSee('css/header-guest.css', false)
+            ->assertSee('<span class="brand-text d-none d-sm-inline">', false);
+    }
+
+    public function test_the_footer_offers_to_install_the_application_next_to_the_share_button(): void
+    {
+        // Caché tant que le navigateur n'a pas confirmé que l'installation est possible.
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['class="ph-footer__actions"', 'data-site-share-trigger', 'data-pwa-install-trigger hidden', 'Installer l\'application</button>'], false)
+            ->assertSee("querySelectorAll('[data-pwa-install-trigger]')", false);
     }
 }

@@ -4,7 +4,10 @@
             <div class="ph-footer__brand">
                 <x-brand-mark variant="wordmark" :size="36" :decorative="false" />
                 <p>La plateforme pour décrire un besoin, comparer des propositions et travailler avec un prestataire de confiance.</p>
-                <button type="button" class="ph-footer__share" data-site-share-trigger><i class="fas fa-share-nodes" aria-hidden="true"></i>Partager {{ config('app.name', 'Prokejem') }}</button>
+                <div class="ph-footer__actions">
+                    <button type="button" class="ph-footer__share" data-site-share-trigger><i class="fas fa-share-nodes" aria-hidden="true"></i>Partager {{ config('app.name', 'Prokejem') }}</button>
+                    <button type="button" class="ph-footer__share" data-pwa-install-trigger hidden><i class="fas fa-download" aria-hidden="true"></i>Installer l'application</button>
+                </div>
                 @if(collect(config('site.social', []))->filter()->isNotEmpty())
                 <div class="ph-footer__social">
                     @foreach(config('site.social') as $network => $url)

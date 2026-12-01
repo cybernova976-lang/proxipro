@@ -13,6 +13,7 @@ use App\Rules\EmailNotBlocked;
 use App\Services\ProviderSkills;
 use App\Services\ReferralService;
 use App\Support\MarketplaceCategoryRegistry;
+use App\Support\PhoneNumber;
 use App\Support\UserLoginHistory;
 use Illuminate\Foundation\Auth\RegistersUsers;
 use Illuminate\Http\Request;
@@ -261,6 +262,12 @@ class RegisterController extends Controller
                     }
                 },
             ],
+            // Facultatif. Le numéro est enregistré au format international, d'après le pays choisi.
+            'phone' => ['nullable', 'string', 'max:25', function ($attribute, $value, $fail) use ($data) {
+                if (PhoneNumber::international((string) $value, is_string($data['country'] ?? null) ? $data['country'] : null) === null) {
+                    $fail('Ce numéro de téléphone n’est pas valide. Saisissez votre numéro de mobile, sans l’indicatif.');
+                }
+            }],
             'terms' => ['required', 'accepted'],
             // Honeypot: must be empty
             'website_url' => ['max:0'],
@@ -317,6 +324,14 @@ class RegisterController extends Controller
      *
      * @return \App\Models\User
      */
+    /** « 06 39 12 34 56 » à Mayotte devient « +262639123456 » ; rien si le champ est vide. */
+    private function internationalPhone(array $data): ?string
+    {
+        $number = PhoneNumber::international($data['phone'] ?? null, $data['country'] ?? null);
+
+        return $number === null ? null : '+'.$number;
+    }
+
     protected function create(array $data)
     {
         $isProfessionnel = isset($data['account_type']) && $data['account_type'] === 'professionnel';
@@ -366,7 +381,7 @@ class RegisterController extends Controller
             'referral_code' => $this->referralService->generateUniqueCode($name),
             'referred_by_user_id' => $referrer?->id,
             'password' => Hash::make($data['password']),
-            'phone' => $data['phone'] ?? null,
+            'phone' => $this->internationalPhone($data),
             'user_type' => $userType,
             'account_type' => $accountType,
             'business_type' => $businessType,
