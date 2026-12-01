@@ -97,12 +97,7 @@
                 </div>
 
                 <div>
-                    <div class="flex items-center justify-between mb-1.5">
-                        <label for="password" class="text-sm font-medium text-gray-700">Mot de passe</label>
-                        @if (Route::has('password.request'))
-                        <a href="{{ route('password.request') }}" class="text-xs text-indigo-600 hover:text-indigo-700 font-medium">Oublié ?</a>
-                        @endif
-                    </div>
+                    <label for="password" class="block text-sm font-medium text-gray-700 mb-1.5">Mot de passe</label>
                     <div class="relative">
                         <input 
                             id="password" name="password" type="password" required 
@@ -119,6 +114,7 @@
                     @error('password')
                         <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                     @enderror
+                    <a href="{{ route('password.request') }}" class="inline-block mt-2 text-sm font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-700" data-forgot-password>Mot de passe oublié ?</a>
                 </div>
 
                 <p class="text-sm text-gray-600">Pour votre sécurité, vous serez déconnecté après {{ \App\Services\SessionInactivity::TIMEOUT_LABEL }} d’inactivité.</p>

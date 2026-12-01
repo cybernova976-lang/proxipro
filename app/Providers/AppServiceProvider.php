@@ -76,6 +76,11 @@ class AppServiceProvider extends ServiceProvider
                         if ($request->expectsJson()) {
                             return response()->json(['message' => $message], 429, $headers);
                         }
+                        // Page du code reçu par SMS : on y reste, le message s'affiche sous le code.
+                        if ($request->routeIs('password.sms.*')) {
+                            return redirect()->route('password.sms.show')
+                                ->withErrors(['code' => $message])->withHeaders($headers);
+                        }
                         $url = $name === 'password-email'
                             ? route('password.request')
                             : route('password.reset', ['token' => (string) $request->input('token'), 'email' => $request->input('email')]);

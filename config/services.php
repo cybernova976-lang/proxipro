@@ -47,4 +47,14 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
     ],
 
+    // Envoi de SMS (code de réinitialisation du mot de passe).
+    // brevo : envoi réel, avec les crédits SMS du compte Brevo qui envoie déjà les e-mails.
+    // log : le SMS est seulement écrit dans le journal (développement, jamais en production).
+    // Vide : aucun SMS, le choix « par SMS » n'est pas proposé.
+    'sms' => [
+        'driver' => env('SMS_DRIVER'),
+        'sender' => env('SMS_SENDER', 'Prokejem'),
+        'brevo_key' => env('BREVO_API_KEY'),
+    ],
+
 ];

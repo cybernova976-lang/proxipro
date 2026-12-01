@@ -129,6 +129,14 @@ Route::get('password/reset', [App\Http\Controllers\Auth\ForgotPasswordController
 Route::post('password/email', [App\Http\Controllers\Auth\ForgotPasswordController::class, 'sendResetLinkEmail'])
     ->middleware('throttle:password-email')
     ->name('password.email');
+// Mot de passe oublié « par SMS » : saisie du code reçu, puis nouveau code au plus une fois par minute.
+Route::get('password/sms', [App\Http\Controllers\Auth\PasswordSmsController::class, 'show'])->name('password.sms.show');
+Route::post('password/sms', [App\Http\Controllers\Auth\PasswordSmsController::class, 'verify'])
+    ->middleware('throttle:password-update')
+    ->name('password.sms.verify');
+Route::post('password/sms/nouveau-code', [App\Http\Controllers\Auth\PasswordSmsController::class, 'resend'])
+    ->middleware('throttle:password-email')
+    ->name('password.sms.resend');
 Route::get('password/reset/{token}', [App\Http\Controllers\Auth\ResetPasswordController::class, 'showResetForm'])->name('password.reset');
 Route::post('password/reset', [App\Http\Controllers\Auth\ResetPasswordController::class, 'reset'])
     ->middleware('throttle:password-update')

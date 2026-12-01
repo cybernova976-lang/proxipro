@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\PasswordResetSms;
 use Illuminate\Foundation\Auth\SendsPasswordResetEmails;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +28,10 @@ class ForgotPasswordController extends Controller
     public function sendResetLinkEmail(Request $request)
     {
         $this->validateEmail($request);
+
+        if ($request->input('channel') === 'sms' && PasswordResetSms::enabled()) {
+            return $this->sendResetCodeBySms($request, app(PasswordResetSms::class));
+        }
 
         try {
             $response = $this->broker()->sendResetLink(
@@ -67,5 +73,26 @@ class ForgotPasswordController extends Controller
             'status' => trans($response),
             'reset_link_email' => $request->input('email'),
         ]);
+    }
+
+    /**
+     * Choix « par SMS » : un code part vers le numéro du compte, puis le membre
+     * le saisit sur la page suivante (PasswordSmsController).
+     */
+    private function sendResetCodeBySms(Request $request, PasswordResetSms $sms)
+    {
+        $user = $this->broker()->getUser($this->credentials($request));
+        $failure = fn (string $message) => back()->withInput($request->only('email', 'channel'))->withErrors(['email' => $message]);
+
+        if (! $user instanceof User) {
+            return $failure(trans(Password::INVALID_USER));
+        }
+
+        return match ($sms->send($user)) {
+            'sent', 'wait' => tap(redirect()->route('password.sms.show'), fn () => $request->session()->put(PasswordSmsController::SESSION_KEY, $user->id)),
+            'no_phone' => $failure('Aucun numéro de mobile n’est enregistré sur ce compte. Recevez plutôt le lien par e-mail.'),
+            'limit' => $failure('Trop de codes ont été envoyés par SMS aujourd’hui pour ce compte. Recevez le lien par e-mail ou réessayez demain.'),
+            default => $failure('Le SMS n’a pas pu être envoyé. Réessayez dans quelques instants ou recevez le lien par e-mail.'),
+        };
     }
 }
