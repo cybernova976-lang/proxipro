@@ -34,7 +34,7 @@
 .ph-btn-out:hover { background: var(--ph-50); }
 .ph-burger { display: none; flex: none; width: 42px; height: 42px; align-items: center; justify-content: center; border: 1px solid var(--ph-line); border-radius: 11px; background: #fff; color: var(--ph-text); font-size: 17px; cursor: pointer; }
 .ph-menu { border-top: 1px solid var(--ph-line); background: #fff; }
-.ph-menu[hidden] { display: none; }
+.ph-menu[hidden], .ph-menu__list [hidden] { display: none; }
 .ph-menu__list { display: grid; padding: 8px 0 16px; }
 .ph-menu__list a, .ph-menu__list button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 4px; border: 0; background: none; color: var(--ph-ink); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
 .ph-menu__list i { width: 18px; color: var(--ph-muted); text-align: center; }

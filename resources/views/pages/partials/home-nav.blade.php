@@ -24,6 +24,7 @@
                 <a href="{{ route('guides.index') }}"><i class="fas fa-compass" aria-hidden="true"></i>Conseils</a>
                 <a href="{{ route('contact.index') }}"><i class="fas fa-envelope" aria-hidden="true"></i>Contact</a>
                 <button type="button" data-site-share-trigger><i class="fas fa-share-nodes" aria-hidden="true"></i>Partager {{ config('app.name', 'Prokejem') }}</button>
+                <button type="button" data-pwa-install-trigger><i class="fas fa-download" aria-hidden="true"></i>Installer l'application</button>
             </div>
         </div>
     </div>

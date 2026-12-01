@@ -177,13 +177,24 @@
     hidden
 >
     <div class="pwa-ios-dialog-card">
-        <h2 id="pwaIosDialogTitle">Installer Prokejem sur l’iPhone</h2>
-        <p>L’installation se fait depuis le menu de partage du navigateur.</p>
-        <ol class="pwa-ios-steps">
-            <li>Touchez l’icône <strong>Partager</strong>.</li>
-            <li>Choisissez <strong>Sur l’écran d’accueil</strong>.</li>
-            <li>Confirmez avec <strong>Ajouter</strong>.</li>
-        </ol>
+        <h2 id="pwaIosDialogTitle">Installer Prokejem</h2>
+        <div data-pwa-help="ios">
+            <p>Sur l’iPhone, l’installation se fait depuis le menu de partage du navigateur.</p>
+            <ol class="pwa-ios-steps">
+                <li>Touchez l’icône <strong>Partager</strong>.</li>
+                <li>Choisissez <strong>Sur l’écran d’accueil</strong>.</li>
+                <li>Confirmez avec <strong>Ajouter</strong>.</li>
+            </ol>
+        </div>
+        <div data-pwa-help="other" hidden>
+            <p>L’installation se fait depuis le menu de votre navigateur.</p>
+            <ol class="pwa-ios-steps">
+                <li>Ouvrez le menu du navigateur (les trois points, en haut ou en bas de l’écran).</li>
+                <li>Choisissez <strong>Installer l’application</strong> ou <strong>Ajouter à l’écran d’accueil</strong>.</li>
+                <li>Confirmez avec <strong>Installer</strong>.</li>
+            </ol>
+            <p>Si Prokejem est déjà installée, vous la trouverez sur votre écran d’accueil.</p>
+        </div>
         <button type="button" id="pwaIosDialogClose" class="pwa-ios-close">J’ai compris</button>
     </div>
 </div>
@@ -228,18 +239,21 @@
     const iosDevice = /iphone|ipad|ipod/i.test(window.navigator.userAgent)
         || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
 
-    if (standalone) return;
-
-    // Boutons permanents « Installer l'application » (pied de page) : toujours proposés quand
-    // l'installation est possible, même si la pastille flottante a été refusée.
+    // Boutons permanents « Installer l'application » (pied de page, menu mobile) : toujours visibles
+    // dans un navigateur, même si la pastille flottante a été refusée. Ils ne sont masqués que
+    // dans l'application déjà installée.
     const installTriggers = document.querySelectorAll('[data-pwa-install-trigger]');
+    if (standalone) {
+        installTriggers.forEach((trigger) => { trigger.hidden = true; });
+        return;
+    }
+
     const floatingAllowed = installSurfaceAllowed && !installDismissed();
     if (!floatingAllowed && !installTriggers.length) return;
 
     let deferredInstallPrompt = null;
 
     const showInstallButton = () => {
-        installTriggers.forEach((trigger) => { trigger.hidden = false; });
         if (!floatingAllowed) return;
         installButton.hidden = false;
         document.documentElement.classList.add('pwa-install-available');
@@ -280,18 +294,26 @@
 
     const startInstall = async () => {
         if (deferredInstallPrompt) {
-            deferredInstallPrompt.prompt();
-            await deferredInstallPrompt.userChoice;
+            const installPrompt = deferredInstallPrompt;
             deferredInstallPrompt = null;
-            hideInstallButton();
-            return;
+            hideFloatingButton();
+            try {
+                // prompt() renvoie une promesse : l'attendre fait remonter un refus du navigateur.
+                await installPrompt.prompt();
+                await installPrompt.userChoice;
+
+                return;
+            } catch (error) {
+                // Le navigateur a refusé d'ouvrir sa fenêtre : on montre le mode d'emploi.
+            }
         }
 
-        if (iosDevice) {
-            iosDialog.hidden = false;
-            document.body.style.overflow = 'hidden';
-            iosDialogClose.focus();
-        }
+        iosDialog.querySelectorAll('[data-pwa-help]').forEach((help) => {
+            help.hidden = help.dataset.pwaHelp !== (iosDevice ? 'ios' : 'other');
+        });
+        iosDialog.hidden = false;
+        document.body.style.overflow = 'hidden';
+        iosDialogClose.focus();
     };
 
     installAction.addEventListener('click', startInstall);

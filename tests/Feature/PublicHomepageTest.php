@@ -446,11 +446,20 @@ class PublicHomepageTest extends TestCase
             ->assertSee('<span class="brand-text d-none d-sm-inline">', false);
     }
 
-    public function test_the_footer_offers_to_install_the_application_next_to_the_share_button(): void
+    public function test_install_the_application_is_always_offered_next_to_the_share_button(): void
     {
-        // Caché tant que le navigateur n'a pas confirmé que l'installation est possible.
-        $this->get('/')->assertOk()
-            ->assertSeeInOrder(['class="ph-footer__actions"', 'data-site-share-trigger', 'data-pwa-install-trigger hidden', 'Installer l\'application</button>'], false)
-            ->assertSee("querySelectorAll('[data-pwa-install-trigger]')", false);
+        $html = $this->get('/')->assertOk()
+            // Menu mobile, puis pied de page : à chaque fois juste après « Partager ».
+            ->assertSeeInOrder(['id="mobileMenu"', 'data-site-share-trigger', 'data-pwa-install-trigger><i class="fas fa-download" aria-hidden="true"></i>Installer l\'application</button>'], false)
+            ->assertSeeInOrder(['class="ph-footer__actions"', 'data-site-share-trigger', 'data-pwa-install-trigger><i class="fas fa-download" aria-hidden="true"></i>Installer l\'application</button>'], false)
+            // Toujours visible : aucun des deux boutons n'attend le feu vert du navigateur.
+            ->assertDontSee('data-pwa-install-trigger hidden', false)
+            // Sans installation directe, le bouton explique comment faire, iPhone ou non.
+            ->assertSee('data-pwa-help="ios"', false)
+            ->assertSee('data-pwa-help="other" hidden', false)
+            ->assertSee('Si Prokejem est déjà installée, vous la trouverez sur votre écran d’accueil.')
+            ->getContent();
+
+        $this->assertSame(2, substr_count($html, 'data-pwa-install-trigger>'));
     }
 }

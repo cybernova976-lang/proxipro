@@ -42,7 +42,7 @@ class ProgressiveWebAppFeatureTest extends TestCase
         $script = (string) file_get_contents(resource_path('views/partials/pwa-install.blade.php'));
         $this->assertStringContainsString("const DISMISS_KEY = 'pkInstallDismissedUntil';", $script);
         $this->assertStringContainsString('window.localStorage.setItem(DISMISS_KEY', $script);
-        $this->assertStringContainsString('if (standalone) return;', $script);
+        $this->assertStringContainsString('if (standalone) {', $script);
         $this->assertStringContainsString('const floatingAllowed = installSurfaceAllowed && !installDismissed();', $script);
         // Refusée, la pastille flottante ne revient pas ; le bouton du pied de page reste proposé.
         $this->assertStringContainsString('if (!floatingAllowed) return;', $script);
