@@ -419,4 +419,22 @@ class PublicHomepageTest extends TestCase
 
         return $ad;
     }
+
+    public function test_a_visitor_finds_create_an_account_right_next_to_login_in_both_headers(): void
+    {
+        // Accueil : les deux boutons se suivent, et le symbole remplace le logo complet sur téléphone.
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['class="ph-top__auth"', 'ph-top__login">Connexion</a>', 'ph-top__register">Créer un compte</a>', 'id="navBurger"'], false)
+            ->assertSee('ph-logo__symbol', false);
+
+        // Autres pages publiques (gabarit principal) : mêmes boutons, à droite de l'en-tête.
+        $this->get(route('ads.index'))->assertOk()
+            ->assertSee('css/header-guest.css', false)
+            ->assertSeeInOrder(['data-guest-auth', 'href="'.route('login').'" class="pk-guest-auth__btn">Connexion</a>', 'href="'.route('register').'" class="pk-guest-auth__btn pk-guest-auth__btn--soft">Créer un compte</a>'], false);
+
+        // Un membre connecté ne les voit pas.
+        $this->actingAs(User::factory()->create())->get(route('ads.index'))->assertOk()
+            ->assertDontSee('data-guest-auth', false)
+            ->assertDontSee('css/header-guest.css', false);
+    }
 }

@@ -6751,6 +6751,9 @@
     <link rel="stylesheet" href="{{ asset('css/client-space.css') }}?v={{ filemtime(public_path('css/client-space.css')) }}">
 @endif
     <link rel="stylesheet" href="{{ asset('css/mobile-fixes.css') }}?v={{ @filemtime(public_path('css/mobile-fixes.css')) ?: 1 }}">
+    @guest
+    <link rel="stylesheet" href="{{ asset('css/header-guest.css') }}?v={{ @filemtime(public_path('css/header-guest.css')) ?: 1 }}">
+    @endguest
 </head>
 <body class="device-{{ $deviceType ?? 'desktop' }}{{ ($isMobile ?? false) ? ' is-mobile' : '' }}{{ ($isTablet ?? false) ? ' is-tablet' : '' }}{{ request()->routeIs('feed.mockup', 'feed.mockup.preview') ? ' feed-mockup-route' : '' }}{{ $pkClientSurface ? ' has-client-space' : '' }}{{ $pkClientSpaceVisible ? ' has-space-menu' : '' }}{{ request()->routeIs('feed') ? ' pk-route-feed' : '' }}">
     {{-- Variables JS pour détection appareil côté client --}}
@@ -7070,6 +7073,12 @@
                             </ul>
                             <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">@csrf</form>
                         </div>
+                    </div>
+                    @else
+                    {{-- Visiteur : les deux accès au compte, côte à côte (styles : public/css/header-guest.css). --}}
+                    <div class="pk-guest-auth" data-guest-auth>
+                        <a href="{{ route('login') }}" class="pk-guest-auth__btn">Connexion</a>
+                        <a href="{{ route('register') }}" class="pk-guest-auth__btn pk-guest-auth__btn--soft">Créer un compte</a>
                     </div>
                     @endauth
                 </div>
