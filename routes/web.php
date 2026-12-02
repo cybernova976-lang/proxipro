@@ -601,6 +601,10 @@ Route::middleware(['auth'])->prefix('pro')->name('pro.')->group(function () {
     Route::get('/', [$ctrl, 'dashboard'])->name('dashboard');
     Route::get('/opportunities', [$ctrl, 'opportunities'])->name('opportunities');
 
+    // Kit de partage du prestataire : lien, QR code, affichette à imprimer
+    Route::get('/me-faire-connaitre', [\App\Http\Controllers\ProShareKitController::class, 'show'])->name('share-kit');
+    Route::get('/me-faire-connaitre/affichette', [\App\Http\Controllers\ProShareKitController::class, 'poster'])->name('share-kit.poster');
+
     // Profil
     Route::get('/profile', [$ctrl, 'profile'])->name('profile');
     Route::get('/profile/edit', [$ctrl, 'editProfile'])->name('profile.edit');

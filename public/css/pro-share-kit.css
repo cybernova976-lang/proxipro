@@ -1,0 +1,62 @@
+/*
+ * « Me faire connaître » : kit de partage du prestataire (espace Pro).
+ * Une seule rampe de couleur (indigo), points de rupture 640 / 1024.
+ */
+.pk-kit { display: grid; gap: 1.25rem; align-items: start; }
+.pk-kit .pro-card { margin-bottom: 0; }
+.pk-kit-side { display: grid; gap: 1.25rem; }
+
+.pk-kit-title { margin: 0 0 .35rem; color: var(--pro-heading); font-size: 1.05rem; font-weight: 700; }
+.pk-kit .pro-card > p,
+.pk-kit-poster__text > p,
+.pk-kit-locked > p { margin: 0 0 1rem; color: var(--pro-text-secondary); font-size: .9rem; line-height: 1.5; }
+.pk-kit-locked { max-width: 560px; }
+
+/* Affichette : aperçu fidèle au PDF, à côté du bouton de téléchargement. */
+.pk-kit-poster { display: grid; gap: 1.5rem; }
+.pk-kit-sheet {
+    width: 100%;
+    max-width: 300px;
+    margin: 0 auto;
+    overflow: hidden;
+    border: 1px solid var(--pro-border);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 14px 34px rgba(49, 46, 129, .12);
+    text-align: center;
+}
+.pk-kit-sheet__brand { padding: .7rem 1rem; background: #4338ca; color: #fff; font-size: .95rem; font-weight: 800; letter-spacing: .28em; text-indent: .28em; }
+.pk-kit-sheet__name { padding: 1.1rem 1rem 0; color: #0f172a; font-size: 1.15rem; font-weight: 800; line-height: 1.25; overflow-wrap: break-word; }
+.pk-kit-sheet__trade { padding: .25rem 1rem 0; color: #4338ca; font-size: .85rem; font-weight: 600; overflow-wrap: break-word; }
+.pk-kit-sheet__qr { padding: .9rem 2.2rem .4rem; }
+.pk-kit-sheet__qr svg { display: block; width: 100%; height: auto; }
+.pk-kit-sheet__call { padding: 0 1rem; color: #0f172a; font-size: .85rem; font-weight: 700; line-height: 1.35; }
+.pk-kit-sheet__url { padding: .35rem 1rem 1.1rem; color: #64748b; font-size: .72rem; overflow-wrap: anywhere; }
+
+.pk-kit-poster__text .btn-pro-primary { width: 100%; }
+.pk-kit-visits { margin: 1rem 0 0 !important; padding-top: 1rem; border-top: 1px solid var(--pro-border); color: var(--pro-text) !important; }
+.pk-kit-visits strong { color: #4338ca; font-size: 1.05rem; }
+
+/* QR code seul */
+.pk-kit-qr { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.pk-kit-qr__code { width: 112px; flex: 0 0 112px; border: 1px solid var(--pro-border); border-radius: 10px; overflow: hidden; }
+.pk-kit-qr__code svg { display: block; width: 100%; height: auto; }
+
+/* Lien et message */
+.pk-kit-copy { display: flex; gap: .5rem; }
+.pk-kit-copy .form-control { min-width: 0; background: #f8fafc; font-size: .85rem; }
+.pk-kit-message { background: #f8fafc; font-size: .88rem; line-height: 1.5; resize: none; }
+.pk-kit-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .75rem; }
+.pk-kit-actions .fa-whatsapp { color: #16a34a; }
+
+@media (min-width: 640px) {
+    .pk-kit-poster { grid-template-columns: 300px minmax(0, 1fr); align-items: center; }
+    .pk-kit-sheet { margin: 0; }
+    .pk-kit-poster__text .btn-pro-primary { width: auto; }
+}
+
+@media (min-width: 1024px) {
+    .pk-kit { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .pk-kit-poster { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 2rem 1.5rem; }
+    .pk-kit-poster__text { max-width: 420px; }
+}

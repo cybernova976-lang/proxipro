@@ -107,7 +107,7 @@ class ProSpaceRedesignFeatureTest extends TestCase
         foreach (['dashboard' => 'home', 'quotes' => 'quotes', 'invoices' => 'invoices', 'subscription' => 'subscription'] as $route => $key) {
             $this->assertMatchesRegularExpression('#href="'.preg_quote(route('pro.'.$route), '#').'"[^>]*data-pro-nav="'.$key.'"#', $menu);
         }
-        foreach (['opportunities', 'ads', 'clients', 'agenda', 'analytics', 'report', 'profile', 'status', 'documents'] as $closed) {
+        foreach (['opportunities', 'ads', 'share-kit', 'clients', 'agenda', 'analytics', 'report', 'profile', 'status', 'documents'] as $closed) {
             $this->assertStringNotContainsString('data-pro-nav="'.$closed.'"', $menu);
         }
         $this->assertStringContainsString('2 devis et 2 factures offerts', $html);

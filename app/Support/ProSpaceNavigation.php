@@ -55,6 +55,7 @@ class ProSpaceNavigation
             ['label' => 'Trouver des clients', 'items' => [
                 self::item($request, 'opportunities', 'Demandes et missions', 'fas fa-magnifying-glass', route('pro.opportunities'), ['pro.opportunities']),
                 self::item($request, 'ads', ClientSpaceNavigation::OFFERS_LABEL, 'fas fa-bullhorn', route('ads.myads', ['type' => 'offre']), ['ads.myads']),
+                self::item($request, 'share-kit', 'Me faire connaître', 'fas fa-qrcode', route('pro.share-kit'), ['pro.share-kit*']),
             ]],
             ['label' => 'Gérer mon activité', 'items' => [
                 self::item($request, 'clients', 'Clients', 'fas fa-users', route('pro.clients'), ['pro.clients*']),

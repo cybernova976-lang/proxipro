@@ -22,6 +22,7 @@ class ProfileView extends Model
         'viewer_user_id',
         'viewer_key',
         'viewed_on',
+        'source',
     ];
 
     protected $casts = [

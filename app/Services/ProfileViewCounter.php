@@ -27,6 +27,9 @@ class ProfileViewCounter
      * Robots les plus courants. La liste n'a pas besoin d'etre exhaustive :
      * elle sert a eviter que l'indexation gonfle les compteurs.
      */
+    /** Origine « QR code » : le lien imprimé sur le QR code du prestataire porte « via=qr ». */
+    public const SOURCE_QR = 'qr';
+
     private const BOT_PATTERN = '/bot|crawl|spider|slurp|facebookexternalhit|preview|monitor|curl|wget|python-requests|headless|lighthouse|pingdom|semrush|ahrefs/i';
 
     /**
@@ -62,6 +65,7 @@ class ProfileViewCounter
             'viewer_user_id' => $viewer?->id,
             'viewer_key' => $this->viewerKey($viewer, $request),
             'viewed_on' => $today->toDateString(),
+            'source' => $this->source($request),
             'created_at' => now(),
         ]);
 
@@ -95,10 +99,28 @@ class ProfileViewCounter
         return $this->countSince($profile, Carbon::today()->subDays(29));
     }
 
+    /**
+     * Nombre de visiteurs arrives par le QR code du prestataire, depuis que
+     * l'origine des vues est enregistree. Meme regle que les autres vues :
+     * un visiteur ne compte qu'une fois par jour.
+     */
+    public function countFromQrCode(User $profile): int
+    {
+        return ProfileView::where('profile_user_id', $profile->id)
+            ->where('source', self::SOURCE_QR)
+            ->count();
+    }
+
     /** Supprime les vues anterieures a la date donnee. Retourne le nombre de lignes. */
     public function pruneBefore(CarbonInterface $date): int
     {
         return ProfileView::where('viewed_on', '<', $date->toDateString())->delete();
+    }
+
+    /** Origine de la visite, seulement quand elle fait partie des origines connues. */
+    private function source(Request $request): ?string
+    {
+        return $request->query('via') === self::SOURCE_QR ? self::SOURCE_QR : null;
     }
 
     /**
