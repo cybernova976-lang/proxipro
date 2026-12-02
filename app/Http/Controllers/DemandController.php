@@ -312,6 +312,7 @@ class DemandController extends Controller
         DemandDraft::where('user_id', Auth::id())->delete();
 
         $this->recordUsage($request, $guided !== null ? 'demand_published_guided' : 'demand_published_free');
+        app(\App\Services\CampaignTracker::class)->record(\App\Services\CampaignTracker::DEMAND_PUBLISHED, $request);
 
         return redirect()->route('demand.matching', $ad)->with('demand_published', true);
     }

@@ -117,6 +117,7 @@ class RegisterController extends Controller
         $user = DB::transaction(fn () => $this->create($request->all()));
 
         event(new \Illuminate\Auth\Events\Registered($user));
+        app(\App\Services\CampaignTracker::class)->recordSignup($user, $request);
 
         // Check if email verification is enabled in admin settings
         $verificationEnabled = true;

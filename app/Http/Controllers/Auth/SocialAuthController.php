@@ -148,6 +148,8 @@ class SocialAuthController extends Controller
             $user->role = 'user';
             $user->save();
 
+            app(\App\Services\CampaignTracker::class)->recordSignup($user, request());
+
             // Connecter l'utilisateur, puis lui faire accepter les conditions (aucune case cochée chez Google).
             $this->loginWithGoogle($user);
 

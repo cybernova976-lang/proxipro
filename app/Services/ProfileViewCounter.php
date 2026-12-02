@@ -30,7 +30,7 @@ class ProfileViewCounter
     /** Origine « QR code » : le lien imprimé sur le QR code du prestataire porte « via=qr ». */
     public const SOURCE_QR = 'qr';
 
-    private const BOT_PATTERN = '/bot|crawl|spider|slurp|facebookexternalhit|preview|monitor|curl|wget|python-requests|headless|lighthouse|pingdom|semrush|ahrefs/i';
+    public const BOT_PATTERN = '/bot|crawl|spider|slurp|facebookexternalhit|preview|monitor|curl|wget|python-requests|headless|lighthouse|pingdom|semrush|ahrefs/i';
 
     /**
      * Enregistre une vue si elle est legitime et nouvelle pour la journee.

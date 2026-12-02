@@ -1,0 +1,79 @@
+/* =============================================================================
+   Pages d'arrivée « alternative » (campagnes de publicité).
+   Elles reprennent les pages Services (services.css, préfixe pk-svc) ; ce
+   fichier n'ajoute que les quatre points, les questions et le lien de fin.
+   Préfixe pk-alt. Rampe indigo uniquement. Points de rupture : 640 et 1024.
+   ============================================================================= */
+
+/* --- En-tête : le titre tient sur une ligne sur grand écran ------------------ */
+.pk-alt .pk-svc-hero__text { max-width: 920px; }
+.pk-alt .pk-svc-hero__text p { max-width: 680px; }
+
+/* --- Les quatre points ------------------------------------------------------ */
+.pk-alt-points {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-alt-points li {
+  padding: 20px;
+  border: 1px solid #e0e7ff;
+  border-radius: 16px;
+  background: #ffffff;
+}
+.pk-alt-points__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  color: #4338ca;
+  background: #eef2ff;
+  font-size: 1rem;
+}
+.pk-alt-points strong { display: block; margin-bottom: 6px; color: #312e81; font-size: 1rem; }
+.pk-alt-points p { margin: 0; color: #475569; font-size: .9rem; line-height: 1.55; }
+
+/* --- Questions -------------------------------------------------------------- */
+.pk-alt-faq { display: grid; gap: 10px; max-width: 900px; }
+.pk-alt-faq details {
+  border: 1px solid #e0e7ff;
+  border-radius: 14px;
+  background: #ffffff;
+}
+.pk-alt-faq summary {
+  padding: 16px 18px;
+  color: #312e81;
+  font-size: .96rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pk-alt-faq summary:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; border-radius: 14px; }
+.pk-alt-faq p { margin: 0; padding: 0 18px 18px; color: #475569; font-size: .92rem; line-height: 1.6; }
+.pk-alt-faq a { color: #4338ca; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.pk-alt-faq a:hover { text-decoration: underline; }
+
+/* --- Lien de fin : le bouton plein reste celui du haut de page --------------- */
+.pk-alt-end { margin: 34px 0 0; }
+.pk-alt-end a { color: #4338ca; font-size: 1rem; font-weight: 700; text-decoration: none; }
+.pk-alt-end a:hover { text-decoration: underline; }
+.pk-alt-end i { margin-left: 6px; font-size: .8rem; }
+
+/* --- Écrans intermédiaires --------------------------------------------------- */
+@media (max-width: 1024px) {
+  .pk-alt-points { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* --- Téléphone -------------------------------------------------------------- */
+@media (max-width: 640px) {
+  .pk-alt-points { grid-template-columns: minmax(0, 1fr); }
+  .pk-alt-points li { padding: 16px; }
+  .pk-alt-faq summary { padding: 14px 16px; }
+  .pk-alt-faq p { padding: 0 16px 16px; }
+  .pk-alt-faq a { white-space: normal; }
+}

@@ -62,6 +62,10 @@ Route::get('/conseils/{slug}', [MarketplaceGuideController::class, 'show'])
 
 // Pages publiques « Services » : catégorie, métier, puis métier + ville.
 // Une page métier + ville n'existe que si un prestataire ou une offre y figure.
+// Pages d'arrivée des campagnes de publicité (particuliers, puis prestataires).
+Route::get('/alternative', [\App\Http\Controllers\AlternativeLandingController::class, 'client'])->name('landing.alternative');
+Route::get('/alternative/prestataires', [\App\Http\Controllers\AlternativeLandingController::class, 'provider'])->name('landing.alternative.providers');
+
 Route::get('/services', [\App\Http\Controllers\ServicePageController::class, 'index'])->name('services.index');
 Route::get('/services/{category}', [\App\Http\Controllers\ServicePageController::class, 'category'])
     ->where('category', '[a-z0-9-]+')
@@ -771,6 +775,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     // Statistiques
     Route::get('/stats', [AdminController::class, 'stats'])->name('admin.stats');
     Route::get('/usage', UsageDashboardController::class)->name('admin.usage');
+    Route::get('/campagnes', \App\Http\Controllers\Admin\CampaignReportController::class)->name('admin.campaigns');
 
     // Paramètres
     Route::get('/settings', [AdminController::class, 'settings'])->name('admin.settings');

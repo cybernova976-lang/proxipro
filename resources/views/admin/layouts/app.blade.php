@@ -322,6 +322,11 @@
                 </a>
             </li>
             <li>
+                <a href="{{ route('admin.campaigns') }}" class="{{ request()->routeIs('admin.campaigns') ? 'active' : '' }}">
+                    <i class="fas fa-bullhorn me-2"></i> Campagnes de publicité
+                </a>
+            </li>
+            <li>
                 <a href="{{ route('admin.stats') }}" class="{{ request()->routeIs('admin.stats') ? 'active' : '' }}">
                     <i class="fas fa-chart-bar me-2"></i> Statistiques
                 </a>

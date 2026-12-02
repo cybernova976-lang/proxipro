@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\CampaignTracker;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+/**
+ * Retient la campagne de publicité par laquelle le visiteur est arrivé
+ * (marques « utm_… » de l'adresse), pour mesurer ce qu'elle rapporte.
+ */
+class CaptureCampaign
+{
+    public function __construct(private CampaignTracker $campaigns) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        try {
+            $this->campaigns->capture($request);
+        } catch (Throwable $exception) {
+            // La mesure ne doit jamais empêcher une page de s'afficher.
+            report($exception);
+        }
+
+        return $next($request);
+    }
+}
