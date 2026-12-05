@@ -25,7 +25,7 @@
 </div>
 
 <div class="card border-0 shadow-sm mb-4" id="providerSubscriptions">
-    <div class="card-header bg-white border-0 pt-4 px-4 d-flex flex-wrap justify-content-between align-items-start gap-3">
+    <div class="card-header bg-white border-0 pt-4 px-4 d-flex flex-wrap justify-content-between align-items-start gap-3 adm-subscriptions-header">
         <div>
             <h5 class="fw-bold mb-1"><i class="fas fa-repeat text-primary me-2"></i>Abonnements prestataires</h5>
             <p class="text-muted mb-0">État local synchronisé avec Stripe. Un accès manuel ou à paiement unique ne crée aucun prélèvement.</p>
@@ -68,16 +68,19 @@
         </form>
     </div>
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 adm-records adm-records--subscriptions">
             <thead class="bg-light"><tr><th class="ps-4">Utilisateur</th><th>Plan</th><th>État</th><th>Période</th><th>Origine</th><th class="text-end pe-4">Actions</th></tr></thead>
             <tbody>
                 @forelse($providerSubscriptions as $providerSubscription)
                     <tr>
-                        <td class="ps-4"><x-admin.user-link :user="$providerSubscription->user" class="fw-semibold" :fiche="true" /><div class="small text-muted">{{ $providerSubscription->user?->email }}</div></td>
-                        <td>{{ $providerSubscription->getPlanLabel() }}<div class="small text-muted">{{ number_format((float) $providerSubscription->amount, 2, ',', ' ') }} €</div></td>
-                        <td>@include('admin.subscriptions.partials.provider-state', ['subscription' => $providerSubscription])</td>
-                        <td class="small">{{ optional($providerSubscription->starts_at)->format('d/m/Y') ?: '—' }} → {{ optional($providerSubscription->ends_at)->format('d/m/Y') ?: '—' }}</td>
-                        <td>
+                        <td class="ps-4 adm-record__identity">
+                            <div class="adm-record__identity-line"><x-admin.user-link :user="$providerSubscription->user" class="fw-semibold" :fiche="true" /></div>
+                            @if($providerSubscription->user)<div class="small text-muted adm-record__contact">{{ $providerSubscription->user->email }}</div>@endif
+                        </td>
+                        <td class="adm-record__plan">{{ $providerSubscription->getPlanLabel() }}</td>
+                        <td class="adm-record__meta">@include('admin.subscriptions.partials.provider-state', ['subscription' => $providerSubscription])</td>
+                        <td class="small adm-record__period"><span class="adm-nowrap">{{ optional($providerSubscription->starts_at)->format('d/m/Y') ?: '—' }}</span> → <span class="adm-nowrap">{{ optional($providerSubscription->ends_at)->format('d/m/Y') ?: '—' }}</span></td>
+                        <td class="adm-record__meta">
                             @if($providerSubscription->stripe_subscription_id)
                                 <span class="badge bg-primary-subtle text-primary border">Stripe</span><div class="small text-muted">{{ \App\Support\StatusLabels::stripeSubscription($providerSubscription->stripe_status) }}</div>
                             @elseif($providerSubscription->isOneTimeAccess())
@@ -86,8 +89,8 @@
                                 <span class="badge bg-light text-dark border">Manuel</span>
                             @endif
                         </td>
-                        <td class="text-end pe-4">
-                            <div class="d-inline-flex gap-1">
+                        <td class="text-end pe-4 adm-record__actions">
+                            <div class="d-inline-flex gap-1 adm-record__button-row">
                                 @include('admin.subscriptions.partials.provider-actions', ['subscription' => $providerSubscription, 'compact' => true])
                             </div>
                         </td>

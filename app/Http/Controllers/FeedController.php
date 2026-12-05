@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\AdLifecycleService;
 use App\Services\ClientActivityService;
 use App\Services\ClientFeedOffersService;
-use App\Services\Feed\RankingDisclosure;
 use App\Services\FeedRankingService;
 use App\Services\HomeProviderDiscoveryService;
 use App\Support\MarketplaceCategoryRegistry;
@@ -430,7 +429,6 @@ class FeedController extends Controller
         $pkFeedPagination = null;
         // Offres d'autres territoires qui complètent la grille du flux client (voir plus bas).
         $pkFeedComplement = collect();
-        $pkRankingDisclosure = null;
         if ($pkRole === 'provider') {
             $pkFeedTitle = 'Demandes qui correspondent à votre métier';
             $matchingQuery = $this->matchingProviderRequestsQuery($user);
@@ -504,16 +502,6 @@ class FeedController extends Controller
                 )->limit($pkFreeSlots)->get();
             }
 
-            $pkRankingDisclosure = app(RankingDisclosure::class)->forClientFeed(
-                $pkTerritoryScoped ? $pkTerritory : null,
-                $pkIncludesRemote,
-                $pkClientOffersService->viewerCategories($user) !== [],
-                (! $pkTerritoryScoped && $useNearbyScope && ! $geoFallbackUsed)
-                    ? ($geoCity ? 'de '.$geoCity.' et alentours' : 'proches de votre position')
-                    : null,
-                $pkFeedComplement->isNotEmpty()
-            );
-
             // Demonstration records are restricted to the existing local-only preview.
             if ($request->attributes->get('mockup_local_preview') && $pkFeedPagination->total() === 0) {
                 $pkFeedAds = collect($homeProfessionalOffers)->take(6)->values();
@@ -568,9 +556,6 @@ class FeedController extends Controller
             // jamais mêlées au flux local.
             $pkEmptyLocal['elsewhere'] = $pkClientOffersService->ranked($pkAllOffers, $user)
                 ->limit((int) config('feed.client.page_size', 6))->get();
-            $pkEmptyLocal['elsewhere_disclosure'] = $pkEmptyLocal['elsewhere']->isNotEmpty()
-                ? app(RankingDisclosure::class)->forClientFeed(null, false, $pkClientOffersService->viewerCategories($user) !== [])
-                : null;
         }
         // Toutes les offres réellement affichées (flux local ou offres d'ailleurs).
         $pkShownAds = $pkFeedAds->concat($pkFeedComplement)->concat($pkEmptyLocal['elsewhere'] ?? []);
@@ -788,7 +773,6 @@ class FeedController extends Controller
             'pkTerritory',
             'pkTerritoryScoped',
             'pkTerritoryLinks',
-            'pkRankingDisclosure',
             'pkEmptyLocal',
             'pkTerritoryAlert',
             'pkProviderAlerts',

@@ -236,7 +236,7 @@
             </div>
             <div class="card-body">
                 <div class="table-responsive">
-                    <table class="table table-hover">
+                    <table class="table table-hover adm-records adm-records--registrations">
                         <thead>
                             <tr>
                                 <th>Nom</th>
@@ -248,16 +248,16 @@
                         <tbody>
                             @foreach($latestUsers as $user)
                             <tr>
-                                <td>
-                                    <x-admin.user-link :user="$user" :fiche="true" />
+                                <td class="adm-record__identity">
+                                    <div class="adm-record__identity-line"><x-admin.user-link :user="$user" :fiche="true" /></div>
                                 </td>
-                                <td>{{ $user->email }}</td>
-                                <td>{{ $user->created_at->format('d/m/Y') }}</td>
-                                <td>
+                                <td class="adm-record__contact">{{ $user->email }}</td>
+                                <td class="adm-record__meta">{{ $user->created_at->format('d/m/Y') }}</td>
+                                <td class="adm-record__meta">
                                     @if($user->is_verified ?? false)
                                         <span class="badge bg-success">Vérifié</span>
                                     @else
-                                        <span class="badge bg-warning">Non vérifié</span>
+                                        <span class="badge bg-warning text-dark">Non vérifié</span>
                                     @endif
                                 </td>
                             </tr>

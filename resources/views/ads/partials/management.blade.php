@@ -34,7 +34,13 @@
     @if($draft && ($publicationState === 'drafts' || ($publicationState === 'all' && $ads->onFirstPage())))
         <article class="publication-row publication-draft">
             <div><span class="badge bg-warning text-dark">Brouillon · non publié</span><h2>{{ is_string($draft->payload['title'] ?? null) && filled($draft->payload['title']) ? $draft->payload['title'] : 'Votre demande en cours de rédaction' }}</h2><p>Demande · étape {{ $draft->current_step }} sur 5 · Dernière modification le {{ $draft->last_activity_at?->format('d/m/Y à H:i') }}.</p><p class="small">Le texte est conservé sur votre compte. Les photos doivent être ajoutées sur l’appareil utilisé pour publier.</p></div>
-            <div class="publication-actions"><a class="btn btn-outline-primary" href="{{ route('demand.create', ['resume' => 1]) }}">Reprendre ma demande</a><form action="{{ route('demand.draft.destroy') }}" method="POST" onsubmit="return confirm('Abandonner ce brouillon ? Il ne sera pas publié.');">@csrf @method('DELETE')<button class="btn btn-outline-secondary">Abandonner</button></form></div>
+            <div class="publication-actions">
+                <a class="publication-action-main btn btn-primary" href="{{ route('demand.create', ['resume' => 1]) }}">Reprendre ma demande</a>
+                <form action="{{ route('demand.draft.destroy') }}" method="POST" onsubmit="return confirm('Abandonner ce brouillon ? Il ne sera pas publié.');">
+                    @csrf @method('DELETE')
+                    <button class="btn btn-outline-secondary">Abandonner</button>
+                </form>
+            </div>
         </article>
     @endif
     @foreach($ads as $ad)
@@ -50,13 +56,29 @@
                 default => 'Hors ligne',
             };
             $isDemand = $ad->service_type === 'demande';
+            $canArchive = $ad->status === 'active' && ! $expired;
+            $canRepublish = ! $canArchive && $categoryVisible && in_array($ad->status, ['active', 'inactive', 'archived', 'expired', 'completed'], true);
         @endphp
         <article class="publication-row">
             <div><span class="badge {{ $active ? 'bg-success' : ($ad->status === 'pending' ? 'bg-warning text-dark' : 'bg-secondary') }}">{{ $label }}</span><h2><a href="{{ route('ads.show', $ad) }}">{{ $ad->title }}</a></h2><p><strong>{{ $isDemand ? 'Demande' : 'Offre' }}</strong> · {{ $ad->category }}@if($adViewsSince = app(\App\Services\AdViewCounter::class)->countedSince($ad)) · {{ (int) $ad->views }} vue{{ (int) $ad->views > 1 ? 's' : '' }} depuis le {{ $adViewsSince->format('d/m/Y') }}@endif</p>@if($active && $ad->expires_at)<p class="small">En ligne jusqu’au {{ $ad->expires_at->format('d/m/Y') }}.</p>@endif</div>
-            <div class="publication-actions"><a class="btn btn-outline-primary" href="{{ route('ads.edit', $ad) }}">Modifier</a>
-                @if($ad->status === 'active' && ! $expired)<form action="{{ route('ads.archive', $ad) }}" method="POST">@csrf @method('PATCH')<button class="btn btn-outline-secondary">Mettre hors ligne</button></form>
-                @elseif($categoryVisible && in_array($ad->status, ['active', 'inactive', 'archived', 'expired', 'completed'], true))<form action="{{ route('ads.republish', $ad) }}" method="POST">@csrf<button class="btn btn-outline-primary">Remettre en ligne</button></form>@endif
-                <form action="{{ route('ads.destroy', $ad) }}" method="POST" onsubmit="return confirm('Supprimer définitivement cette annonce ? Cette action est irréversible.');">@csrf @method('DELETE')<button class="btn btn-outline-danger">Supprimer</button></form>
+            <div class="publication-actions" role="group" aria-label="Actions pour {{ $ad->title }}">
+                @if($canRepublish)
+                    <form class="publication-action-main" action="{{ route('ads.republish', $ad) }}" method="POST">
+                        @csrf
+                        <button class="btn btn-primary">Remettre en ligne</button>
+                    </form>
+                @endif
+                <a class="btn {{ $canRepublish ? 'btn-outline-secondary' : 'publication-action-main btn-primary' }}" href="{{ route('ads.edit', $ad) }}">Modifier</a>
+                @if($canArchive)
+                    <form action="{{ route('ads.archive', $ad) }}" method="POST">
+                        @csrf @method('PATCH')
+                        <button class="btn btn-outline-secondary">Mettre hors ligne</button>
+                    </form>
+                @endif
+                <form action="{{ route('ads.destroy', $ad) }}" method="POST" onsubmit="return confirm('Supprimer définitivement cette annonce ? Cette action est irréversible.');">
+                    @csrf @method('DELETE')
+                    <button class="btn publication-action-delete">Supprimer</button>
+                </form>
             </div>
         </article>
     @endforeach

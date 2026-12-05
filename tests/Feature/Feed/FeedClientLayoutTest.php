@@ -93,7 +93,7 @@ class FeedClientLayoutTest extends TestCase
         // 5 offres locales + 1 offre d'ailleurs : la grille est pleine, le bloc d'invitation disparaît.
         $html = $this->actingAs($client)->get(route('feed'))->assertOk()
             ->assertSee('Offre de Rennes')->assertSee('Autre territoire')
-            ->assertSee('complétée par des offres d’autres territoires, signalées « Autre territoire »')
+            ->assertSee('id="pkRankingDisclosure"', false)
             ->assertDontSee('pk-feed-filler', false)
             ->getContent();
 
@@ -122,7 +122,7 @@ class FeedClientLayoutTest extends TestCase
 
         // Les règles publiées décrivent ce complément.
         $this->get(route('legal.platform-rules'))->assertOk()
-            ->assertSee('complétées par des offres d’autres territoires')->assertSee('signalées « Autre territoire »');
+            ->assertSee('Autre territoire');
         $this->assertNotNull($elsewhere->fresh());
     }
 

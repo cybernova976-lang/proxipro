@@ -1,9 +1,6 @@
 {{-- Les demandes et missions en cours (trois au plus), avec leur état réel. --}}
 <section class="pk-board-card" aria-labelledby="pkBoardRequestsTitle">
-    <div class="pk-board-card__head">
-        <h2 id="pkBoardRequestsTitle">Demandes en cours <span class="pk-board-count">{{ $requestsTotal }}</span></h2>
-        <a class="pk-board-card__more" href="{{ route('home') }}">Toutes mes demandes <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
-    </div>
+    <h2 id="pkBoardRequestsTitle">Demandes en cours <span class="pk-board-count">{{ $requestsTotal }}</span></h2>
 
     @if($requests->isNotEmpty())
         <ul class="pk-board-rows">
@@ -23,4 +20,5 @@
     @else
         <p class="pk-board-empty">Aucune demande en cours.</p>
     @endif
+    <a class="pk-board-card__more pk-board-card__footer-link" href="{{ route('home') }}">Toutes mes demandes <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
 </section>

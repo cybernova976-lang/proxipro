@@ -16,8 +16,6 @@ class FeedClientTerritoryScopeTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const RANKING_LINE = "Classement : offres de Mayotte. Les offres sponsorisées (payantes) passent en premier, puis les plus récentes.";
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,9 +39,8 @@ class FeedClientTerritoryScopeTest extends TestCase
             ->assertSee(e(route('feed', ['scope' => 'all'])), false)
             ->assertSee('Voir les autres territoires')
             ->assertDontSee('Plomberie à Paris')
-            ->assertSee(self::RANKING_LINE)
             ->assertSee(route('legal.platform-rules').'#classement', false)
-            ->assertSee('En savoir plus');
+            ->assertSee('id="pkRankingDisclosure"', false);
         $this->assertSame('976', $response->viewData('pkTerritory')->code);
     }
 
@@ -79,7 +76,7 @@ class FeedClientTerritoryScopeTest extends TestCase
             ->assertSee('Plomberie à Paris')
             ->assertSee('Toutes les zones')
             ->assertSee('Revenir aux offres de Mayotte')
-            ->assertSee("Classement : offres de toutes les zones. Les offres sponsorisées (payantes) passent en premier");
+            ->assertSee('id="pkRankingDisclosure"', false);
     }
 
     public function test_unknown_territory_shows_every_zone_and_says_so(): void
@@ -181,7 +178,7 @@ class FeedClientTerritoryScopeTest extends TestCase
             ->assertDontSee("Aucun prestataire n'a encore publié d'offre", false);
     }
 
-    public function test_nearby_scope_is_described_by_the_ranking_line(): void
+    public function test_nearby_scope_is_described_above_the_list(): void
     {
         $viewer = User::factory()->create(['city' => 'Mamoudzou', 'country' => 'Mayotte', 'postal_code' => '97600',
             'latitude' => -12.7806, 'longitude' => 45.2278, 'geo_source' => 'browser']);
@@ -193,8 +190,7 @@ class FeedClientTerritoryScopeTest extends TestCase
         $this->actingAs($viewer)->get(route('feed', ['scope' => 'nearby']))->assertOk()
             ->assertViewHas('pkTerritoryScoped', false)
             ->assertSee('Mamoudzou et alentours')
-            ->assertSee("Classement : offres de Mamoudzou et alentours. Les offres sponsorisées (payantes) passent en premier")
-            ->assertDontSee('Classement : offres de toutes les zones');
+            ->assertSee('id="pkRankingDisclosure"', false);
     }
 
     public function test_department_reader_sees_offers_of_the_department(): void
@@ -208,7 +204,7 @@ class FeedClientTerritoryScopeTest extends TestCase
         $this->actingAs($viewer)->get(route('feed'))->assertOk()
             ->assertViewHas('pkFeedAds', fn ($ads) => $ads->pluck('id')->all() === [$paris->id])
             ->assertSee('Services dans le département 75')
-            ->assertSee("Classement : offres du département 75. Les offres sponsorisées (payantes) passent en premier");
+            ->assertSee('id="pkRankingDisclosure"', false);
     }
 
     public function test_empty_territory_offers_alert_invitation_and_other_territories_without_false_promise(): void
@@ -236,7 +232,7 @@ class FeedClientTerritoryScopeTest extends TestCase
             // annoncées comme telles, avec la mention de classement de cette liste.
             ->assertSee('Offres publiées dans d’autres territoires')
             ->assertSee('Plomberie à Paris')
-            ->assertSee('Classement : offres de toutes les zones.');
+            ->assertSee('id="pkRankingDisclosure"', false);
         // Aucun compteur dans l'état vide.
         $this->assertDoesNotMatchRegularExpression('/\d+ (prestataires?|artisans?|alertes?)/u', strip_tags(
             (string) str($response->getContent())->between('id="pkEmptyLocal"', 'id="pkElsewhere"')
@@ -316,7 +312,7 @@ class FeedClientTerritoryScopeTest extends TestCase
         $this->actingAs($provider)->get(route('feed'))->assertOk()
             ->assertViewHas('pkRole', 'provider')
             ->assertViewHas('pkFeedPagination', fn ($v) => $v === null)
-            ->assertViewHas('pkRankingDisclosure', fn ($v) => $v === null)
+            ->assertDontSee('id="pkRankingDisclosure"', false)
             ->assertViewHas('pkEmptyLocal', fn ($v) => $v === null)
             ->assertDontSee('id="pkFeedScope"', false);
     }

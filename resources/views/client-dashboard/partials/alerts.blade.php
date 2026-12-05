@@ -6,7 +6,7 @@
 <section class="pk-board-card" id="alertes" aria-labelledby="pkBoardAlertsTitle">
     <h2 id="pkBoardAlertsTitle"><i class="far fa-bell" aria-hidden="true"></i> Alertes et notifications</h2>
 
-    <h3 class="pk-board-sub">Mes alertes <span class="pk-board-meta">({{ $activeAlertCount }} {{ $activeAlertCount > 1 ? 'actives' : 'active' }})</span></h3>
+    <h3 class="pk-board-sub">Mes alertes <span class="pk-board-meta">({{ $activeAlertCount }} {{ $activeAlertCount === 1 ? 'active' : 'actives' }})</span></h3>
     @if($savedSearches->isNotEmpty())
         <ul class="pk-board-rows" data-board-alerts>
             @foreach($savedSearches as $alert)
@@ -38,10 +38,13 @@
                 @foreach($territoryAlert as $alertField => $alertValue)
                     <input type="hidden" name="{{ $alertField }}" value="{{ $alertValue }}">
                 @endforeach
-                <button type="submit" class="pk-board-btn"><i class="far fa-bell" aria-hidden="true"></i> Me prévenir des nouvelles offres {{ $territory->withPreposition() }}</button>
+                <button type="submit" class="pk-board-btn pk-board-btn--primary">
+                    <i class="far fa-bell" aria-hidden="true"></i>
+                    <span>Me prévenir des nouvelles offres {{ $territory->withPreposition() }}</span>
+                </button>
             </form>
         @endif
-        <a class="pk-board-textlink" href="{{ route('saved-searches.index') }}">Gérer mes alertes</a>
+        <a class="pk-board-textlink" href="{{ route('saved-searches.index') }}">Gérer mes alertes <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
     </div>
 
     <h3 class="pk-board-sub">Notifications sur cet appareil</h3>

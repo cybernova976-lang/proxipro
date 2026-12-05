@@ -36,7 +36,7 @@
 .pk-board-card { min-width: 0; padding: 16px; border: 1px solid var(--board-line); border-radius: 16px; background: #fff; scroll-margin-top: 100px; }
 .pk-board-card h2 { display: flex; align-items: center; gap: 8px; color: #0f172a; font-size: 1.1rem; font-weight: 750; line-height: 1.35; }
 .pk-board-card h2 > i { color: #4f46e5; font-size: .95rem; }
-.pk-board-card__head, .pk-board-actions, .pk-board-push {
+.pk-board-actions, .pk-board-push {
     display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px;
 }
 .pk-board-card a:is(.pk-board-card__more, .pk-board-textlink) {
@@ -44,6 +44,7 @@
     color: var(--board-accent); font-size: .875rem; font-weight: 700;
 }
 .pk-board-card a:is(.pk-board-card__more, .pk-board-textlink):hover { text-decoration: underline; }
+.pk-board-card a.pk-board-card__footer-link { margin-top: 8px; }
 .pk-board-count { display: inline-grid; place-items: center; min-width: 24px; padding: 3px 7px; border-radius: 20px; background: #eef2ff; color: var(--board-accent); font-size: .82rem; font-variant-numeric: tabular-nums; }
 .pk-board .pk-board-empty { margin-top: 12px; color: #55647a; font-size: .95rem; }
 .pk-board .pk-board-sub { margin: 18px 0 5px; padding-top: 18px; border-top: 1px solid #eef2ff; font-size: 1rem; font-weight: 700; }
@@ -66,13 +67,17 @@ a.pk-board-row:hover { background: #f8fafc; }
 .pk-board-btn, .pk-board-stop {
     display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 14px;
     border: 1px solid #c7d2fe; border-radius: 12px; background: #fff; color: var(--board-accent);
-    font: inherit; font-size: .88rem; font-weight: 700; line-height: 1.3; cursor: pointer; white-space: nowrap;
+    font: inherit; font-size: .88rem; font-weight: 700; line-height: 1.35; cursor: pointer;
 }
+.pk-board-btn > i, .pk-board-stop > i { flex: none; }
 .pk-board-btn:hover { background: #eef2ff; }
+.pk-board-btn--primary { max-width: 100%; justify-content: flex-start; text-align: left; background: var(--board-accent); border-color: var(--board-accent); color: #fff; }
+.pk-board-btn--primary:hover { background: #3730a3; color: #fff; }
 .pk-board-stop { border-color: #e2e8f0; color: #475569; }
 .pk-board-stop:hover { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
-.pk-board-actions { justify-content: flex-start; margin-top: 12px; }
+.pk-board-actions { justify-content: flex-start; align-items: center; gap: 8px 14px; margin-top: 12px; }
 .pk-board-actions form, .pk-board-row form { flex: none; margin: 0; }
+.pk-board-actions form { max-width: 100%; }
 .pk-board-push__lead { font-size: .94rem; }
 .pk-board-push__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -93,6 +98,6 @@ a.pk-board-row:hover { background: #f8fafc; }
     /* Deux compteurs par ligne à 360 px : icône plus petite, pour que « Demandes » ne se coupe pas. */
     .pk-board-tile { gap: 2px 8px; padding: 14px 12px; }
     .pk-board-tile__icon { width: 36px; height: 36px; border-radius: 10px; font-size: .95rem; }
-    .pk-board-push__buttons, .pk-board-push__buttons > button { width: 100%; }
+    .pk-board-push { gap: 10px; }
     .pk-board-actions form, .pk-board-actions .pk-board-btn { width: 100%; }
 }

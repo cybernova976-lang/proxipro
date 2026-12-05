@@ -46,27 +46,29 @@
 
             {{-- Zone 4 · le flux adapte au role --}}
             <section class="pk-listings" id="services" aria-labelledby="pkFeedTitle">
-                <div class="pk-sechead">
+                <div class="pk-sechead pk-listings__head">
                     <div>
                         <h2 id="pkFeedTitle">{{ $pkFeedTitle }}</h2>
                         <p class="pk-sechead__sub">
                             @if($pkRole === 'client')
                                 @include('feed.partials.territory-scope')
                             @elseif($geoCity)
-                                <span>{{ $geoCity }} et alentours · sélection selon vos métiers</span>
+                                <span>{{ $geoCity }} et alentours</span>
                             @else
                                 <span>Découvrez les services et échangez avec les prestataires</span>
                             @endif
                         </p>
                     </div>
-                    <a href="{{ $pkBrowseUrl }}" class="pk-sechead__more">
-                        Tout voir <i class="fas fa-arrow-right"></i>
-                    </a>
+                    <div class="pk-listings__actions">
+                        <a href="{{ $pkBrowseUrl }}" class="pk-sechead__more" aria-label="{{ $pkRole === 'provider' ? 'Tout voir – les demandes' : 'Tout voir – les offres' }}">
+                            Tout voir <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        @if($pkRole === 'client' && $pkFeedAds->isNotEmpty())
+                            @include('feed.partials.ranking-disclosure')
+                        @endif
+                    </div>
                 </div>
 
-                @if($pkRole === 'client' && $pkFeedAds->isNotEmpty())
-                    @include('feed.partials.ranking-disclosure')
-                @endif
                 @if($pkRole === 'client' && $pkFeedAds->isEmpty() && $pkEmptyLocal)
                     <div class="pk-feed-list" id="pkFeedList">@include('feed.partials.empty-local')</div>
                     @if($pkEmptyLocal['elsewhere']->isNotEmpty())

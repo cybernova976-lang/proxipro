@@ -114,6 +114,6 @@ class FeedClientQueryBudgetTest extends TestCase
             ->assertViewHas('pkFeedAds', fn ($ads) => $ads->count() === 6)
             ->assertViewHas('pkTerritory', fn ($territory) => $territory?->code === '976')
             ->assertViewHas('homeProfessionalProfiles', fn ($profiles) => $profiles->count() > 0)
-            ->assertViewHas('pkRankingDisclosure', fn ($line) => str_contains($line['text'], 'Mayotte'));
+            ->assertSee('Services à Mayotte');
     }
 }

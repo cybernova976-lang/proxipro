@@ -69,7 +69,7 @@
             @endif
         @endif
         @if($compact)
-            <button class="btn btn-sm btn-outline-{{ $action['color'] }}" title="{{ $actionTitle }}" aria-label="{{ $actionTitle }}"><i class="fas {{ $action['icon'] }}"></i></button>
+            <button class="btn btn-sm btn-outline-{{ $action['color'] }}{{ $action['color'] === 'danger' ? ' adm-record__danger' : '' }}" title="{{ $actionTitle }}" aria-label="{{ $actionTitle }}"><i class="fas {{ $action['icon'] }}" aria-hidden="true"></i><span class="adm-mobile-action-label">{{ $actionTitle }}</span></button>
         @else
             <button class="btn btn-sm btn-outline-{{ $action['color'] }}"><i class="fas {{ $action['icon'] }} me-1"></i>{{ $action['label'] }}</button>
         @endif

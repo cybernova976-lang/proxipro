@@ -80,7 +80,7 @@ class ClientFeedOffersService
 
     /**
      * Catégories suivies par le lecteur, en minuscules : elles départagent
-     * les offres d'un même groupe (voir App\Services\Feed\RankingDisclosure).
+     * les offres d'un même groupe (voir les règles de classement publiques).
      *
      * @return list<string>
      */

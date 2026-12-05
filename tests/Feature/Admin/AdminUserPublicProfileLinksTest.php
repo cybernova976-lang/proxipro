@@ -36,11 +36,12 @@ class AdminUserPublicProfileLinksTest extends TestCase
             ->assertSee($this->publicLink($member), false)
             ->assertSee('Voir le profil public de Membre Lien (nouvel onglet)');
 
-        // Là où le nom menait à la fiche admin, la fiche reste accessible par une icône.
-        $this->actingAs($admin)->get(route('admin.subscriptions'))->assertOk()
+        $subscriptions = $this->actingAs($admin)->get(route('admin.subscriptions'))->assertOk()
             ->assertSee($this->publicLink($member), false)
-            ->assertSee('href="'.route('admin.users.show', $member->id).'" class="ms-1 text-secondary small"', false)
-            ->assertSee('Fiche admin de Membre Lien');
+            ->assertSee('<span class="adm-mobile-action-label">Fiche</span>', false);
+
+        $profileUrl = preg_quote(route('admin.users.show', $member->id), '#');
+        $this->assertMatchesRegularExpression('#<a href="'.$profileUrl.'"[^>]+aria-label="Fiche admin de Membre Lien">#', $subscriptions->getContent());
     }
 
     public function test_a_deleted_account_is_shown_without_a_link(): void

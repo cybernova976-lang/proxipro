@@ -508,6 +508,11 @@
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
 }
 .pk-sechead__more:hover { color: var(--pk-800); }
+.pk-listings__head > div:first-child { min-width: 0; }
+.pk-listings__actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-left: auto; }
+.pk-listings__actions .pk-sechead__more { margin-left: 0; padding: 0 12px; border-radius: 10px; background: #e9edff; }
+.pk-listings__actions .pk-sechead__more:hover { background: #dfe5ff; }
+.pk-ranking-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--pk-ink-2); font-size: .75rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Donner toute la largeur au titre et au sous-titre sur téléphone. */
 @media (max-width: 640px) {
@@ -515,7 +520,8 @@
   .pk-sechead > div { min-width: 0; }
   .pk-sechead h2 { font-size: 1.18rem; line-height: 1.3; text-wrap: balance; }
   .pk-sechead__sub { font-size: .85rem; line-height: 1.5; }
-  .pk-sechead__more { align-self: flex-end; margin-left: 0; font-size: .8rem; min-height: 32px; }
+  .pk-sechead__more { align-self: flex-start; margin-left: 0; font-size: .8rem; }
+  .pk-listings__actions { margin-left: 0; }
 }
 
 /* ==========================================================================
@@ -963,9 +969,7 @@
   .pk-search-area > i:last-child { margin-left: 2px; }
   .pk-discover .pk-quickcats { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; margin-top: 6px; }
   .pk-discover .pk-quickcat { flex: none; min-height: 44px; font-size: .73rem; }
-  .pk-sechead { flex-direction: row; align-items: flex-start; gap: 12px; }
-  .pk-sechead h2 { text-wrap: wrap; font-size: 1.1rem; }
-  .pk-sechead__more { align-self: flex-start; margin-left: auto; }
+  .pk-sechead h2 { font-size: 1.1rem; }
   .pk-sechead__sub { font-size: .75rem; }
   .pk-seeall { line-height: 1.5; }
   .pk-rail { grid-template-columns: minmax(0, 1fr); }
@@ -1063,8 +1067,6 @@
   .pk-feed--client .pk-main .pk-provider-discovery .pk-pro__body { padding: 0; gap: 6px; }
   .pk-feed--client .pk-main .pk-provider-discovery .pk-pro__actions { padding: 0 16px 16px; }
 }
-.pk-feed-selection { display: flex; align-items: flex-start; gap: 7px; margin: 10px 0 0; color: var(--pk-ink-3); font-size: .7rem; line-height: 1.55; }
-.pk-feed-selection i { margin-top: 3px; }
 .pk-feed-pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
 .pk-feed-pagination a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--pk-rule); border-radius: 9px; background: #fff; color: var(--pk-700); font-size: .78rem; font-weight: 700; }
 .pk-feed-pagination a:hover { border-color: var(--pk-300); background: var(--pk-50); }
@@ -1154,7 +1156,6 @@
    ========================================================================== */
 .pk-feed .pk-scope a { color: #4338ca; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .pk-feed .pk-scope a:hover { color: #312e81; }
-.pk-feed-selection a { color: #4338ca; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 
 .pk-tag--remote { background: #eef2ff; color: #3730a3; }
 /* Offre d'un autre territoire qui complète la grille du flux local. */

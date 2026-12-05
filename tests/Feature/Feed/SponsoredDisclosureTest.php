@@ -84,15 +84,16 @@ class SponsoredDisclosureTest extends TestCase
         $this->assertStringNotContainsString('Boosté', $this->feedList($response));
     }
 
-    public function test_ranking_line_is_present_above_the_client_feed(): void
+    public function test_ranking_rules_are_linked_above_the_client_feed_without_the_explanatory_paragraph(): void
     {
         $viewer = $this->mayotteReader();
         $this->offer(User::factory()->create(), ['is_boosted' => true, 'boost_end' => now()->addDay()]);
 
         $this->actingAs($viewer)->get(route('feed'))->assertOk()
             ->assertSee('id="pkRankingDisclosure"', false)
-            ->assertSee("Classement : offres de Mayotte. Les offres sponsorisées (payantes) passent en premier, puis les plus récentes.")
-            ->assertSee(route('legal.platform-rules').'#classement', false);
+            ->assertSee('Règles de classement')
+            ->assertSee(route('legal.platform-rules').'#classement', false)
+            ->assertDontSee('Les offres sponsorisées (payantes) passent en premier');
     }
 
     public function test_declared_status_of_the_advertiser_is_shown_on_cards(): void

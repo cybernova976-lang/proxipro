@@ -5,9 +5,11 @@
             <h3 id="pkElsewhereTitle">Offres publiées dans d’autres territoires</h3>
             <p>En attendant une première offre {{ $pkTerritory->withPreposition() }}. Vérifiez le lieu indiqué sur chaque offre.</p>
         </div>
-        <a href="{{ $pkTerritoryLinks['all'] }}" class="pk-sechead__more">Tout voir <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        <div class="pk-listings__actions">
+            <a href="{{ $pkTerritoryLinks['all'] }}" class="pk-sechead__more" aria-label="Tout voir – les offres de tous les territoires">Tout voir <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+            @include('feed.partials.ranking-disclosure')
+        </div>
     </div>
-    @include('feed.partials.ranking-disclosure', ['pkRankingDisclosure' => $pkEmptyLocal['elsewhere_disclosure']])
     <div class="pk-feed-list" aria-labelledby="pkElsewhereTitle">
         @foreach($pkEmptyLocal['elsewhere'] as $ad)
             @include('feed.partials.ad-card', ['ad' => $ad, 'pkSaved' => $pkSavedAdIds])

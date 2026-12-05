@@ -89,7 +89,7 @@
                     </select>
                 </div>
             </div>
-            <div class="row g-3 mt-1">
+            <div class="row g-3 mt-1 adm-user-filters__actions">
                 <div class="col-md-2">
                     <button type="submit" class="btn btn-primary w-100">
                         <i class="fas fa-filter me-1"></i>Filtrer
@@ -109,7 +109,7 @@
 <div class="card border-0 shadow-sm">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0">
+            <table class="table table-hover mb-0 adm-records adm-records--users">
                 <thead class="bg-light">
                     <tr>
                         <th class="border-0 py-3 ps-4">ID</th>
@@ -141,9 +141,9 @@
                         }
                     @endphp
                     <tr>
-                        <td class="ps-4">{{ $user->id }}</td>
-                        <td>
-                            <div class="d-flex align-items-center">
+                        <td class="ps-4 adm-record__meta adm-record__identifier">{{ $user->id }}</td>
+                        <td class="adm-record__identity">
+                            <div class="d-flex align-items-center adm-record__identity-line">
                                 <div class="avatar-circle bg-primary text-white me-2">
                                     {{ strtoupper(substr($user->name, 0, 1)) }}
                                 </div>
@@ -158,21 +158,21 @@
                                 </div>
                             </div>
                         </td>
-                        <td>{{ $user->email }}</td>
-                        <td>
+                        <td class="adm-record__contact">{{ $user->email }}</td>
+                        <td class="adm-record__meta">
                             <span class="badge bg-{{ $user->role == 'admin' ? 'danger' : 'secondary' }}">
-                                {{ ucfirst($user->role ?? 'user') }}
+                                {{ $user->role === 'admin' ? 'Administrateur' : 'Membre' }}
                             </span>
                         </td>
-                        <td>
+                        <td class="adm-record__meta">
                             <span class="badge bg-{{ $userType['color'] }}" title="{{ $userType['label'] }}">
                                 <i class="fas {{ $userType['icon'] }} me-1"></i>{{ $userType['label'] }}
                             </span>
                         </td>
-                        <td>
+                        <td class="adm-record__meta">
                             <span class="badge bg-info">{{ $user->ads_count ?? $user->ads->count() }}</span>
                         </td>
-                        <td>
+                        <td class="adm-record__meta">
                             @if($user->is_verified ?? false)
                                 <span class="badge bg-success">
                                     <i class="fas fa-check-circle me-1"></i>Vérifié
@@ -186,16 +186,16 @@
                                 <span class="badge bg-danger">Inactif</span>
                             @endif
                         </td>
-                        <td>{{ $user->created_at->format('d/m/Y') }}</td>
-                        <td class="pe-4 text-end">
+                        <td class="adm-record__meta">{{ $user->created_at->format('d/m/Y') }}</td>
+                        <td class="pe-4 text-end adm-record__actions">
                             <a href="{{ route('admin.users.show', $user->id) }}" 
-                               class="btn btn-sm btn-outline-primary" title="Voir">
-                                <i class="fas fa-eye"></i>
+                               class="btn btn-sm btn-outline-primary adm-record__primary" title="Voir la fiche" aria-label="Voir la fiche de {{ $user->name }}">
+                                <i class="fas fa-eye" aria-hidden="true"></i><span class="adm-mobile-action-label">Voir la fiche</span>
                             </a>
                             <button class="btn btn-sm btn-outline-warning" 
                                     data-bs-toggle="modal" 
-                                    data-bs-target="#editModal{{ $user->id }}" title="Modifier">
-                                <i class="fas fa-edit"></i>
+                                    data-bs-target="#editModal{{ $user->id }}" title="Modifier" aria-label="Modifier {{ $user->name }}">
+                                <i class="fas fa-edit" aria-hidden="true"></i><span class="adm-mobile-action-label">Modifier</span>
                             </button>
                             @if(Auth::id() !== $user->id)
                             <form action="{{ route('admin.users.delete', $user->id) }}" 
@@ -204,8 +204,8 @@
                                   onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cet utilisateur ?');">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer">
-                                    <i class="fas fa-trash"></i>
+                                <button type="submit" class="btn btn-sm btn-outline-danger adm-record__danger" title="Supprimer" aria-label="Supprimer {{ $user->name }}">
+                                    <i class="fas fa-trash" aria-hidden="true"></i><span class="adm-mobile-action-label">Supprimer</span>
                                 </button>
                             </form>
                             @endif
