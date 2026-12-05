@@ -249,7 +249,10 @@
                             @foreach($latestUsers as $user)
                             <tr>
                                 <td class="adm-record__identity">
-                                    <div class="adm-record__identity-line"><x-admin.user-link :user="$user" :fiche="true" /></div>
+                                    <div class="adm-record__identity-details">
+                                        <span><x-admin.user-link :user="$user" :fiche="true" /></span>
+                                        <span class="adm-record__identity-email adm-record__mobile-email">{{ $user->email }}</span>
+                                    </div>
                                 </td>
                                 <td class="adm-record__contact">{{ $user->email }}</td>
                                 <td class="adm-record__meta">{{ $user->created_at->format('d/m/Y') }}</td>

@@ -147,14 +147,17 @@
                                 <div class="avatar-circle bg-primary text-white me-2">
                                     {{ strtoupper(substr($user->name, 0, 1)) }}
                                 </div>
-                                <div>
-                                    <strong><x-admin.user-link :user="$user" /></strong>
-                                    @if($isPrincipalAdmin)
-                                        <i class="fas fa-shield-alt text-warning ms-1" title="Admin Principal"></i>
-                                    @endif
+                                <div class="adm-record__identity-details">
+                                    <span>
+                                        <strong><x-admin.user-link :user="$user" /></strong>
+                                        @if($isPrincipalAdmin)
+                                            <i class="fas fa-shield-alt text-warning ms-1" title="Admin Principal"></i>
+                                        @endif
+                                    </span>
                                     @if($user->phone)
-                                        <br><small class="text-muted">{{ $user->phone }}</small>
+                                        <small class="adm-record__identity-phone text-muted">{{ $user->phone }}</small>
                                     @endif
+                                    <span class="adm-record__identity-email adm-record__mobile-email">{{ $user->email }}</span>
                                 </div>
                             </div>
                         </td>
