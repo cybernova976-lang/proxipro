@@ -51,8 +51,6 @@
                         showActionLabelsOnMobile(cell);
                         return;
                     }
-                    // Valeur courte (identifiant, date, montant, statut) : deux par ligne.
-                    if (!controls && text.length <= 16 && !cell.querySelector('.progress, input, select, textarea')) cell.classList.add('adm-stack__short');
                 });
             });
         });

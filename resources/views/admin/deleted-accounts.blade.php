@@ -6,9 +6,9 @@
 <div class="row align-items-center g-3 mb-4">
     <div class="col">
         <h2 class="h4 fw-bold">
-            <i class="fas fa-user-slash text-danger me-2"></i>Comptes Supprimés
+            <i class="fas fa-user-slash text-danger me-2"></i>Comptes supprimés
         </h2>
-        <p class="text-muted mb-0">Historique des comptes utilisateurs supprimés avec possibilité de restauration</p>
+        <p class="text-muted mb-0">Consultez les comptes supprimés et restaurez-les si nécessaire.</p>
     </div>
     <div class="col-auto">
         <a href="{{ route('admin.blocked-emails.index') }}" class="btn btn-outline-danger">
@@ -18,11 +18,11 @@
 </div>
 
 <!-- Liste des comptes supprimés -->
-<div class="card border-0 shadow-sm">
+<div class="card adm-user-directory border-0 shadow-sm">
     <div class="card-body p-0">
         @if(isset($deletedUsers) && $deletedUsers->count() > 0)
         <div class="table-responsive">
-            <table class="table table-hover mb-0">
+            <table class="table table-hover mb-0 adm-records adm-records--deleted">
                 <thead class="bg-light">
                     <tr>
                         <th class="border-0 py-3 ps-4">ID</th>
@@ -48,16 +48,16 @@
                         $blockedEmail = $blockedEmails->get($normalizedEmail);
                     @endphp
                     <tr>
-                        <td class="ps-4">{{ $user->id }}</td>
-                        <td>
-                            <div class="d-flex align-items-center">
+                        <td class="ps-4 adm-record__meta adm-record__identifier">{{ $user->id }}</td>
+                        <td class="adm-record__identity">
+                            <div class="d-flex align-items-center adm-record__identity-line">
                                 <div class="avatar-circle bg-secondary text-white me-2">
-                                    {{ strtoupper(substr($originalName, 0, 1)) }}
+                                    {{ mb_strtoupper(mb_substr($originalName, 0, 1)) }}
                                 </div>
                                 <div>
                                     <strong>{{ $originalName }}</strong>
                                     @if($dataSummary)
-                                        <br><small class="text-muted">
+                                        <small class="text-muted">
                                             {{ $dataSummary['ads_count'] ?? 0 }} annonces · 
                                             {{ $dataSummary['messages_count'] ?? 0 }} messages · 
                                             {{ $dataSummary['reviews_received'] ?? 0 }} avis reçus
@@ -66,8 +66,8 @@
                                 </div>
                             </div>
                         </td>
-                        <td><span class="text-muted">{{ $originalEmail }}</span></td>
-                        <td>
+                        <td class="adm-record__meta"><span class="text-muted">{{ $originalEmail }}</span></td>
+                        <td class="adm-record__meta">
                             @if($accountType === 'professionnel')
                                 <span class="badge" style="background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; font-size: 0.72rem;">PRO</span>
                             @else
@@ -77,7 +77,7 @@
                                 <span class="badge bg-info text-white" style="font-size: 0.7rem;">Prestataire</span>
                             @endif
                         </td>
-                        <td>
+                        <td class="adm-record__meta">
                             @php
                                 $reasonColors = [
                                     'Mauvaise expérience' => 'danger',
@@ -92,42 +92,43 @@
                                 {{ $reason }}
                             </span>
                         </td>
-                        <td>
-                            @if($blockedEmail)
-                                <span class="badge bg-danger mb-2">
-                                    <i class="fas fa-ban me-1"></i>E-mail bloqué
-                                </span>
-                                <form action="{{ route('admin.blocked-emails.destroy', $blockedEmail) }}" method="POST"
-                                      onsubmit="return confirm(@js('Autoriser à nouveau '.$originalEmail.' à créer un compte ?'));">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-sm btn-outline-success">
-                                        <i class="fas fa-lock-open me-1"></i>Autoriser
-                                    </button>
-                                </form>
-                            @else
-                                <span class="badge bg-light text-success border border-success mb-2">
-                                    Réinscription autorisée
-                                </span>
-                                <form action="{{ route('admin.blocked-emails.from-deleted-account', $user->id) }}" method="POST"
-                                      onsubmit="return confirm(@js('Empêcher '.$originalEmail.' de créer un nouveau compte ?'));">
-                                    @csrf
-                                    <input type="hidden" name="reason" value="Blocage décidé depuis l’historique du compte supprimé #{{ $user->id }}.">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">
-                                        <i class="fas fa-ban me-1"></i>Bloquer l’e-mail
-                                    </button>
-                                </form>
-                            @endif
+                        <td class="adm-record__meta">
+                            <div class="adm-record__inline-actions">
+                                @if($blockedEmail)
+                                    <span class="badge bg-danger mb-2">
+                                        <i class="fas fa-ban me-1"></i>E-mail bloqué
+                                    </span>
+                                    <form action="{{ route('admin.blocked-emails.destroy', $blockedEmail) }}" method="POST"
+                                          onsubmit="return confirm(@js('Autoriser à nouveau '.$originalEmail.' à créer un compte ?'));">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-success">
+                                            <i class="fas fa-lock-open me-1"></i>Autoriser
+                                        </button>
+                                    </form>
+                                @else
+                                    <span class="badge bg-light text-success border border-success mb-2">
+                                        Réinscription autorisée
+                                    </span>
+                                    <form action="{{ route('admin.blocked-emails.from-deleted-account', $user->id) }}" method="POST"
+                                          onsubmit="return confirm(@js('Empêcher '.$originalEmail.' de créer un nouveau compte ?'));">
+                                        @csrf
+                                        <input type="hidden" name="reason" value="Blocage décidé depuis l’historique du compte supprimé #{{ $user->id }}.">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="fas fa-ban me-1"></i>Bloquer l’e-mail
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
                         </td>
-                        <td>
-                            <small class="text-muted d-block">Inscrit : {{ $user->created_at->format('d/m/Y') }}</small>
+                        <td class="adm-record__meta adm-record__dates">
+                            <small class="text-muted">Inscrit le {{ $user->created_at->format('d/m/Y') }}.</small>
                             <span class="text-danger" style="font-size: 0.85rem;">
                                 Supprimé : {{ $user->deleted_at->format('d/m/Y H:i') }}
                             </span>
-                            <br>
-                            <small class="text-muted">{{ $user->deleted_at->diffForHumans() }}</small>
+                            <small class="text-muted">({{ $user->deleted_at->diffForHumans() }})</small>
                         </td>
-                        <td class="pe-4 text-end">
+                        <td class="pe-4 text-end adm-record__actions">
                             <form action="{{ route('admin.accounts.restore', $user->id) }}" method="POST" class="d-inline"
                                   onsubmit="return confirm('Restaurer le compte de {{ $user->name }} ?');">
                                 @csrf
@@ -161,7 +162,7 @@
             <i class="fas fa-user-check fa-4x text-success mb-4"></i>
             <h5 class="text-muted">Aucun compte supprimé</h5>
             <p class="text-muted mb-0">
-                Tous les comptes utilisateurs sont actifs.<br>
+                Tous les comptes utilisateurs sont actifs.
                 Les comptes supprimés apparaîtront ici avec la possibilité de les restaurer.
             </p>
         </div>

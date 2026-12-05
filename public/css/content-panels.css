@@ -35,4 +35,7 @@ main :is(.card, .account-section, .directory-card, .demand-card, .home-recent-ca
         flex: 1 1 14rem;
         min-width: 0;
     }
+    .main-content .card-header.d-flex:not(.flex-nowrap) > div:first-child:has(> p) {
+        flex-basis: 100%;
+    }
 }
