@@ -106,7 +106,7 @@
 </div>
 
 <!-- Liste des utilisateurs -->
-<div class="card border-0 shadow-sm">
+<div class="card adm-user-directory border-0 shadow-sm">
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-hover mb-0 adm-records adm-records--users">

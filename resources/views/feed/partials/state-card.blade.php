@@ -2,7 +2,7 @@
     $pkFirstName = trim(Str::before(trim(Auth::user()->name ?? 'Utilisateur'), ' ')) ?: 'Utilisateur';
     $pkProviderMode = ($pkRole ?? 'client') === 'provider';
 @endphp
-<section class="pk-discover" aria-labelledby="pkStateTitle">
+<section class="pk-discover pk-panel" aria-labelledby="pkStateTitle">
     <div class="pk-discover__heading">
         <div>
             <h1 id="pkStateTitle">{{ $pkProviderMode ? 'Votre activité prestataire' : 'Bonjour '.$pkFirstName }}</h1>

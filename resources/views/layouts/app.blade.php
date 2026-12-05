@@ -439,7 +439,7 @@
     }
 
     body {
-        background-color: #f5f7fb;
+        background-color: var(--pk-page-canvas, #f5f7fb);
         font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
         color: var(--dark);
         line-height: 1.6;
@@ -6751,6 +6751,7 @@
     <link rel="stylesheet" href="{{ asset('css/client-space.css') }}?v={{ filemtime(public_path('css/client-space.css')) }}">
 @endif
     <link rel="stylesheet" href="{{ asset('css/mobile-fixes.css') }}?v={{ @filemtime(public_path('css/mobile-fixes.css')) ?: 1 }}">
+    @include('partials.content-panel-styles')
     @guest
     <link rel="stylesheet" href="{{ asset('css/header-guest.css') }}?v={{ @filemtime(public_path('css/header-guest.css')) ?: 1 }}">
     <script defer src="{{ asset('js/guest-identify.js') }}?v={{ @filemtime(public_path('js/guest-identify.js')) ?: 1 }}"></script>

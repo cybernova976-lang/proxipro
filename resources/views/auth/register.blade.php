@@ -13,7 +13,7 @@
         </a>
 
         <!-- Carte du formulaire -->
-        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8">
+        <div class="pk-panel p-6 sm:p-8">
             <!-- Header -->
             <div class="mb-6">
                 <h1 class="text-xl font-bold text-gray-900">Créer un compte</h1>

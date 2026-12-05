@@ -46,7 +46,7 @@
 
             {{-- Zone 4 · le flux adapte au role --}}
             <section class="pk-listings" id="services" aria-labelledby="pkFeedTitle">
-                <div class="pk-sechead pk-listings__head">
+                <div class="pk-sechead pk-listings__head pk-panel">
                     <div>
                         <h2 id="pkFeedTitle">{{ $pkFeedTitle }}</h2>
                         <p class="pk-sechead__sub">

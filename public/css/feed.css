@@ -29,7 +29,7 @@
   --pk-violet: #7c3aed;
 
   /* --- neutres lumineux --- */
-  --pk-ground:    #F5F7FB;
+  --pk-ground:    var(--pk-page-canvas, #F5F7FB);
   --pk-surface:   #FFFFFF;
   --pk-surface-2: #F7F8FC;
   --pk-ink:       #172033;
@@ -508,6 +508,7 @@
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
 }
 .pk-sechead__more:hover { color: var(--pk-800); }
+.pk-listings__head { align-items: center; padding: 16px 18px; }
 .pk-listings__head > div:first-child { min-width: 0; }
 .pk-listings__actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-left: auto; }
 .pk-listings__actions .pk-sechead__more { margin-left: 0; padding: 0 12px; border-radius: 10px; background: #e9edff; }
@@ -518,9 +519,10 @@
 @media (max-width: 640px) {
   .pk-sechead { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 12px; }
   .pk-sechead > div { min-width: 0; }
-  .pk-sechead h2 { font-size: 1.18rem; line-height: 1.3; text-wrap: balance; }
+  .pk-sechead h2 { font-size: 1.18rem; line-height: 1.3; }
   .pk-sechead__sub { font-size: .85rem; line-height: 1.5; }
   .pk-sechead__more { align-self: flex-start; margin-left: 0; font-size: .8rem; }
+  .pk-listings__head { padding: 12px 14px; }
   .pk-listings__actions { margin-left: 0; }
 }
 
@@ -599,8 +601,9 @@
 
 /* etat vide */
 .pk-empty { grid-column: 1 / -1;
-  border: 1px dashed var(--pk-rule); background: var(--pk-surface);
-  border-radius: var(--pk-r-lg); padding: 34px 24px; text-align: center;
+  border: 1px solid var(--pk-panel-border, var(--pk-rule)); background: var(--pk-surface);
+  border-radius: var(--pk-r-lg); padding: 28px clamp(14px, 4vw, 24px); text-align: center;
+  box-shadow: var(--pk-panel-shadow);
 }
 .pk-empty i { font-size: 1.7rem; color: var(--pk-300); }
 .pk-empty h3 { margin: 12px 0 5px; font-size: 1rem; font-weight: 700; }
@@ -875,7 +878,7 @@
 #pkClientActivity:empty { display: none; }
 /* L'accueil connecté reste un espace de travail : recherche courte, annonces puis repères. */
 .pk-mode { margin-bottom: 18px; }
-.pk-discover { padding: 0 0 24px; border-bottom: 1px solid var(--pk-rule); }
+.pk-discover { padding: 18px; }
 .pk-discover__heading { margin-bottom: 20px; }
 .pk-discover h1 { margin: 0; font-size: clamp(1.35rem, 2vw, 1.75rem); line-height: 1.3; font-weight: 800; letter-spacing: -.035em; }
 .pk-discover__heading p { margin: 6px 0 0; font-size: .88rem; color: var(--pk-ink-2); }
@@ -956,7 +959,7 @@
 @media (max-width: 599px) {
   .pk-body { padding: 20px 16px 28px; gap: 22px; }
   .pk-main { gap: 16px; }
-  .pk-discover { padding-bottom: 18px; }
+  .pk-discover { padding: 14px; }
   .pk-discover__heading { margin-bottom: 16px; }
   .pk-discover__heading p { font-size: .82rem; }
   .pk-discover__searchline { flex-wrap: wrap; gap: 6px; }

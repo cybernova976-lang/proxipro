@@ -1,0 +1,38 @@
+:root {
+    --pk-page-canvas: #edf2f8;
+    --pk-panel-border: #cbd6e5;
+    --pk-panel-divider: #dce5f0;
+    --pk-panel-shadow: 0 1px 2px rgb(22 37 64 / 7%), 0 8px 18px -10px rgb(22 37 64 / 24%);
+}
+
+.pk-panel {
+    min-width: 0;
+    border: 1px solid var(--pk-panel-border);
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: var(--pk-panel-shadow);
+}
+
+/* Les cartes déjà colorées et les états particuliers gardent leur repère. */
+main :is(.card, .account-section, .directory-card, .demand-card, .home-recent-card, .msg-workspace, .pk-ad,
+    .pk-board-card, .pk-employment-card, .pk-activity-page__section, .pk-problem, .publication-row, .pro-card, .pro-stat-card):not(:where(
+    .bg-transparent, .border-danger, .border-success, .border-warning, .border-primary, .shadow-none, .account-section-danger, .is-urgent, .publication-draft)) {
+    border-color: var(--pk-panel-border);
+    box-shadow: var(--pk-panel-shadow);
+}
+
+.main-content .card:not(:where(.stat-card, .adm-user-directory, .bg-transparent, .shadow-none)) {
+    box-shadow: var(--pk-panel-shadow) !important;
+}
+
+.main-content .card > .card-header.bg-white { background-color: #f7f9fd !important; }
+.pk-auth-layout { background: var(--pk-page-canvas); }
+
+@media (max-width: 768px) {
+    :is(main, .main-content, .pk-auth-layout) :is(h1, h2, h3, h4, p) { text-wrap: wrap; }
+
+    :is(main, .main-content) .card-header.d-flex:not(.flex-nowrap) > :is(h1, h2, h3, h4, h5, h6, div:first-child:has(> :is(h1, h2, h3, h4, h5, h6))) {
+        flex: 1 1 14rem;
+        min-width: 0;
+    }
+}

@@ -6,38 +6,32 @@
 @php
     $isPrincipalAdmin = $user->isPrincipalAdmin();
 @endphp
-<div class="row mb-4">
-    <div class="col">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Dashboard</a></li>
-                <li class="breadcrumb-item"><a href="{{ route('admin.users') }}">Utilisateurs</a></li>
-                <li class="breadcrumb-item active">{{ $user->name }}</li>
-            </ol>
-        </nav>
-        <h2 class="h4 fw-bold">Profil de {{ $user->name }}</h2>
-    </div>
-    <div class="col-auto">
-        <a href="{{ route('admin.users') }}" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left me-2"></i>Retour
-        </a>
-    </div>
-</div>
+<header class="adm-profile-heading">
+    <nav aria-label="Fil d’Ariane">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Administration</a></li>
+            <li class="breadcrumb-item"><a href="{{ route('admin.users') }}">Utilisateurs</a></li>
+        </ol>
+    </nav>
+    <h1 class="adm-profile-heading__title">Profil de {{ $user->name }}</h1>
+</header>
 
 <div class="row">
     <!-- Informations utilisateur -->
     <div class="col-lg-4">
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body text-center py-4">
-                <div class="avatar-large bg-primary text-white mx-auto mb-3">
-                    {{ strtoupper(substr($user->name, 0, 2)) }}
+        <div class="card adm-profile-card mb-4">
+            <div class="card-body py-4">
+                <div class="adm-profile-identity">
+                    <div class="avatar-large bg-primary text-white" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 2)) }}</div>
+                    <div class="adm-profile-identity__text">
+                        <h2 class="h5 fw-bold mb-1"><x-admin.user-link :user="$user" /></h2>
+                        <p class="text-muted mb-0">{{ $user->email }}</p>
+                    </div>
                 </div>
-                <h5 class="fw-bold mb-1"><x-admin.user-link :user="$user" /></h5>
-                <p class="text-muted mb-3">{{ $user->email }}</p>
                 
-                <div class="d-flex justify-content-center flex-wrap gap-2 mb-2">
+                <div class="adm-profile-badges d-flex flex-wrap gap-2 mb-2">
                     <span class="badge bg-{{ ($user->role ?? 'user') == 'admin' ? 'danger' : 'primary' }} px-3 py-2">
-                        {{ ucfirst($user->role ?? 'user') }}
+                        {{ $user->role === 'admin' ? 'Administrateur' : 'Membre' }}
                     </span>
                     @if($user->is_verified ?? false)
                         <span class="badge bg-success px-3 py-2">
@@ -51,8 +45,6 @@
                     @else
                         <span class="badge bg-secondary px-3 py-2">Inactif</span>
                     @endif
-                </div>
-                <div class="d-flex justify-content-center flex-wrap gap-2 mb-3">
                     <span class="badge bg-light text-dark border px-3 py-2">{{ $user->getAccountTypeLabel() }}</span>
                     @if($user->isPremium())
                         <span class="badge bg-warning text-dark px-3 py-2"><i class="fas fa-crown me-1"></i>Premium</span>

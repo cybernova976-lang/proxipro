@@ -28,7 +28,7 @@
     --pro-info: var(--pro-indigo-600);
 
     /* Neutres */
-    --pro-bg: #f6f7fb;
+    --pro-bg: var(--pk-page-canvas, #f6f7fb);
     --pro-card: #ffffff;
     --pro-border: #e4e7ef;
     --pro-border-soft: #eef0f5;

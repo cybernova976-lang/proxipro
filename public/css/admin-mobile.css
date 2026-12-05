@@ -5,6 +5,16 @@
  * public/js/admin-tables.js (attribut data-label), à partir de l'en-tête.
  */
 .adm-mobile-action-label { display: none; }
+.adm-profile-heading { margin-bottom: 20px; min-width: 0; }
+.adm-profile-heading__title { margin: 6px 0 0; color: #17243b; font-size: clamp(1.25rem, 3.2vw, 1.65rem); font-weight: 750; line-height: 1.3; }
+.adm-profile-heading .breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
+.adm-profile-heading .breadcrumb-item + .breadcrumb-item::before { float: none; }
+.adm-profile-card { border-color: var(--pk-panel-border); border-radius: 16px; }
+.adm-profile-identity { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 14px; text-align: center; }
+.adm-profile-identity .avatar-large { flex: none; }
+.adm-profile-identity__text { min-width: 0; overflow-wrap: anywhere; }
+.adm-profile-badges { justify-content: center; }
+.adm-profile-card hr { color: var(--pk-panel-border); opacity: 1; }
 
 @media (max-width: 768px) {
     .main-content .table-responsive:has(> table.adm-stack) { overflow-x: visible; }
@@ -42,7 +52,11 @@
     /* Montants, dates et pastilles : jamais coupés entre le nombre et son unité. */
     .main-content .badge, .main-content .text-nowrap, .main-content .adm-nowrap { white-space: nowrap; }
 
-    .main-content table.adm-records > tbody > tr { gap: 8px 12px; padding: 14px; }
+    .main-content table.adm-stack > tbody > tr:not(:has(> td[colspan])) { border-color: var(--pk-panel-border); box-shadow: var(--pk-panel-shadow); }
+    .main-content table.adm-records > tbody > tr { gap: 8px 12px; padding: 14px; margin-bottom: 14px; border-radius: 14px; }
+    .main-content .adm-user-directory { background: transparent; box-shadow: none !important; }
+    .main-content .adm-user-directory .card-body.p-0 table.adm-records > tbody > tr { margin: 0 0 14px; }
+    .main-content .table-responsive:has(> .adm-records--subscriptions) { padding: 12px; background: var(--pk-page-canvas); }
     .main-content table.adm-records > tbody > tr > td { padding-inline: 0 !important; }
     .main-content table.adm-records > tbody > tr > .adm-record__identity {
         order: -2; grid-column: 1 / -1; color: #17243b; font-size: 1rem; font-weight: 700;
@@ -66,7 +80,7 @@
     }
     .adm-records .adm-mobile-action-label { display: inline; }
     .main-content table.adm-records > tbody > tr > .adm-record__actions {
-        order: 2; grid-column: 1 / -1; column-gap: 6px; row-gap: 6px;
+        order: 2; grid-column: 1 / -1; column-gap: 6px; row-gap: 6px; border-top-color: var(--pk-panel-divider);
     }
     .main-content table.adm-records--users > tbody > tr > .adm-record__actions:not(.adm-stack__empty),
     .main-content .adm-record__button-row { display: flex !important; flex-wrap: wrap; align-items: center; }
@@ -83,6 +97,10 @@
     .adm-subscriptions-header .btn { min-height: 44px; white-space: normal; }
     .adm-user-filters__actions > div { width: 50%; }
     .adm-user-filters__actions .btn { min-height: 44px; }
+    .adm-profile-identity { flex-direction: row; text-align: start; }
+    .adm-profile-identity .avatar-large { width: 52px; height: 52px; font-size: 1.2rem; }
+    .adm-profile-badges { justify-content: flex-start; }
+    .adm-profile-badges .badge { max-width: 100%; white-space: normal; }
 }
 
 /*

@@ -19,6 +19,7 @@
     @vite('resources/css/app.css')
     <link rel="stylesheet" href="{{ asset('css/form-validation.css') }}?v=20260902">
     <link rel="stylesheet" href="{{ asset('css/legal-footer.css') }}?v={{ @filemtime(public_path('css/legal-footer.css')) ?: 1 }}">
+    @include('partials.content-panel-styles')
     <script defer src="{{ asset('js/form-validation.js') }}?v=20260902"></script>
     
     <style>
@@ -41,7 +42,7 @@
         }
     </style>
 </head>
-<body class="font-sans antialiased text-gray-900 bg-gray-50">
+<body class="font-sans antialiased text-gray-900 pk-auth-layout">
     <div class="min-h-screen flex">
         @yield('content')
     </div>

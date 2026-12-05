@@ -51,7 +51,7 @@ class FeedClientExperienceFeatureTest extends TestCase
             ->assertSee('Votre activité prestataire')->assertDontSee('pk-client-welcome', false)
             ->assertDontSee('id="pkProblemTitle"', false)->assertDontSee('id="pkEmploymentTitle"', false);
 
-        $this->assertSame(1, preg_match('#<section class="pk-discover"[^>]*>(.*?)</section>#s', $response->getContent(), $providerIntro));
+        $this->assertSame(1, preg_match('#<section class="pk-discover\b[^"]*"[^>]*>(.*?)</section>#s', $response->getContent(), $providerIntro));
         $this->assertStringNotContainsString('Publier une offre', $providerIntro[1]);
         $response->assertSee('Publier une offre')->assertSee(route('ads.create', ['type' => 'offre']), false);
     }

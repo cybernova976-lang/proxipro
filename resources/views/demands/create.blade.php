@@ -302,9 +302,9 @@ body { background: #f0f2f5; }
     .demand-container { padding: 14px 12px 56px; }
     .demand-hero { padding: 24px 12px 20px; margin-bottom: 16px; }
     .demand-hero-icon { width: 64px; height: 64px; margin-bottom: 14px; font-size: 1.6rem; }
-    .demand-hero h1 { font-size: clamp(1.25rem, 5.4vw, 1.55rem); line-height: 1.25; text-wrap: balance; }
-    .demand-hero p { font-size: .875rem; line-height: 1.55; text-wrap: pretty; }
-    .demand-step-heading h2 { font-size: clamp(1.1rem, 4.5vw, 1.25rem); line-height: 1.3; text-wrap: balance; }
+    .demand-hero h1 { font-size: clamp(1.25rem, 5.4vw, 1.55rem); line-height: 1.25; }
+    .demand-hero p { font-size: .875rem; line-height: 1.55; }
+    .demand-step-heading h2 { font-size: clamp(1.1rem, 4.5vw, 1.25rem); line-height: 1.3; }
     .demand-step-heading p { font-size: .875rem; line-height: 1.5; }
     .demand-draft-bar { flex-wrap: wrap; gap: 6px; }
     .demand-draft-status { flex: 1 1 220px; font-size: .8rem; }

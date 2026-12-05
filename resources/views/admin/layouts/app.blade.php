@@ -17,7 +17,7 @@
         }
         
         body {
-            background-color: #f8f9fa;
+            background-color: var(--pk-page-canvas);
         }
         
         .sidebar {
@@ -221,6 +221,7 @@
         }
     </style>
     <link rel="stylesheet" href="{{ asset('css/admin-mobile.css') }}?v={{ @filemtime(public_path('css/admin-mobile.css')) ?: 1 }}">
+    @include('partials.content-panel-styles')
 </head>
 <body class="device-{{ $deviceType ?? 'desktop' }}{{ ($isMobile ?? false) ? ' is-mobile' : '' }}">
     <!-- Sidebar -->
