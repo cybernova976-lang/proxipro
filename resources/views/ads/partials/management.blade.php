@@ -33,7 +33,15 @@
     </nav>
     @if($draft && ($publicationState === 'drafts' || ($publicationState === 'all' && $ads->onFirstPage())))
         <article class="publication-row publication-draft">
-            <div><span class="badge bg-warning text-dark">Brouillon · non publié</span><h2>{{ is_string($draft->payload['title'] ?? null) && filled($draft->payload['title']) ? $draft->payload['title'] : 'Votre demande en cours de rédaction' }}</h2><p>Demande · étape {{ $draft->current_step }} sur 5 · Dernière modification le {{ $draft->last_activity_at?->format('d/m/Y à H:i') }}.</p><p class="small">Le texte est conservé sur votre compte. Les photos doivent être ajoutées sur l’appareil utilisé pour publier.</p></div>
+            <div>
+                <span class="badge bg-warning text-dark">Brouillon · non publié</span>
+                <h2>{{ is_string($draft->payload['title'] ?? null) && filled($draft->payload['title']) ? $draft->payload['title'] : 'Votre demande en cours de rédaction' }}</h2>
+                <p>Demande · étape {{ $draft->current_step }} sur 5</p>
+                @if($draft->last_activity_at)
+                    <p class="small">Dernière modification le <time datetime="{{ $draft->last_activity_at->toIso8601String() }}">{{ $draft->last_activity_at->format('d/m/Y à H:i') }}</time>.</p>
+                @endif
+                <p class="small">Le texte est conservé sur votre compte. Les photos doivent être ajoutées sur l’appareil utilisé pour publier.</p>
+            </div>
             <div class="publication-actions">
                 <a class="publication-action-main btn btn-primary" href="{{ route('demand.create', ['resume' => 1]) }}">Reprendre ma demande</a>
                 <form action="{{ route('demand.draft.destroy') }}" method="POST" onsubmit="return confirm('Abandonner ce brouillon ? Il ne sera pas publié.');">
@@ -60,7 +68,17 @@
             $canRepublish = ! $canArchive && $categoryVisible && in_array($ad->status, ['active', 'inactive', 'archived', 'expired', 'completed'], true);
         @endphp
         <article class="publication-row">
-            <div><span class="badge {{ $active ? 'bg-success' : ($ad->status === 'pending' ? 'bg-warning text-dark' : 'bg-secondary') }}">{{ $label }}</span><h2><a href="{{ route('ads.show', $ad) }}">{{ $ad->title }}</a></h2><p><strong>{{ $isDemand ? 'Demande' : 'Offre' }}</strong> · {{ $ad->category }}@if($adViewsSince = app(\App\Services\AdViewCounter::class)->countedSince($ad)) · {{ (int) $ad->views }} vue{{ (int) $ad->views > 1 ? 's' : '' }} depuis le {{ $adViewsSince->format('d/m/Y') }}@endif</p>@if($active && $ad->expires_at)<p class="small">En ligne jusqu’au {{ $ad->expires_at->format('d/m/Y') }}.</p>@endif</div>
+            <div>
+                <span class="badge {{ $active ? 'bg-success' : ($ad->status === 'pending' ? 'bg-warning text-dark' : 'bg-secondary') }}">{{ $label }}</span>
+                <h2><a href="{{ route('ads.show', $ad) }}">{{ $ad->title }}</a></h2>
+                <p><strong>{{ $isDemand ? 'Demande' : 'Offre' }}</strong>@if($ad->category) · {{ $ad->category }}@endif</p>
+                @if($adViewsSince = app(\App\Services\AdViewCounter::class)->countedSince($ad))
+                    <p class="small">{{ (int) $ad->views }} vue{{ (int) $ad->views > 1 ? 's' : '' }} depuis le {{ $adViewsSince->format('d/m/Y') }}</p>
+                @endif
+                @if($active && $ad->expires_at)
+                    <p class="small">En ligne jusqu’au {{ $ad->expires_at->format('d/m/Y') }}.</p>
+                @endif
+            </div>
             <div class="publication-actions" role="group" aria-label="Actions pour {{ $ad->title }}">
                 @if($canRepublish)
                     <form class="publication-action-main" action="{{ route('ads.republish', $ad) }}" method="POST">

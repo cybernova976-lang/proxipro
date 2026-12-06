@@ -140,6 +140,9 @@
                 </span>
             </div>
         @endif
+        @if($ad->created_at)
+            <time class="pk-ad__age" datetime="{{ $ad->created_at->toIso8601String() }}">Publiée {{ $ad->created_at->diffForHumans() }}</time>
+        @endif
         <div class="pk-ad__authorbar">
             @if($pkAuthor)
                 <a class="pk-ad__author" href="{{ route('profile.public', $pkAuthor->id) }}" aria-label="Voir le profil de {{ $pkName }}" title="{{ $pkName }}">
@@ -160,9 +163,6 @@
             @if($pkAuthor)</a>@else</span>@endif
             @if($pkStatus)
                 <span class="pk-ad__status">{{ $pkStatus }}</span>
-            @endif
-            @if($ad->created_at)
-                <time class="pk-ad__age" datetime="{{ $ad->created_at->toIso8601String() }}">{{ $ad->created_at->diffForHumans() }}</time>
             @endif
         </div>
         <div class="pk-ad__foot">
