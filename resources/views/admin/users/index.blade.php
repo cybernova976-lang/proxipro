@@ -109,18 +109,14 @@
 <div class="card adm-user-directory border-0 shadow-sm">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0 adm-records adm-records--users">
+            <table class="table table-hover align-middle mb-0 adm-records adm-records--users" data-no-stack>
                 <thead class="bg-light">
                     <tr>
-                        <th class="border-0 py-3 ps-4">ID</th>
-                        <th class="border-0 py-3">Nom</th>
-                        <th class="border-0 py-3">Email</th>
-                        <th class="border-0 py-3">Rôle</th>
-                        <th class="border-0 py-3">Type</th>
-                        <th class="border-0 py-3">Annonces</th>
-                        <th class="border-0 py-3">Statut</th>
-                        <th class="border-0 py-3">Inscrit le</th>
-                        <th class="border-0 py-3 pe-4 text-end">Actions</th>
+                        <th scope="col" class="border-0 py-3 ps-4">Utilisateur</th>
+                        <th scope="col" class="border-0 py-3">Compte</th>
+                        <th scope="col" class="border-0 py-3">Annonces</th>
+                        <th scope="col" class="border-0 py-3">Inscription</th>
+                        <th scope="col" class="border-0 py-3 pe-4 text-end">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -129,67 +125,74 @@
                         $isPrincipalAdmin = $user->email === config('admin.principal_admin.email');
                         if ($user->isRegisteredAsProfessional()) {
                             $userType = match (true) {
-                                $user->business_type === 'entreprise', $user->user_type === 'entreprise' => ['label' => 'Entreprise', 'color' => 'primary', 'icon' => 'fa-building'],
-                                $user->business_type === 'auto_entrepreneur' => ['label' => 'Auto-entrepreneur', 'color' => 'success', 'icon' => 'fa-briefcase'],
-                                default => ['label' => 'Professionnel', 'color' => 'success', 'icon' => 'fa-briefcase'],
+                                $user->business_type === 'entreprise', $user->user_type === 'entreprise' => ['label' => 'Entreprise', 'icon' => 'fa-building'],
+                                $user->business_type === 'auto_entrepreneur' => ['label' => 'Auto-entrepreneur', 'icon' => 'fa-briefcase'],
+                                default => ['label' => 'Professionnel', 'icon' => 'fa-briefcase'],
                             };
                         } else {
                             // Un particulier peut proposer des services sans être un professionnel.
                             $userType = $user->is_service_provider
-                                ? ['label' => 'Particulier prestataire', 'color' => 'info', 'icon' => 'fa-user-tie']
-                                : ['label' => 'Particulier', 'color' => 'info', 'icon' => 'fa-user'];
+                                ? ['label' => 'Particulier prestataire', 'icon' => 'fa-user-tie']
+                                : ['label' => 'Particulier', 'icon' => 'fa-user'];
                         }
                     @endphp
                     <tr>
-                        <td class="ps-4 adm-record__meta adm-record__identifier">{{ $user->id }}</td>
-                        <td class="adm-record__identity">
-                            <div class="d-flex align-items-center adm-record__identity-line">
-                                <div class="avatar-circle bg-primary text-white me-2">
-                                    {{ strtoupper(substr($user->name, 0, 1)) }}
-                                </div>
-                                <div class="adm-record__identity-details">
-                                    <span>
+                        <td class="ps-4 adm-record__identity">
+                            <div class="adm-user-identity">
+                                <span class="adm-user-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+                                <div>
+                                    <div class="adm-user-name">
                                         <strong><x-admin.user-link :user="$user" /></strong>
                                         @if($isPrincipalAdmin)
-                                            <i class="fas fa-shield-alt text-warning ms-1" title="Admin Principal"></i>
+                                            <i class="fas fa-shield-alt text-warning" title="Administrateur principal" aria-label="Administrateur principal"></i>
                                         @endif
-                                    </span>
+                                    </div>
+                                    <div class="adm-user-contact">{{ $user->email }}</div>
                                     @if($user->phone)
-                                        <small class="adm-record__identity-phone text-muted">{{ $user->phone }}</small>
+                                        <div class="adm-user-contact"><span class="visually-hidden">Téléphone </span>{{ $user->phone }}</div>
                                     @endif
-                                    <span class="adm-record__identity-email adm-record__mobile-email">{{ $user->email }}</span>
+                                    <small class="adm-user-number">Compte nº {{ $user->id }}</small>
                                 </div>
                             </div>
                         </td>
-                        <td class="adm-record__contact">{{ $user->email }}</td>
-                        <td class="adm-record__meta">
-                            <span class="badge bg-{{ $user->role == 'admin' ? 'danger' : 'secondary' }}">
-                                {{ $user->role === 'admin' ? 'Administrateur' : 'Membre' }}
-                            </span>
+                        <td class="adm-user-account">
+                            <dl>
+                                <div>
+                                    <dt>Type</dt>
+                                    <dd><i class="fas {{ $userType['icon'] }} me-1" aria-hidden="true"></i>{{ $userType['label'] }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Rôle</dt>
+                                    <dd>{{ $user->role === 'admin' ? 'Administrateur' : 'Membre' }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Statut</dt>
+                                    <dd class="adm-user-status">
+                                        @if($user->is_verified ?? false)
+                                            <span class="badge bg-success">Vérifié</span>
+                                        @else
+                                            <span class="badge bg-warning text-dark">Non vérifié</span>
+                                        @endif
+                                        @if(!($user->is_active ?? true))
+                                            <span class="badge bg-danger">Inactif</span>
+                                        @endif
+                                    </dd>
+                                </div>
+                            </dl>
                         </td>
-                        <td class="adm-record__meta">
-                            <span class="badge bg-{{ $userType['color'] }}" title="{{ $userType['label'] }}">
-                                <i class="fas {{ $userType['icon'] }} me-1"></i>{{ $userType['label'] }}
-                            </span>
+                        <td class="adm-user-fact">
+                            <span class="adm-user-label">Annonces</span>
+                            <strong>{{ $user->ads_count ?? $user->ads->count() }}</strong>
                         </td>
-                        <td class="adm-record__meta">
-                            <span class="badge bg-info">{{ $user->ads_count ?? $user->ads->count() }}</span>
-                        </td>
-                        <td class="adm-record__meta">
-                            @if($user->is_verified ?? false)
-                                <span class="badge bg-success">
-                                    <i class="fas fa-check-circle me-1"></i>Vérifié
-                                </span>
+                        <td class="adm-user-fact">
+                            <span class="adm-user-label">Inscription</span>
+                            @if($user->created_at)
+                                <time datetime="{{ $user->created_at->toDateString() }}">{{ $user->created_at->format('d/m/Y') }}</time>
                             @else
-                                <span class="badge bg-warning text-dark">
-                                    <i class="fas fa-clock me-1"></i>Non vérifié
-                                </span>
-                            @endif
-                            @if(!($user->is_active ?? true))
-                                <span class="badge bg-danger">Inactif</span>
+                                <span>Date inconnue</span>
                             @endif
                         </td>
-                        <td class="adm-record__meta">{{ $user->created_at->format('d/m/Y') }}</td>
+
                         <td class="pe-4 text-end adm-record__actions">
                             <a href="{{ route('admin.users.show', $user->id) }}" 
                                class="btn btn-sm btn-outline-primary adm-record__primary" title="Voir la fiche" aria-label="Voir la fiche de {{ $user->name }}">
@@ -215,63 +218,9 @@
                         </td>
                     </tr>
 
-                    <!-- Modal de modification -->
-                    <div class="modal fade" id="editModal{{ $user->id }}" tabindex="-1">
-                        <div class="modal-dialog">
-                            <div class="modal-content">
-                                <div class="modal-header">
-                                    <h5 class="modal-title">Modifier {{ $user->name }}</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                </div>
-                                <form action="{{ route('admin.users.update', $user->id) }}" method="POST">
-                                    @csrf
-                                    @method('PUT')
-                                    <div class="modal-body">
-                                        <div class="mb-3">
-                                            <label class="form-label">Nom</label>
-                                            <input type="text" name="name" class="form-control" value="{{ $user->name }}" required>
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">Email</label>
-                                            <input type="email" name="email" class="form-control" value="{{ $user->email }}" required>
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">Téléphone</label>
-                                            <input type="text" name="phone" class="form-control" value="{{ $user->phone ?? '' }}">
-                                        </div>
-                                        <div class="mb-3">
-                                            <label class="form-label">Rôle</label>
-                                            <select name="role" class="form-select">
-                                                <option value="user" {{ ($user->role ?? 'user') == 'user' ? 'selected' : '' }}>Utilisateur</option>
-                                                <option value="admin" {{ ($user->role ?? 'user') == 'admin' ? 'selected' : '' }}>Administrateur</option>
-                                            </select>
-                                        </div>
-                                        <div class="mb-3">
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="checkbox" name="is_verified" value="1"
-                                                       {{ $user->is_verified ?? false ? 'checked' : '' }}>
-                                                <label class="form-check-label">Vérifié</label>
-                                            </div>
-                                        </div>
-                                        <div class="mb-3">
-                                            <div class="form-check">
-                                                <input class="form-check-input" type="checkbox" name="is_active" value="1"
-                                                       {{ $user->is_active ?? true ? 'checked' : '' }}>
-                                                <label class="form-check-label">Actif</label>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="modal-footer">
-                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                                        <button type="submit" class="btn btn-primary">Enregistrer</button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
                     @empty
                     <tr>
-                        <td colspan="9" class="text-center py-4">
+                        <td colspan="5" class="text-center py-4">
                             <i class="fas fa-users fa-3x text-muted mb-3"></i>
                             <p class="text-muted">{{ ['particuliers' => 'Aucun particulier trouvé', 'professionnels' => 'Aucun professionnel trouvé'][$liste] ?? 'Aucun utilisateur trouvé' }}</p>
                         </td>
@@ -288,16 +237,59 @@
     @endif
 </div>
 
-<style>
-    .avatar-circle {
-        width: 36px;
-        height: 36px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 14px;
-        font-weight: bold;
-    }
-</style>
+@foreach($users as $user)
+    <div class="modal fade" id="editModal{{ $user->id }}" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Modifier {{ $user->name }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form action="{{ route('admin.users.update', $user->id) }}" method="POST">
+                    @csrf
+                    @method('PUT')
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Nom</label>
+                            <input type="text" name="name" class="form-control" value="{{ $user->name }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Email</label>
+                            <input type="email" name="email" class="form-control" value="{{ $user->email }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Téléphone</label>
+                            <input type="text" name="phone" class="form-control" value="{{ $user->phone ?? '' }}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Rôle</label>
+                            <select name="role" class="form-select">
+                                <option value="user" {{ ($user->role ?? 'user') == 'user' ? 'selected' : '' }}>Utilisateur</option>
+                                <option value="admin" {{ ($user->role ?? 'user') == 'admin' ? 'selected' : '' }}>Administrateur</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="is_verified" value="1"
+                                       {{ $user->is_verified ?? false ? 'checked' : '' }}>
+                                <label class="form-check-label">Vérifié</label>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="is_active" value="1"
+                                       {{ $user->is_active ?? true ? 'checked' : '' }}>
+                                <label class="form-check-label">Actif</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-primary">Enregistrer</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+@endforeach
 @endsection
