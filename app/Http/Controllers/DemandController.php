@@ -336,7 +336,7 @@ class DemandController extends Controller
      */
     public function matching(Ad $ad)
     {
-        abort_unless(Auth::id() === $ad->user_id || Auth::user()?->isAdmin(), 403);
+        abort_unless(Auth::id() === $ad->user_id || Auth::user()?->hasAdminPrivilege('manage_ads'), 403);
 
         if ($ad->service_type !== 'demande') {
             return redirect()->route('feed');
@@ -449,7 +449,7 @@ class DemandController extends Controller
      */
     public function matchingApi(Ad $ad)
     {
-        abort_unless(Auth::id() === $ad->user_id || Auth::user()?->isAdmin(), 403);
+        abort_unless(Auth::id() === $ad->user_id || Auth::user()?->hasAdminPrivilege('manage_ads'), 403);
 
         if ($ad->service_type !== 'demande') {
             return response()->json(['success' => false], 400);

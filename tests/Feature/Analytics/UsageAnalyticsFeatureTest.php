@@ -90,7 +90,7 @@ class UsageAnalyticsFeatureTest extends TestCase
         $analytics->record('page_view', 'homepage', 'mobile', 'pwa');
         $analytics->record('pwa_install', 'homepage', 'mobile', 'pwa');
 
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('view_stats')->create();
         $response = $this->actingAs($admin)->get(route('admin.usage', ['period' => 7]));
 
         $response->assertOk()
@@ -168,7 +168,7 @@ class UsageAnalyticsFeatureTest extends TestCase
         $analytics->record('demand_auth_redirect', 'demand.step.5.guest', 'mobile');
         $analytics->record('demand_draft_resumed', 'demand.step.5.member', 'desktop');
 
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('view_stats')->create();
         $response = $this->actingAs($admin)->get(route('admin.usage', ['period' => 7]));
 
         $response->assertOk()
@@ -233,7 +233,7 @@ class UsageAnalyticsFeatureTest extends TestCase
         $firstProposalAt = $publishedAt->copy()->addMinutes(42);
         $proposal->forceFill(['created_at' => $firstProposalAt, 'updated_at' => $firstProposalAt])->saveQuietly();
 
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('view_stats')->create();
 
         $response = $this->actingAs($admin)
             ->get(route('admin.usage', ['period' => 7]));

@@ -28,7 +28,7 @@ class EmailRecipientSortTest extends TestCase
 
     public function test_studio_counts_reachable_accounts_of_each_type(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'newsletter_subscribed' => false]);
+        $admin = User::factory()->principalAdmin()->create(['newsletter_subscribed' => false]);
         $this->reachable(['name' => 'Paul Particulier']);
         $this->reachable(['name' => 'Fatima Bricoleuse', 'is_service_provider' => true]);
         $pro = $this->reachable($this->professional(['name' => 'Ali Plombier']));
@@ -57,7 +57,7 @@ class EmailRecipientSortTest extends TestCase
     public function test_selecting_the_professionals_prepares_emails_for_them_only(): void
     {
         Mail::fake();
-        $admin = User::factory()->create(['role' => 'admin', 'newsletter_subscribed' => false]);
+        $admin = User::factory()->principalAdmin()->create(['newsletter_subscribed' => false]);
         $this->reachable(['name' => 'Paul Particulier']);
         $pro = $this->reachable($this->professional(['name' => 'Ali Plombier']));
         $withoutConsent = User::factory()->create($this->professional(['newsletter_subscribed' => false]));
@@ -76,7 +76,7 @@ class EmailRecipientSortTest extends TestCase
 
     public function test_studio_stays_usable_without_any_reachable_professional(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'newsletter_subscribed' => false]);
+        $admin = User::factory()->principalAdmin()->create(['newsletter_subscribed' => false]);
         $this->reachable(['name' => 'Paul Particulier']);
 
         $this->actingAs($admin)->get(route('admin.emails.create'))->assertOk()

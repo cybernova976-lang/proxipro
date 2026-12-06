@@ -165,7 +165,7 @@ class ReleaseReminderTest extends TestCase
     public function test_once_all_reminders_are_sent_the_administrator_decides_and_nothing_is_paid_automatically(): void
     {
         Notification::fake();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $this->travelTo('2026-11-01 10:00:00');
         $order = $this->paidOrder();
 
@@ -217,7 +217,7 @@ class ReleaseReminderTest extends TestCase
     public function test_the_administrator_can_pay_the_provider_or_refund_the_client_of_an_unconfirmed_order(): void
     {
         Notification::fake();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $silent = ['metadata' => ['release_reminders_sent' => 3, 'release_reminder_last_at' => now()->subDays(4)->toIso8601String()]];
         $toPay = $this->paidOrder($silent);
         $toRefund = $this->paidOrder($silent);

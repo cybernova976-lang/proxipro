@@ -23,7 +23,7 @@ class AdminUserPublicProfileLinksTest extends TestCase
 
     public function test_member_names_open_the_public_profile_from_the_admin_pages(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_users', 'manage_subscriptions')->create();
         $member = User::factory()->create(['name' => 'Membre Lien']);
         $member->forceFill(['is_service_provider' => true])->save();
         ProSubscription::create(['user_id' => $member->id, 'plan' => 'monthly', 'amount' => 0, 'status' => 'active',
@@ -46,7 +46,7 @@ class AdminUserPublicProfileLinksTest extends TestCase
 
     public function test_a_deleted_account_is_shown_without_a_link(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_users', 'manage_subscriptions')->create();
         $member = User::factory()->create(['name' => 'Compte Parti']);
         $member->delete();
 
@@ -61,7 +61,7 @@ class AdminUserPublicProfileLinksTest extends TestCase
 
     public function test_the_admin_sees_a_private_profile_and_is_not_counted_as_a_visitor(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_users', 'manage_subscriptions')->create();
         $visitor = User::factory()->create();
         $member = User::factory()->create(['name' => 'Profil Discret', 'profile_public' => false]);
 

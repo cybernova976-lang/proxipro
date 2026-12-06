@@ -30,21 +30,19 @@
             <h5 class="fw-bold mb-1"><i class="fas fa-repeat text-primary me-2"></i>Abonnements prestataires</h5>
             <p class="text-muted mb-0">État local synchronisé avec Stripe. Un accès manuel ou à paiement unique ne crée aucun prélèvement.</p>
         </div>
+        @if(auth()->user()->hasAdminPrivilege('grant_premium'))
         <button class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#manualProviderGrant">
             <i class="fas fa-gift me-1"></i>Accorder un accès manuel
         </button>
+        @endif
     </div>
+    @if(auth()->user()->hasAdminPrivilege('grant_premium'))
     <div class="collapse" id="manualProviderGrant">
         <div class="card-body border-top mx-4 px-0">
-            <form method="POST" action="{{ route('admin.subscriptions.provider.grant') }}" class="row g-2 align-items-end">
-                @csrf
-                <div class="col-lg-5"><label class="form-label small fw-semibold">Email utilisateur</label><input type="email" name="email" class="form-control" required></div>
-                <div class="col-lg-2"><label class="form-label small fw-semibold">Plan</label><select name="plan" class="form-select"><option value="monthly">Mensuel</option></select></div>
-                <div class="col-lg-2"><label class="form-label small fw-semibold">Durée (jours)</label><input type="number" name="duration" min="1" max="730" value="30" class="form-control" required></div>
-                <div class="col-lg-3"><button class="btn btn-primary w-100"><i class="fas fa-check me-1"></i>Accorder sans paiement</button></div>
-            </form>
+            @include('admin.subscriptions.partials.grant-form')
         </div>
     </div>
+    @endif
     <div class="card-body border-top mx-4 px-0">
         <form method="GET" action="{{ route('admin.subscriptions') }}#providerSubscriptions" class="row g-2 align-items-end">
             <div class="col-lg-5">

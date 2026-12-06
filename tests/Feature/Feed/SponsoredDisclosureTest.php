@@ -173,7 +173,7 @@ class SponsoredDisclosureTest extends TestCase
 
     public function test_promotions_granted_by_the_administration_are_not_presented_as_paid(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $author = User::factory()->create();
         $offer = $this->offer($author, ['title' => 'Offre boostée par l’administration']);
         $demand = $this->offer($author, ['title' => 'Demande rendue urgente par l’administration', 'service_type' => 'demande']);

@@ -36,7 +36,7 @@ class AdminSubscriptionLatePaymentTest extends TestCase
         parent::setUp();
         config(['services.stripe.secret' => 'sk_test_simulated']);
         Notification::fake();
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        $this->admin = User::factory()->delegatedAdmin('manage_subscriptions', 'manage_users')->create();
         $this->member = User::factory()->create(['name' => 'Membre En Retard', 'stripe_id' => 'cus_late', 'pro_status' => 'active']);
         $this->member->forceFill(['is_service_provider' => true])->save();
         $this->subscription = ProSubscription::create(['user_id' => $this->member->id, 'plan' => 'monthly', 'amount' => 9.99,

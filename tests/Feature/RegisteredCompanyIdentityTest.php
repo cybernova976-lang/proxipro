@@ -59,7 +59,7 @@ class RegisteredCompanyIdentityTest extends TestCase
 
     public function test_admin_can_update_new_registration_fields(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_settings')->create();
         $fields = [
             'legal_siret' => '131 775 942 00017',
             'legal_share_capital' => '2 EUR',
@@ -76,7 +76,7 @@ class RegisteredCompanyIdentityTest extends TestCase
 
     public function test_invalid_registration_fields_are_rejected(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_settings')->create();
         $this->actingAs($admin)->post(route('admin.settings.legal'), [
             'legal_siret' => '123', 'legal_registration_date' => '31/02/2026',
         ])->assertSessionHasErrors(['legal_siret', 'legal_registration_date']);

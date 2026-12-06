@@ -633,7 +633,7 @@
                                         <span class="text-muted small ms-2">{{ $comment->created_at->diffForHumans() }}</span>
                                     </div>
                                     @auth
-                                        @if(Auth::id() === $comment->user_id || Auth::user()->role === 'admin')
+                                        @if(Auth::id() === $comment->user_id || Auth::user()->hasAdminPrivilege('manage_ads'))
                                         <button class="btn btn-link text-danger btn-sm p-0 delete-comment" data-comment-id="{{ $comment->id }}" title="Supprimer">
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
@@ -666,7 +666,7 @@
                                                 <p class="mb-0 small" style="color: #4a5568;">{{ $reply->content }}</p>
                                             </div>
                                             @auth
-                                                @if(Auth::id() === $reply->user_id || Auth::user()->role === 'admin')
+                                                @if(Auth::id() === $reply->user_id || Auth::user()->hasAdminPrivilege('manage_ads'))
                                                 <button class="btn btn-link text-danger btn-sm p-0 delete-comment" data-comment-id="{{ $reply->id }}" title="Supprimer">
                                                     <i class="fas fa-trash-alt small"></i>
                                                 </button>

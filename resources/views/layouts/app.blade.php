@@ -7061,9 +7061,9 @@
                                 <li><a class="dropdown-item dropdown-item-modern" href="{{ route('pricing.index') }}"><i class="fas fa-crown text-warning"></i>Tarifs</a></li>
                                 <li><a class="dropdown-item dropdown-item-modern" href="{{ route('billing.index') }}"><i class="fas fa-credit-card" style="color: #4f46e5;"></i>Facturation</a></li>
                                 <li><a class="dropdown-item dropdown-item-modern" href="{{ route('settings.index') }}"><i class="fas fa-cog text-secondary"></i>Paramètres</a></li>
-                                @if(Auth::user()->role === 'admin')
+                                @if($adminHome = \App\Support\AdminAccess::home(Auth::user()))
                                 <li><hr class="dropdown-divider my-2"></li>
-                                <li><a class="dropdown-item dropdown-item-modern" href="{{ route('admin.dashboard') }}"><i class="fas fa-shield-alt text-danger"></i>Administration</a></li>
+                                <li><a class="dropdown-item dropdown-item-modern" href="{{ route($adminHome) }}"><i class="fas fa-shield-alt text-danger"></i>Administration</a></li>
                                 @endif
                                 <li><hr class="dropdown-divider my-2"></li>
                                 <li>

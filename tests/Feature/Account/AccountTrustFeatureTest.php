@@ -112,7 +112,7 @@ class AccountTrustFeatureTest extends TestCase
         $email = $this->email($user, 'abandoned_demand');
         $email->update(['metadata' => ['demand_draft_id' => $draft->id]]);
         $draft->delete();
-        $this->actingAs(User::factory()->create(['role' => 'admin']))->post(route('admin.emails.approve', $email))->assertStatus(409);
+        $this->actingAs(User::factory()->principalAdmin()->create())->post(route('admin.emails.approve', $email))->assertStatus(409);
         $this->artisan('demand-drafts:send-reminders')->assertSuccessful();
         $this->assertSame(ManagedEmail::STATUS_CANCELLED, $email->fresh()->status);
         Mail::assertNothingSent();

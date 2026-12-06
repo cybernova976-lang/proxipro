@@ -479,7 +479,7 @@ class ProfileController extends Controller
         ])->where('id', $id)->firstOrFail();
 
         $canViewPrivateProfile = Auth::check()
-            && (Auth::id() === $user->id || Auth::user()->isAdmin());
+            && (Auth::id() === $user->id || Auth::user()->hasAdminPrivilege('manage_users'));
         abort_if(! $user->profile_public && ! $canViewPrivateProfile, 404);
 
         // Compter la vue du profil. Le service ecarte l'auteur du profil, les

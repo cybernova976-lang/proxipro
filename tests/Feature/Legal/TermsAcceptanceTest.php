@@ -61,7 +61,7 @@ class TermsAcceptanceTest extends TestCase
     public function test_no_one_is_exempt_not_even_an_administrator(): void
     {
         $this->publish();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
 
         $this->actingAs($admin)->get(route('admin.dashboard'))->assertRedirect(route('terms.accept.show'));
         $this->actingAs($admin)->get(route('admin.terms.index'))->assertRedirect(route('terms.accept.show'));
@@ -137,7 +137,7 @@ class TermsAcceptanceTest extends TestCase
     public function test_the_administrator_publishes_a_version_and_follows_acceptances(): void
     {
         $this->travelTo('2026-11-18 10:00:00');
-        $admin = User::factory()->create(['role' => 'admin', 'name' => 'Admin Test']);
+        $admin = User::factory()->principalAdmin()->create(['name' => 'Admin Test']);
         $member = User::factory()->create();
 
         $this->actingAs($admin)->get(route('admin.terms.index'))->assertOk()
@@ -181,7 +181,7 @@ class TermsAcceptanceTest extends TestCase
     public function test_the_administrator_can_suspend_and_resume_the_request_without_losing_anything(): void
     {
         $version = $this->publish();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $admin->acceptTerms($version, '127.0.0.1', 'publication');
         $member = User::factory()->create();
 

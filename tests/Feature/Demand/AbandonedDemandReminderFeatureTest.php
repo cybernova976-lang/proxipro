@@ -139,7 +139,7 @@ class AbandonedDemandReminderFeatureTest extends TestCase
         $this->actingAs($member)->post($action)->assertForbidden();
         Mail::assertNothingSent();
 
-        $this->actingAs(User::factory()->create(['role' => 'admin']))
+        $this->actingAs(User::factory()->principalAdmin()->create())
             ->get(route('admin.emails.index'))->assertOk()
             ->assertSee('Envoyer les rappels dus')->assertSee('partent automatiquement');
         $this->post($action)->assertRedirect(route('admin.emails.index'))
@@ -313,7 +313,7 @@ class AbandonedDemandReminderFeatureTest extends TestCase
         Storage::fake('public');
         Mail::fake();
         config(['filesystems.default' => 'public']);
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $recipient = User::factory()->create(['email_notifications' => true, 'is_active' => true]);
         $draft = DemandDraft::create(['user_id' => $recipient->id, 'payload' => ['title' => 'Demande en attente'], 'current_step' => 2, 'last_activity_at' => now()->subDays(2)]);
         $email = ManagedEmail::create([

@@ -24,7 +24,7 @@ class ProviderSubscriptionFeatureTest extends TestCase
             'services.stripe.webhook_secret' => null,
             'app.url' => 'http://localhost',
         ]);
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_settings')->create();
 
         $this->actingAs($admin)
             ->post(route('admin.settings.pro-subscriptions'), ['enabled' => 1])
@@ -38,7 +38,7 @@ class ProviderSubscriptionFeatureTest extends TestCase
     public function test_admin_can_open_and_close_subscriptions_once_everything_is_ready(): void
     {
         $this->configureReadyPlatform();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_settings')->create();
 
         $this->actingAs($admin)
             ->post(route('admin.settings.pro-subscriptions'), ['enabled' => 1])
@@ -136,7 +136,7 @@ class ProviderSubscriptionFeatureTest extends TestCase
 
     public function test_admin_can_grant_and_cancel_a_manual_access_without_stripe(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('grant_premium', 'manage_subscriptions')->create();
         $provider = User::factory()->create(['is_service_provider' => true]);
 
         $this->actingAs($admin)

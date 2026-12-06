@@ -123,7 +123,7 @@ class ContactAlertEmailTest extends TestCase
 
     public function test_admin_can_save_and_clear_the_copy_address(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_settings')->create();
         $base = ['mail_driver' => 'smtp', 'mail_from_address' => 'contact@prokejem.test', 'mail_from_name' => 'Prokejem',
             'mail_admin_address' => 'contact@prokejem.test', 'email_new_message' => 'on'];
 

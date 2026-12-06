@@ -12,7 +12,7 @@ class AdminModalLayeringFeatureTest extends TestCase
 
     public function test_user_and_subscription_modals_are_hoisted_above_the_bootstrap_backdrop(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_users', 'manage_subscriptions', 'grant_premium')->create();
         $member = User::factory()->create(['plan' => 'FREE']);
 
         $usersPage = $this->actingAs($admin)->get(route('admin.users'));

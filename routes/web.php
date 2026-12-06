@@ -753,6 +753,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::delete('/blocked-emails/{blockedEmail}', [BlockedEmailController::class, 'destroy'])->name('admin.blocked-emails.destroy');
 
     // Gestion des abonnements
+    Route::view('/premium/accorder', 'admin.subscriptions.grant')->name('admin.premium.create');
     Route::get('/subscriptions', [AdminController::class, 'subscriptions'])->name('admin.subscriptions');
     Route::put('/subscriptions/provider-plans', [AdminController::class, 'updateProviderSubscriptionPlans'])->name('admin.subscriptions.provider-plans.update');
     Route::post('/subscriptions/provider/grant', [AdminController::class, 'grantProviderSubscription'])->name('admin.subscriptions.provider.grant');

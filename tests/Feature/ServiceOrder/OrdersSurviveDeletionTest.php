@@ -111,7 +111,7 @@ class OrdersSurviveDeletionTest extends TestCase
         $this->assertDatabaseHas('service_orders', ['id' => $order->id]);
 
         // L'administration dépublie au lieu de supprimer.
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $this->actingAs($admin)->delete(route('admin.ads.delete', $ad->id))
             ->assertRedirect(route('admin.ads'))
             ->assertSessionHas('success', fn ($message) => str_contains($message, 'retirée de la publication'));
@@ -132,7 +132,7 @@ class OrdersSurviveDeletionTest extends TestCase
             $this->assertNull($user->fresh()->deleted_at);
         }
 
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $this->actingAs($admin)->delete(route('admin.users.delete', $provider->id))
             ->assertSessionHas('error', fn ($message) => str_contains($message, 'commande en cours'));
         $this->assertNull($provider->fresh()->deleted_at);
@@ -165,7 +165,7 @@ class OrdersSurviveDeletionTest extends TestCase
         $client = User::factory()->create(['email' => 'ancien-client@example.test']);
         $provider = User::factory()->create();
         $order = $this->order($this->ad($provider, ['service_type' => 'offre']), $client, $provider, ServiceOrder::STATUS_COMPLETED, ServiceOrder::PAYMENT_RELEASED);
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $client->delete();
 
         // Purge manuelle depuis l'administration.

@@ -108,7 +108,7 @@ class UsageAnalyticsStepTest extends TestCase
         $analytics->record('demand_published_guided', 'demand.store', 'mobile');
         $analytics->record('demand_published_guided', 'demand.store', 'mobile');
 
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('view_stats')->create();
 
         $this->actingAs($admin)->get(route('admin.usage'))
             ->assertOk()

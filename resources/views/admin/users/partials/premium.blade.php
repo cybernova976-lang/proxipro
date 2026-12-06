@@ -22,9 +22,11 @@
                 <li><span class="text-muted">Origine :</span> {{ $providerSubscription->stripe_subscription_id ? 'Paiement Stripe' : ($providerSubscription->isOneTimeAccess() ? 'Paiement unique par carte, sans abonnement' : 'Accès accordé par un administrateur') }}</li>
             </ul>
 
+            @if(auth()->user()->hasAdminPrivilege('manage_subscriptions'))
             <div class="d-flex flex-wrap gap-2 mb-3">
                 @include('admin.subscriptions.partials.provider-actions', ['subscription' => $providerSubscription, 'compact' => false])
             </div>
+            @endif
         @else
             <p class="text-muted small">Aucun abonnement Premium enregistré pour ce compte.</p>
         @endif
@@ -34,7 +36,7 @@
                 <i class="fas fa-circle-info me-1"></i>
                 Le Premium est réservé aux prestataires. Ce compte n’a pas encore de profil prestataire : l’utilisateur doit d’abord l’activer depuis son espace.
             </div>
-        @elseif(! $premiumActive)
+        @elseif(! $premiumActive && auth()->user()->hasAdminPrivilege('grant_premium'))
             <form method="POST" action="{{ route('admin.subscriptions.provider.grant') }}" class="border-top pt-3">
                 @csrf
                 <input type="hidden" name="email" value="{{ $user->email }}">

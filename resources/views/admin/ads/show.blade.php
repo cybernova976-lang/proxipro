@@ -120,9 +120,11 @@
                             <i class="fas fa-phone text-muted me-2"></i>{{ $ad->user->phone }}
                         </p>
                     @endif
+                    @if(auth()->user()->hasAdminPrivilege('manage_users'))
                     <a href="{{ route('admin.users.show', $ad->user->id) }}" class="btn btn-outline-primary btn-sm w-100">
                         <i class="fas fa-eye me-2"></i>Voir le profil
                     </a>
+                    @endif
                 @else
                     <p class="text-muted mb-0">Auteur inconnu</p>
                 @endif
@@ -211,6 +213,7 @@
             </div>
         </div>
 
+        @if(auth()->user()->isPrincipalAdmin())
         <!-- Boost / Urgent Management -->
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white border-0">
@@ -301,6 +304,7 @@
                 @endif
             </div>
         </div>
+        @endif
     </div>
 </div>
 

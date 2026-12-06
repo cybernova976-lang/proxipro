@@ -279,6 +279,7 @@ class AdminController extends Controller
         if ($user->isPrincipalAdmin()) {
             return back()->with('error', 'Le compte de l’administrateur principal ne peut pas être modifié ici.');
         }
+        abort_unless(auth()->user()->canManageMember($user), 403);
 
         // Nommer ou destituer un administrateur est réservé à l'administrateur
         // principal : un autre administrateur ne peut pas changer un rôle.
@@ -292,7 +293,7 @@ class AdminController extends Controller
         $user->email = $validated['email'];
         $user->phone = $validated['phone'] ?? $user->phone;
         $user->role = $requestedRole;
-        if ($requestedRole !== 'admin') {
+        if ($requestedRole !== 'admin' || $currentRole !== 'admin') {
             $user->admin_privileges = null;
         }
 
@@ -356,6 +357,7 @@ class AdminController extends Controller
         if ($user->isPrincipalAdmin()) {
             return back()->with('error', 'Le compte de l’administrateur principal ne peut pas être supprimé.');
         }
+        abort_unless(auth()->user()->canManageMember($user), 403);
 
         if ((int) $user->id === (int) \Auth::id()) {
             return back()->with('error', 'Vous ne pouvez pas supprimer votre propre compte depuis l’administration.');
@@ -1029,43 +1031,47 @@ class AdminController extends Controller
             ->groupBy('user_type')
             ->get();
 
-        // Top utilisateurs par annonces
-        $topUsers = User::withCount('ads')
-            ->orderByDesc('ads_count')
-            ->limit(10)
-            ->get();
+        $canViewUsers = request()->user()->hasAdminPrivilege('manage_users');
+        $topUsers = $allUsers = collect();
+        if ($canViewUsers) {
+            // Top utilisateurs par annonces
+            $topUsers = User::withCount('ads')
+                ->orderByDesc('ads_count')
+                ->limit(10)
+                ->get();
 
-        // Recensement complet des utilisateurs avec niveau de configuration
-        $allUsers = User::withCount('ads')
-            ->orderByDesc('created_at')
-            ->get()
-            ->map(function ($user) {
-                // Calcul du niveau de complétion du profil
-                $fields = [
-                    'name' => ! empty($user->name),
-                    'email' => ! empty($user->email),
-                    'phone' => ! empty($user->phone),
-                    'avatar' => ! empty($user->avatar),
-                    'city' => ! empty($user->city),
-                    'country' => ! empty($user->country),
-                    'address' => ! empty($user->address),
-                    'bio' => ! empty($user->bio),
-                ];
+            // Recensement complet des utilisateurs avec niveau de configuration
+            $allUsers = User::withCount('ads')
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(function ($user) {
+                    // Calcul du niveau de complétion du profil
+                    $fields = [
+                        'name' => ! empty($user->name),
+                        'email' => ! empty($user->email),
+                        'phone' => ! empty($user->phone),
+                        'avatar' => ! empty($user->avatar),
+                        'city' => ! empty($user->city),
+                        'country' => ! empty($user->country),
+                        'address' => ! empty($user->address),
+                        'bio' => ! empty($user->bio),
+                    ];
 
-                if ($user->isProfessionnel()) {
-                    $fields['profession'] = ! empty($user->profession);
-                    $fields['business_type'] = ! empty($user->business_type);
-                    $fields['company_name'] = ! empty($user->company_name);
-                }
+                    if ($user->isProfessionnel()) {
+                        $fields['profession'] = ! empty($user->profession);
+                        $fields['business_type'] = ! empty($user->business_type);
+                        $fields['company_name'] = ! empty($user->company_name);
+                    }
 
-                $filled = count(array_filter($fields));
-                $total = count($fields);
-                $user->profile_completion = $total > 0 ? round(($filled / $total) * 100) : 0;
-                $user->profile_filled = $filled;
-                $user->profile_total = $total;
+                    $filled = count(array_filter($fields));
+                    $total = count($fields);
+                    $user->profile_completion = $total > 0 ? round(($filled / $total) * 100) : 0;
+                    $user->profile_filled = $filled;
+                    $user->profile_total = $total;
 
-                return $user;
-            });
+                    return $user;
+                });
+        }
 
         return view('admin.stats', compact(
             'generalStats',
@@ -1074,6 +1080,7 @@ class AdminController extends Controller
             'adsByCategory',
             'usersByPlan',
             'usersByType',
+            'canViewUsers',
             'topUsers',
             'allUsers'
         ));
@@ -1427,6 +1434,7 @@ class AdminController extends Controller
             'privileges.*' => 'in:'.implode(',', array_keys(config('admin.privileges'))),
         ]);
 
+        abort_unless($user->isAdmin(), 422);
         $previousPrivileges = $user->adminPrivilegeList();
         $user->admin_privileges = array_values($validated['privileges'] ?? []);
         $user->save();
@@ -1951,7 +1959,7 @@ class AdminController extends Controller
      */
     protected function isPrincipalAdmin()
     {
-        return \Auth::user()->email === config('admin.principal_admin.email');
+        return \Auth::user()->isPrincipalAdmin();
     }
 
     /**

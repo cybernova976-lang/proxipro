@@ -110,8 +110,7 @@ class BlockedEmailManagementTest extends TestCase
 
     private function admin(): User
     {
-        $admin = User::factory()->create();
-        $admin->forceFill(['role' => 'admin'])->save();
+        $admin = User::factory()->delegatedAdmin('manage_users', 'restore_accounts')->create();
 
         return $admin;
     }

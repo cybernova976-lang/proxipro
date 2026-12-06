@@ -10,11 +10,13 @@
         </h2>
         <p class="text-muted mb-0">Consultez les comptes supprimés et restaurez-les si nécessaire.</p>
     </div>
+    @if(auth()->user()->hasAdminPrivilege('manage_users'))
     <div class="col-auto">
         <a href="{{ route('admin.blocked-emails.index') }}" class="btn btn-outline-danger">
             <i class="fas fa-envelope-circle-xmark me-2"></i>Gérer les e-mails bloqués
         </a>
     </div>
+    @endif
 </div>
 
 @if($deletedUsers->isNotEmpty())
@@ -76,37 +78,45 @@
                     <div>
                         @if($blockedEmail)
                             <span class="text-danger"><i class="fas fa-ban" aria-hidden="true"></i> E-mail bloqué</span>
+                            @if(auth()->user()->hasAdminPrivilege('manage_users'))
                             <form action="{{ route('admin.blocked-emails.destroy', $blockedEmail) }}" method="POST"
                                   onsubmit="return confirm(@js('Autoriser à nouveau '.$originalEmail.' à créer un compte ?'));">
                                 @csrf
                                 @method('DELETE')
                                 <button class="btn btn-sm btn-outline-secondary" type="submit">Autoriser l’e-mail</button>
                             </form>
+                            @endif
                         @else
                             <span class="text-success"><i class="fas fa-check-circle" aria-hidden="true"></i> Autorisée</span>
+                            @if(auth()->user()->hasAdminPrivilege('manage_users'))
                             <form action="{{ route('admin.blocked-emails.from-deleted-account', $user->id) }}" method="POST"
                                   onsubmit="return confirm(@js('Empêcher '.$originalEmail.' de créer un nouveau compte ?'));">
                                 @csrf
                                 <input type="hidden" name="reason" value="Blocage décidé depuis l’historique du compte supprimé #{{ $user->id }}.">
                                 <button class="btn btn-sm btn-outline-secondary" type="submit">Bloquer l’e-mail</button>
                             </form>
+                            @endif
                         @endif
                     </div>
                 </section>
 
+                @if(auth()->user()->hasAdminPrivilege('restore_accounts'))
                 <footer class="deleted-account__actions">
                     <form action="{{ route('admin.accounts.restore', $user->id) }}" method="POST"
                           onsubmit="return confirm(@js('Restaurer le compte de '.$originalName.' ?'));">
                         @csrf
                         <button class="btn btn-sm btn-success" type="submit">Restaurer</button>
                     </form>
+                    @if(auth()->user()->isPrincipalAdmin())
                     <form action="{{ route('admin.accounts.force-delete', $user->id) }}" method="POST"
                           onsubmit="return confirm(@js('Supprimer définitivement le compte de '.$originalName.' et toutes ses données ? Cette action est irréversible.'));">
                         @csrf
                         @method('DELETE')
                         <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer définitivement</button>
                     </form>
+                    @endif
                 </footer>
+                @endif
             </article>
         @endforeach
     </div>

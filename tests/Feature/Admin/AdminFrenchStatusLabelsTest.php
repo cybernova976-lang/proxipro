@@ -29,7 +29,7 @@ class AdminFrenchStatusLabelsTest extends TestCase
 
     public function test_subscriptions_page_shows_french_states_and_separates_the_old_plans(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_subscriptions')->create();
         $provider = User::factory()->create();
         $provider->forceFill(['is_service_provider' => true])->save();
         ProSubscription::create(['user_id' => $provider->id, 'plan' => 'monthly', 'amount' => 9.99, 'status' => 'cancelled',
@@ -46,7 +46,7 @@ class AdminFrenchStatusLabelsTest extends TestCase
 
     public function test_admin_ads_list_shows_french_ad_states(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_ads')->create();
         Ad::create(['user_id' => User::factory()->create()->id, 'title' => 'Annonce expirée', 'description' => 'Texte.',
             'category' => 'Plombier', 'location' => 'Mamoudzou', 'service_type' => 'offre', 'status' => 'expired', 'visibility' => 'public']);
 

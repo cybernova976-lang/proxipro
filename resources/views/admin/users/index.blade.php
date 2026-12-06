@@ -198,6 +198,7 @@
                                class="btn btn-sm btn-outline-primary adm-record__primary" title="Voir la fiche" aria-label="Voir la fiche de {{ $user->name }}">
                                 <i class="fas fa-eye" aria-hidden="true"></i><span class="adm-mobile-action-label">Voir la fiche</span>
                             </a>
+                            @if(auth()->user()->canManageMember($user))
                             <button class="btn btn-sm btn-outline-warning" 
                                     data-bs-toggle="modal" 
                                     data-bs-target="#editModal{{ $user->id }}" title="Modifier" aria-label="Modifier {{ $user->name }}">
@@ -214,6 +215,7 @@
                                     <i class="fas fa-trash" aria-hidden="true"></i><span class="adm-mobile-action-label">Supprimer</span>
                                 </button>
                             </form>
+                            @endif
                             @endif
                         </td>
                     </tr>
@@ -238,6 +240,7 @@
 </div>
 
 @foreach($users as $user)
+    @continue(! auth()->user()->canManageMember($user))
     <div class="modal fade" id="editModal{{ $user->id }}" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
@@ -261,6 +264,7 @@
                             <label class="form-label">Téléphone</label>
                             <input type="text" name="phone" class="form-control" value="{{ $user->phone ?? '' }}">
                         </div>
+                        @if(auth()->user()->isPrincipalAdmin())
                         <div class="mb-3">
                             <label class="form-label">Rôle</label>
                             <select name="role" class="form-select">
@@ -268,6 +272,7 @@
                                 <option value="admin" {{ ($user->role ?? 'user') == 'admin' ? 'selected' : '' }}>Administrateur</option>
                             </select>
                         </div>
+                        @endif
                         <div class="mb-3">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" name="is_verified" value="1"

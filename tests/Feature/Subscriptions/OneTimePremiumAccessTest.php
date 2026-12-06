@@ -563,7 +563,7 @@ class OneTimePremiumAccessTest extends TestCase
 
     public function test_a_disabled_access_is_neither_offered_nor_sold_and_the_admin_keeps_its_nature(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_subscriptions')->create();
         $monthlyBefore = ProviderSubscriptionPlans::get('monthly');
         $monthly = ProviderSubscriptionPlans::all()['monthly'];
 
@@ -602,7 +602,7 @@ class OneTimePremiumAccessTest extends TestCase
 
     public function test_the_admin_sees_a_one_time_access_as_such_without_stripe_actions(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_subscriptions')->create();
         $user = $this->member(['name' => 'Membre Unique']);
         $this->access($user);
 
@@ -754,7 +754,7 @@ class OneTimePremiumAccessTest extends TestCase
     /** Défaut 5 : annuler l'accès en cours coupe Premium tout de suite ; l'accès en file démarre à sa date. */
     public function test_cancelling_the_running_access_stops_premium_and_the_paid_ahead_one_starts_on_its_date(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_subscriptions')->create();
         $user = $this->member(['pro_status' => 'active', 'pro_subscription_plan' => 'pass_3m']);
         $current = $this->access($user, ['ends_at' => now()->addDays(20)]);
         $next = $this->access($user, ['plan' => 'pass_6m', 'amount' => 49, 'stripe_checkout_session_id' => 'cs_next',

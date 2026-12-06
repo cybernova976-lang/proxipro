@@ -28,7 +28,7 @@ class AdminCloseUnreachablePaymentTest extends TestCase
 
     public function test_admin_closes_an_order_whose_payment_stripe_does_not_know(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $order = $this->paidOrder();
         $this->stripeSays(paymentExists: false);
 
@@ -63,7 +63,7 @@ class AdminCloseUnreachablePaymentTest extends TestCase
 
     public function test_an_order_whose_payment_exists_is_never_closed_this_way(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $order = $this->paidOrder();
         $this->stripeSays(paymentExists: true);
 
@@ -80,7 +80,7 @@ class AdminCloseUnreachablePaymentTest extends TestCase
 
     public function test_nothing_changes_when_stripe_does_not_answer_clearly(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $order = $this->paidOrder();
         $connect = Mockery::mock(StripeConnectService::class);
         $connect->shouldReceive('paymentExists')->once()->andThrow(new \Exception('Connexion à Stripe impossible.'));
@@ -96,7 +96,7 @@ class AdminCloseUnreachablePaymentTest extends TestCase
 
     public function test_the_action_requires_a_reason_an_administrator_and_a_paid_order(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $order = $this->paidOrder();
         $connect = Mockery::mock(StripeConnectService::class);
         $connect->shouldNotReceive('paymentExists');

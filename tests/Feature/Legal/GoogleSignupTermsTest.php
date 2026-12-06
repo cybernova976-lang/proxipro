@@ -89,7 +89,7 @@ class GoogleSignupTermsTest extends TestCase
         $this->get(route('terms.accept.show'))->assertRedirect(route('feed'));
 
         // L'administrateur voit l'acceptation sur la fiche du membre.
-        $this->actingAs(User::factory()->create(['role' => 'admin', 'terms_accepted_at' => now()]))
+        $this->actingAs(User::factory()->principalAdmin()->create(['terms_accepted_at' => now()]))
             ->get(route('admin.users.show', $member->id))->assertOk()
             ->assertSee('Texte du '.config('legal.terms_updated').' accepté le '.now()->format('d/m/Y'));
     }

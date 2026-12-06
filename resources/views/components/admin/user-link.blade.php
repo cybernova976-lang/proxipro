@@ -8,7 +8,7 @@
     <a href="{{ route('profile.public', $user->id) }}" target="_blank" rel="noopener"
        title="Voir le profil public de {{ $user->name }} (nouvel onglet)"
        {{ $attributes->merge(['class' => 'text-decoration-none']) }}>{{ $user->name }}<i class="fas fa-arrow-up-right-from-square ms-1 small opacity-50" aria-hidden="true"></i></a>
-    @if($fiche)
+    @if($fiche && auth()->user()?->hasAdminPrivilege('manage_users'))
         <a href="{{ route('admin.users.show', $user->id) }}" class="ms-1 text-secondary small adm-member-sheet"
            title="Fiche admin de {{ $user->name }}" aria-label="Fiche admin de {{ $user->name }}"><i class="fas fa-id-card" aria-hidden="true"></i><span class="adm-mobile-action-label">Fiche</span></a>
     @endif

@@ -90,7 +90,7 @@ class CommentController extends Controller
     public function destroy(Comment $comment)
     {
         // Check if the user is the owner of the comment or an admin
-        if (Auth::id() !== $comment->user_id && (! Auth::user() || Auth::user()->role !== 'admin')) {
+        if (Auth::id() !== $comment->user_id && ! Auth::user()?->hasAdminPrivilege('manage_ads')) {
             if (request()->ajax() || request()->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Non autorisé'], 403);
             }

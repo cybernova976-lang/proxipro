@@ -24,7 +24,7 @@ class FeedHealthAdminTest extends TestCase
 
     public function test_admin_sees_measures_by_territory_and_the_lists(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $mayotte = User::factory()->create([
             'name' => 'Prestataire Mayotte', 'postal_code' => null, 'country' => 'Mayotte', 'city' => 'Mamoudzou',
             'is_service_provider' => true,
@@ -66,7 +66,7 @@ class FeedHealthAdminTest extends TestCase
 
     public function test_territory_counts_match_what_clients_see_and_legacy_default_position_is_unknown(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $internal = User::factory()->create(['name' => 'Compte interne']);
         $this->ad($internal, ['title' => 'Offre du compte interne']);
         $this->ad(User::factory()->create(), ['title' => 'Offre réservée aux pros', 'visibility' => 'pro_targeted']);
@@ -92,7 +92,7 @@ class FeedHealthAdminTest extends TestCase
 
     public function test_admin_page_writes_nothing(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $author = User::factory()->create(['country' => 'Mayotte', 'postal_code' => null, 'city' => 'Mamoudzou']);
         $this->ad($author, ['title' => 'Cherche quelqu’un', 'is_boosted' => true, 'boost_end' => now()->addDay()]);
         $this->actingAs($admin);

@@ -106,7 +106,7 @@ class VerificationController extends Controller
         $storedDocument = IdentityVerificationDocument::findOrFail($document);
         $user = Auth::user();
 
-        abort_unless($storedDocument->user_id === $user->id || $user->isAdmin(), 403);
+        abort_unless($storedDocument->user_id === $user->id || $user->hasAdminPrivilege('manage_users'), 403);
 
         $content = base64_decode($storedDocument->content, true);
         abort_if($content === false, 404);

@@ -62,7 +62,7 @@ class VerificationPaymentFlowTest extends TestCase
         $this->assertDatabaseCount('identity_verifications', 1);
 
         // L'administration la voit dans sa file, notée gratuite, et valide sans selfie.
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_users')->create();
         $this->actingAs($admin)->get(route('admin.verifications'))->assertOk()
             ->assertSee($user->name)->assertSee('Gratuit');
         $this->get(route('admin.verifications.show', $verification))->assertOk()
@@ -309,7 +309,7 @@ class VerificationPaymentFlowTest extends TestCase
     {
         $owner = User::factory()->create();
         $otherUser = User::factory()->create();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_users')->create();
 
         $verification = IdentityVerification::create([
             'user_id' => $owner->id,

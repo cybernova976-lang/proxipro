@@ -12,7 +12,9 @@
     </div>
 </div>
 
-@include('admin.partials.pro-subscription-control')
+@if(auth()->user()->hasAdminPrivilege('manage_settings'))
+    @include('admin.partials.pro-subscription-control')
+@endif
 
 @include('admin.subscriptions.partials.provider-subscriptions')
 

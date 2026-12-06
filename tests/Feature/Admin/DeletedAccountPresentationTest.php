@@ -15,8 +15,7 @@ class DeletedAccountPresentationTest extends TestCase
 
     public function test_identity_activity_and_lifecycle_events_are_separate_on_the_card(): void
     {
-        $admin = User::factory()->create();
-        $admin->forceFill(['role' => 'admin'])->save();
+        $admin = User::factory()->delegatedAdmin('view_deleted')->create();
         $member = User::factory()->create();
         DB::table('deleted_accounts')->insert([
             'user_id' => $member->id,

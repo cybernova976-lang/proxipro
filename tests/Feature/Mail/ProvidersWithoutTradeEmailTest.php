@@ -38,7 +38,7 @@ class ProvidersWithoutTradeEmailTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['role' => 'admin', 'is_active' => true, 'name' => 'Administrateur']);
+        $this->admin = User::factory()->principalAdmin()->create(['is_active' => true, 'name' => 'Administrateur']);
         $this->individual = $this->account(['name' => 'Paul Particulier']);
         $this->withLegacyTrade = $this->account($this->professional(['name' => 'Ancien Profil', 'profession' => 'Plombier']));
         $this->withSkill = $this->account($this->professional(['name' => 'Atelier Compétent']));

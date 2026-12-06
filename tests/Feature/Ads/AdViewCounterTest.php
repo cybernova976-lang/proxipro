@@ -62,7 +62,7 @@ class AdViewCounterTest extends TestCase
 
         // Une annonce archivée, consultée par son auteur ou par un administrateur.
         $ad->update(['status' => 'archived']);
-        $this->actingAs(User::factory()->create(['role' => 'admin']))->withHeader('User-Agent', self::BROWSER)
+        $this->actingAs(User::factory()->delegatedAdmin('manage_ads')->create())->withHeader('User-Agent', self::BROWSER)
             ->get(route('ads.show', $ad))->assertOk();
         $this->assertSame(0, (int) $ad->fresh()->views);
         $this->assertSame(0, DB::table('ad_views')->count());

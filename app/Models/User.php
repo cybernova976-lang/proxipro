@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Cashier\Billable;
 use NotificationChannels\WebPush\HasPushSubscriptions;
 
@@ -21,6 +22,12 @@ class User extends Authenticatable
      */
     protected static function booted(): void
     {
+        static::updating(function (User $user) {
+            if ($user->isDirty('email') && $user->isPrincipalAdmin()) {
+                throw ValidationException::withMessages(['email' => 'Cette adresse est réservée au compte principal.']);
+            }
+        });
+
         // Lors d'un soft-delete : supprimer les annonces de l'utilisateur
         static::deleting(function (User $user) {
             $user->pushSubscriptions()->delete();
@@ -643,7 +650,7 @@ class User extends Authenticatable
      */
     public function isPrincipalAdmin(): bool
     {
-        return $this->email === config('admin.principal_admin.email');
+        return $this->isAdmin() && filled($this->email) && $this->email === config('admin.principal_admin.email');
     }
 
     /**
@@ -651,6 +658,9 @@ class User extends Authenticatable
      */
     public function hasAdminPrivilege(string $privilege): bool
     {
+        if (! $this->isAdmin()) {
+            return false;
+        }
         // L'admin principal a tous les privilèges
         if ($this->isPrincipalAdmin()) {
             return true;
@@ -675,7 +685,13 @@ class User extends Authenticatable
             $privileges = json_decode($privileges, true);
         }
 
-        return is_array($privileges) ? array_values($privileges) : [];
+        return is_array($privileges) && array_is_list($privileges) ? $privileges : [];
+    }
+
+    public function canManageMember(User $member): bool
+    {
+        return $this->hasAdminPrivilege('manage_users') && ! $member->isPrincipalAdmin()
+            && (! $member->isAdmin() || $this->isPrincipalAdmin());
     }
 
     public function isAdmin()

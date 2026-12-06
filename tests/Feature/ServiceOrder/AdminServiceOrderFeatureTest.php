@@ -16,7 +16,7 @@ class AdminServiceOrderFeatureTest extends TestCase
 
     public function test_admin_can_view_service_orders_control_page(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
 
         $response = $this->actingAs($admin)->get(route('admin.service-orders.index'));
 
@@ -26,7 +26,7 @@ class AdminServiceOrderFeatureTest extends TestCase
 
     public function test_admin_can_view_an_order_when_the_buyer_account_was_deleted(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $buyer = User::factory()->create(['name' => 'Ancien acheteur']);
         $seller = User::factory()->create(['name' => 'Prestataire actif']);
 
@@ -65,7 +65,7 @@ class AdminServiceOrderFeatureTest extends TestCase
 
     public function test_admin_can_release_disputed_order_with_real_transfer_service(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $buyer = User::factory()->create();
         $seller = User::factory()->create([
             'stripe_connect_account_id' => 'acct_test_vendor',
@@ -116,7 +116,7 @@ class AdminServiceOrderFeatureTest extends TestCase
 
     public function test_admin_can_refund_disputed_order_via_stripe(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $buyer = User::factory()->create();
         $seller = User::factory()->create();
 

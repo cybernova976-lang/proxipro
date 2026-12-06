@@ -32,7 +32,7 @@ class VerificationDocumentsDeletedAfterDecisionTest extends TestCase
         $verification = IdentityVerification::where('user_id', $user->id)->firstOrFail();
         $this->assertSame(2, IdentityVerificationDocument::where('identity_verification_id', $verification->id)->count());
 
-        return [$user, $verification, User::factory()->create(['role' => 'admin'])];
+        return [$user, $verification, User::factory()->delegatedAdmin('manage_users')->create()];
     }
 
     public function test_approving_document_by_document_deletes_the_documents_and_keeps_the_result(): void

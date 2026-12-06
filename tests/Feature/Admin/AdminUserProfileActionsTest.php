@@ -102,7 +102,7 @@ class AdminUserProfileActionsTest extends TestCase
     public function test_secondary_admin_cannot_name_admins_nor_touch_the_principal_account(): void
     {
         $principal = $this->principalAdmin();
-        $secondary = User::factory()->create(['role' => 'admin']);
+        $secondary = User::factory()->delegatedAdmin('manage_users')->create();
         $user = User::factory()->create(['role' => 'user']);
 
         $profile = $this->actingAs($secondary)->get(route('admin.users.show', $user->id));
@@ -134,7 +134,7 @@ class AdminUserProfileActionsTest extends TestCase
     public function test_an_admin_cannot_delete_their_own_account_from_the_admin(): void
     {
         $principal = $this->principalAdmin();
-        $secondary = User::factory()->create(['role' => 'admin']);
+        $secondary = User::factory()->delegatedAdmin('manage_users')->create();
 
         $this->actingAs($secondary)->delete(route('admin.users.delete', $secondary->id));
 

@@ -23,7 +23,7 @@ class LaunchEmailsTest extends TestCase
 
     private function admin(): User
     {
-        return User::factory()->create(['role' => 'admin', 'is_active' => false]);
+        return User::factory()->principalAdmin()->create(['is_active' => false]);
     }
 
     private function account(array $overrides = []): User

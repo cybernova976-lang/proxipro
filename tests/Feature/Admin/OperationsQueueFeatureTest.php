@@ -17,7 +17,7 @@ class OperationsQueueFeatureTest extends TestCase
 
     public function test_admin_sees_one_prioritized_queue_with_direct_next_actions(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $client = User::factory()->create(['name' => 'Cliente File']);
         $provider = User::factory()->create(['name' => 'Prestataire File']);
 
@@ -85,7 +85,7 @@ class OperationsQueueFeatureTest extends TestCase
 
     public function test_queue_excludes_non_actionable_and_fresh_records(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $client = User::factory()->create();
         $freshDemand = $this->demand($client, 'Demande encore récente');
 

@@ -46,7 +46,7 @@ class MarketplaceCategoryAvailabilityFeatureTest extends TestCase
 
     public function test_admin_can_activate_a_vertical_without_deleting_historical_ads(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_settings')->create();
         $enabledIds = collect(MarketplaceCategoryRegistry::definitions())
             ->filter(fn (array $definition): bool => $definition['default_enabled'] || $definition['name'] === 'Vente')
             ->keys()

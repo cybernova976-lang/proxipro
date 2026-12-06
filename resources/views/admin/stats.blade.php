@@ -175,6 +175,7 @@
 
 <!-- Top utilisateurs -->
 <div class="row g-4">
+    @if($canViewUsers)
     <div class="col-lg-6">
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white border-0 py-3">
@@ -220,8 +221,9 @@
         </div>
     </div>
     
+    @endif
     <!-- Répartition par type d'utilisateur -->
-    <div class="col-lg-6">
+    <div class="{{ $canViewUsers ? 'col-lg-6' : 'col-12' }}">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-white border-0 py-3">
                 <h5 class="mb-0">
@@ -261,6 +263,7 @@
     </div>
 </div>
 
+@if($canViewUsers)
 <!-- Recensement des utilisateurs -->
 <div class="card border-0 shadow-sm mt-4 mb-4">
     <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
@@ -426,6 +429,7 @@
     </div>
 </div>
 
+@endif
 <!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>

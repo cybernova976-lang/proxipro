@@ -24,7 +24,7 @@ class AdminFiguresMatchRealDataTest extends TestCase
 
     public function test_stats_count_real_premium_and_every_verified_badge(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('view_stats')->create();
         $monthly = User::factory()->create();
         $this->premium($monthly, 'monthly');
         $pass = User::factory()->create();
@@ -66,7 +66,7 @@ class AdminFiguresMatchRealDataTest extends TestCase
 
     public function test_settings_page_only_offers_settings_that_have_an_effect(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('manage_settings')->create();
 
         $this->actingAs($admin)->get(route('admin.settings'))->assertOk()
             ->assertSee('data-ad-rules', false)

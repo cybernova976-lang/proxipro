@@ -94,6 +94,8 @@
                         <strong>Administrateur Principal</strong><br>
                         Ce compte est protégé et ne peut pas être modifié ou supprimé.
                     </div>
+                @elseif(! auth()->user()->canManageMember($user))
+                    <p class="text-muted mb-0">Seul l’administrateur principal peut modifier ce compte.</p>
                 @else
                 <form action="{{ route('admin.users.update', $user->id) }}" method="POST" class="mb-2">
                     @csrf
@@ -181,16 +183,22 @@
                                 <th class="border-0">Prix</th>
                                 <th class="border-0">Statut</th>
                                 <th class="border-0">Date</th>
+                                @if(auth()->user()->hasAdminPrivilege('manage_ads'))
                                 <th class="border-0 pe-4 text-end">Actions</th>
+                                @endif
                             </tr>
                         </thead>
                         <tbody>
                             @foreach($user->ads as $ad)
                             <tr>
                                 <td class="ps-4">
+                                    @if(auth()->user()->hasAdminPrivilege('manage_ads'))
                                     <a href="{{ route('admin.ads.show', $ad->id) }}" class="text-decoration-none">
                                         {{ Str::limit($ad->title, 30) }}
                                     </a>
+                                    @else
+                                        {{ Str::limit($ad->title, 30) }}
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge bg-light text-dark">{{ $ad->category }}</span>
@@ -208,6 +216,7 @@
                                     </span>
                                 </td>
                                 <td>{{ $ad->created_at->format('d/m/Y') }}</td>
+                                @if(auth()->user()->hasAdminPrivilege('manage_ads'))
                                 <td class="pe-4 text-end">
                                     <a href="{{ route('admin.ads.show', $ad->id) }}" 
                                        class="btn btn-sm btn-outline-primary">
@@ -224,6 +233,7 @@
                                         </button>
                                     </form>
                                 </td>
+                                @endif
                             </tr>
                             @endforeach
                         </tbody>

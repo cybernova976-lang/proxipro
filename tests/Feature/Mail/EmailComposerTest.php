@@ -23,7 +23,7 @@ class EmailComposerTest extends TestCase
     {
         Mail::fake();
         Storage::fake(config('filesystems.default'));
-        $admin = User::factory()->create(['role' => 'admin', 'newsletter_subscribed' => false]);
+        $admin = User::factory()->principalAdmin()->create(['newsletter_subscribed' => false]);
         User::factory()->create(['newsletter_subscribed' => true, 'email_notifications' => true, 'is_active' => true]);
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
         $images = array_map(fn ($i) => UploadedFile::fake()->createWithContent("photo-$i.png", $png), range(1, 3));
@@ -41,7 +41,7 @@ class EmailComposerTest extends TestCase
     public function test_all_prepares_only_eligible_recipients_without_sending(): void
     {
         Mail::fake();
-        $admin = User::factory()->create(['role' => 'admin', 'newsletter_subscribed' => false]);
+        $admin = User::factory()->principalAdmin()->create(['newsletter_subscribed' => false]);
         $eligible = User::factory()->create(['newsletter_subscribed' => true, 'email_notifications' => true, 'is_active' => true]);
         User::factory()->create(['newsletter_subscribed' => false]);
         $this->actingAs($admin)->get(route('admin.emails.create'))->assertOk()->assertSee('Studio e-mail');
@@ -54,7 +54,7 @@ class EmailComposerTest extends TestCase
     public function test_selected_recipient_and_preferences_rechecked_before_approval(): void
     {
         Mail::fake();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $user = User::factory()->create(['newsletter_subscribed' => true, 'email_notifications' => true, 'is_active' => true]);
         $this->actingAs($admin)->post(route('admin.emails.store'), array_merge($this->data(), ['audience' => 'selected', 'recipients' => [$user->id]]))->assertRedirect();
         $user->update(['newsletter_subscribed' => false]);
@@ -67,7 +67,7 @@ class EmailComposerTest extends TestCase
         $user = User::factory()->create(['newsletter_subscribed' => false]);
         $this->actingAs($user)->get(route('admin.emails.create'))->assertForbidden();
         $this->post(route('admin.emails.store'), $this->data())->assertForbidden();
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $this->actingAs($admin)->postJson(route('admin.emails.store'), array_merge($this->data(), ['audience' => 'selected', 'recipients' => [$user->id]]))->assertUnprocessable();
         $this->assertDatabaseCount('managed_emails', 0);
     }

@@ -266,7 +266,7 @@ class ServiceOrderWorkflowService
 
     public function adminReleaseDispute(ServiceOrder $serviceOrder, User $admin, ?string $note = null): ServiceOrder
     {
-        abort_unless($admin->isAdmin(), 403);
+        abort_unless($admin->isPrincipalAdmin(), 403);
         abort_unless($serviceOrder->canAdminResolve(), 422);
 
         DB::transaction(function () use ($serviceOrder, $admin, $note) {
@@ -322,7 +322,7 @@ class ServiceOrderWorkflowService
      */
     public function adminCloseUnreachablePayment(ServiceOrder $serviceOrder, User $admin, string $note): ServiceOrder
     {
-        abort_unless($admin->isAdmin(), 403);
+        abort_unless($admin->isPrincipalAdmin(), 403);
         abort_unless($serviceOrder->canAdminCloseUnreachablePayment(), 422);
 
         DB::transaction(function () use ($serviceOrder, $admin, $note) {
@@ -348,7 +348,7 @@ class ServiceOrderWorkflowService
 
     public function adminRefundDispute(ServiceOrder $serviceOrder, User $admin, string $note): ServiceOrder
     {
-        abort_unless($admin->isAdmin(), 403);
+        abort_unless($admin->isPrincipalAdmin(), 403);
         abort_unless($serviceOrder->canAdminResolve(), 422);
 
         DB::transaction(function () use ($serviceOrder, $admin, $note) {

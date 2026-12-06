@@ -12,7 +12,7 @@ class AdminDashboardFeatureTest extends TestCase
 
     public function test_admin_dashboard_cards_and_export_have_real_destinations(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
 
         $response = $this->actingAs($admin)->get(route('admin.dashboard'));
 
@@ -29,9 +29,8 @@ class AdminDashboardFeatureTest extends TestCase
 
     public function test_admin_can_export_the_platform_data_as_csv(): void
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->principalAdmin()->create([
             'name' => 'Administrateur Export',
-            'role' => 'admin',
         ]);
 
         $response = $this->actingAs($admin)->get(route('admin.export'));

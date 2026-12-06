@@ -24,7 +24,7 @@ class EmailBlockLayoutTest extends TestCase
     {
         Mail::fake();
         Storage::fake(config('filesystems.default'));
-        $this->actingAs(User::factory()->create(['role'=>'admin','newsletter_subscribed'=>false]));
+        $this->actingAs(User::factory()->principalAdmin()->create(['newsletter_subscribed'=>false]));
         User::factory()->create(['newsletter_subscribed'=>true,'email_notifications'=>true,'is_active'=>true]);
     }
 

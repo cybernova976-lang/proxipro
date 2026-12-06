@@ -240,31 +240,42 @@
         </div>
         
         <ul class="sidebar-menu mt-4">
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.dashboard'))
             <li>
                 <a href="{{ route('admin.dashboard') }}" class="{{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
                     <i class="fas fa-tachometer-alt me-2"></i> Tableau de bord
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.users'))
             <li>
                 <a href="{{ route('admin.users') }}" class="{{ request()->routeIs('admin.users*') ? 'active' : '' }}">
                     <i class="fas fa-users me-2"></i> Utilisateurs
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.ads'))
             <li>
                 <a href="{{ route('admin.ads') }}" class="{{ request()->routeIs('admin.ads*') ? 'active' : '' }}">
                     <i class="fas fa-bullhorn me-2"></i> Annonces
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.operations'))
             <li>
                 <a href="{{ route('admin.operations') }}" class="{{ request()->routeIs('admin.operations') ? 'active' : '' }}">
                     <i class="fas fa-list-check me-2" style="color: #dc2626;"></i> À traiter
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.feed-health'))
             <li>
                 <a href="{{ route('admin.feed-health') }}" class="{{ request()->routeIs('admin.feed-health') ? 'active' : '' }}">
                     <i class="fas fa-heart-pulse me-2"></i> Santé du feed
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.emails.index'))
             <li>
                 @php
                     $pendingEmailCount = \App\Models\ManagedEmail::where('status', 'pending')->count();
@@ -274,6 +285,8 @@
                     @if($pendingEmailCount > 0)<span class="badge bg-danger rounded-pill" style="position:absolute;right:15px;top:50%;transform:translateY(-50%);">{{ $pendingEmailCount }}</span>@endif
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.boosts'))
             <li>
                 @php
                     $activeBoostsCount = \App\Models\Ad::where('is_boosted', true)->where('boost_end', '>', now())->count()
@@ -286,6 +299,8 @@
                     @endif
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.verifications'))
             <li>
                 @php
                     $pendingVerifCount = \App\Models\IdentityVerification::whereIn('status', ['pending', 'returned'])->count();
@@ -297,46 +312,64 @@
                     @endif
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.subscriptions'))
             <li>
                 <a href="{{ route('admin.subscriptions') }}" class="{{ request()->routeIs('admin.subscriptions*') ? 'active' : '' }}">
                     <i class="fas fa-crown me-2" style="color: #f59e0b;"></i> Abonnements
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.payments.index'))
             <li>
                 <a href="{{ route('admin.payments.index') }}" class="{{ request()->routeIs('admin.payments.*') ? 'active' : '' }}">
                     <i class="fas fa-credit-card me-2" style="color: #2563eb;"></i> Paiements Stripe
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.deleted-accounts'))
             <li>
                 <a href="{{ route('admin.deleted-accounts') }}" class="{{ request()->routeIs('admin.deleted-accounts') ? 'active' : '' }}">
                     <i class="fas fa-trash me-2"></i> Comptes supprimés
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.blocked-emails.index'))
             <li>
                 <a href="{{ route('admin.blocked-emails.index') }}" class="{{ request()->routeIs('admin.blocked-emails.*') ? 'active' : '' }}">
                     <i class="fas fa-envelope-circle-xmark me-2"></i> E-mails bloqués
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.usage'))
             <li>
                 <a href="{{ route('admin.usage') }}" class="{{ request()->routeIs('admin.usage') ? 'active' : '' }}">
                     <i class="fas fa-chart-line me-2"></i> Utilisation réelle
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.campaigns'))
             <li>
                 <a href="{{ route('admin.campaigns') }}" class="{{ request()->routeIs('admin.campaigns') ? 'active' : '' }}">
                     <i class="fas fa-bullhorn me-2"></i> Campagnes de publicité
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.stats'))
             <li>
                 <a href="{{ route('admin.stats') }}" class="{{ request()->routeIs('admin.stats') ? 'active' : '' }}">
                     <i class="fas fa-chart-bar me-2"></i> Statistiques
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.advertisements'))
             <li>
                 <a href="{{ route('admin.advertisements') }}" class="{{ request()->routeIs('admin.advertisements*') ? 'active' : '' }}">
                     <i class="fas fa-ad me-2" style="color: #f59e0b;"></i> Publicités
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.reports'))
             <li>
                 @php
                     $pendingReportsCount = \App\Models\Report::where('status', 'pending')->count();
@@ -348,6 +381,8 @@
                     @endif
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.contact-messages'))
             <li>
                 @php
                     $pendingContactCount = \App\Models\ContactMessage::where('status', 'pending')->count();
@@ -359,22 +394,30 @@
                     @endif
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.terms.index'))
             <li>
                 <a href="{{ route('admin.terms.index') }}" class="{{ request()->routeIs('admin.terms.*') ? 'active' : '' }}">
                     <i class="fas fa-file-signature me-2"></i> Conditions (CGU)
                 </a>
             </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.settings'))
             <li>
                 <a href="{{ route('admin.settings') }}" class="{{ request()->routeIs('admin.settings') ? 'active' : '' }}">
                     <i class="fas fa-cog me-2"></i> Paramètres
                 </a>
             </li>
-            @if(Auth::user()->email === config('admin.principal_admin.email'))
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.admins'))
             <li class="mt-3">
                 <a href="{{ route('admin.admins') }}" class="{{ request()->routeIs('admin.admins*') ? 'active' : '' }}" style="border-left: 3px solid #f59e0b;">
                     <i class="fas fa-user-shield me-2" style="color: #f59e0b;"></i> Gestion Admins
                 </a>
             </li>
+            @endif
+            @if(auth()->user()->hasAdminPrivilege('grant_premium') && ! auth()->user()->hasAdminPrivilege('manage_subscriptions'))
+            <li><a href="{{ route('admin.premium.create') }}"><i class="fas fa-gift me-2"></i>Accorder le Premium</a></li>
             @endif
             <li class="mt-4">
                 <a href="{{ route('feed') }}">

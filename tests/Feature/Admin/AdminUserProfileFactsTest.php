@@ -23,7 +23,7 @@ class AdminUserProfileFactsTest extends TestCase
 
     private function admin(): User
     {
-        return User::factory()->create(['role' => 'admin']);
+        return User::factory()->delegatedAdmin('manage_users')->create();
     }
 
     public function test_the_admin_sees_the_company_provider_and_account_details(): void

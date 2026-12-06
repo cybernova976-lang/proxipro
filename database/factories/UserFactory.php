@@ -32,6 +32,16 @@ class UserFactory extends Factory
         ];
     }
 
+    public function principalAdmin(): static
+    {
+        return $this->state(['role' => 'admin', 'email' => config('admin.principal_admin.email')]);
+    }
+
+    public function delegatedAdmin(string ...$privileges): static
+    {
+        return $this->state(['role' => 'admin', 'admin_privileges' => $privileges]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

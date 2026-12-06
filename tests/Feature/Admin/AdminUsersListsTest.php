@@ -21,7 +21,7 @@ class AdminUsersListsTest extends TestCase
         parent::setUp();
 
         // L'administrateur est lui-même un compte particulier.
-        $this->admin = User::factory()->create(['role' => 'admin', 'name' => 'Admin Test']);
+        $this->admin = User::factory()->delegatedAdmin('manage_users')->create(['name' => 'Admin Test']);
         User::factory()->create(['name' => 'Paul Particulier']);
         User::factory()->create(['name' => 'Fatima Bricoleuse', 'is_service_provider' => true]);
         User::factory()->create(['name' => 'Société Kawéni', 'account_type' => 'professionnel', 'user_type' => 'professionnel', 'business_type' => 'entreprise']);

@@ -120,7 +120,7 @@ class CampaignTrackingTest extends TestCase
 
     public function test_the_admin_report_shows_measured_results_and_ready_made_links(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->delegatedAdmin('view_stats')->create();
 
         $html = $this->actingAs($admin)->get(route('admin.campaigns'))->assertOk()->getContent();
         $this->assertStringContainsString('data-campaigns-empty', $html);

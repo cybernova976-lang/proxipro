@@ -576,7 +576,7 @@ class AdController extends Controller
     public function show(Ad $ad)
     {
         $canInspectDisabledAd = Auth::check()
-            && (Auth::id() === $ad->user_id || Auth::user()?->isAdmin());
+            && (Auth::id() === $ad->user_id || Auth::user()?->hasAdminPrivilege('manage_ads'));
         $isPublicationActive = $ad->status === 'active'
             && (! $ad->expires_at || $ad->expires_at->isFuture());
 
@@ -865,7 +865,7 @@ class AdController extends Controller
     public function destroy(Ad $ad)
     {
         // Vérifier que l'utilisateur est propriétaire ou admin
-        if (Auth::id() !== $ad->user_id && ! Auth::user()?->isAdmin()) {
+        if (Auth::id() !== $ad->user_id && ! Auth::user()?->hasAdminPrivilege('manage_ads')) {
             abort(403);
         }
 

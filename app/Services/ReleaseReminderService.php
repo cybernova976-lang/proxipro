@@ -65,7 +65,7 @@ class ReleaseReminderService
         }
 
         $sent = false;
-        foreach (User::where('role', 'admin')->get() as $admin) {
+        foreach (User::where('role', 'admin')->where('email', config('admin.principal_admin.email'))->get() as $admin) {
             $sent = SafeNotifier::send($admin, new ServiceOrderStatusNotification($order, 'admin_decision_needed')) || $sent;
         }
 

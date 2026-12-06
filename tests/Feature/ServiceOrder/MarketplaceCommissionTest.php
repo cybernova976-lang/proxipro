@@ -217,7 +217,7 @@ class MarketplaceCommissionTest extends TestCase
 
     public function test_admin_follows_earned_and_pending_commissions(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $buyer = User::factory()->create();
         $seller = $this->payableSeller();
         $this->order($buyer, $seller, ['status' => ServiceOrder::STATUS_COMPLETED, 'payment_status' => ServiceOrder::PAYMENT_RELEASED, 'commission_amount' => 20]);

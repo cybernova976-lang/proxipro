@@ -20,7 +20,7 @@ class AdminContactReplyFeatureTest extends TestCase
     {
         Mail::fake();
 
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $contactMessage = ContactMessage::create([
             'name' => 'Visiteur Test',
             'email' => 'visiteur@example.com',
@@ -52,7 +52,7 @@ class AdminContactReplyFeatureTest extends TestCase
     {
         Mail::fake();
 
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $contactMessage = ContactMessage::create([
             'name' => 'Visiteur Test',
             'email' => 'adresse-invalide',
@@ -79,7 +79,7 @@ class AdminContactReplyFeatureTest extends TestCase
 
     public function test_smtp_failure_keeps_the_message_pending_for_a_retry(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->principalAdmin()->create();
         $contactMessage = ContactMessage::create([
             'name' => 'Visiteur Test',
             'email' => 'visiteur@example.com',
