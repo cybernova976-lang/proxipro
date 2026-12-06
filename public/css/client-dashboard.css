@@ -22,6 +22,7 @@
 
 /* Compteurs : deux par ligne sur téléphone, quatre au-delà. */
 .pk-board__tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pk-board__tiles > li { container-type: inline-size; }
 .pk-board-tile {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; height: 100%;
     padding: 16px; border: 1px solid var(--board-line); border-radius: 16px; background: #fff;
@@ -31,6 +32,10 @@
 .pk-board-tile strong { grid-column: 1; grid-row: 1; color: #312e81; font-size: 1.7rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .pk-board-tile__label { grid-column: 1; grid-row: 2; color: #55647a; font-size: .84rem; font-weight: 600; line-height: 1.3; overflow-wrap: normal; word-break: normal; }
 .pk-board-tile__icon { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #eef2ff; color: #4f46e5; font-size: 1.05rem; }
+@container (max-width: 13.5rem) {
+    .pk-board-tile__label { grid-column: 1 / -1; }
+    .pk-board-tile__icon { grid-row: 1; }
+}
 
 /* Cartes de contenu */
 .pk-board-card { min-width: 0; padding: 16px; border: 1px solid var(--board-line); border-radius: 16px; background: #fff; scroll-margin-top: 100px; }
@@ -94,10 +99,10 @@ a.pk-board-row:hover { background: #f8fafc; }
 
 @media (max-width: 639.98px) {
     .pk-board-row__action { display: none; }
+    .pk-board-row--static { flex-wrap: wrap; gap: 6px 12px; }
+    .pk-board-row--static > .pk-board-row__text { flex: 1 1 max-content; max-width: 100%; }
     .pk-board-row--static > .pk-board-row__icon { display: none; }
-    /* Deux compteurs par ligne à 360 px : icône plus petite, pour que « Demandes » ne se coupe pas. */
     .pk-board-tile { gap: 2px 8px; padding: 14px 12px; }
     .pk-board-tile__icon { width: 36px; height: 36px; border-radius: 10px; font-size: .95rem; }
     .pk-board-push { gap: 10px; }
-    .pk-board-actions form, .pk-board-actions .pk-board-btn { width: 100%; }
 }

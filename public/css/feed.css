@@ -978,9 +978,10 @@
   .pk-rail { grid-template-columns: minmax(0, 1fr); }
   .pk-rail .pk-personal { display: none; } /* Même accès dans la barre de navigation persistante. */
   .pk-resume { padding: 13px; gap: 10px; }
-  .pk-resume__copy { min-width: 0; flex-basis: calc(100% - 50px); }
-  .pk-resume > .pk-btn { margin-left: 48px; min-height: 44px; }
-  .pk-resume__all { margin-left: auto; }
+  .pk-resume__icon { display: none; }
+  .pk-resume__copy { min-width: 0; flex-basis: 100%; }
+  .pk-resume > :is(.pk-btn, .pk-btn-outline), .pk-resume__all { min-height: 44px; }
+  .pk-resume__all { display: inline-flex; align-items: center; gap: 4px; }
   .pk-waiting-summary { flex-wrap: wrap; gap: 8px; font-size: .8rem; }
   .pk-waiting-summary strong { margin-left: auto; }
 }
