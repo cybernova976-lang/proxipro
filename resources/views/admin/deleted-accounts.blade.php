@@ -51,20 +51,18 @@
                         <td class="ps-4 adm-record__meta adm-record__identifier">{{ $user->id }}</td>
                         <td class="adm-record__identity">
                             <div class="d-flex align-items-center adm-record__identity-line">
-                                <div class="avatar-circle bg-secondary text-white me-2">
+                                <div class="avatar-circle bg-secondary text-white flex-shrink-0 me-2" aria-hidden="true">
                                     {{ mb_strtoupper(mb_substr($originalName, 0, 1)) }}
                                 </div>
-                                <div>
-                                    <strong>{{ $originalName }}</strong>
-                                    @if($dataSummary)
-                                        <small class="text-muted">
-                                            {{ $dataSummary['ads_count'] ?? 0 }} annonces · 
-                                            {{ $dataSummary['messages_count'] ?? 0 }} messages · 
-                                            {{ $dataSummary['reviews_received'] ?? 0 }} avis reçus
-                                        </small>
-                                    @endif
-                                </div>
+                                <strong>{{ $originalName }}</strong>
                             </div>
+                            @if($dataSummary)
+                                <small class="d-flex flex-wrap gap-2 mt-1 text-muted">
+                                    <span class="text-nowrap">@choice('[0,1] :count annonce|[2,*] :count annonces', $dataSummary['ads_count'] ?? 0)</span>
+                                    <span class="text-nowrap">@choice('[0,1] :count message|[2,*] :count messages', $dataSummary['messages_count'] ?? 0)</span>
+                                    <span class="text-nowrap">@choice('[0,1] :count avis reçu|[2,*] :count avis reçus', $dataSummary['reviews_received'] ?? 0)</span>
+                                </small>
+                            @endif
                         </td>
                         <td class="adm-record__meta"><span class="text-muted">{{ $originalEmail }}</span></td>
                         <td class="adm-record__meta">
