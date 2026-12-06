@@ -16,7 +16,7 @@
         <div class="ph-hero__col">
             <p class="ph-chip"><i></i>Services du quotidien<span class="ph-chip__more">· Particuliers et professionnels</span></p>
             <h1 class="ph-hero__title">Décrivez votre problème, <span>recevez des propositions.</span></h1>
-            <p class="ph-lead">Touchez ce qui vous arrive. Les prestataires concernés vous répondent, et c’est vous qui choisissez.</p>
+            <p class="ph-lead">Choisissez un exemple ci-dessous ou décrivez votre besoin en quelques mots.</p>
 
             <section class="ph-picker" id="home-search" aria-labelledby="home-picker-title">
                 <h2 id="home-picker-title">Quel est votre problème ?</h2>

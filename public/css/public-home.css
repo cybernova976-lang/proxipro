@@ -256,7 +256,8 @@ html.pwa-install-available #scrollTopBtn { bottom: calc(84px + env(safe-area-ins
     .ph-burger { width: 38px; height: 38px; }
     .ph-hero .ph-wrap { padding-top: 22px; padding-bottom: 24px; }
     .ph-chip { display: none; }
-    .ph-hero h1 { margin: 0 0 10px; font-size: 30px; letter-spacing: -.9px; }
+    .ph-hero h1 { margin: 0 0 10px; font-size: clamp(1.375rem, 6.7vw, 1.75rem); letter-spacing: -.03em; }
+    .ph-hero h1 span { display: block; }
     .ph-lead { margin-bottom: 18px; font-size: 15px; }
     .ph-picker { padding: 16px; border-radius: 18px; }
     .ph-picker h2 { margin-bottom: 12px; font-size: 16.5px; }
