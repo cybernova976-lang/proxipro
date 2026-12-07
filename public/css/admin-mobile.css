@@ -6,6 +6,10 @@
  */
 .adm-mobile-action-label { display: none; }
 .adm-record__mobile-email { display: none; }
+.adm-latest-ads { overflow-wrap: anywhere; }
+.adm-latest-ads__heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
+.adm-latest-ads__heading > a { flex: 1 1 13rem; min-width: 0; }
+.adm-latest-ads__heading > .badge { max-width: 100%; }
 .adm-profile-heading { margin-bottom: 20px; min-width: 0; }
 .adm-profile-heading__title { margin: 6px 0 0; color: #17243b; font-size: clamp(1.25rem, 3.2vw, 1.65rem); font-weight: 750; line-height: 1.3; }
 .adm-profile-heading .breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }

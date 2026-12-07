@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Ad;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -25,6 +26,29 @@ class AdminDashboardFeatureTest extends TestCase
         $response->assertSee(route('admin.export'), false);
         $response->assertSee('id="adminFeedReturn"', false);
         $response->assertSee(route('feed'), false);
+    }
+
+    public function test_latest_ads_show_the_full_title_category_author_and_status(): void
+    {
+        $admin = User::factory()->principalAdmin()->create();
+        $author = User::factory()->create();
+        $ad = Ad::create([
+            'user_id' => $author->id,
+            'title' => 'CYBER-NOVA – Aide aux démarches administratives',
+            'category' => 'Photocopie, préparation de documents et autres activités spécialisées de soutien de bureau',
+            'description' => 'Accompagnement à distance.',
+            'location' => 'Mamoudzou',
+            'service_type' => 'offre',
+            'status' => 'pending',
+            'visibility' => 'public',
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()
+            ->assertSeeInOrder([
+                'Dernières annonces', route('admin.ads.show', $ad), $ad->title, 'En attente',
+                $ad->category, route('profile.public', $author), $author->name,
+                route('admin.users.show', $author), 'Voir toutes les annonces',
+            ]);
     }
 
     public function test_admin_can_export_the_platform_data_as_csv(): void

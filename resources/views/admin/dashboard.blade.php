@@ -284,38 +284,27 @@
                 </h5>
             </div>
             <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Titre</th>
-                                <th>Catégorie</th>
-                                <th>Utilisateur</th>
-                                <th>Statut</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($latestAds as $ad)
-                            <tr>
-                                <td>
-                                    <a href="{{ route('admin.ads.show', $ad->id) }}" class="text-decoration-none">
-                                        {{ Str::limit($ad->title, 25) }}
-                                    </a>
-                                </td>
-                                <td>
-                                    <span class="badge bg-light text-dark">{{ $ad->category }}</span>
-                                </td>
-                                <td><x-admin.user-link :user="$ad->user" fallback="Anonyme" :fiche="true" /></td>
-                                <td>
-                                    <span class="badge bg-{{ $ad->status == 'active' ? 'success' : 'warning' }}">
-                                        {{ $ad->status }}
+                @if($latestAds->isNotEmpty())
+                    <ul class="list-group list-group-flush adm-latest-ads">
+                        @foreach($latestAds as $ad)
+                            <li class="list-group-item px-0 py-3">
+                                <div class="adm-latest-ads__heading">
+                                    <a href="{{ route('admin.ads.show', $ad->id) }}" class="fw-bold">{{ $ad->title }}</a>
+                                    <span class="badge text-wrap {{ $ad->status === 'active' ? 'bg-success' : 'bg-warning text-dark' }}">
+                                        <span class="visually-hidden">Statut :</span> {{ \App\Support\StatusLabels::ad($ad->status) }}
                                     </span>
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
+                                </div>
+                                <div class="small mt-1"><span class="text-muted">Catégorie :</span> {{ $ad->category }}</div>
+                                <div class="small mt-1">
+                                    <span class="text-muted">Publiée par</span>
+                                    <x-admin.user-link :user="$ad->user" fallback="Anonyme" :fiche="true" />
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                @else
+                    <p class="text-muted mb-0">Aucune annonce pour le moment.</p>
+                @endif
                 <a href="{{ route('admin.ads') }}" class="btn btn-outline-success btn-sm mt-3">
                     Voir toutes les annonces
                 </a>
