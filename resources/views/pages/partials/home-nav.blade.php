@@ -10,6 +10,7 @@
                 <a href="#comment-ca-marche">Comment ça marche</a>
                 <a href="{{ route('register', ['continue' => 'provider']) }}">Devenir prestataire</a>
             </div>
+            <a href="{{ route('contact.index') }}" class="ph-contact">Contact</a>
             @include('partials.guest-identify')
             <button type="button" class="ph-burger" id="navBurger" aria-label="Ouvrir le menu" aria-controls="mobileMenu" aria-expanded="false">
                 <i class="fas fa-bars" id="burgerIcon" aria-hidden="true"></i>
@@ -22,7 +23,6 @@
                 <a href="#comment-ca-marche"><i class="fas fa-circle-question" aria-hidden="true"></i>Comment ça marche</a>
                 <a href="{{ route('register', ['continue' => 'provider']) }}"><i class="fas fa-toolbox" aria-hidden="true"></i>Devenir prestataire</a>
                 <a href="{{ route('guides.index') }}"><i class="fas fa-compass" aria-hidden="true"></i>Conseils</a>
-                <a href="{{ route('contact.index') }}"><i class="fas fa-envelope" aria-hidden="true"></i>Contact</a>
                 <button type="button" data-site-share-trigger><i class="fas fa-share-nodes" aria-hidden="true"></i>Partager {{ config('app.name', 'Prokejem') }}</button>
                 <button type="button" data-pwa-install-trigger><i class="fas fa-download" aria-hidden="true"></i>Installer l'application</button>
             </div>
