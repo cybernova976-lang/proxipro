@@ -40,13 +40,22 @@ class AccountSecurityActivityTest extends TestCase
         $this->travel(76)->seconds();
         $url = route('admin.security-activity');
         $this->actingAs($admin)->getJson($url)->assertJsonPath('online', 0);
+        $this->get($url)->assertSee('Aucun membre en ligne en ce moment.');
         $presence->heartbeat($member, 'phone', 'one', 2, true);
         $presence->heartbeat($member, 'desktop', 'other', 1, true);
-        $this->getJson($url)->assertJsonPath('online', 1)->assertJsonMissingPath('email');
+        $html = $this->getJson($url)->assertJsonPath('online', 1)->json('profilesHtml');
+        $this->assertSame(1, substr_count($html, e($member->email)));
+        $this->assertStringContainsString(route('admin.users.show', $member), $html);
+        $this->get($url)->assertSee($member->email)->assertSee($member->name);
+        $reader = User::factory()->delegatedAdmin('view_security_activity')->create();
+        $limitedHtml = $this->actingAs($reader)->getJson($url)->json('profilesHtml');
+        $this->assertStringNotContainsString(route('admin.users.show', $member), $limitedHtml);
+        $this->assertStringContainsString('account='.$member->id, $limitedHtml);
         $presence->heartbeat($member, 'phone', 'one', 3, false);
         $this->getJson($url)->assertJsonPath('online', 1);
         $member->forceFill(['is_active' => false])->save();
-        $this->getJson($url)->assertJsonPath('online', 0);
+        $empty = $this->getJson($url)->assertJsonPath('online', 0)->json('profilesHtml');
+        $this->assertStringNotContainsString(e($member->email), $empty);
     }
 
     public function test_window_counts_more_than_three_logins_and_scopes_account_filters_and_pagination(): void
@@ -68,9 +77,67 @@ class AccountSecurityActivityTest extends TestCase
         $this->get($url.'?account='.$member->id.'&action=login&page=2')
             ->assertOk()->assertDontSee($other->email)
             ->assertViewHas('events', fn ($rows) => $rows->total() === 27 && $rows->count() === 2)
-            ->assertViewHas('summary', fn ($s) => $s['logins'] === 26 && $s['attempts'] === 1 && $s['requests'] === 1);
+            ->assertViewHas('summary', fn ($s) => $s['logins'] === 26 && $s['attempts'] === 1)
+            ->assertViewHas('recoveries', fn ($rows) => $rows->first()->requests === 1);
         $this->get($url.'?account='.$member->id.'&action=login&method=password')
             ->assertOk()->assertViewHas('events', fn ($rows) => $rows->total() === 1 && $rows->first()->outcome === 'invalid');
+    }
+
+    public function test_recovery_profiles_show_attempts_by_stage_and_account_across_journal_pages(): void
+    {
+        $this->freezeTime();
+        $member = User::factory()->create(['name' => 'Camille <Martin>']);
+        $other = User::factory()->create();
+        AccountSecurityActivity::record('reset_request', 'sms', 'sent', $member->id);
+        $this->travel(49)->hours();
+        $url = route('admin.security-activity');
+        $this->actingAs(User::factory()->principalAdmin()->create())->get($url)->assertOk()
+            ->assertSee('Aucune tentative de réinitialisation enregistrée')->assertDontSee($member->email);
+        AccountSecurityActivity::record('reset_request', 'email', 'sent', $member->id);
+        AccountSecurityActivity::record('reset_request', 'sms', 'wait', $member->id);
+        AccountSecurityActivity::record('sms_check', 'sms', 'invalid', $member->id);
+        AccountSecurityActivity::record('sms_check', 'sms', 'success', $member->id);
+        AccountSecurityActivity::record('reset', 'sms', 'success', $member->id);
+        AccountSecurityActivity::record('reset_request', 'email', 'unknown');
+        AccountSecurityActivity::record('reset_request', 'email', 'sent', $other->id);
+        foreach (range(1, 26) as $ignored) {
+            AccountSecurityActivity::record('login', 'password', 'success', $other->id);
+        }
+        $response = $this->get($url)->assertOk()
+            ->assertSee($member->name)->assertSee($member->email)->assertSee('2 tentatives')->assertSee('2 essais')
+            ->assertSee('1 par e-mail · 1 par SMS')->assertSee('1 changement effectué')
+            ->assertSee('Tentatives sans compte identifié')->assertSee('Voir le détail des tentatives');
+        $profiles = $response->viewData('recoveries');
+        $this->assertSame(3, $profiles->total());
+        $row = $profiles->firstWhere('id', $member->id);
+        $this->assertEquals([2, 1, 1, 2, 1, 1, 1], [
+            $row->requests, $row->email_requests, $row->sms_requests, $row->code_checks,
+            $row->valid_codes, $row->submissions, $row->completions,
+        ]);
+        $this->get($url.'?account='.$member->id.'&action=recovery')
+            ->assertOk()->assertDontSee($other->email)->assertDontSee('Tentatives sans compte identifié')
+            ->assertViewHas('events', fn ($events) => $events->total() === 5);
+    }
+
+    public function test_live_presence_and_recovery_profiles_can_be_paged_independently(): void
+    {
+        $this->freezeTime();
+        $admin = User::factory()->principalAdmin()->create();
+        $presence = app(UserPresence::class);
+        foreach (range(1, 13) as $index) {
+            $member = User::factory()->create(['name' => sprintf('Membre %02d', $index), 'is_active' => true]);
+            $presence->heartbeat($member, 'session'.$index, 'tab', 1, true);
+            AccountSecurityActivity::record('reset_request', 'email', 'sent', $member->id);
+        }
+        $url = route('admin.security-activity').'?presence_page=2&recovery_page=2&action=login';
+        $this->actingAs($admin)->get($url)->assertOk()
+            ->assertViewHas('onlineProfiles', fn ($list) => $list->count() === 1 && $list->first()->id === $member->id)
+            ->assertViewHas('recoveries', fn ($list) => $list->count() === 5 && $list->total() === 13)
+            ->assertViewHas('events', fn ($list) => $list->isEmpty());
+        $fragment = $this->getJson($url)->assertJsonPath('online', 13)->json('profilesHtml');
+        $this->assertStringContainsString('Membre 13', $fragment);
+        $this->assertStringNotContainsString('Membre 01', $fragment);
+        $this->assertStringContainsString('recovery_page=2', $fragment);
     }
 
     public function test_each_failed_or_throttled_login_is_counted_once_including_an_invalid_form(): void

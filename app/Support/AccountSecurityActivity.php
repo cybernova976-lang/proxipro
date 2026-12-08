@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 
 final class AccountSecurityActivity
 {
+    public const RECOVERY_ACTIONS = ['reset_request', 'sms_check', 'reset'];
+
     public const ACTIONS = [
         'login' => 'Connexion',
         'signup' => 'Inscription', 'logout' => 'Déconnexion volontaire',

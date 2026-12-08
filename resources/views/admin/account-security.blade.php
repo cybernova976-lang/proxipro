@@ -12,15 +12,61 @@
         <h1 class="h3 fw-bold mb-0">Activité et sécurité</h1>
         <a class="btn btn-outline-primary" href="{{ request()->fullUrl() }}"><i class="fas fa-rotate-right me-1" aria-hidden="true"></i> Actualiser</a>
     </header>
-    <section class="security-panel mb-4" aria-labelledby="presence-title" data-presence-url="{{ route('admin.security-activity') }}">
-        <h2 class="h5 fw-bold" id="presence-title">Présence sur la plateforme</h2>
+    <section class="security-panel mb-4" aria-labelledby="presence-title" data-presence-url="{{ request()->fullUrl() }}">
+        <h2 class="h5 fw-bold" id="presence-title">Membres en ligne <span class="security-online-total" data-online-count @if(!$onlineProfiles->total()) hidden @endif>{{ $onlineProfiles->total() }}</span></h2>
         <p class="text-muted small">Relevé à <span data-checked-at>{{ $now->copy()->timezone('Indian/Mayotte')->format('H:i:s') }}</span> · heure de Mayotte</p>
-        <div class="security-metrics">
-            <div><strong data-online-count>{{ $online }}</strong><b>Membres en ligne</b><small>Un compte par membre, même avec plusieurs onglets. Signal reçu depuis moins de {{ \App\Services\UserPresence::LEASE_SECONDS }} secondes.</small></div>
-            @if($guestSessions !== null)
-                <div><strong data-guest-count>{{ $guestSessions }}</strong><b>Sessions sans connexion</b><small>Activité dans les 5 dernières minutes. Un visiteur peut utiliser plusieurs sessions.</small></div>
+        <div data-online-profiles>@include('admin.security.online-profiles')</div>
+        @if($guestSessions !== null)
+            <p class="small text-muted mt-3 mb-0" data-guest-activity @if(!$guestSessions) hidden @endif>
+                <b data-guest-count>{{ $guestSessions }}</b> <span data-guest-label>{{ $guestSessions > 1 ? 'sessions sans connexion' : 'session sans connexion' }}</span> dans les 5 dernières minutes.
+            </p>
+        @endif
+    </section>
+    <section class="security-panel mb-4" aria-labelledby="recovery-title">
+        <h2 class="h5 fw-bold" id="recovery-title">Réinitialisations de mot de passe par compte</h2>
+        <p class="text-muted small">48 dernières heures · heure de Mayotte @if($account) · {{ $account->name }} @endif</p>
+        @forelse($recoveries as $recovery)
+            <article class="security-recovery">
+                <header class="security-recovery-heading">
+                    @if($recovery->id)
+                        @include('admin.security.profile', ['profile' => $recovery])
+                    @else
+                        <strong>Tentatives sans compte identifié</strong>
+                    @endif
+                    <small>Dernière activité le <time datetime="{{ \Carbon\Carbon::parse($recovery->latest_at, 'UTC')->toIso8601String() }}">{{ \Carbon\Carbon::parse($recovery->latest_at, 'UTC')->timezone('Indian/Mayotte')->format('d/m/Y à H:i') }}</time></small>
+                </header>
+                <dl class="security-steps">
+                    @if($recovery->requests)
+                        <div>
+                            <dt>Demandes de réinitialisation</dt>
+                            <dd><b>{{ $recovery->requests }} {{ $recovery->requests > 1 ? 'tentatives' : 'tentative' }}</b>
+                                <small>{{ collect([$recovery->email_requests ? $recovery->email_requests.' par e-mail' : null, $recovery->sms_requests ? $recovery->sms_requests.' par SMS' : null])->filter()->implode(' · ') }} · renvois inclus</small>
+                            </dd>
+                        </div>
+                    @endif
+                    @if($recovery->code_checks)
+                        <div><dt>Vérification du code SMS</dt><dd><b>{{ $recovery->code_checks }} {{ $recovery->code_checks > 1 ? 'essais' : 'essai' }}</b>
+                            <small>{{ $recovery->valid_codes ? $recovery->valid_codes.' '.($recovery->valid_codes > 1 ? 'codes acceptés' : 'code accepté') : 'Aucun code accepté' }}</small></dd></div>
+                    @endif
+                    @if($recovery->submissions)
+                        <div><dt>Nouveau mot de passe</dt><dd><b>{{ $recovery->submissions }} {{ $recovery->submissions > 1 ? 'tentatives' : 'tentative' }}</b>
+                            <small>{{ $recovery->completions ? $recovery->completions.' '.($recovery->completions > 1 ? 'changements effectués' : 'changement effectué') : 'Aucun changement effectué' }}</small></dd></div>
+                    @endif
+                </dl>
+                @if($recovery->id)
+                    <a class="security-history-link" href="{{ route('admin.security-activity', ['account' => $recovery->id, 'action' => 'recovery']) }}#journal-title">Voir le détail des tentatives</a>
+                @endif
+            </article>
+        @empty
+            @if($recoveries->total() === 0)
+                <p class="security-empty">Aucune tentative de réinitialisation enregistrée dans les dernières 48 heures{{ $account ? ' pour ce compte' : '' }}.</p>
+            @else
+                <a href="{{ request()->fullUrlWithoutQuery(['recovery_page']) }}#recovery-title">Revenir aux premières tentatives</a>
             @endif
-        </div>
+        @endforelse
+        @if($recoveries->hasPages())
+            {{ $recoveries->links('pagination::simple-bootstrap-5') }}
+        @endif
     </section>
     <section class="security-panel" aria-labelledby="journal-title">
         <header class="mb-3">
@@ -35,18 +81,16 @@
                 </div>
             @endif
         </header>
-        <div class="security-metrics security-summary mb-4">
-            <div><strong>{{ $summary['logins'] }}</strong><b>Connexions réussies</b><small>{{ $summary['members'] }} {{ $summary['members'] > 1 ? 'comptes distincts' : 'compte distinct' }}</small></div>
-            <div><strong>{{ $summary['attempts'] }}</strong><b>Connexions non abouties</b></div>
-            <div><strong>{{ $summary['requests'] }}</strong><b>Demandes de réinitialisation</b><small>Renvois inclus</small></div>
-            <div><strong>{{ $summary['resets'] }}</strong><b>Mots de passe réinitialisés</b></div>
-        </div>
+        @if($summary['logins'] || $summary['attempts'])
+            <p class="small text-muted">Sur cette période · {{ $summary['logins'] }} {{ $summary['logins'] > 1 ? 'connexions réussies' : 'connexion réussie' }} ({{ $summary['members'] }} {{ $summary['members'] > 1 ? 'comptes distincts' : 'compte distinct' }}) · {{ $summary['attempts'] }} {{ $summary['attempts'] > 1 ? 'connexions non abouties' : 'connexion non aboutie' }}.</p>
+        @endif
         <form class="security-filters mb-3" action="{{ route('admin.security-activity') }}" method="get">
             @if($account)<input type="hidden" name="account" value="{{ $account->id }}">@endif
             <div>
                 <label for="security-action" class="form-label fw-bold">Événement</label>
                 <select id="security-action" name="action" class="form-select">
                     <option value="">Tous les événements</option>
+                    <option value="recovery" @selected(($filters['action'] ?? '') === 'recovery')>Réinitialisation · toutes les étapes</option>
                     @foreach(\App\Support\AccountSecurityActivity::ACTIONS as $value => $label)
                         <option value="{{ $value }}" @selected(($filters['action'] ?? '') === $value)>{{ $label }}</option>
                     @endforeach
@@ -98,5 +142,5 @@
         @endif
     </section>
 </div>
-<script src="{{ asset('js/admin-security-presence.js') }}" defer></script>
+<script src="{{ asset('js/admin-security-presence.js') }}?v={{ filemtime(public_path('js/admin-security-presence.js')) }}" defer></script>
 @endsection

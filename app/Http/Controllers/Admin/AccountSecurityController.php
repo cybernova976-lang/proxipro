@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
 use App\Support\AccountSecurityActivity;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -15,13 +16,16 @@ final class AccountSecurityController extends Controller
     public function __invoke(Request $request)
     {
         $filters = $request->validate([
-            'action' => ['nullable', Rule::in(array_keys(AccountSecurityActivity::ACTIONS))],
+            'action' => ['nullable', Rule::in([...array_keys(AccountSecurityActivity::ACTIONS), 'recovery'])],
             'method' => ['nullable', Rule::in(array_keys(AccountSecurityActivity::METHODS))],
             'account' => ['nullable', 'integer', 'min:1'],
         ]);
         $now = now('UTC');
-        $online = User::where('is_active', true)->whereIn('id', DB::table('user_presence_leases')
-            ->select('user_id')->where('expires_at', '>', $now))->count();
+        $onlineProfiles = User::where('is_active', true)->whereIn('id', DB::table('user_presence_leases')
+            ->select('user_id')->where('expires_at', '>', $now))
+            ->orderBy('name')->orderBy('id')
+            ->paginate(12, ['id', 'name', 'email', 'avatar', 'deleted_at'], 'presence_page')
+            ->withQueryString()->fragment('presence-title');
         $guestSessions = config('session.driver') === 'database'
             ? DB::connection(config('session.connection'))->table(config('session.table'))->whereNull('user_id')
                 ->where('last_activity', '>', $now->copy()->subMinutes(5)->timestamp)->count()
@@ -31,7 +35,8 @@ final class AccountSecurityController extends Controller
             $request->attributes->set(BackgroundSignal::ATTRIBUTE, true);
 
             return response()->json([
-                'online' => $online, 'guestSessions' => $guestSessions,
+                'online' => $onlineProfiles->total(), 'guestSessions' => $guestSessions,
+                'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
                 'checkedAt' => $now->copy()->timezone('Indian/Mayotte')->format('H:i:s'),
             ])->header('Cache-Control', 'private, no-store');
         }
@@ -50,17 +55,37 @@ final class AccountSecurityController extends Controller
             'logins' => (clone $successful)->count(),
             'members' => $successful->distinct()->count('user_id'),
             'attempts' => $logins->where('outcome', '!=', 'success')->count(),
-            'requests' => (clone $window)->where('action', 'reset_request')->count(),
-            'resets' => (clone $window)->where('action', 'reset')->where('outcome', 'success')->count(),
         ];
+        $recoveries = $this->recoveriesByAccount(clone $window);
         $events = $window->leftJoin('users', 'users.id', '=', 'account_security_events.user_id')
             ->select('account_security_events.*', 'users.name', 'users.email', 'users.deleted_at')
-            ->when($filters['action'] ?? null, fn ($query, $action) => $query->where('action', $action))
+            ->when($filters['action'] ?? null, fn ($query, $action) => $action === 'recovery'
+                ? $query->whereIn('action', AccountSecurityActivity::RECOVERY_ACTIONS)
+                : $query->where('action', $action))
             ->when($filters['method'] ?? null, fn ($query, $method) => $query->where('method', $method))
             ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id')
-            ->paginate(25)->withQueryString();
+            ->paginate(25)->withQueryString()->fragment('journal-title');
 
-        return response()->view('admin.account-security', compact('online', 'guestSessions', 'summary', 'events', 'account', 'filters', 'now'))
+        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'recoveries', 'summary', 'events', 'account', 'filters', 'now'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function recoveriesByAccount(Builder $window): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        $totals = $window->whereIn('action', AccountSecurityActivity::RECOVERY_ACTIONS)
+            ->groupBy('user_id')->select('user_id')
+            ->selectRaw("MAX(occurred_at) AS latest_at,
+                COUNT(CASE WHEN action = 'reset_request' THEN 1 END) AS requests,
+                COUNT(CASE WHEN action = 'reset_request' AND method = 'email' THEN 1 END) AS email_requests,
+                COUNT(CASE WHEN action = 'reset_request' AND method = 'sms' THEN 1 END) AS sms_requests,
+                COUNT(CASE WHEN action = 'sms_check' THEN 1 END) AS code_checks,
+                COUNT(CASE WHEN action = 'sms_check' AND outcome = 'success' THEN 1 END) AS valid_codes,
+                COUNT(CASE WHEN action = 'reset' THEN 1 END) AS submissions,
+                COUNT(CASE WHEN action = 'reset' AND outcome = 'success' THEN 1 END) AS completions");
+
+        return DB::query()->fromSub($totals, 'recovery')->leftJoin('users', 'users.id', '=', 'recovery.user_id')
+            ->select('recovery.*', 'users.id', 'users.name', 'users.email', 'users.avatar', 'users.deleted_at')
+            ->orderByDesc('latest_at')->orderBy('recovery.user_id')
+            ->paginate(8, ['*'], 'recovery_page')->withQueryString()->fragment('recovery-title');
     }
 }
