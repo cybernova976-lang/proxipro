@@ -51,9 +51,19 @@ final class AccountSecurityController extends Controller
 
         $logins = (clone $window)->where('action', 'login');
         $successful = (clone $logins)->where('outcome', 'success');
+        $latestByMember = (clone $successful)->whereNotNull('user_id')
+            ->select('user_id')->selectRaw('MAX(occurred_at) AS latest_at')->groupBy('user_id');
+        $loginProfiles = DB::query()->fromSub($latestByMember, 'recent')
+            ->join('users', 'users.id', '=', 'recent.user_id')
+            ->orderByDesc('recent.latest_at')->orderBy('users.id')
+            ->paginate(8, ['users.id', 'users.name', 'users.email', 'users.avatar', 'users.deleted_at'], 'login_page')
+            ->withQueryString()->fragment('logins-title');
+        $loginHistory = (clone $successful)->whereIn('user_id', $loginProfiles->pluck('id'))
+            ->orderByDesc('occurred_at')->orderByDesc('id')
+            ->get(['user_id', 'occurred_at', 'method'])->groupBy('user_id');
         $summary = [
-            'logins' => (clone $successful)->count(),
-            'members' => $successful->distinct()->count('user_id'),
+            'logins' => $successful->count(),
+            'members' => $loginProfiles->total(),
             'attempts' => $logins->where('outcome', '!=', 'success')->count(),
         ];
         $recoveries = $this->recoveriesByAccount(clone $window);
@@ -66,7 +76,7 @@ final class AccountSecurityController extends Controller
             ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id')
             ->paginate(25)->withQueryString()->fragment('journal-title');
 
-        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'recoveries', 'summary', 'events', 'account', 'filters', 'now'))
+        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'account', 'filters', 'now'))
             ->header('Cache-Control', 'private, no-store');
     }
 

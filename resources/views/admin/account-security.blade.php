@@ -22,6 +22,7 @@
             </p>
         @endif
     </section>
+    @include('admin.security.login-profiles')
     <section class="security-panel mb-4" aria-labelledby="recovery-title">
         <h2 class="h5 fw-bold" id="recovery-title">Réinitialisations de mot de passe par compte</h2>
         <p class="text-muted small">48 dernières heures · heure de Mayotte @if($account) · {{ $account->name }} @endif</p>

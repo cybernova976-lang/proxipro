@@ -25,7 +25,7 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
     gap: .75rem;
 }
-.security-online-list > li, .security-recovery {
+.security-online-list > li, .security-recovery, .security-login-card {
     padding: .9rem 1rem;
     border: 1px solid #d5dfe9;
     border-radius: .75rem;
@@ -52,6 +52,33 @@
 }
 .security-avatar img { position: absolute; inset: 0; object-fit: cover; }
 .security-profile a { color: #193f74; font-weight: 700; }
+.security-login-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+    align-items: start;
+    gap: .75rem;
+}
+.security-login-card { min-width: 0; }
+.security-login-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .6rem;
+    margin-bottom: .75rem;
+}
+.security-login-header .security-profile { min-width: 0; }
+.security-login-total { padding: .2rem .55rem; background: #eaf0fa; color: #294d7b; border-radius: .4rem; font-size: .85rem; }
+.security-login-list { overflow: auto; }
+.security-login-list[tabindex] { max-height: 16rem; }
+.security-login-list:focus-visible { outline: 2px solid #315da2; outline-offset: 2px; }
+.security-login-list table { width: 100%; table-layout: fixed; font-size: .9rem; }
+.security-login-list th:first-child { width: 42%; }
+.security-login-list th, .security-login-list td { padding: .45rem .4rem; text-align: left; vertical-align: top; }
+.security-login-list th { position: sticky; top: 0; background: #f3f6fa; color: #425572; font-size: .8rem; }
+.security-login-list td { border-bottom: 1px solid #e6ecf2; }
+.security-login-list tr:last-child td { border-bottom: 0; }
+.security-login-list time span { display: inline-block; font-variant-numeric: tabular-nums; }
 .security-recovery + .security-recovery, .security-panel nav { margin-top: .75rem; }
 .security-recovery-heading { display: flex; justify-content: space-between; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; }
 .security-steps {

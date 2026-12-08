@@ -73,7 +73,8 @@ class AccountSecurityActivityTest extends TestCase
         AccountSecurityActivity::record('reset_request', 'email', 'sent', $member->id);
         $this->actingAs(User::factory()->principalAdmin()->create());
         $url = route('admin.security-activity');
-        $this->get($url)->assertOk()->assertViewHas('summary', fn ($s) => $s['logins'] === 27 && $s['members'] === 2);
+        $this->get($url)->assertOk()->assertViewHas('summary', fn ($s) => $s['logins'] === 27 && $s['members'] === 2)
+            ->assertSee('26 connexions')->assertViewHas('loginHistory', fn ($history) => $history[$member->id]->count() === 26);
         $this->get($url.'?account='.$member->id.'&action=login&page=2')
             ->assertOk()->assertDontSee($other->email)
             ->assertViewHas('events', fn ($rows) => $rows->total() === 27 && $rows->count() === 2)
@@ -81,6 +82,37 @@ class AccountSecurityActivityTest extends TestCase
             ->assertViewHas('recoveries', fn ($rows) => $rows->first()->requests === 1);
         $this->get($url.'?account='.$member->id.'&action=login&method=password')
             ->assertOk()->assertViewHas('events', fn ($rows) => $rows->total() === 1 && $rows->first()->outcome === 'invalid');
+    }
+
+    public function test_login_cards_show_every_success_with_its_own_local_time_and_method_in_recent_first_order(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-08 21:30:15', 'UTC'));
+        $member = User::factory()->create(['name' => 'Camille Martin']);
+        $other = User::factory()->create(['name' => 'Alex Dupont']);
+        $reader = User::factory()->delegatedAdmin('view_security_activity')->create();
+        $record = function (User $user, string $time, string $method, string $outcome = 'success') {
+            DB::table('account_security_events')->insert([
+                'user_id' => $user->id, 'action' => 'login', 'method' => $method, 'outcome' => $outcome, 'occurred_at' => $time,
+            ]);
+        };
+        $record($member, '2026-12-06 21:30:14', 'password'); // One second outside the window.
+        $record($member, '2026-12-06 21:30:15', 'password');
+        $record($other, '2026-12-08 14:02:52', 'google');
+        $record($member, '2026-12-08 20:59:58', 'reset_sms');
+        $record($member, '2026-12-08 21:30:15', 'google');
+        $record($member, '2026-12-08 21:30:15', 'reset_email');
+        $record($member, '2026-12-08 21:30:15', 'password', 'invalid');
+        $record($other, '2026-12-08 21:30:16', 'password'); // Future timestamp.
+        $response = $this->actingAs($reader)->get(route('admin.security-activity'))->assertOk();
+        $this->view('admin.security.login-profiles', $response->original->getData())->assertSeeInOrder([
+            $member->email, '4 connexions', '09/12/2026', '00:30:15', 'Après réinitialisation par e-mail',
+            '09/12/2026', '00:30:15', 'Google', '08/12/2026', '23:59:58', 'Après réinitialisation par SMS',
+            '07/12/2026', '00:30:15', 'E-mail et mot de passe',
+            $other->email, '1 connexion', '08/12/2026', '17:02:52', 'Google',
+        ])->assertDontSee(route('admin.users.show', $member->id), false);
+        $this->get(route('admin.security-activity', ['account' => $other->id]))->assertOk()
+            ->assertViewHas('loginProfiles', fn ($rows) => $rows->total() === 1 && $rows->first()->id === $other->id)
+            ->assertDontSee($member->email);
     }
 
     public function test_recovery_profiles_show_attempts_by_stage_and_account_across_journal_pages(): void
@@ -119,7 +151,7 @@ class AccountSecurityActivityTest extends TestCase
             ->assertViewHas('events', fn ($events) => $events->total() === 5);
     }
 
-    public function test_live_presence_and_recovery_profiles_can_be_paged_independently(): void
+    public function test_login_presence_and_recovery_profiles_can_be_paged_independently(): void
     {
         $this->freezeTime();
         $admin = User::factory()->principalAdmin()->create();
@@ -128,12 +160,17 @@ class AccountSecurityActivityTest extends TestCase
             $member = User::factory()->create(['name' => sprintf('Membre %02d', $index), 'is_active' => true]);
             $presence->heartbeat($member, 'session'.$index, 'tab', 1, true);
             AccountSecurityActivity::record('reset_request', 'email', 'sent', $member->id);
+            AccountSecurityActivity::record('login', 'password', 'success', $member->id);
         }
-        $url = route('admin.security-activity').'?presence_page=2&recovery_page=2&action=login';
+        $url = route('admin.security-activity').'?presence_page=2&recovery_page=2&login_page=1&action=change';
         $this->actingAs($admin)->get($url)->assertOk()
             ->assertViewHas('onlineProfiles', fn ($list) => $list->count() === 1 && $list->first()->id === $member->id)
             ->assertViewHas('recoveries', fn ($list) => $list->count() === 5 && $list->total() === 13)
+            ->assertViewHas('loginProfiles', fn ($list) => $list->count() === 8 && $list->total() === 13)
             ->assertViewHas('events', fn ($list) => $list->isEmpty());
+        $secondPage = $this->get(route('admin.security-activity', ['login_page' => 2]))->assertOk();
+        $this->assertCount(5, $secondPage->viewData('loginHistory'));
+        $this->assertTrue($secondPage->viewData('loginHistory')->has($member->id));
         $fragment = $this->getJson($url)->assertJsonPath('online', 13)->json('profilesHtml');
         $this->assertStringContainsString('Membre 13', $fragment);
         $this->assertStringNotContainsString('Membre 01', $fragment);
