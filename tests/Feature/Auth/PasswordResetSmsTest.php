@@ -119,6 +119,9 @@ class PasswordResetSmsTest extends TestCase
             'password' => 'nouveau-mot-de-passe-2026', 'password_confirmation' => 'nouveau-mot-de-passe-2026',
         ])->assertSessionHasNoErrors();
         $this->assertTrue(Hash::check('nouveau-mot-de-passe-2026', $member->fresh()->password));
+        foreach ([['reset_request', 'sent'], ['sms_check', 'invalid'], ['sms_check', 'success'], ['reset', 'success']] as [$action, $outcome]) {
+            $this->assertDatabaseHas('account_security_events', ['action' => $action, 'method' => 'sms', 'outcome' => $outcome, 'user_id' => $member->id]);
+        }
 
         // Le code ne sert qu'une fois.
         $this->post(route('password.sms.verify'), ['code' => $code])->assertRedirect(route('password.request'));

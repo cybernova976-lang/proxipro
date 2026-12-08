@@ -53,6 +53,10 @@ return [
             'label' => 'Voir les statistiques',
             'description' => 'Accéder aux statistiques et rapports de la plateforme',
         ],
+        'view_security_activity' => [
+            'label' => 'Consulter l’activité et la sécurité',
+            'description' => 'Voir la présence, les connexions et les récupérations de compte dans le journal nominatif.',
+        ],
         'manage_settings' => [
             'label' => 'Gérer les paramètres',
             'description' => 'Modifier les paramètres globaux de la plateforme',

@@ -221,6 +221,7 @@
         }
     </style>
     <link rel="stylesheet" href="{{ asset('css/admin-mobile.css') }}?v={{ @filemtime(public_path('css/admin-mobile.css')) ?: 1 }}">
+    @stack('page-styles')
     @include('partials.content-panel-styles')
 </head>
 <body class="device-{{ $deviceType ?? 'desktop' }}{{ ($isMobile ?? false) ? ' is-mobile' : '' }}">
@@ -338,6 +339,13 @@
             <li>
                 <a href="{{ route('admin.blocked-emails.index') }}" class="{{ request()->routeIs('admin.blocked-emails.*') ? 'active' : '' }}">
                     <i class="fas fa-envelope-circle-xmark me-2"></i> E-mails bloqués
+                </a>
+            </li>
+            @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.security-activity'))
+            <li>
+                <a href="{{ route('admin.security-activity') }}" class="{{ request()->routeIs('admin.security-activity') ? 'active' : '' }}">
+                    <i class="fas fa-shield-alt me-2"></i> Activité et sécurité
                 </a>
             </li>
             @endif

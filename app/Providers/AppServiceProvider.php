@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Setting;
+use App\Support\AccountSecurityActivity;
 use App\Support\PlatformFeatures;
 use Carbon\Carbon;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -71,6 +72,7 @@ class AppServiceProvider extends ServiceProvider
                 return \Illuminate\Cache\RateLimiting\Limit::perMinute($attempts)
                     ->by($name.'|'.$request->ip())
                     ->response(function (\Illuminate\Http\Request $request, array $headers) use ($name) {
+                        AccountSecurityActivity::recordStoppedRequest($request, 'limited');
                         $seconds = max(1, (int) ($headers['Retry-After'] ?? 60));
                         $message = "Trop de tentatives. Veuillez patienter {$seconds} secondes avant de réessayer.";
                         if ($request->expectsJson()) {
@@ -90,7 +92,17 @@ class AppServiceProvider extends ServiceProvider
             });
         }
 
+        Event::listen(\Illuminate\Foundation\Http\Events\RequestHandled::class, function ($event) {
+            $error = $event->response->exception ?? null;
+            // Manually raised errors for rejected credentials are already journaled.
+            if ($error instanceof \Illuminate\Validation\ValidationException && $error->validator->failed()) {
+                AccountSecurityActivity::recordStoppedRequest($event->request, 'incomplete');
+            }
+        });
         Event::listen([\Illuminate\Auth\Events\Logout::class, \Illuminate\Auth\Events\CurrentDeviceLogout::class], function ($event) {
+            if ($event->user && request()->routeIs('logout')) {
+                AccountSecurityActivity::record('logout', 'session', 'success', $event->user->id);
+            }
             if ($event->user && request()->hasSession()) {
                 app(\App\Services\UserPresence::class)->forgetSession($event->user->id, request()->session()->getId());
             }

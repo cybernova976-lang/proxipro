@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\PasswordResetSms;
+use App\Support\AccountSecurityActivity;
 use Illuminate\Foundation\Auth\SendsPasswordResetEmails;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -38,6 +39,7 @@ class ForgotPasswordController extends Controller
                 $this->credentials($request)
             );
         } catch (\Throwable $exception) {
+            AccountSecurityActivity::record('reset_request', 'email', 'failed', email: $request->input('email'));
             Log::error('Password reset email failed to send.', [
                 'email' => $request->input('email'),
                 'message' => $exception->getMessage(),
@@ -49,6 +51,14 @@ class ForgotPasswordController extends Controller
                     'email' => 'Impossible d\'envoyer l\'e-mail de réinitialisation pour le moment. Réessayez dans quelques instants.',
                 ]);
         }
+
+        $outcome = match ($response) {
+            Password::RESET_LINK_SENT => 'sent',
+            Password::RESET_THROTTLED => 'limited',
+            Password::INVALID_USER => 'unknown',
+            default => 'failed',
+        };
+        AccountSecurityActivity::record('reset_request', 'email', $outcome, email: $request->input('email'));
 
         return $response == Password::RESET_LINK_SENT
             ? $this->sendResetLinkResponse($request, $response)
@@ -85,10 +95,14 @@ class ForgotPasswordController extends Controller
         $failure = fn (string $message) => back()->withInput($request->only('email', 'channel'))->withErrors(['email' => $message]);
 
         if (! $user instanceof User) {
+            AccountSecurityActivity::record('reset_request', 'sms', 'unknown');
             return $failure(trans(Password::INVALID_USER));
         }
 
-        return match ($sms->send($user)) {
+        $result = $sms->send($user);
+        AccountSecurityActivity::record('reset_request', 'sms', $result === 'limit' ? 'limited' : $result, $user->id);
+
+        return match ($result) {
             'sent', 'wait' => tap(redirect()->route('password.sms.show'), fn () => $request->session()->put(PasswordSmsController::SESSION_KEY, $user->id)),
             'no_phone' => $failure('Aucun numéro de mobile n’est enregistré sur ce compte. Recevez plutôt le lien par e-mail.'),
             'limit' => $failure('Trop de codes ont été envoyés par SMS aujourd’hui pour ce compte. Recevez le lien par e-mail ou réessayez demain.'),

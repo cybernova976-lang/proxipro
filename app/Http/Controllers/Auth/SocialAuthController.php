@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\TermsAcceptanceController;
 use App\Models\BlockedEmail;
 use App\Models\User;
+use App\Support\AccountSecurityActivity;
 use App\Support\UserLoginHistory;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -50,6 +51,7 @@ class SocialAuthController extends Controller
             $socialProviderId = $socialUser->getId();
 
             if (! $socialEmail) {
+                AccountSecurityActivity::record('login', 'google', 'failed');
                 return redirect()->route('login')->with('error', 'Impossible de récupérer votre adresse e-mail depuis '.ucfirst($provider).'. Veuillez vérifier les autorisations de votre compte.');
             }
 
@@ -72,6 +74,7 @@ class SocialAuthController extends Controller
             // mais elle ne peut ni recréer ni restaurer un compte supprimé.
             if ((! $user || $user->trashed())
                 && (BlockedEmail::isBlocked($socialEmail) || BlockedEmail::isBlocked($user?->email))) {
+                AccountSecurityActivity::record('login', 'google', 'invalid', $user?->id);
                 \Log::warning('Blocked email attempted social registration or restoration', [
                     'email' => $socialEmail,
                     'provider' => $provider,
@@ -149,6 +152,7 @@ class SocialAuthController extends Controller
             $user->save();
 
             app(\App\Services\CampaignTracker::class)->recordSignup($user, request());
+            AccountSecurityActivity::record('signup', 'google', 'success', $user->id);
 
             // Connecter l'utilisateur, puis lui faire accepter les conditions (aucune case cochée chez Google).
             $this->loginWithGoogle($user);
@@ -156,10 +160,14 @@ class SocialAuthController extends Controller
             return $this->continueAfterLogin($user, 'Bienvenue ! Votre compte a été créé via '.ucfirst($provider).'.', true);
 
         } catch (\Laravel\Socialite\Two\InvalidStateException $e) {
+            AccountSecurityActivity::record('login', 'google', 'expired');
             \Log::warning('Social auth invalid state (user may have used back button): '.$e->getMessage());
 
             return redirect()->route('login')->with('error', 'La session a expiré. Veuillez réessayer la connexion avec '.ucfirst($provider).'.');
         } catch (\Exception $e) {
+            if (! Auth::check()) {
+                AccountSecurityActivity::record('login', 'google', 'failed', isset($user) ? $user?->id : null);
+            }
             \Log::error('Social auth error: '.$e->getMessage(), [
                 'provider' => $provider,
                 'trace' => $e->getTraceAsString(),

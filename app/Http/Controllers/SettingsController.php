@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\BellNotifications;
+use App\Support\AccountSecurityActivity;
 use App\Models\Conversation;
 use App\Models\ManagedEmail;
 use App\Models\User;
@@ -39,12 +40,14 @@ class SettingsController extends Controller
         $user = Auth::user();
 
         if (! Hash::check($request->current_password, $user->password)) {
+            AccountSecurityActivity::record('change', 'password', 'invalid', $user->id);
             return back()->withErrors(['current_password' => 'Le mot de passe actuel est incorrect.']);
         }
 
         $user->update([
             'password' => Hash::make($request->password),
         ]);
+        AccountSecurityActivity::record('change', 'password', 'success', $user->id);
 
         return back()->with('success', 'Mot de passe mis à jour avec succès !');
     }

@@ -217,7 +217,7 @@ class AdminUserProfile
             $date = Carbon::parse($login->logged_in_at, 'UTC');
 
             return [
-                'label' => $login->method === 'google' ? 'Google' : 'E-mail et mot de passe',
+                'label' => AccountSecurityActivity::METHODS[$login->method] ?? 'Connexion',
                 'value' => $date->format('d/m/Y').' à '.$date->format('H:i:s').' UTC',
             ];
         })->all();

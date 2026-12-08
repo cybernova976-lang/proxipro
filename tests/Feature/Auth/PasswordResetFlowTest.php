@@ -105,6 +105,8 @@ class PasswordResetFlowTest extends TestCase
             ->assertHeader('Retry-After');
         $this->get(route('password.request'))->assertOk()->assertSee('Trop de tentatives.');
         Notification::assertSentToTimes($user, ResetPassword::class, 1);
+        $this->assertSame(3, \Illuminate\Support\Facades\DB::table('account_security_events')
+            ->where(['user_id' => $user->id, 'action' => 'reset_request', 'method' => 'email', 'outcome' => 'limited'])->count());
     }
 
     public function test_other_auth_attempts_do_not_consume_password_reset_limit(): void

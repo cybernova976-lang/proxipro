@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\EmailVerificationCode;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\AccountSecurityActivity;
 use App\Support\DemandPublicationContinuation;
 use App\Support\UserLoginHistory;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
@@ -108,6 +109,7 @@ class LoginController extends Controller
      */
     protected function sendFailedLoginResponse(Request $request)
     {
+        AccountSecurityActivity::record('login', 'password', 'invalid', email: $request->input('email'));
         throw ValidationException::withMessages([
             $this->username() => ['Identifiants incorrects. Vérifiez votre e-mail et votre mot de passe.'],
         ]);
@@ -118,6 +120,7 @@ class LoginController extends Controller
      */
     protected function sendLockoutResponse(Request $request)
     {
+        AccountSecurityActivity::record('login', 'password', 'limited', email: $request->input('email'));
         $seconds = RateLimiter::availableIn($this->throttleKey($request));
         $minutes = (int) ceil($seconds / 60);
 
@@ -144,6 +147,7 @@ class LoginController extends Controller
             }
 
             if ($verificationEnabled && is_null($user->email_verified_at)) {
+                AccountSecurityActivity::record('login', 'password', 'pending', $user->id);
                 $resumeDemand = $request->session()->get(DemandPublicationContinuation::SESSION_KEY, false);
                 $resumeProvider = $request->session()->get(DemandPublicationContinuation::PROVIDER_SESSION_KEY, false);
                 $contactAd = $request->session()->get(DemandPublicationContinuation::AD_SESSION_KEY);

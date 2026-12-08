@@ -12,6 +12,7 @@ use App\Models\UserService;
 use App\Rules\EmailNotBlocked;
 use App\Services\ProviderSkills;
 use App\Services\ReferralService;
+use App\Support\AccountSecurityActivity;
 use App\Support\MarketplaceCategoryRegistry;
 use App\Support\PhoneNumber;
 use App\Support\UserLoginHistory;
@@ -115,6 +116,7 @@ class RegisterController extends Controller
         // un compte prestataire sans métier n'apparaît sur aucune page Services et
         // ne reçoit aucune demande.
         $user = DB::transaction(fn () => $this->create($request->all()));
+        AccountSecurityActivity::record('signup', 'email', 'success', $user->id);
 
         event(new \Illuminate\Auth\Events\Registered($user));
         app(\App\Services\CampaignTracker::class)->recordSignup($user, $request);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\PasswordResetSms;
+use App\Support\AccountSecurityActivity;
 use App\Support\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -38,6 +39,7 @@ class PasswordSmsController extends Controller
     {
         $user = $this->pendingUser($request);
         if (! $user) {
+            AccountSecurityActivity::record('sms_check', 'sms', 'expired');
             return redirect()->route('password.request');
         }
 
@@ -47,11 +49,17 @@ class PasswordSmsController extends Controller
         );
 
         $result = $this->sms->verify($user, trim((string) $request->input('code')));
+        $outcome = match ($result) {
+            'ok' => 'success', 'blocked' => 'limited', default => $result,
+        };
+        AccountSecurityActivity::record('sms_check', 'sms', $outcome, $user->id);
         if ($result === 'ok') {
             $request->session()->forget(self::SESSION_KEY);
 
+            $token = Password::broker()->createToken($user);
+            AccountSecurityActivity::markSmsToken($token);
             return redirect()->route('password.reset', [
-                'token' => Password::broker()->createToken($user),
+                'token' => $token,
                 'email' => $user->email,
             ]);
         }
@@ -69,10 +77,14 @@ class PasswordSmsController extends Controller
     {
         $user = $this->pendingUser($request);
         if (! $user || ! PasswordResetSms::enabled()) {
+            AccountSecurityActivity::record('reset_request', 'sms', 'failed', $user?->id);
             return redirect()->route('password.request');
         }
 
-        return match ($this->sms->send($user)) {
+        $result = $this->sms->send($user);
+        AccountSecurityActivity::record('reset_request', 'sms', $result === 'limit' ? 'limited' : $result, $user->id);
+
+        return match ($result) {
             'sent' => back()->with('status', 'Un nouveau code vient de vous être envoyé.'),
             'wait' => back()->withErrors(['code' => 'Patientez encore '.$this->sms->secondsBeforeResend($user).' secondes avant de demander un nouveau code.']),
             'limit' => back()->withErrors(['code' => 'Trop de codes ont été envoyés aujourd’hui pour ce compte. Recevez plutôt le lien par e-mail.']),

@@ -10,6 +10,9 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+Schedule::call(fn () => DB::table('account_security_events')->where('occurred_at', '<', now('UTC')->subHours(48))->delete())
+    ->name('account-security:prune')->hourly()->withoutOverlapping();
+
 // Ces signaux éphémères ne constituent pas un historique de connexions.
 Schedule::call(fn () => DB::table('session_user_activity')->where('last_interaction_at', '<', now()->subDays(3)->timestamp)->delete())
     ->name('session-activity:prune')->daily()->withoutOverlapping();

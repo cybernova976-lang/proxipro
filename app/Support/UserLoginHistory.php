@@ -32,6 +32,7 @@ class UserLoginHistory
                 $recentIds = self::recent($user)->pluck('id');
                 DB::table('user_logins')->where('user_id', $user->id)->whereNotIn('id', $recentIds)->delete();
             }, 3);
+            AccountSecurityActivity::record('login', $method, 'success', $user->id);
         } catch (QueryException $exception) {
             // Une erreur d’historique ne doit pas interrompre l’accès au compte.
             report($exception);
