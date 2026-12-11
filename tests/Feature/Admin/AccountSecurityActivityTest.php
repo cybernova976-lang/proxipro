@@ -17,6 +17,77 @@ class AccountSecurityActivityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_email_lookup_finds_an_account_even_without_recent_events_and_keeps_email_out_of_links(): void
+    {
+        $member = User::factory()->create(['email' => 'Camille+test@example.test']);
+        $admin = User::factory()->principalAdmin()->create();
+        $url = route('admin.security-activity.lookup');
+        $journal = route('admin.security-activity', ['account' => $member->id]).'#journal-title';
+        $payload = ['lookup_email' => '  CAMILLE+test@Example.test  '];
+        $this->actingAs($admin)->get(route('admin.security-activity'))->assertOk()
+            ->assertSee('Retrouver un compte par e-mail')->assertSee($url, false);
+        $this->postJson($url, $payload)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('account.name', $member->name)
+            ->assertJsonPath('account.email', $member->email)
+            ->assertJsonPath('account.profile', route('admin.users.show', $member))
+            ->assertJsonPath('account.journal', $journal);
+        $this->post($url, $payload)->assertRedirect($journal);
+        $this->get($journal)->assertOk()->assertSee($member->email)->assertSee('Voir la fiche utilisateur');
+        $this->assertDatabaseCount('account_security_events', 0);
+    }
+
+    public function test_email_lookup_requires_security_access_and_respects_user_management_rights(): void
+    {
+        $member = User::factory()->create();
+        $url = route('admin.security-activity.lookup');
+        $payload = ['lookup_email' => $member->email];
+        $this->postJson($url, $payload)->assertUnauthorized();
+        foreach ([User::factory(), User::factory()->delegatedAdmin('view_stats'), User::factory()->delegatedAdmin('manage_users')] as $factory) {
+            $this->actingAs($factory->create())->postJson($url, $payload)->assertForbidden()->assertDontSee($member->email);
+        }
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create())
+            ->postJson($url, $payload)->assertOk()
+            ->assertJsonPath('account.name', $member->name)
+            ->assertJsonPath('account.profile', null)
+            ->assertJsonPath('account.journal', route('admin.security-activity', ['account' => $member->id]).'#journal-title');
+        $this->get(route('admin.users.show', $member))->assertForbidden();
+    }
+
+    public function test_email_lookup_uses_exact_current_addresses_and_does_not_change_refusals(): void
+    {
+        $url = route('admin.security-activity.lookup');
+        $old = User::factory()->create(['email' => 'ancienne@example.test']);
+        AccountSecurityActivity::record('login', 'password', 'invalid', email: $old->email);
+        $old->update(['email' => 'nouvelle@example.test']);
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->get(route('admin.security-activity'))->assertOk()->assertSee('value="ancienne@example.test"', false)
+            ->assertSee('form="security-quick-lookup"', false);
+        $payload = ['lookup_email' => 'ancienne@example.test'];
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('account', null)
+            ->assertJsonPath('message', 'Aucun compte actuel ne correspond à cette adresse e-mail.');
+        $new = User::factory()->create(['email' => $payload['lookup_email']]);
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('account.name', $new->name);
+        $this->assertSame($old->id, DB::table('account_security_events')->sole()->user_id);
+        $this->postJson($url, ['lookup_email' => 'anc%enne@example.test'])->assertOk()->assertJsonPath('account', null);
+        $new->delete();
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('account', null);
+        foreach (['', 'ancienne', ['invalid'], str_repeat('a', 250).'@test.fr'] as $invalid) {
+            $this->postJson($url, ['lookup_email' => $invalid])->assertUnprocessable()->assertJsonValidationErrors('lookup_email');
+        }
+    }
+
+    public function test_email_lookup_does_not_choose_between_addresses_differing_only_in_case(): void
+    {
+        User::factory()->create(['email' => 'Camille@example.test']);
+        User::factory()->create(['email' => 'camille@example.test']);
+
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->postJson(route('admin.security-activity.lookup'), ['lookup_email' => 'CAMILLE@example.test'])
+            ->assertOk()->assertJsonPath('account', null)
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'Plusieurs comptes'));
+    }
+
     public function test_nominative_activity_requires_its_own_privilege_for_html_and_presence(): void
     {
         $url = route('admin.security-activity');

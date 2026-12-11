@@ -74,18 +74,40 @@
             <h2 class="h5 fw-bold mb-1" id="journal-title">Journal des 48 dernières heures</h2>
             @if($account)
                 <div class="security-account-filter">
-                    <span>{{ $account->name }} · compte n° {{ $account->id }}</span>
+                    <span>{{ $account->name }} · compte n° {{ $account->id }}<small>{{ $account->email }}</small></span>
                     @if(!$account->trashed() && \App\Support\AdminAccess::allows(auth()->user(), 'admin.users.show'))
                         <a href="{{ route('admin.users.show', $account->id) }}">Voir la fiche utilisateur</a>
                     @endif
-                    <a href="{{ route('admin.security-activity', \Illuminate\Support\Arr::only($filters, ['action', 'method'])) }}">Afficher tous les comptes</a>
+                    <a href="{{ route('admin.security-activity', \Illuminate\Support\Arr::only($filters, ['action', 'method'])) }}#journal-title">Afficher tous les comptes</a>
                 </div>
             @endif
         </header>
+        <div class="security-lookup mb-3" id="security-lookup">
+            <form action="{{ route('admin.security-activity.lookup') }}" method="post" id="security-email-search" autocomplete="off">
+                @csrf
+                <label for="security-email" class="form-label fw-bold">Retrouver un compte par e-mail</label>
+                <div class="security-lookup-bar">
+                    <input type="email" name="lookup_email" id="security-email" class="form-control" placeholder="Adresse e-mail complète"
+                           maxlength="254" autocapitalize="none" spellcheck="false" required aria-controls="security-lookup-result">
+                    <button class="btn btn-primary" type="submit"><i class="fas fa-search me-1" aria-hidden="true"></i> Rechercher</button>
+                </div>
+            </form>
+            <form action="{{ route('admin.security-activity.lookup') }}" method="post" id="security-quick-lookup" hidden>@csrf</form>
+            <div id="security-lookup-result" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">
+                <div data-lookup-message>{{ $errors->first('lookup_email') ?: session('security_lookup_message') }}</div>
+                <div class="security-lookup-member" data-lookup-member hidden>
+                    <div><strong data-lookup-name></strong><small><bdi data-lookup-email></bdi></small></div>
+                    <div class="security-lookup-links">
+                        <a data-lookup-profile class="btn btn-outline-primary" hidden>Voir la fiche</a>
+                        <a data-lookup-journal class="btn btn-outline-primary">Voir le journal</a>
+                    </div>
+                </div>
+            </div>
+        </div>
         @if($summary['logins'] || $summary['attempts'])
             <p class="small text-muted">Sur cette période · {{ $summary['logins'] }} {{ $summary['logins'] > 1 ? 'connexions réussies' : 'connexion réussie' }} ({{ $summary['members'] }} {{ $summary['members'] > 1 ? 'comptes distincts' : 'compte distinct' }}) · {{ $summary['attempts'] }} {{ $summary['attempts'] > 1 ? 'connexions non abouties' : 'connexion non aboutie' }}.</p>
         @endif
-        <form class="security-filters mb-3" action="{{ route('admin.security-activity') }}" method="get">
+        <form class="security-filters mb-3" action="{{ route('admin.security-activity') }}#journal-title" method="get">
             @if($account)<input type="hidden" name="account" value="{{ $account->id }}">@endif
             <div>
                 <label for="security-action" class="form-label fw-bold">Événement</label>
@@ -118,25 +140,27 @@
                     <div class="security-event-user">
                         @if($event->user_id && $event->name)
                             @if(!$account)
-                                <a href="{{ route('admin.security-activity', ['account' => $event->user_id]) }}" title="Consulter le journal de ce compte">{{ $event->name }}</a>
+                                <a href="{{ route('admin.security-activity', ['account' => $event->user_id]) }}#journal-title" title="Consulter le journal de ce compte">{{ $event->name }}</a>
                             @else
                                 <strong>{{ $event->name }}</strong>
                             @endif
-                            @if($event->attempted_email)
-                                <small>E-mail utilisé · <bdi>{{ $event->attempted_email }}</bdi></small>
-                            @else
-                                <small>{{ $event->email }}</small>
-                            @endif
-                            @if($event->deleted_at)<small>Compte supprimé</small>@endif
-                        @elseif($event->attempted_email)
-                            <strong><bdi>{{ $event->attempted_email }}</bdi></strong>
-                            <small>E-mail utilisé · Compte non identifié</small>
-                        @else
+                            @if(!$event->attempted_email)<small>{{ $event->email }}</small>@endif
+                        @elseif(!$event->attempted_email)
                             <span>Compte non identifié</span>
-                            @if($event->action === 'login' && in_array($event->outcome, ['invalid', 'limited'], true))
-                                <small>E-mail indisponible</small>
-                            @endif
                         @endif
+                        @if($event->attempted_email)
+                            <button type="submit" form="security-quick-lookup" class="security-lookup-address"
+                                    name="lookup_email" value="{{ $event->attempted_email }}"
+                                    aria-label="Rechercher le compte associé à {{ $event->attempted_email }}"
+                                    title="Rechercher le compte associé à cette adresse">
+                                <bdi>{{ $event->attempted_email }}</bdi>
+                                <i class="fas fa-search" aria-hidden="true"></i>
+                            </button>
+                            <small>{{ $event->user_id ? 'E-mail utilisé' : 'Compte non identifié lors de la tentative' }}</small>
+                        @elseif(!$event->user_id && $event->action === 'login' && in_array($event->outcome, ['invalid', 'limited'], true))
+                            <small>E-mail indisponible</small>
+                        @endif
+                        @if($event->deleted_at)<small>Compte supprimé</small>@endif
                     </div>
                     <div>
                         <b>{{ \App\Support\AccountSecurityActivity::ACTIONS[$event->action] }}</b>
@@ -154,4 +178,5 @@
     </section>
 </div>
 <script src="{{ asset('js/admin-security-presence.js') }}?v={{ filemtime(public_path('js/admin-security-presence.js')) }}" defer></script>
+<script src="{{ asset('js/admin-security-lookup.js') }}?v={{ filemtime(public_path('js/admin-security-lookup.js')) }}" defer></script>
 @endsection

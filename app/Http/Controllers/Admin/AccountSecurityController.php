@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
 use App\Support\AccountSecurityActivity;
+use App\Support\AdminAccess;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -15,6 +16,39 @@ use Illuminate\Validation\Rule;
 
 final class AccountSecurityController extends Controller
 {
+    public function lookup(Request $request)
+    {
+        // Keep the address out of URLs and never reassign historical events to a new owner.
+        $validated = $request->validate([
+            'lookup_email' => ['required', 'string', 'max:254', 'email'],
+        ], ['lookup_email.*' => 'Saisissez une adresse e-mail complète et valide.']);
+        $matches = User::query()
+            ->whereRaw('LOWER(email) = ?', [mb_strtolower($validated['lookup_email'])])
+            ->limit(2)->get(['id', 'name', 'email']);
+
+        $member = $matches->count() === 1 ? $matches->first() : null;
+        $message = match ($matches->count()) {
+            0 => 'Aucun compte actuel ne correspond à cette adresse e-mail.',
+            1 => 'Compte actuellement associé à cette adresse',
+            default => 'Plusieurs comptes utilisent cette adresse avec des majuscules différentes. Aucun compte n’a été sélectionné.',
+        };
+        $journal = route('admin.security-activity', $member ? ['account' => $member->id] : []).'#journal-title';
+        if (! $request->expectsJson()) {
+            return redirect()->to($journal)->with('security_lookup_message', $message);
+        }
+
+        return response()->json([
+            'message' => $message,
+            'account' => $member ? [
+                'name' => $member->name,
+                'email' => $member->email,
+                'journal' => $journal,
+                'profile' => AdminAccess::allows($request->user(), 'admin.users.show')
+                    ? route('admin.users.show', $member->id) : null,
+            ] : null,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function __invoke(Request $request)
     {
         $filters = $request->validate([

@@ -96,6 +96,40 @@
 .security-events b { font-size: .95rem; }
 .security-monitor small { display: block; color: #546477; }
 .security-account-filter { margin-top: .75rem; overflow-wrap: anywhere; }
+.security-lookup {
+    max-width: 42rem;
+    padding: .9rem 1rem;
+    background: #f3f7fc;
+    border: 1px solid #d5e1f0;
+    border-radius: .75rem;
+    scroll-margin-block: 5rem;
+}
+.security-lookup-bar, .security-lookup-member, .security-lookup-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .55rem;
+}
+.security-lookup-bar input { min-width: 0; min-height: 44px; flex: 1 1 16rem; }
+.security-lookup-bar button { flex: 0 1 auto; }
+.security-lookup-member { justify-content: space-between; overflow-wrap: anywhere; margin-top: .35rem; }
+.security-lookup-member > div { min-width: 0; }
+.security-lookup [hidden] { display: none; }
+.security-lookup [data-lookup-message]:not(:empty) { font-size: .9rem; margin-top: .85rem; }
+.security-lookup-address {
+    display: block;
+    max-width: 100%;
+    background: none;
+    color: #1554a3;
+    font-weight: 600;
+    border: none;
+    text-align: left;
+    padding: .25rem 0;
+    overflow-wrap: anywhere;
+}
+.security-lookup-address bdi { text-decoration: underline; text-underline-offset: .15em; }
+.security-lookup-address i { font-size: .8em; margin-left: .15rem; }
+.security-lookup-address:hover { color: #0c3874; }
 .security-filters { align-items: end; }
 .security-filters > div { max-width: 100%; }
 .security-monitor .btn, .security-monitor select { min-height: 44px; }
@@ -128,6 +162,10 @@
 }
 @media (max-width: 575px) {
     .security-heading { align-items: flex-start; }
+    .security-lookup { padding: .75rem; }
+    .security-lookup-bar button, .security-lookup-links { width: 100%; }
+    .security-lookup-links a { flex: 1 1 auto; }
+    .security-lookup-address { min-height: 44px; }
     .security-filters > div { width: 100%; }
     .security-events li { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
     .security-events li + li { margin-top: .25rem; }
