@@ -7,6 +7,7 @@ use App\Services\UserPresence;
 use App\Support\AccountSecurityActivity;
 use App\Support\UserLoginHistory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -182,13 +183,61 @@ class AccountSecurityActivityTest extends TestCase
         $user = User::factory()->create();
         $url = route('login.attempt');
         $this->post($url, ['email' => $user->email])->assertSessionHasErrors('password');
-        $this->assertDatabaseHas('account_security_events', ['action' => 'login', 'outcome' => 'incomplete', 'user_id' => $user->id]);
+        $this->assertDatabaseHas('account_security_events', [
+            'action' => 'login', 'outcome' => 'incomplete', 'user_id' => $user->id, 'attempted_email' => null,
+        ]);
         foreach (range(1, 6) as $i) {
             $this->post($url, ['email' => $user->email, 'password' => 'incorrect'])->assertSessionHasErrors('email');
         }
         $this->assertSame(5, DB::table('account_security_events')->where('outcome', 'invalid')->count());
         $this->assertDatabaseHas('account_security_events', ['action' => 'login', 'outcome' => 'limited', 'user_id' => $user->id]);
         $this->assertDatabaseCount('account_security_events', 7);
+        $submitted = $user->email;
+        $user->update(['email' => 'changed@example.test']);
+        $events = DB::table('account_security_events')->whereIn('outcome', ['limited', 'invalid'])->get();
+        foreach ($events as $event) {
+            $this->assertSame($submitted, Crypt::decryptString($event->attempted_email));
+        }
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->get(route('admin.security-activity', ['account' => $user->id]))
+            ->assertOk()->assertSee('E-mail utilisé')->assertSee($submitted)->assertSee('Limite atteinte');
+    }
+
+    public function test_refused_login_displays_the_submitted_address_only_in_the_authorized_journal(): void
+    {
+        $address = 'Visiteur+test@example.test';
+        $password = 'secret-ne-pas-enregistrer';
+        $this->post(route('login.attempt'), ['email' => $address, 'password' => $password])
+            ->assertSessionHasErrors('email');
+        $event = DB::table('account_security_events')->sole();
+        $this->assertNull($event->user_id);
+        $this->assertSame('invalid', $event->outcome);
+        $this->assertSame($address, Crypt::decryptString($event->attempted_email));
+        $this->assertStringNotContainsString($address, json_encode($event));
+        $this->assertStringNotContainsString($password, json_encode($event));
+
+        $url = route('admin.security-activity', ['action' => 'login', 'method' => 'password']);
+        $this->actingAs(User::factory()->delegatedAdmin('view_stats')->create())
+            ->get($url)->assertForbidden()->assertDontSee($address);
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create())
+            ->get($url)->assertOk()->assertSeeInOrder([$address, 'Compte non identifié', 'Refusé'])
+            ->assertDontSee($password)->assertDontSee($event->attempted_email);
+        $this->getJson($url)->assertOk()->assertDontSee($address);
+        DB::table('account_security_events')->where('id', $event->id)
+            ->update(['occurred_at' => now('UTC')->subHours(49)]);
+        $this->get($url)->assertOk()->assertDontSee($address);
+    }
+
+    public function test_refusals_without_a_recoverable_address_keep_the_journal_readable(): void
+    {
+        AccountSecurityActivity::record('login', 'password', 'invalid');
+        AccountSecurityActivity::record('login', 'password', 'invalid', email: 'not-an-email');
+        $this->assertSame(2, DB::table('account_security_events')->whereNull('attempted_email')->count());
+        DB::table('account_security_events')->where('id', DB::table('account_security_events')->max('id'))
+            ->update(['attempted_email' => 'broken-ciphertext']);
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->get(route('admin.security-activity'))->assertOk()->assertSee('E-mail indisponible')
+            ->assertDontSee('not-an-email')->assertDontSee('broken-ciphertext');
     }
 
     public function test_reset_requests_failures_and_completions_are_distinct_and_secrets_are_never_stored(): void
@@ -207,6 +256,7 @@ class AccountSecurityActivityTest extends TestCase
         $this->assertDatabaseHas('account_security_events', ['action' => 'reset', 'method' => 'email', 'outcome' => 'success', 'user_id' => $user->id]);
         $this->assertDatabaseHas('account_security_events', ['action' => 'login', 'method' => 'reset_email', 'outcome' => 'success', 'user_id' => $user->id]);
         $data = DB::table('account_security_events')->get()->toJson();
+        $this->assertSame(0, DB::table('account_security_events')->whereNotNull('attempted_email')->count());
         foreach ([$token, $form['password'], 'invalid-test-token', 'unknown@example.test'] as $secret) {
             $this->assertStringNotContainsString($secret, $data);
         }

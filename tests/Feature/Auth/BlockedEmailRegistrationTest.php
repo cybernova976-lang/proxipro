@@ -99,5 +99,8 @@ class BlockedEmailRegistrationTest extends TestCase
             );
 
         $this->assertDatabaseMissing('users', ['email' => 'social.interdit@example.com']);
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->get(route('admin.security-activity', ['method' => 'google']))
+            ->assertOk()->assertSeeInOrder(['social.interdit@example.com', 'Compte non identifié', 'Refusé']);
     }
 }

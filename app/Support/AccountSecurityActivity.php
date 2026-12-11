@@ -7,7 +7,9 @@ use App\Models\User;
 use App\Services\PasswordResetSms;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 final class AccountSecurityActivity
 {
@@ -36,15 +38,19 @@ final class AccountSecurityActivity
         'expired' => 'Expiré', 'no_phone' => 'Numéro indisponible', 'failed' => 'Échec',
     ];
 
-    // Unknown addresses, request bodies, tokens, codes and passwords never enter this journal.
     public static function record(string $action, string $method, string $outcome, ?int $userId = null, mixed $email = null): void
     {
         try {
-            if ($userId === null && is_string($email) && strlen($email) <= 254 && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $validEmail = is_string($email) && strlen($email) <= 254
+                && Validator::make(['email' => $email], ['email' => 'required|email'])->passes();
+            if ($userId === null && $validEmail) {
                 $userId = User::where('email', $email)->value('id');
             }
+            // Keep the address used at the time of the refusal, even if the profile changes.
+            $recordEmail = $validEmail && $action === 'login' && in_array($outcome, ['invalid', 'limited'], true);
             DB::table('account_security_events')->insert([
                 'user_id' => $userId, 'action' => $action, 'method' => $method,
+                'attempted_email' => $recordEmail ? Crypt::encryptString($email) : null,
                 'outcome' => $outcome, 'occurred_at' => now('UTC'),
             ]);
         } catch (\Throwable $error) {

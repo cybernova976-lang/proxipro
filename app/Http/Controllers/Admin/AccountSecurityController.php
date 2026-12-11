@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
 use App\Support\AccountSecurityActivity;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -75,6 +77,17 @@ final class AccountSecurityController extends Controller
             ->when($filters['method'] ?? null, fn ($query, $method) => $query->where('method', $method))
             ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id')
             ->paginate(25)->withQueryString()->fragment('journal-title');
+
+        foreach ($events as $event) {
+            if ($event->attempted_email !== null) {
+                try {
+                    $event->attempted_email = Crypt::decryptString($event->attempted_email);
+                } catch (DecryptException $error) {
+                    $event->attempted_email = null;
+                    report($error);
+                }
+            }
+        }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'account', 'filters', 'now'))
             ->header('Cache-Control', 'private, no-store');

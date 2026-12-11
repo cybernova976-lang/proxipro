@@ -122,10 +122,20 @@
                             @else
                                 <strong>{{ $event->name }}</strong>
                             @endif
-                            <small>{{ $event->email }}</small>
+                            @if($event->attempted_email)
+                                <small>E-mail utilisé · <bdi>{{ $event->attempted_email }}</bdi></small>
+                            @else
+                                <small>{{ $event->email }}</small>
+                            @endif
                             @if($event->deleted_at)<small>Compte supprimé</small>@endif
+                        @elseif($event->attempted_email)
+                            <strong><bdi>{{ $event->attempted_email }}</bdi></strong>
+                            <small>E-mail utilisé · Compte non identifié</small>
                         @else
                             <span>Compte non identifié</span>
+                            @if($event->action === 'login' && in_array($event->outcome, ['invalid', 'limited'], true))
+                                <small>E-mail indisponible</small>
+                            @endif
                         @endif
                     </div>
                     <div>

@@ -74,9 +74,8 @@ class SocialAuthController extends Controller
             // mais elle ne peut ni recréer ni restaurer un compte supprimé.
             if ((! $user || $user->trashed())
                 && (BlockedEmail::isBlocked($socialEmail) || BlockedEmail::isBlocked($user?->email))) {
-                AccountSecurityActivity::record('login', 'google', 'invalid', $user?->id);
+                AccountSecurityActivity::record('login', 'google', 'invalid', $user?->id, $socialEmail);
                 \Log::warning('Blocked email attempted social registration or restoration', [
-                    'email' => $socialEmail,
                     'provider' => $provider,
                     'deleted_user_id' => $user?->id,
                 ]);
