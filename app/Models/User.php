@@ -267,6 +267,16 @@ class User extends Authenticatable
         return $this->isOAuthUser() && ! $this->profile_completed && ! $this->is_service_provider;
     }
 
+    public function publicHourlyRate(): ?string
+    {
+        $rate = (float) $this->hourly_rate;
+        if ($rate <= 0 || ! ($this->show_hourly_rate ?? true)) {
+            return null;
+        }
+
+        return number_format($rate, floor($rate) === $rate ? 0 : 2, ',', ' ');
+    }
+
     /**
      * Le badge public « Profil vérifié » est accordé après validation d'identité.
      */

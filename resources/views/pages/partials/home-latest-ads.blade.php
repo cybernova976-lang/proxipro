@@ -5,31 +5,32 @@
             <div>
                 <p class="ph-eyebrow">La communauté</p>
                 <h2 class="ph-title" id="home-publications-title">Découvrez les annonces des membres</h2>
-                <p class="ph-intro">Des services proposés et des besoins à concrétiser. Échangez directement avec leur auteur.</p>
+                <p class="ph-intro">Trouvez un service ou proposez votre aide.</p>
             </div>
             <a class="ph-more" href="{{ url('/ads') }}">Voir toutes les annonces <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </div>
-        <div class="home-recent-grid">
+        <div class="home-recent-grid home-recent-grid--{{ $latestAds->count() }}">
             @foreach($latestAds as $ad)
             @php
-                $publicationPhotos = $ad->photos ?? [];
-                if (is_string($publicationPhotos)) {
-                    $publicationPhotos = json_decode($publicationPhotos, true);
-                }
-                $publicationPhotos = array_values(array_filter(is_array($publicationPhotos) ? $publicationPhotos : [], fn ($photo) => is_string($photo) && trim($photo) !== ''));
+                $publicationPhotos = \App\Support\AdPhotoPreview::photos($ad);
+                $family = \App\Support\MarketplaceCategoryRegistry::resolveMainCategory($ad->main_category, $ad->category);
+                $serviceIcon = $categoriesWithSubs[$family]['icon'] ?? 'fas fa-toolbox';
             @endphp
             <article class="home-recent-card home-publication-{{ $ad->service_type }}" data-publication-id="{{ $ad->id }}" data-publication-type="{{ $ad->service_type }}">
+                <button type="button" class="home-publication-share" data-site-share-trigger data-ad-url="{{ route('ads.show', $ad) }}" data-ad-title="{{ $ad->title }}" aria-label="Partager l’annonce {{ $ad->title }}" aria-haspopup="dialog"><i class="fas fa-share-nodes" aria-hidden="true"></i></button>
                 <span class="home-publication-type"><i class="fas {{ $ad->service_type === 'demande' ? 'fa-clipboard-list' : 'fa-toolbox' }}" aria-hidden="true"></i> {{ $ad->service_type === 'demande' ? 'Demande de service' : 'Service proposé' }}</span>
                 <a href="{{ route('ads.show', $ad) }}" class="home-publication-media" aria-label="Consulter l’annonce : {{ $ad->title }}">
                     @if($publicationPhotos !== [])
-                        <img src="{{ storage_url(trim($publicationPhotos[0])) }}" alt="Photo publiée pour : {{ $ad->title }}" width="640" height="360" loading="lazy" decoding="async" data-publication-image>
-                        <span class="home-publication-photo-placeholder" data-publication-image-fallback hidden><i class="far fa-image" aria-hidden="true"></i><span>Photo indisponible</span></span>
+                        <img src="{{ storage_url($publicationPhotos[0]) }}" @if($preview = \App\Support\AdPhotoPreview::url($ad)) srcset="{{ $preview }} 1x" @endif alt="Photo publiée pour : {{ $ad->title }}" width="640" height="360" loading="lazy" decoding="async" data-publication-image>
                         @if(count($publicationPhotos) > 1)
                             <span class="home-publication-photo-count"><i class="far fa-images" aria-hidden="true"></i> {{ count($publicationPhotos) }} photos</span>
                         @endif
-                    @else
-                        <span class="home-publication-photo-placeholder"><i class="far fa-image" aria-hidden="true"></i><span>Photo non fournie</span></span>
                     @endif
+                    <span class="home-publication-photo-placeholder" @if($publicationPhotos !== []) data-publication-image-fallback hidden @endif>
+                        <i class="{{ $serviceIcon }}" aria-hidden="true"></i>
+                        <span>{{ $family ?: $ad->category }}</span>
+                        <small>{{ $publicationPhotos !== [] ? 'Photo indisponible' : 'Photo non fournie' }}</small>
+                    </span>
                 </a>
                 <div class="home-publication-body">
                     <div class="home-recent-meta"><span class="home-publication-category">{{ $ad->category }}</span><time datetime="{{ $ad->created_at->toDateString() }}">{{ $ad->created_at->diffForHumans() }}</time></div>

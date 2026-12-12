@@ -15,12 +15,12 @@
     <div class="ph-wrap">
         <div class="ph-hero__col">
             <p class="ph-chip"><i></i>Services du quotidien<span class="ph-chip__more">· Particuliers et professionnels</span></p>
-            <h1 class="ph-hero__title">Décrivez votre problème, <span>recevez des propositions.</span></h1>
-            <p class="ph-lead">Choisissez un exemple ci-dessous ou décrivez votre besoin en quelques mots.</p>
+            <h1 class="ph-hero__title">Décrivez votre besoin, <span>recevez des propositions.</span></h1>
+            <p class="ph-lead">Quelques réponses suffisent. Prokejem prépare votre demande pour les prestataires près de chez vous.</p>
 
             <section class="ph-picker" id="home-search" aria-labelledby="home-picker-title">
-                <h2 id="home-picker-title">Quel est votre problème ?</h2>
-                <p class="ph-picker__sub">Quelques questions simples, et votre demande s’écrit toute seule.</p>
+                <h2 id="home-picker-title">De quoi avez-vous besoin ?</h2>
+                <p class="ph-picker__sub">Choisissez un exemple ou écrivez quelques mots.</p>
                 <ul class="ph-tiles">
                     @foreach($homeTiles as $homeTile)
                         <li><a class="ph-tile" href="{{ $homeTile['url'] }}"><img src="{{ $homeTile['picto_url'] }}" alt="" width="38" height="38"><span>{{ $homeTile['label'] }}</span></a></li>
@@ -34,7 +34,7 @@
                 <form class="ph-ask" id="pkSearchForm" role="search" action="{{ route('demand.create') }}" method="GET">
                     <div class="ph-field">
                         <i class="fas fa-search" aria-hidden="true"></i>
-                        <input id="pkSearchField" type="search" aria-label="Décrivez votre besoin en quelques mots" placeholder="Ou écrivez : fuite, ménage…" autocomplete="off" maxlength="80" role="combobox" aria-expanded="false" aria-controls="pkSearchSuggest" aria-autocomplete="list">
+                        <input id="pkSearchField" type="search" aria-label="Décrivez votre besoin en quelques mots" placeholder="Ex. clim, WC bouché…" autocomplete="off" maxlength="80" role="combobox" aria-expanded="false" aria-controls="pkSearchSuggest" aria-autocomplete="list">
                         <ul class="ph-suggest" id="pkSearchSuggest" role="listbox" hidden></ul>
                     </div>
                     <button type="submit" class="ph-btn">Décrire mon besoin <i class="fas fa-arrow-right" aria-hidden="true"></i></button>

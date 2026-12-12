@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Ad;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 class DemandPublicationContinuation
@@ -13,6 +14,8 @@ class DemandPublicationContinuation
 
     public const AD_SESSION_KEY = 'publication.contact_ad';
 
+    public const PROFILE_SESSION_KEY = 'publication.contact_profile';
+
     /** Situation du parcours guidé à reprendre après la connexion (clé du catalogue uniquement). */
     public const SITUATION_SESSION_KEY = 'publication.resume_situation';
 
@@ -21,8 +24,8 @@ class DemandPublicationContinuation
 
     public static function remember(Request $request): void
     {
-        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'skills'], true)) {
-            $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
+        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills'], true)) {
+            $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::PROFILE_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
 
         if ($request->query('continue') === 'demand') {
@@ -41,9 +44,20 @@ class DemandPublicationContinuation
             if ($id && self::accessibleAd($id)) {
                 $request->session()->put(self::AD_SESSION_KEY, $id);
             }
+        } elseif ($request->query('continue') === 'profile') {
+            $id = filter_var($request->query('profile'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id && self::accessibleProfile($id)) {
+                $request->session()->put(self::PROFILE_SESSION_KEY, $id);
+            }
         } elseif ($request->query('continue') === 'skills') {
             $request->session()->put(self::SKILLS_SESSION_KEY, true);
         }
+    }
+
+    private static function accessibleProfile(int $id): bool
+    {
+        return User::query()->whereKey($id)->where('is_active', true)
+            ->where('profile_public', true)->whereNotIn('id', Ad::hiddenAuthorIds())->exists();
     }
 
     public static function pendingAd(Request $request): ?Ad
@@ -77,6 +91,7 @@ class DemandPublicationContinuation
         $resumeProvider = $request->session()->pull(self::PROVIDER_SESSION_KEY, false);
         $resumeDemand = $request->session()->pull(self::SESSION_KEY, false);
         $adId = $request->session()->pull(self::AD_SESSION_KEY);
+        $profileId = $request->session()->pull(self::PROFILE_SESSION_KEY);
         $situation = $request->session()->pull(self::SITUATION_SESSION_KEY);
         $resumeSkills = $request->session()->pull(self::SKILLS_SESSION_KEY, false);
 
@@ -95,6 +110,10 @@ class DemandPublicationContinuation
 
         if (is_int($adId) && self::accessibleAd($adId)) {
             return route('ads.show', $adId).'#ad-contact-author';
+        }
+
+        if (is_int($profileId) && $profileId !== $request->user()?->id && self::accessibleProfile($profileId)) {
+            return route('profile.public', ['id' => $profileId, 'contact' => 1]).'#profile-contact';
         }
 
         if ($resumeSkills) {

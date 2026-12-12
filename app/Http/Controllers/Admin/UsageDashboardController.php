@@ -47,14 +47,20 @@ class UsageDashboardController extends Controller
             ->where('route_name', 'demand.create')
             ->sum('count');
         $periodDemands = Ad::query()
+            ->serviceListings()->excludingHiddenAuthors()
             ->where('service_type', 'demande')
+            ->where('visibility', 'public')
+            ->whereIn('status', ['active', 'inactive', 'expired', 'completed'])
             ->whereBetween('created_at', [$periodStart, $periodEnd])
             ->pluck('created_at', 'id');
         $firstProposalDates = $periodDemands->isEmpty()
             ? collect()
             : ServiceProposal::query()
+                ->join('ads', 'ads.id', '=', 'service_proposals.ad_id')
+                ->whereColumn('service_proposals.provider_id', '<>', 'ads.user_id')
+                ->whereColumn('service_proposals.created_at', '>=', 'ads.created_at')
                 ->whereIn('ad_id', $periodDemands->keys())
-                ->select('ad_id', DB::raw('MIN(created_at) as first_proposal_at'))
+                ->select('ad_id', DB::raw('MIN(service_proposals.created_at) as first_proposal_at'))
                 ->groupBy('ad_id')
                 ->get();
         $firstProposalMinutes = $firstProposalDates
@@ -67,7 +73,21 @@ class UsageDashboardController extends Controller
             })
             ->filter(fn ($minutes) => $minutes !== null);
 
+        // Même fenêtre d'observation pour tous, y compris les demandes restées sans réponse.
+        $cutoff = now()->subHours(24);
+        $matureDemands = $periodDemands->filter(fn ($date) => Carbon::parse($date)->lte($cutoff));
+        $answeredWithinDay = $firstProposalDates->filter(function ($proposal) use ($matureDemands) {
+            $start = $matureDemands->get($proposal->ad_id);
+
+            return $start && Carbon::parse($proposal->first_proposal_at)->lte(Carbon::parse($start)->addHours(24));
+        })->count();
+
         $summary = [
+            'demands_observed_24h' => $matureDemands->count(),
+            'demands_answered_24h' => $answeredWithinDay,
+            'demand_proposal_rate_24h' => $matureDemands->isNotEmpty()
+                ? round(100 * $answeredWithinDay / $matureDemands->count(), 1)
+                : null,
             'page_views' => $pageViews,
             'sessions' => $sessions,
             'pwa_page_views' => $pwaPageViews,

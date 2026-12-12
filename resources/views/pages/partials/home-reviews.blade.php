@@ -4,7 +4,7 @@
         <div class="ph-head">
             <div>
                 <p class="ph-eyebrow">Avis de mission</p>
-                <h2 class="ph-title" id="home-reviews-title">Des retours issus de vraies commandes</h2>
+                <h2 class="ph-title" id="home-reviews-title">Après la mission, ils racontent</h2>
                 <p class="ph-intro">Ces avis ne sont affichés qu’après une mission terminée et un paiement libéré.</p>
             </div>
         </div>
@@ -21,7 +21,7 @@
                     <span class="ph-review__avatar" aria-hidden="true">{{ Str::upper(Str::substr($review->reviewer?->name ?? 'M', 0, 1)) }}</span>
                     <div>
                         <b>{{ Str::before($review->reviewer?->name ?? 'Membre', ' ') }}</b>
-                        <span>Mission pour {{ $review->reviewedUser?->profession ?: $review->reviewedUser?->name }}</span>
+                        <span>{{ $review->reviewer_id === $review->serviceOrder->buyer_id ? 'Client' : 'Prestataire' }} · <time datetime="{{ $review->created_at->toDateString() }}">{{ $review->created_at->translatedFormat('j F Y') }}</time></span>
                     </div>
                 </div>
             </article>

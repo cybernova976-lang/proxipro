@@ -6,7 +6,7 @@
             </a>
             <div class="ph-nav">
                 <a href="{{ url('/ads') }}">Annonces</a>
-                <a href="{{ route('feed.professionals') }}">Prestataires</a>
+                <a href="{{ route('providers.index') }}">Prestataires</a>
                 <a href="#comment-ca-marche">Comment ça marche</a>
                 <a href="{{ route('register', ['continue' => 'provider']) }}">Devenir prestataire</a>
             </div>
@@ -19,10 +19,11 @@
         <div class="ph-menu" id="mobileMenu" aria-hidden="true" hidden>
             <div class="ph-menu__list">
                 <a href="{{ url('/ads') }}"><i class="fas fa-bullhorn" aria-hidden="true"></i>Annonces</a>
-                <a href="{{ route('feed.professionals') }}"><i class="fas fa-user-group" aria-hidden="true"></i>Prestataires</a>
+                <a href="{{ route('providers.index') }}"><i class="fas fa-user-group" aria-hidden="true"></i>Prestataires</a>
                 <a href="#comment-ca-marche"><i class="fas fa-circle-question" aria-hidden="true"></i>Comment ça marche</a>
                 <a href="{{ route('register', ['continue' => 'provider']) }}"><i class="fas fa-toolbox" aria-hidden="true"></i>Devenir prestataire</a>
                 <a href="{{ route('guides.index') }}"><i class="fas fa-compass" aria-hidden="true"></i>Conseils</a>
+                <a href="{{ route('about') }}"><i class="fas fa-circle-info" aria-hidden="true"></i>Qui sommes-nous ?</a>
                 <button type="button" data-site-share-trigger><i class="fas fa-share-nodes" aria-hidden="true"></i>Partager {{ config('app.name', 'Prokejem') }}</button>
                 <button type="button" data-pwa-install-trigger><i class="fas fa-download" aria-hidden="true"></i>Installer l'application</button>
             </div>

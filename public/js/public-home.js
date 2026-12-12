@@ -16,6 +16,11 @@
         if (image.complete && image.naturalWidth === 0) showFallback();
     });
 
+    document.querySelectorAll('.ph-pro__work').forEach(image => {
+        image.addEventListener('error', () => image.remove(), {once: true});
+        if (image.complete && !image.naturalWidth) image.remove();
+    });
+
     // Photo de prestataire introuvable : on affiche son initiale.
     document.querySelectorAll('[data-provider-photo]').forEach(image => {
         const showInitial = () => {

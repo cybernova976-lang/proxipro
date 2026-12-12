@@ -24,9 +24,9 @@ class HomePageController extends Controller
 
         try {
             // Une seule requête agrégée remplace une requête par sous-catégorie.
-            $countsByCategory = Cache::remember('homepage.category_counts', now()->addMinutes(5), fn () => Ad::query()
-                ->inEnabledCategories()
-                ->where('status', 'active')
+            $countsByCategory = Cache::remember('homepage.public_category_counts', now()->addMinutes(5), fn () => Ad::marketplaceActive()
+                ->excludingHiddenAuthors()->serviceListings()->where('visibility', 'public')
+                ->whereHas('user', fn ($query) => $query->where('is_active', true))
                 ->selectRaw('category, COUNT(*) as aggregate')
                 ->groupBy('category')
                 ->pluck('aggregate', 'category')
@@ -35,17 +35,24 @@ class HomePageController extends Controller
             $latestAds = PublicHomepageSelection::showcaseAds();
             $featuredPros = PublicHomepageSelection::featuredProviders()->get();
 
+            $publicMember = fn ($query) => $query->where('is_active', true)
+                ->where('profile_public', true)->whereNotIn('id', Ad::hiddenAuthorIds());
             $verifiedReviews = Review::query()
                 ->whereNotNull('service_order_id')
                 ->whereHas('serviceOrder', fn ($query) => $query
                     ->where('status', ServiceOrder::STATUS_COMPLETED)
-                    ->where('payment_status', ServiceOrder::PAYMENT_RELEASED))
-                ->whereNotNull('comment')
-                ->where('comment', '!=', '')
+                    ->where('payment_status', ServiceOrder::PAYMENT_RELEASED)
+                    ->where(fn ($pair) => $pair
+                        ->where(fn ($buyer) => $buyer->whereColumn('buyer_id', 'reviews.reviewer_id')
+                            ->whereColumn('seller_id', 'reviews.reviewed_user_id'))
+                        ->orWhere(fn ($seller) => $seller->whereColumn('seller_id', 'reviews.reviewer_id')
+                            ->whereColumn('buyer_id', 'reviews.reviewed_user_id'))))
+                ->whereRaw("TRIM(COALESCE(comment, '')) <> ''")
+                ->whereHas('reviewer', $publicMember)
+                ->whereHas('reviewedUser', $publicMember)
                 ->with([
-                    'reviewer:id,name,avatar,city',
-                    'reviewedUser:id,name,profession',
-                    'ad:id,title',
+                    'reviewer:id,name',
+                    'serviceOrder:id,buyer_id,seller_id',
                 ])
                 ->latest()
                 ->take(3)
@@ -79,20 +86,23 @@ class HomePageController extends Controller
             'featuredPros' => $featuredPros,
             'verifiedReviews' => $verifiedReviews,
             'categoriesWithSubs' => $categoriesWithSubs,
-        ] + $this->problemPicker($request, $serviceCategories, $featuredPros->isNotEmpty()));
+        ] + $this->problemPicker($request, $serviceCategories));
     }
 
     /**
-     * Tuiles « Quel est votre problème ? » et index de la recherche du premier écran.
+     * Tuiles de besoins et index de la recherche du premier écran.
      * Mêmes situations que l'accueil connecté : elles ouvrent le parcours guidé /demande.
      */
-    private function problemPicker(Request $request, array $serviceCategories, bool $hasProviders): array
+    private function problemPicker(Request $request, array $serviceCategories): array
     {
         try {
             $territory = app(TerritoryResolver::class)->forUser(null, (array) ($request->attributes->get('user_geo') ?? []));
             $catalog = app(ServiceSituationCatalog::class);
-            $tiles = $catalog->tiles($territory);
             $situations = $catalog->searchIndex($territory);
+            $byKey = array_column($situations, null, 'key');
+            $tiles = collect(config('service_situations.public_tiles', []))
+                ->concat(array_keys($byKey))->unique()
+                ->map(fn ($key) => $byKey[$key] ?? null)->filter()->take(7)->all();
         } catch (\Throwable $exception) {
             report($exception);
             $tiles = [];
@@ -115,7 +125,7 @@ class HomePageController extends Controller
             'searchConfig' => [
                 'situations' => $situations,
                 'trades' => $trades,
-                'providersUrl' => $hasProviders ? route('feed.professionals') : null,
+                'providersUrl' => route('providers.index'),
                 'providersLabel' => 'Voir les prestataires',
                 'fallbackUrl' => route('demand.create'),
                 'fallbackLabel' => 'Je ne trouve pas : décrire mon besoin',

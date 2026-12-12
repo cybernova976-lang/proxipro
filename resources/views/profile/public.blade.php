@@ -152,10 +152,10 @@
                     @endif
 
                     {{-- Tarif horaire --}}
-                    @if($user->hourly_rate && ($user->show_hourly_rate ?? true))
+                    @if($hourlyRate = $user->publicHourlyRate())
                         <div class="mb-2">
                             <span class="badge px-3 py-2" style="background: linear-gradient(135deg, #ecfdf5, #d1fae5); color: #059669; font-size: 0.95rem; font-weight: 700; border: 1px solid #a7f3d0;">
-                                <i class="fas fa-euro-sign me-1"></i>{{ number_format((float)$user->hourly_rate, 0, ',', ' ') }} €/h
+                                <i class="fas fa-euro-sign me-1"></i>{{ $hourlyRate }} €/h
                             </span>
                         </div>
                     @endif
@@ -223,7 +223,7 @@
                                 </button>
                             @endif
                         @else
-                            <a href="{{ route('login') }}" class="btn btn-primary">
+                            <a href="{{ route('login', ['continue' => 'profile', 'profile' => $user->id]) }}" class="btn btn-primary">
                                 <i class="fas fa-envelope me-2"></i>Se connecter pour contacter
                             </a>
                         @endauth

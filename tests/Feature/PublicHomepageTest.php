@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Ad;
 use App\Models\ProfessionalRealization;
+use App\Models\Review;
+use App\Models\ServiceOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -16,8 +18,8 @@ class PublicHomepageTest extends TestCase
     public function test_guest_homepage_prioritizes_actions_without_activity_counters(): void
     {
         $response = $this->get(route('homepage'))->assertOk()
-            ->assertSee('Décrivez votre problème,')
-            ->assertSee('Quel est votre problème ?')
+            ->assertSee('Décrivez votre besoin,')
+            ->assertSee('De quoi avez-vous besoin ?')
             ->assertSee('Décrire mon besoin')
             ->assertSee('Protégé par Prokejem')
             ->assertSee('href="'.route('demand.create', ['situation' => 'fuite-eau']).'"', false)
@@ -72,9 +74,9 @@ class PublicHomepageTest extends TestCase
             ->assertViewHas('featuredPros', fn ($profiles) => $profiles->modelKeys() === [$provider->id])
             ->assertViewHas('latestAds', fn ($ads) => $ads->count() === 2)
             ->assertSeeInOrder([
-                'Quel est votre problème ?',
+                'De quoi avez-vous besoin ?',
                 'Découvrez les annonces des membres',
-                'Trois gestes, pas un de plus.',
+                'De la demande au choix du prestataire',
                 'Des prestataires à découvrir',
                 'Explorez les services',
             ])
@@ -99,7 +101,7 @@ class PublicHomepageTest extends TestCase
             ->assertSee('js/pk-search.js', false)
             ->assertSee('Devenir prestataire')
             ->assertSee('Créer mon profil prestataire')
-            ->assertSee('Trois gestes, pas un de plus.')
+            ->assertSee('De la demande au choix du prestataire')
             ->assertDontSee('Je cherche un service')
             ->assertSee('aria-label="Choisir mon parcours" hidden', false)
             ->assertSee('Quelques réponses, tout simplement.')
@@ -386,6 +388,48 @@ class PublicHomepageTest extends TestCase
             ->assertDontSee('src="'.storage_url('ads/second-photo.jpg').'"', false)
             ->assertSee('2 photos')->assertSee('Photo non fournie')->assertSee('Photo indisponible');
         $this->assertSame(1, substr_count($response->getContent(), 'data-publication-image>'));
+    }
+
+    public function test_home_reviews_require_public_participants_of_a_completed_and_released_order(): void
+    {
+        $provider = $this->createShowcaseProvider();
+        $buyer = User::factory()->create(['profile_public' => true, 'is_active' => true]);
+        $ad = $this->createShowcaseAd($provider);
+        $order = ServiceOrder::create([
+            'order_number' => 'PUBLIC-TEST-1', 'ad_id' => $ad->id, 'buyer_id' => $buyer->id,
+            'seller_id' => $provider->id, 'amount' => 80, 'status' => ServiceOrder::STATUS_COMPLETED,
+            'payment_status' => ServiceOrder::PAYMENT_PAID,
+        ]);
+        $review = Review::create([
+            'reviewer_id' => $buyer->id, 'reviewed_user_id' => $provider->id, 'ad_id' => $ad->id,
+            'service_order_id' => $order->id, 'rating' => 4, 'comment' => 'La fuite est réparée.',
+        ]);
+        $this->get(route('homepage'))->assertOk()->assertDontSee($review->comment);
+        $order->update(['payment_status' => ServiceOrder::PAYMENT_RELEASED]);
+        $this->get(route('homepage'))->assertOk()->assertSee($review->comment)->assertSee('Client ·');
+        $buyer->update(['profile_public' => false]);
+        $this->get(route('homepage'))->assertOk()->assertDontSee($review->comment);
+        $stranger = User::factory()->create(['profile_public' => true, 'is_active' => true]);
+        $review->update(['reviewer_id' => $stranger->id]);
+        $this->get(route('homepage'))->assertOk()->assertDontSee($review->comment);
+    }
+
+    public function test_rates_are_consistent_and_work_is_visible_only_for_public_profiles(): void
+    {
+        $provider = $this->createShowcaseProvider(['hourly_rate' => 32.5, 'show_hourly_rate' => true]);
+        ProfessionalRealization::create(['user_id' => $provider->id, 'photo_path' => 'realizations/project.jpg']);
+
+        $this->get(route('homepage'))->assertOk()
+            ->assertSee('32,50 €/h')->assertSee(storage_url('realizations/project.jpg'), false)
+            ->assertSee('1 réalisation');
+        $this->get(route('providers.index'))->assertOk()->assertSee('32,50');
+        $this->get(route('profile.public', $provider))->assertOk()->assertSee('32,50 €/h');
+        $provider->update(['show_hourly_rate' => false]);
+        foreach (['homepage', 'providers.index', 'profile.public'] as $page) {
+            $this->get(route($page, $page === 'profile.public' ? $provider : []))->assertOk()->assertDontSee('32,50');
+        }
+        $provider->update(['profile_public' => false]);
+        $this->get(route('homepage'))->assertOk()->assertDontSee('realizations/project.jpg');
     }
 
     private function createShowcaseProvider(array $overrides = []): User

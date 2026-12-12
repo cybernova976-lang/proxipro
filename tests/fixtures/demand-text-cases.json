@@ -74,6 +74,25 @@
                     "tel_panne",
                     "tel_mode"
                 ]
+            },
+            "soutien-scolaire": {
+                "title": "Soutien scolaire",
+                "title_question": "cours_matiere",
+                "opening": "Je cherche du soutien scolaire{fragment}.",
+                "questions": [
+                    "cours_matiere",
+                    "cours_mode",
+                    "cours_rythme"
+                ]
+            },
+            "aide-pc": {
+                "title": "Aide informatique",
+                "title_question": null,
+                "opening": "Je cherche de l’aide pour mon ordinateur.",
+                "questions": [
+                    "pc_besoin",
+                    "pc_mode"
+                ]
             }
         },
         "questions": {
@@ -94,6 +113,48 @@
                     "installer": {
                         "title_part": " à installer",
                         "sentence": "Je veux installer une clim."
+                    }
+                }
+            },
+            "cours_matiere": {
+                "options": {
+                    "maths": {
+                        "title_part": " en maths",
+                        "fragment": " en maths"
+                    },
+                    "francais": {
+                        "title_part": " en français",
+                        "fragment": " en français"
+                    },
+                    "devoirs": {
+                        "title_part": " pour les devoirs",
+                        "fragment": " pour les devoirs"
+                    }
+                }
+            },
+            "cours_mode": {
+                "options": {
+                    "customer_location": {
+                        "sentence": "Je préfère des cours chez moi."
+                    },
+                    "provider_location": {
+                        "sentence": "Les cours peuvent avoir lieu chez le professeur."
+                    },
+                    "remote": {
+                        "sentence": "Je préfère des cours en ligne."
+                    }
+                }
+            },
+            "cours_rythme": {
+                "options": {
+                    "once": {
+                        "sentence": "Une seule séance me suffit."
+                    },
+                    "weekly": {
+                        "sentence": "Je souhaite une séance par semaine."
+                    },
+                    "several_week": {
+                        "sentence": "Je souhaite plusieurs séances par semaine."
                     }
                 }
             },
@@ -243,6 +304,35 @@
                     },
                     "disjoncteur": {
                         "sentence": "Le disjoncteur saute."
+                    }
+                }
+            },
+            "pc_besoin": {
+                "options": {
+                    "lent": {
+                        "sentence": "Mon ordinateur est très lent."
+                    },
+                    "demarrage": {
+                        "sentence": "Mon ordinateur ne démarre plus."
+                    },
+                    "internet": {
+                        "sentence": "Je n’arrive plus à me connecter à Internet."
+                    },
+                    "logiciel": {
+                        "sentence": "Je voudrais installer un logiciel."
+                    }
+                }
+            },
+            "pc_mode": {
+                "options": {
+                    "onsite": {
+                        "sentence": "Je préfère une intervention chez moi."
+                    },
+                    "dropoff": {
+                        "sentence": "Je peux déposer mon ordinateur en atelier."
+                    },
+                    "remote": {
+                        "sentence": "Je souhaite une aide à distance."
                     }
                 }
             },
@@ -609,6 +699,37 @@
             "expected": {
                 "title": "Déménagement à Matoury",
                 "description": "Bonjour. Je dois déménager. Je déménage toute la maison. Il y a un ascenseur. J’ai besoin d’aide aujourd’hui."
+            }
+        },
+        {
+            "name": "soutien-scolaire",
+            "input": {
+                "situation_key": "soutien-scolaire",
+                "answers": {
+                    "cours_matiere": "maths",
+                    "cours_mode": "remote",
+                    "cours_rythme": "weekly"
+                },
+                "city": "Koungou"
+            },
+            "expected": {
+                "title": "Soutien scolaire en maths à Koungou",
+                "description": "Bonjour. Je cherche du soutien scolaire en maths. Je préfère des cours en ligne. Je souhaite une séance par semaine."
+            }
+        },
+        {
+            "name": "aide-pc",
+            "input": {
+                "situation_key": "aide-pc",
+                "answers": {
+                    "pc_besoin": "lent",
+                    "pc_mode": "onsite"
+                },
+                "city": "Koungou"
+            },
+            "expected": {
+                "title": "Aide informatique à Koungou",
+                "description": "Bonjour. Je cherche de l’aide pour mon ordinateur. Mon ordinateur est très lent. Je préfère une intervention chez moi."
             }
         }
     ]

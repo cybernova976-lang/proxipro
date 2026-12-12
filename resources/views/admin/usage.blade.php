@@ -89,7 +89,19 @@
                 </strong>
                 <small>Demandes ayant reçu une proposition</small>
             </div>
+            <div>
+                <span>Première proposition en 24 h</span>
+                <strong>{{ $summary['demand_proposal_rate_24h'] === null ? '—' : number_format($summary['demand_proposal_rate_24h'], 1, ',', ' ').' %' }}</strong>
+                <small>
+                    @if($summary['demands_observed_24h'])
+                        {{ $summary['demands_answered_24h'] }} sur {{ $summary['demands_observed_24h'] }} demandes observées
+                    @else
+                        Aucune demande observée sur 24 h complètes
+                    @endif
+                </small>
+            </div>
         </div>
+        <p class="small text-muted mt-2">Seules les demandes de services publiques sont comptées. Le taux à 24 h mesure les demandes ayant reçu au moins une proposition dans les 24 heures suivant leur création. Les demandes plus récentes sont exclues de ce taux.</p>
 
         <div class="journey-measure mt-4">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
@@ -275,7 +287,7 @@
 .usage-bar-pwa { width:36%; background:#06b6d4; z-index:2; }
 .usage-bar-day small { font-size:.62rem; color:#94a3b8; min-height:20px; margin-top:5px; white-space:nowrap; }
 .usage-legend { width:10px; height:10px; border-radius:3px; display:inline-block; margin-right:5px; }
-.demand-funnel-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+.demand-funnel-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:14px; }
 .demand-funnel-grid > div { padding:16px; border:1px solid #dbeafe; border-radius:14px; background:linear-gradient(145deg,#f8fbff,#fff); }
 .demand-funnel-grid span, .demand-funnel-grid small { display:block; color:#64748b; }
 .demand-funnel-grid span { font-size:.8rem; font-weight:700; }

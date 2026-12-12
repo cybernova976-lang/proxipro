@@ -3,4 +3,8 @@
     <p class="font-semibold mb-1">Retrouvez cette publication après connexion</p>
     <p class="mb-0">{{ Str::limit($contactAd->title, 100) }}</p>
 </div>
+@elseif(session()->has(\App\Support\DemandPublicationContinuation::PROFILE_SESSION_KEY))
+<p class="mb-6 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
+    Après connexion, vous retrouverez le profil choisi pour écrire votre message.
+</p>
 @endif

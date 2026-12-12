@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     @include('partials.pwa-head')
-    <title>{{ config('app.name', 'Prokejem') }} — Décrivez votre problème, recevez des propositions</title>
-    <meta name="description" content="Fuite d’eau, ménage, jardin, déménagement : décrivez votre besoin gratuitement sur {{ config('app.name', 'Prokejem') }} et choisissez parmi les prestataires qui vous répondent. Vous proposez vos services ? Créez votre profil.">
+    <title>{{ config('app.name', 'Prokejem') }} — Décrivez votre besoin, recevez des propositions</title>
+    <meta name="description" content="Bricolage, ménage, cours, informatique… Décrivez votre besoin gratuitement sur {{ config('app.name', 'Prokejem') }} et choisissez parmi les prestataires qui vous répondent. Vous proposez vos services ? Créez votre profil.">
     <link rel="canonical" href="{{ url('/') }}">
 
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website">
-    <meta property="og:title" content="{{ config('app.name', 'Prokejem') }} — Décrivez votre problème, recevez des propositions">
+    <meta property="og:title" content="{{ config('app.name', 'Prokejem') }} — Décrivez votre besoin, recevez des propositions">
     <meta property="og:description" content="Décrivez votre besoin, comparez les propositions et choisissez le prestataire qui vous convient.">
     <meta property="og:url" content="{{ url('/') }}">
     <meta property="og:image" content="{{ asset('images/social-card.png') }}">

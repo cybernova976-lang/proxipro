@@ -7,6 +7,7 @@
 <footer class="pk-legal-footer">
     <nav class="pk-legal-footer__nav" aria-label="Informations légales">
         <ul class="pk-legal-footer__links">
+            <li><a href="{{ route('about') }}">Qui sommes-nous ?</a></li>
             <li><a href="{{ route('legal.platform-rules') }}#classement">Règles de classement</a></li>
             <li><a href="{{ route('legal.terms') }}">CGU</a></li>
             <li><a href="{{ route('legal.privacy') }}">Confidentialité</a></li>

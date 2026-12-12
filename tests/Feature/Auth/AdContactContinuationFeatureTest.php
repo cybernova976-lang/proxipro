@@ -45,6 +45,19 @@ class AdContactContinuationFeatureTest extends TestCase
         $this->assertDatabaseCount('conversations', 0);
     }
 
+    public function test_login_returns_to_the_selected_public_profile_without_contacting_it(): void
+    {
+        $provider = User::factory()->create(['profile_public' => true, 'is_active' => true, 'is_service_provider' => true]);
+        $user = User::factory()->create(['password' => Hash::make('password')]);
+        $this->get(route('login', ['continue' => 'profile', 'profile' => $provider->id]))
+            ->assertOk()->assertSessionHas(DemandPublicationContinuation::PROFILE_SESSION_KEY, $provider->id);
+        $this->post(route('login.attempt'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('profile.public', ['id' => $provider->id, 'contact' => 1]).'#profile-contact')
+            ->assertSessionMissing(DemandPublicationContinuation::PROFILE_SESSION_KEY);
+        $this->assertDatabaseCount('messages', 0);
+        $this->assertDatabaseCount('conversations', 0);
+    }
+
     public function test_registration_returns_to_the_selected_publication(): void
     {
         Mail::fake();

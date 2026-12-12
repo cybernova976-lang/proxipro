@@ -481,6 +481,7 @@ class ProfileController extends Controller
         $canViewPrivateProfile = Auth::check()
             && (Auth::id() === $user->id || Auth::user()->hasAdminPrivilege('manage_users'));
         abort_if(! $user->profile_public && ! $canViewPrivateProfile, 404);
+        abort_if(! $canViewPrivateProfile && (! $user->is_active || in_array($user->id, Ad::hiddenAuthorIds())), 404);
 
         // Compter la vue du profil. Le service ecarte l'auteur du profil, les
         // robots, et ne compte qu'une fois par visiteur et par jour : un simple
@@ -490,6 +491,9 @@ class ProfileController extends Controller
         // Ne jamais remettre en avant une publication expirée ou appartenant
         // à une verticale désactivée depuis le profil public.
         $activeAds = Ad::marketplaceActive()->where('user_id', $user->id);
+        if (! $canViewPrivateProfile) {
+            $activeAds->where('visibility', 'public');
+        }
         $ads = (clone $activeAds)
             ->orderBy('created_at', 'desc')
             ->paginate(12);

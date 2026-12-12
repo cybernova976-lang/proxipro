@@ -4,7 +4,9 @@ namespace Tests\Feature\Ads;
 
 use App\Models\Ad;
 use App\Models\User;
+use App\Support\AdPhotoPreview;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
@@ -21,6 +23,7 @@ class AdShareMetaTest extends TestCase
 
         $this->get(route('ads.show', $ad))
             ->assertOk()
+            ->assertSee('data-ad-url="'.route('ads.show', $ad).'"', false)
             ->assertSee('<meta property="og:image" content="'.e(storage_url('ads/x.jpg')).'">', false)
             ->assertSee('<meta property="og:title" content="'.e($ad->title.' - Prokejem').'">', false);
 
@@ -58,6 +61,34 @@ class AdShareMetaTest extends TestCase
                 ->assertDontSee('content="'.e(storage_url($ad->photos[0])).'"', false)
                 ->assertSee('<meta property="og:image" content="'.asset('images/social-card.png').'">', false);
         }
+    }
+
+    public function test_small_preview_is_bound_to_the_current_public_photo_and_never_replaces_the_original(): void
+    {
+        if (! function_exists('imagewebp')) {
+            $this->markTestSkipped('Encodage WebP indisponible sur ce serveur.');
+        }
+        config(['filesystems.default' => 'public']);
+        $disk = Storage::fake('public');
+        $path = 'ads/'.bin2hex(random_bytes(15)).'.png';
+        $original = file_get_contents(public_path('images/social-card.png'));
+        $disk->put($path, $original);
+        $ad = $this->ad(['photos' => [$path], 'description' => 'Je cherche une personne pour réparer une fuite sous mon évier.']);
+        $url = AdPhotoPreview::url($ad);
+        $this->get(route('homepage'))->assertOk()->assertSee('srcset="'.$url.' 1x"', false);
+        $bytes = $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/webp')->getContent();
+        $this->assertSame(720, getimagesizefromstring($bytes)[0]);
+        $this->assertLessThan(strlen($original), strlen($bytes));
+        $this->assertSame($original, $disk->get($path));
+
+        $ad->update(['visibility' => 'pro_targeted']);
+        $this->get($url)->assertNotFound();
+        $this->assertNull(AdPhotoPreview::url($ad));
+        $ad->update(['visibility' => 'public', 'photos' => ['ads/another.png']]);
+        $this->get($url)->assertNotFound();
+        $this->get(AdPhotoPreview::url($ad))->assertRedirect(storage_url('ads/another.png'));
+        $ad->update(['photos' => ['https://example.org/other.png']]);
+        $this->assertNull(AdPhotoPreview::url($ad));
     }
 
     private function ad(array $attributes = []): Ad

@@ -120,6 +120,13 @@ class Ad extends Model
         'notified_providers_count' => 'integer',
     ];
 
+    /** Les anciennes annonces de services peuvent précéder le champ publication_domain. */
+    public function scopeServiceListings($query)
+    {
+        return $query->where(fn ($scope) => $scope
+            ->whereNull('publication_domain')->orWhere('publication_domain', 'service'));
+    }
+
     public function scopeMarketplaceActive($query)
     {
         return $query

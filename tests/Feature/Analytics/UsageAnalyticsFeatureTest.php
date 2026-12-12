@@ -248,7 +248,44 @@ class UsageAnalyticsFeatureTest extends TestCase
         $this->assertSame(1, $summary['demands_with_proposal']);
         $this->assertEquals(100, $summary['demand_proposal_rate']);
         $this->assertSame(42, $summary['median_first_proposal_minutes']);
+        $this->assertNull($summary['demand_proposal_rate_24h']);
         $response->assertSee('42 min');
+    }
+
+    public function test_response_rate_counts_each_mature_public_demand_once_including_unanswered_requests(): void
+    {
+        $client = User::factory()->create();
+        $provider = User::factory()->create();
+        $created = now()->subDays(2)->startOfMinute();
+        foreach (['on_time', 'late', 'unanswered', 'recent', 'targeted', 'job', 'draft'] as $case) {
+            $date = $case === 'recent' ? now()->subHour() : $created;
+            $ad = Ad::create([
+                'title' => 'Demande de plomberie', 'description' => 'Intervention sur un équipement de cuisine.',
+                'category' => 'Plombier', 'location' => 'Mamoudzou', 'user_id' => $client->id,
+                'service_type' => 'demande', 'status' => $case === 'draft' ? 'draft' : 'active',
+                'visibility' => $case === 'targeted' ? 'pro_targeted' : 'public',
+                'publication_domain' => $case === 'job' ? 'employment' : 'service',
+            ]);
+            $ad->forceFill(['created_at' => $date])->saveQuietly();
+            if ($case === 'unanswered') {
+                continue;
+            }
+            $proposal = ServiceProposal::create([
+                'ad_id' => $ad->id, 'provider_id' => $provider->id, 'amount' => 80,
+                'message' => 'Je peux intervenir chez vous.', 'status' => ServiceProposal::STATUS_PENDING,
+            ]);
+            $delay = $case === 'late' ? 86401 : ($case === 'recent' ? 60 : 86400);
+            $proposal->forceFill(['created_at' => $date->copy()->addSeconds($delay)])->saveQuietly();
+            if ($case === 'on_time') {
+                $proposal->replicate()->forceFill(['provider_id' => User::factory()->create()->id, 'created_at' => $date->copy()->addDays(2)])->saveQuietly();
+            }
+        }
+
+        $summary = $this->actingAs(User::factory()->delegatedAdmin('view_stats')->create())
+            ->get(route('admin.usage'))->assertOk()->assertSee('Première proposition en 24 h')->viewData('summary');
+        $this->assertSame(3, $summary['demands_observed_24h']);
+        $this->assertSame(1, $summary['demands_answered_24h']);
+        $this->assertEquals(33.3, $summary['demand_proposal_rate_24h']);
     }
 
     public function test_expired_aggregates_are_pruned_after_twenty_five_months(): void

@@ -45,6 +45,8 @@ use Illuminate\Support\Facades\Route;
 
 // Page d'accueil publique
 Route::get('/', [HomePageController::class, 'index'])->name('homepage');
+Route::get('/prestataires', [FeedController::class, 'publicDirectory'])->name('providers.index');
+Route::view('/qui-sommes-nous', 'pages.about')->name('about');
 Route::get('/offres-prestataires', [\App\Http\Controllers\PublicProviderOffersController::class, 'index'])->name('public.provider-offers');
 Route::get('/communications/newsletter/{user}', [\App\Http\Controllers\NewsletterPreferenceController::class, 'show'])
     ->middleware(['signed', 'throttle:30,1,newsletter.unsubscribe:'])->name('newsletter.unsubscribe');

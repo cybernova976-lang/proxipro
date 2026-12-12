@@ -3,7 +3,9 @@
 @section('title', $ad->title . ' - Prokejem')
 @section('meta_description', Str::limit(Str::squish(strip_tags(html_entity_decode($ad->description ?: $ad->title, ENT_QUOTES | ENT_HTML5, 'UTF-8'))), 160))
 @php
-    $pkOgPhoto = ($ad->visibility === 'public' && $ad->status === 'active' && $ad->user?->is_active && (! $ad->expires_at || $ad->expires_at->isFuture()))
+    $canShareAd = $ad->visibility === 'public' && $ad->status === 'active' && $ad->user?->is_active
+        && (! $ad->expires_at || $ad->expires_at->isFuture()) && !in_array($ad->user_id, \App\Models\Ad::hiddenAuthorIds());
+    $pkOgPhoto = $canShareAd
         ? collect($ad->photos ?? [])->first(fn ($p) => is_string($p) && preg_match('/\.(jpe?g|png|webp)$/i', $p))
         : null;
 @endphp
@@ -356,9 +358,11 @@
                                 </a>
                             @endauth
                             @endif
-                            <button class="btn btn-outline-info btn-sm" id="shareAdBtn">
+                            @if($canShareAd)
+                            <button type="button" class="btn btn-outline-info btn-sm" id="shareAdBtn" data-site-share-trigger data-ad-url="{{ route('ads.show', $ad) }}" data-ad-title="{{ $ad->title }}" aria-haspopup="dialog">
                                 <i class="fas fa-share-alt me-1"></i>Partager
                             </button>
+                            @endif
                             @if(!Auth::check() || Auth::id() !== $ad->user_id)
                             @auth
                                 <button class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#reportModal">
@@ -856,26 +860,6 @@ Cordialement,
 @section('scripts')
 <script>
     (function () {
-        const shareBtn = document.getElementById('shareAdBtn');
-        if (shareBtn) {
-            shareBtn.addEventListener('click', async () => {
-                const url = window.location.href;
-                const title = @json($ad->title);
-                try {
-                    if (navigator.share) {
-                        await navigator.share({ title, url });
-                    } else if (navigator.clipboard) {
-                        await navigator.clipboard.writeText(url);
-                        alert('Lien copié dans le presse-papiers.');
-                    } else {
-                        prompt('Copiez ce lien :', url);
-                    }
-                } catch (e) {
-                    console.error(e);
-                }
-            });
-        }
-
         const toggleSaveBtn = document.getElementById('toggleSaveBtn');
         if (toggleSaveBtn) {
             toggleSaveBtn.addEventListener('click', async () => {

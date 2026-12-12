@@ -22,7 +22,7 @@
                 <h3>Plateforme</h3>
                 <ul>
                     <li><a href="{{ url('/ads') }}">Annonces des membres</a></li>
-                    <li><a href="{{ route('feed.professionals') }}">Consulter l’annuaire</a></li>
+                    <li><a href="{{ route('providers.index') }}">Consulter l’annuaire</a></li>
                     <li><a href="{{ route('guides.index') }}">Conseils pratiques</a></li>
                     <li><a href="{{ route('register') }}">Créer un compte</a></li>
                     <li><a href="{{ route('contact.index') }}">Nous contacter</a></li>
@@ -31,6 +31,7 @@
             <div>
                 <h3>Informations</h3>
                 <ul>
+                    <li><a href="{{ route('about') }}">Qui sommes-nous ?</a></li>
                     <li><a href="{{ route('legal.terms') }}">Conditions d’utilisation</a></li>
                     <li><a href="{{ route('legal.privacy') }}">Confidentialité</a></li>
                     <li><a href="{{ route('legal.cookies') }}">Cookies</a></li>

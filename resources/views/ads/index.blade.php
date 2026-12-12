@@ -400,7 +400,7 @@
                                             </span>
                                         @endif
                                         @if(!empty($ad->photos) && isset($ad->photos[0]))
-                                            <img src="{{ storage_url($ad->photos[0]) }}" alt="Photo de l’annonce {{ $ad->title }}">
+                                            <img src="{{ storage_url($ad->photos[0]) }}" @if(!$isMyAds && ($preview = \App\Support\AdPhotoPreview::url($ad))) srcset="{{ $preview }} 1x" @endif alt="Photo de l’annonce {{ $ad->title }}" loading="lazy" decoding="async">
                                         @else
                                             <i class="fas fa-image"></i>
                                         @endif

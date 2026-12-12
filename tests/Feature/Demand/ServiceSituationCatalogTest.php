@@ -23,10 +23,10 @@ class ServiceSituationCatalogTest extends TestCase
         $this->catalog = app(ServiceSituationCatalog::class);
     }
 
-    public function test_the_eight_founder_situations_are_configured_in_order(): void
+    public function test_the_catalog_covers_several_service_families_without_changing_member_tiles(): void
     {
         $this->assertSame(
-            ['fuite-eau', 'wc-bouche', 'panne-electrique', 'clim', 'menage', 'jardin', 'demenager', 'telephone-casse'],
+            ['fuite-eau', 'wc-bouche', 'panne-electrique', 'clim', 'menage', 'jardin', 'demenager', 'telephone-casse', 'soutien-scolaire', 'aide-pc'],
             array_keys(config('service_situations.situations'))
         );
         $this->assertCount(7, $this->catalog->tiles(null));
@@ -215,8 +215,8 @@ class ServiceSituationCatalogTest extends TestCase
         }
         $pictos = array_unique($pictos);
 
-        $this->assertCount(62, $pictos);
-        $this->assertCount(62, glob(public_path('img/pk-situations/*.svg')), 'Aucun pictogramme orphelin.');
+        $this->assertCount(67, $pictos);
+        $this->assertCount(count($pictos), glob(public_path('img/pk-situations/*.svg')), 'Aucun pictogramme orphelin.');
 
         foreach ($pictos as $picto) {
             $path = public_path('img/pk-situations/'.$picto.'.svg');
@@ -254,7 +254,9 @@ class ServiceSituationCatalogTest extends TestCase
     {
         $index = collect($this->catalog->searchIndex(null))->keyBy('key');
 
-        $this->assertCount(8, $index);
+        $this->assertCount(10, $index);
+        $this->assertContains('cours de maths', $index['soutien-scolaire']['search']);
+        $this->assertContains('ordinateur', $index['aide-pc']['search']);
         $this->assertContains('fuite d\'eau', $index['fuite-eau']['search']);
         $this->assertContains('menage', $index['menage']['search']);
         $this->assertContains('femme de menage', $index['menage']['search']);

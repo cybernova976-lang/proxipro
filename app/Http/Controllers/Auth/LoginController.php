@@ -151,6 +151,7 @@ class LoginController extends Controller
                 $resumeDemand = $request->session()->get(DemandPublicationContinuation::SESSION_KEY, false);
                 $resumeProvider = $request->session()->get(DemandPublicationContinuation::PROVIDER_SESSION_KEY, false);
                 $contactAd = $request->session()->get(DemandPublicationContinuation::AD_SESSION_KEY);
+                $contactProfile = $request->session()->get(DemandPublicationContinuation::PROFILE_SESSION_KEY);
                 $resumeSituation = $request->session()->get(DemandPublicationContinuation::SITUATION_SESSION_KEY);
                 $resumeSkills = $request->session()->get(DemandPublicationContinuation::SKILLS_SESSION_KEY, false);
                 try {
@@ -168,6 +169,7 @@ class LoginController extends Controller
                     DemandPublicationContinuation::SESSION_KEY,
                     DemandPublicationContinuation::PROVIDER_SESSION_KEY,
                     DemandPublicationContinuation::AD_SESSION_KEY,
+                    DemandPublicationContinuation::PROFILE_SESSION_KEY,
                     DemandPublicationContinuation::SITUATION_SESSION_KEY,
                     DemandPublicationContinuation::SKILLS_SESSION_KEY,
                 ]);
@@ -180,6 +182,8 @@ class LoginController extends Controller
                     }
                 } elseif (is_int($contactAd)) {
                     $request->session()->put(DemandPublicationContinuation::AD_SESSION_KEY, $contactAd);
+                } elseif (is_int($contactProfile)) {
+                    $request->session()->put(DemandPublicationContinuation::PROFILE_SESSION_KEY, $contactProfile);
                 } elseif ($resumeSkills) {
                     $request->session()->put(DemandPublicationContinuation::SKILLS_SESSION_KEY, true);
                 }

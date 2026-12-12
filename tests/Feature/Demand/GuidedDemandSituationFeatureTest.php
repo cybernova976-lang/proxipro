@@ -460,6 +460,34 @@ class GuidedDemandSituationFeatureTest extends TestCase
         $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'demand_published_free']);
     }
 
+    public function test_new_homepage_examples_generate_editable_requests_with_the_correct_service_details(): void
+    {
+        $this->get(route('homepage'))->assertOk()
+            ->assertSee(route('demand.create', ['situation' => 'soutien-scolaire']), false)
+            ->assertSee(route('demand.create', ['situation' => 'aide-pc']), false);
+        $examples = [
+            'soutien-scolaire' => [
+                ['cours_matiere' => 'maths', 'cours_mode' => 'remote', 'cours_rythme' => 'weekly'],
+                'Soutien scolaire', 'Je cherche du soutien scolaire en maths.', ['session_mode' => 'remote', 'frequency' => 'weekly'],
+            ],
+            'aide-pc' => [
+                ['pc_besoin' => 'lent', 'pc_mode' => 'onsite'],
+                'Technicien informatique', 'Mon ordinateur est très lent.', ['device_type' => 'computer', 'support_mode' => 'onsite'],
+            ],
+        ];
+        foreach ($examples as $key => [$answers, $category, $sentence, $details]) {
+            $client = $this->mayotteClient();
+            $this->actingAs($client)->get(route('demand.create', ['situation' => $key]))
+                ->assertOk()->assertViewIs('demands.guided');
+            $this->post(route('demand.store'), $this->koungouPayload(['situation_key' => $key, 'answers' => $answers]))
+                ->assertSessionHasNoErrors();
+            $ad = $client->ads()->sole();
+            $this->assertSame($category, $ad->category);
+            $this->assertStringContainsString($sentence, $ad->description);
+            $this->assertEquals($details, $ad->ad_details['service_details']);
+        }
+    }
+
     private function mayotteClient(): User
     {
         return User::factory()->create([

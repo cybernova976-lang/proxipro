@@ -185,5 +185,54 @@ return [
             ],
             'audio' => null,
         ],
+        'cours_matiere' => [
+            'label' => 'Pour quelle matière ?',
+            'maps_to' => null,
+            'options' => [
+                'maths' => ['label' => 'Maths', 'picto' => 'maths', 'title_part' => ' en maths', 'fragment' => ' en maths'],
+                'francais' => ['label' => 'Français', 'picto' => 'soutien-scolaire', 'title_part' => ' en français', 'fragment' => ' en français'],
+                'devoirs' => ['label' => 'Aide aux devoirs', 'picto' => 'devoirs', 'title_part' => ' pour les devoirs', 'fragment' => ' pour les devoirs'],
+            ],
+        ],
+        'cours_mode' => [
+            'label' => 'Où auront lieu les cours ?',
+            'maps_to' => 'session_mode',
+            'unknown_value' => 'flexible',
+            'options' => [
+                'customer_location' => ['label' => 'Chez moi', 'picto' => 'domicile', 'sentence' => 'Je préfère des cours chez moi.'],
+                'provider_location' => ['label' => 'Chez le professeur', 'picto' => 'maison', 'sentence' => 'Les cours peuvent avoir lieu chez le professeur.'],
+                'remote' => ['label' => 'En ligne', 'picto' => 'aide-pc', 'sentence' => 'Je préfère des cours en ligne.'],
+            ],
+        ],
+        'cours_rythme' => [
+            'label' => 'À quel rythme ?',
+            'maps_to' => 'frequency',
+            'unknown_value' => 'flexible',
+            'options' => [
+                'once' => ['label' => 'Une séance', 'picto' => 'calendrier-une-fois', 'sentence' => 'Une seule séance me suffit.'],
+                'weekly' => ['label' => 'Chaque semaine', 'picto' => 'calendrier-semaine', 'sentence' => 'Je souhaite une séance par semaine.'],
+                'several_week' => ['label' => 'Plusieurs fois par semaine', 'picto' => 'calendrier-plusieurs', 'sentence' => 'Je souhaite plusieurs séances par semaine.'],
+            ],
+        ],
+        'pc_besoin' => [
+            'label' => 'Que se passe-t-il ?',
+            'maps_to' => null,
+            'options' => [
+                'lent' => ['label' => 'Il est lent', 'picto' => 'sablier-court', 'sentence' => 'Mon ordinateur est très lent.'],
+                'demarrage' => ['label' => 'Il ne démarre plus', 'picto' => 'aide-pc', 'sentence' => 'Mon ordinateur ne démarre plus.'],
+                'internet' => ['label' => 'Pas d’Internet', 'picto' => 'wifi', 'sentence' => 'Je n’arrive plus à me connecter à Internet.'],
+                'logiciel' => ['label' => 'Installer un logiciel', 'picto' => 'verifier', 'sentence' => 'Je voudrais installer un logiciel.'],
+            ],
+        ],
+        'pc_mode' => [
+            'label' => 'Comment souhaitez-vous être aidé ?',
+            'maps_to' => 'support_mode',
+            'unknown_value' => 'flexible',
+            'options' => [
+                'onsite' => ['label' => 'Chez moi', 'picto' => 'domicile', 'sentence' => 'Je préfère une intervention chez moi.'],
+                'dropoff' => ['label' => 'En atelier', 'picto' => 'boutique', 'sentence' => 'Je peux déposer mon ordinateur en atelier.'],
+                'remote' => ['label' => 'À distance', 'picto' => 'aide-pc', 'sentence' => 'Je souhaite une aide à distance.'],
+            ],
+        ],
     ],
 ];

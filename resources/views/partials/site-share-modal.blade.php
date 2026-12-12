@@ -294,14 +294,52 @@ document.addEventListener('DOMContentLoaded', () => {
     const nativeButton = overlay.querySelector('[data-site-native-share]');
     const copyButton = overlay.querySelector('[data-site-share-copy]');
     const status = overlay.querySelector('[data-site-share-status]');
-    const shareData = {
+    const platform = {
         title: @json($siteShareTitle),
         text: @json($siteShareText),
         url: @json($siteShareUrl),
     };
     const shareImage = @json($siteShareImage);
-    const completeShareText = `${shareData.text}\n\n${shareData.url}`;
+    let shareData = platform;
+    let completeShareText;
+    const dialogTitle = overlay.querySelector('#sitePlatformShareTitle');
+    const subtitle = overlay.querySelector('.site-share-head p');
+    const address = overlay.querySelector('.site-share-copy input');
+    const platformTitle = dialogTitle.textContent;
+    const platformSubtitle = subtitle.textContent;
+    const options = Array.from(overlay.querySelectorAll('.site-share-option'), link => [link, link.href]);
     let previousFocus = null;
+
+    function selectContent(trigger) {
+        const adUrl = trigger.dataset.adUrl;
+        const title = trigger.dataset.adTitle;
+        shareData = adUrl ? {title, text: title, url: adUrl} : platform;
+        completeShareText = shareData.text + '\n\n' + shareData.url;
+        dialogTitle.textContent = adUrl ? 'Partager cette annonce' : platformTitle;
+        subtitle.textContent = adUrl ? title : platformSubtitle;
+        address.value = shareData.url;
+        address.setAttribute('aria-label', adUrl ? 'Adresse de l’annonce' : 'Adresse de la plateforme');
+        overlay.querySelector('.site-share-preview').style.display = adUrl ? 'none' : '';
+        overlay.querySelector('.site-share-photo-hint').style.display = adUrl ? 'none' : '';
+        for (const [link, original] of options) {
+            if (!adUrl) {
+                link.href = original;
+                continue;
+            }
+            const target = new URL(original);
+            for (const key of ['u', 'url']) {
+                if (target.searchParams.has(key)) target.searchParams.set(key, adUrl);
+            }
+            if (target.searchParams.has('text')) {
+                target.searchParams.set('text', target.searchParams.has('url') ? title : completeShareText);
+            }
+            if (target.protocol === 'mailto:') {
+                link.href = 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(completeShareText);
+            } else {
+                link.href = target.href;
+            }
+        }
+    }
 
     function setStatus(message, isError = false) {
         status.textContent = message;
@@ -366,7 +404,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         copyButton.querySelector('i').className = 'fas fa-check me-1';
         copyButton.querySelector('span').textContent = 'Copié';
-        setStatus('Le message de présentation et le lien ont été copiés.');
+        setStatus('Le message et le lien ont été copiés.');
         window.setTimeout(() => {
             copyButton.querySelector('i').className = 'fas fa-copy me-1';
             copyButton.querySelector('span').textContent = 'Copier le message';
@@ -374,7 +412,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function buildNativeShareData() {
-        if (typeof navigator.canShare !== 'function' || typeof File === 'undefined') return shareData;
+        if (shareData !== platform || typeof navigator.canShare !== 'function' || typeof File === 'undefined') return shareData;
 
         try {
             const response = await fetch(shareImage, { credentials: 'same-origin' });
@@ -397,6 +435,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     triggers.forEach(trigger => trigger.addEventListener('click', event => {
         event.preventDefault();
+        selectContent(trigger);
         openShareDialog();
     }));
     closeButton.addEventListener('click', closeShareDialog);
@@ -415,7 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 nativeButton.disabled = true;
                 const nativeShareData = await buildNativeShareData();
                 await navigator.share(nativeShareData);
-                setStatus('Plateforme partagée avec succès.');
+                setStatus('Partage effectué.');
             } catch (error) {
                 if (error?.name !== 'AbortError') {
                     setStatus('Le partage natif est indisponible. Utilisez une option ci-dessous.', true);

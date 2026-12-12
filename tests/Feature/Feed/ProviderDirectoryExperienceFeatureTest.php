@@ -125,6 +125,44 @@ class ProviderDirectoryExperienceFeatureTest extends TestCase
             ->assertSee('Ouvrir l’original');
     }
 
+    public function test_guests_can_filter_public_profiles_without_access_to_the_members_widget(): void
+    {
+        $provider = $this->provider(['name' => 'Atelier du Sud', 'hourly_rate' => 46, 'show_hourly_rate' => false]);
+        $hidden = $this->provider(['name' => 'Compte interne']);
+        config(['feed.hidden_author_ids' => [$hidden->id]]);
+        $this->provider(['profile_public' => false, 'name' => 'Profil privé']);
+        $this->provider(['is_active' => false, 'name' => 'Profil désactivé']);
+        $this->provider(['city' => 'Paris', 'name' => 'Autre ville']);
+        $this->provider(['profession' => null, 'bio' => null, 'name' => 'Sans activité']);
+
+        $this->get(route('homepage'))->assertOk()
+            ->assertSee(route('providers.index'), false)->assertSee(route('about'), false);
+        $this->get(route('about'))->assertOk()->assertSee('Qui sommes-nous ?')
+            ->assertSee('annuaire-entreprises.data.gouv.fr')->assertSee(route('contact.index'), false);
+        $this->get(route('feed.professionals'))->assertRedirect(route('login'));
+        $this->get(route('providers.index', ['city' => 'mamoudzou', 'format' => 'json']), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertViewIs('feed.professionals')
+            ->assertViewHas('professionals', fn ($list) => $list->total() === 1 && $list->first()->is($provider))
+            ->assertSee('Atelier du Sud')->assertDontSee('tarif déclaré')
+            ->assertDontSee($provider->email)
+            ->assertSee(route('login', ['continue' => 'profile', 'profile' => $provider->id]));
+        $this->get(route('providers.index', ['q' => 'atelier']))->assertOk()->assertSee('Atelier du Sud');
+    }
+
+    public function test_a_guest_returns_to_the_selected_contact_once_and_only_if_still_public(): void
+    {
+        $provider = $this->provider();
+        $contact = route('login', ['continue' => 'profile', 'profile' => $provider->id]);
+        $this->get(route('profile.public', $provider))->assertOk()->assertSee($contact);
+        $this->get($contact)->assertOk()->assertSee('vous retrouverez le profil choisi');
+        $this->assertSame(route('profile.public', ['id' => $provider->id, 'contact' => 1]).'#profile-contact',
+            \App\Support\DemandPublicationContinuation::destination(request()));
+        $this->assertSame(route('feed'), \App\Support\DemandPublicationContinuation::destination(request()));
+        $this->get($contact)->assertOk();
+        $provider->update(['profile_public' => false]);
+        $this->assertSame(route('feed'), \App\Support\DemandPublicationContinuation::destination(request()));
+    }
+
     private function provider(array $attributes = []): User
     {
         return User::factory()->create(array_merge([

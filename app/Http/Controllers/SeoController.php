@@ -15,6 +15,8 @@ class SeoController extends Controller
     {
         $urls = collect([
             ['loc' => route('homepage'), 'lastmod' => null, 'priority' => '1.0'],
+            ['loc' => route('providers.index'), 'lastmod' => null, 'priority' => '0.8'],
+            ['loc' => route('about'), 'lastmod' => null, 'priority' => '0.5'],
             ['loc' => route('ads.index'), 'lastmod' => null, 'priority' => '0.9'],
             ['loc' => route('demand.create'), 'lastmod' => null, 'priority' => '0.8'],
             ['loc' => route('contact.index'), 'lastmod' => null, 'priority' => '0.5'],

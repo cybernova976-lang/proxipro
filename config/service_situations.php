@@ -21,6 +21,10 @@
 return [
     'version' => 1,
 
+    // Diversifier les exemples de l'accueil public. Les autres situations
+    // restent accessibles dans les suggestions et les raccourcis des membres.
+    'public_tiles' => ['fuite-eau', 'menage', 'panne-electrique', 'soutien-scolaire', 'jardin', 'aide-pc', 'demenager'],
+
     // Ordre éditorial des tuiles (il n'y a pas encore de mesure : la colonne situation_key est neuve).
     'situations' => [
         'fuite-eau' => [
@@ -136,6 +140,35 @@ return [
             'title_question' => null,
             'opening' => 'Mon téléphone est cassé.',
             'service_details' => ['device_type' => 'phone'],
+            'territories' => null,
+        ],
+
+        'soutien-scolaire' => [
+            'label' => 'Soutien scolaire',
+            'picto' => 'soutien-scolaire',
+            'main_category' => 'Cours & Formation',
+            'subcategory' => 'Soutien scolaire',
+            'tile' => false,
+            'synonyms' => ['cours', 'cours de maths', 'mathématiques', 'français', 'aide aux devoirs', 'professeur', 'école'],
+            'questions' => ['cours_matiere', 'cours_mode', 'cours_rythme'],
+            'title' => 'Soutien scolaire',
+            'title_question' => 'cours_matiere',
+            'opening' => 'Je cherche du soutien scolaire{fragment}.',
+            'service_details' => [],
+            'territories' => null,
+        ],
+        'aide-pc' => [
+            'label' => 'Aide sur PC',
+            'picto' => 'aide-pc',
+            'main_category' => 'Informatique & Tech',
+            'subcategory' => 'Technicien informatique',
+            'tile' => false,
+            'synonyms' => ['aide informatique', 'ordinateur', 'pc', 'installation logiciel', 'ordinateur lent', 'wifi', 'internet'],
+            'questions' => ['pc_besoin', 'pc_mode'],
+            'title' => 'Aide informatique',
+            'title_question' => null,
+            'opening' => 'Je cherche de l’aide pour mon ordinateur.',
+            'service_details' => ['device_type' => 'computer'],
             'territories' => null,
         ],
     ],

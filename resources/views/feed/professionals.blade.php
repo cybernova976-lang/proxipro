@@ -1,24 +1,29 @@
 @extends('layouts.app')
 @section('title', 'Annuaire des prestataires — Prokejem')
+@section('meta_description', 'Trouvez des prestataires par métier et par ville. Consultez leurs profils, leurs tarifs publics et leurs réalisations sur Prokejem.')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/provider-directory.css') }}?v={{ @filemtime(public_path('css/provider-directory.css')) ?: 1 }}">
 @endpush
 @section('content')
+@php $directoryRoute = request()->routeIs('providers.index') ? 'providers.index' : 'feed.professionals'; @endphp
 <div class="container provider-directory">
     <header class="directory-heading">
-        <a href="{{ route('feed') }}" class="directory-back">← Retour à l’accueil</a>
-        <p class="directory-eyebrow">LES BONNES PERSONNES POUR VOTRE PROJET</p>
+        <a href="{{ route(auth()->check() ? 'feed' : 'homepage') }}" class="directory-back">← Retour à l’accueil</a>
         <h1>Annuaire des prestataires</h1>
-        <p>Comparez les services, les réalisations et les avis. Puis échangez avec le prestataire de votre choix.</p>
+        @guest
+            <p>Consultez les profils sans compte. Connectez-vous pour échanger.</p>
+        @else
+            <p>Comparez les services, les réalisations et les avis. Puis échangez avec le prestataire de votre choix.</p>
+        @endguest
     </header>
-    <form class="directory-search" method="GET" action="{{ route('feed.professionals') }}" role="search" aria-label="Rechercher un prestataire">
+    <form class="directory-search" method="GET" action="{{ route($directoryRoute) }}" role="search" aria-label="Rechercher un prestataire">
         <div class="directory-filter-fields{{ $subcategory ? ' has-specialty' : '' }}">
             <div class="directory-field">
                 <label for="directorySearch">Métier ou nom</label>
                 <input id="directorySearch" name="q" value="{{ $search }}" maxlength="100" placeholder="Ex. plombier" type="search">
             </div>
             <div class="directory-field">
-                <label for="directoryCity">Ville déclarée</label>
+                <label for="directoryCity">Ville</label>
                 <input id="directoryCity" name="city" value="{{ $city }}" maxlength="120" placeholder="Ex. Mamoudzou" aria-describedby="directoryLocationHelp">
             </div>
             <div class="directory-field">
@@ -31,9 +36,9 @@
                 </select>
             </div>
             <div class="directory-field directory-category">
-                <label for="proCategoryFilter">Catégorie de service</label>
+                <label for="proCategoryFilter">Catégorie</label>
                 <select id="proCategoryFilter" name="category">
-                    <option value="">Toutes les catégories</option>
+                    <option value="">Toutes</option>
                     @foreach($categories as $catName => $catData)
                         <option value="{{ $catName }}" @selected($category === $catName)>{{ $catName }}</option>
                     @endforeach
@@ -47,11 +52,11 @@
             @endif
         </div>
         <button class="directory-button directory-button-primary" type="submit">Rechercher</button>
-        <p id="directoryLocationHelp" class="directory-help">Le lieu correspond à la ville renseignée sur le profil. La disponibilité et le déplacement sont à confirmer avec le prestataire.</p>
+        <p id="directoryLocationHelp" class="directory-help">La ville est celle du profil. Confirmez le déplacement avec le prestataire.</p>
     </form>
     <div class="directory-results">
         <div><h2 role="status">{{ $professionals->total() }} profil{{ $professionals->total() > 1 ? 's' : '' }} trouvé{{ $professionals->total() > 1 ? 's' : '' }}</h2>
-        <p>Avec ou sans abonnement · Classés par nom</p>
+        <p>Classement par nom, avec ou sans abonnement</p>
         @if($search !== '' || $city !== '' || $country !== '' || $category || $subcategory)
             <p class="directory-applied" aria-label="Filtres appliqués">
                 <strong>Filtres appliqués :</strong>
@@ -62,7 +67,7 @@
         @endif
         </div>
         @if($search || $city || $country || $category || $subcategory)
-            <a href="{{ route('feed.professionals') }}">Effacer les filtres</a>
+            <a href="{{ route($directoryRoute) }}">Effacer les filtres</a>
         @endif
     </div>
     <div class="directory-grid" id="prosGrid">
@@ -72,7 +77,7 @@
             <section class="directory-empty">
                 <h2>Aucun profil ne correspond à ces critères</h2>
                 <p>Essayez un autre métier ou élargissez vous-même la recherche. Nous n’ajoutons pas de résultats hors de votre sélection.</p>
-                <a class="directory-button directory-button-primary" href="{{ route('feed.professionals', ['category' => $category, 'subcategory' => $subcategory, 'q' => $search]) }}">Rechercher sans lieu</a>
+                <a class="directory-button directory-button-primary" href="{{ route($directoryRoute, ['category' => $category, 'subcategory' => $subcategory, 'q' => $search]) }}">Rechercher sans lieu</a>
                 <a class="directory-button" href="{{ route('demand.create') }}">Publier mon besoin</a>
             </section>
         @endforelse

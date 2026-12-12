@@ -34,6 +34,7 @@ final class PublicHomepageSelection
     {
         $now = now();
         $query = Ad::marketplaceActive()
+            ->serviceListings()
             ->excludingHiddenAuthors()
             ->where('visibility', 'public')
             ->where('service_type', $type)
@@ -64,6 +65,7 @@ final class PublicHomepageSelection
             ->where('profile_public', true)
             ->where(fn (Builder $query) => $query
                 ->where('user_type', 'professionnel')
+                ->orWhere('account_type', 'professionnel')
                 ->orWhere('is_service_provider', true));
 
         foreach (['profession', 'city', 'avatar'] as $column) {
@@ -78,24 +80,24 @@ final class PublicHomepageSelection
 
         self::requireTextLength($query, 'users.bio', 40);
 
+        $offers = fn (Builder $ads) => $ads->marketplaceActive()->serviceListings()
+            ->where('visibility', 'public')->where('service_type', 'offre');
+        $work = fn ($photos) => $photos->whereRaw("TRIM(COALESCE(photo_path, '')) <> ''");
+
         return $query
             ->where(fn (Builder $query) => $query
-                ->whereHas('ads', fn (Builder $query) => $query
-                    ->marketplaceActive()
-                    ->where('visibility', 'public')
-                    ->where('service_type', 'offre'))
-                ->orWhereHas('professionalRealizations', fn (Builder $query) => $query
-                    ->whereRaw("TRIM(COALESCE(photo_path, '')) <> ''")))
+                ->whereHas('ads', $offers)
+                ->orWhereHas('professionalRealizations', $work))
+            ->with(['professionalRealizations' => fn ($photos) => $work($photos)->limit(1)])
             ->withCount([
-                'ads as active_ads_count' => fn (Builder $query) => $query
-                    ->marketplaceActive()
-                    ->where('visibility', 'public')
-                    ->where('service_type', 'offre'),
+                'ads as active_ads_count' => $offers,
+                'professionalRealizations as work_count' => $work,
                 'verifiedReviewsReceived as verified_reviews_count',
             ])
             ->withAvg('verifiedReviewsReceived as verified_reviews_avg', 'rating')
-            ->orderByDesc('identity_verified')
+            ->orderByRaw('CASE WHEN identity_verified OR is_verified THEN 0 ELSE 1 END')
             ->orderByDesc('verified_reviews_count')
+            ->orderByDesc('work_count')
             ->orderByDesc('active_ads_count')
             ->orderBy('id')
             ->limit(self::MAX_FEATURED_PROVIDERS);

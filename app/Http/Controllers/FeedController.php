@@ -2043,11 +2043,15 @@ class FeedController extends Controller
         return response()->json(['success' => false, 'subcategories' => []]);
     }
 
-    /**
-     * Get premium professionals filtered by category/subcategory (AJAX)
-     * Inclut les professionnels ET les particuliers prestataires
-     */
-    public function getProfessionalsByCategory(Request $request)
+    /** L'annuaire public ne donne jamais accès aux réponses du widget AJAX des membres. */
+    public function publicDirectory(Request $request)
+    {
+        [, , $categories, $selection] = $this->directoryFilters($request);
+
+        return $this->professionalDirectory($request, $categories, $selection);
+    }
+
+    private function directoryFilters(Request $request): array
     {
         $request->validate([
             'category' => ['nullable', 'string', 'max:120'],
@@ -2071,6 +2075,13 @@ class FeedController extends Controller
             $categoriesToSearch = collect($missionCategories[$category]['subs'])->pluck('name')->toArray();
             $categoriesToSearch[] = $category;
         }
+
+        return [$category, $subcategory, $missionCategories, $categoriesToSearch];
+    }
+
+    public function getProfessionalsByCategory(Request $request)
+    {
+        [$category, $subcategory, $missionCategories, $categoriesToSearch] = $this->directoryFilters($request);
 
         // L'annuaire complet ne doit pas être limité aux emplacements promotionnels
         // de l'ancien widget AJAX (abonnés, annonces boostées, nouveaux inscrits).
@@ -2228,8 +2239,10 @@ class FeedController extends Controller
             ->withCount(['verifiedReviewsReceived as reviews_count'])
             ->withAvg('verifiedReviewsReceived as reviews_avg_rating', 'rating');
 
-        // Comptes internes ou de test : retirés avant le calcul de la liste des
-        // pays, pour qu'elle ne provienne pas non plus de ces comptes.
+        if ($request->routeIs('providers.index')) {
+            $query->withIndexableProfile();
+        }
+        // Exclure les comptes internes avant le calcul de la liste des pays.
         $hiddenAuthorIds = Ad::hiddenAuthorIds();
         if ($hiddenAuthorIds !== []) {
             $query->whereNotIn('users.id', $hiddenAuthorIds);
@@ -2242,7 +2255,7 @@ class FeedController extends Controller
                     ->orWhereHas('services', fn ($services) => $services->where('is_active', true)
                         ->where(fn ($service) => $service->whereIn('main_category', $categoriesToSearch)
                             ->orWhereIn('subcategory', $categoriesToSearch)))
-                    ->orWhereHas('ads', fn ($ads) => $ads->marketplaceActive()->where('service_type', 'offre')
+                    ->orWhereHas('ads', fn ($ads) => $ads->marketplaceActive()->where('visibility', 'public')->where('service_type', 'offre')
                         ->whereIn('category', $categoriesToSearch));
             });
         }
@@ -2260,6 +2273,7 @@ class FeedController extends Controller
             $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)).'%';
             $query->where(function ($query) use ($pattern) {
                 $query->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("LOWER(company_name) LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("LOWER(profession) LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("LOWER(service_category) LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereHas('services', fn ($services) => $services->where('is_active', true)
@@ -2274,7 +2288,8 @@ class FeedController extends Controller
         }
 
         // Ordre stable, sans présenter un abonnement comme un gage de qualité.
-        $professionals = $query->orderBy('name')->orderBy('id')->paginate(12)->withQueryString();
+        $professionals = $query->orderByRaw("LOWER(COALESCE(NULLIF(TRIM(company_name), ''), name))")
+            ->orderBy('id')->paginate(12)->withQueryString();
 
         return view('feed.professionals', compact('professionals', 'category', 'subcategory', 'categories', 'search', 'city', 'country', 'directoryCountries'));
     }

@@ -4,6 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Services\GeocodingService;
 use App\Models\Ad;
+use App\Http\Controllers\AdPhotoPreviewController;
 
 /*
 |--------------------------------------------------------------------------
@@ -15,6 +16,10 @@ use App\Models\Ad;
 | be assigned to the "api" middleware group. Make something great!
 |
 */
+
+Route::get('/annonces/{id}/apercu/{version}', AdPhotoPreviewController::class)
+    ->whereNumber('id')->where('version', '[a-f0-9]{16}')
+    ->middleware('throttle:240,1,api.ad-preview:')->name('ads.preview');
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
