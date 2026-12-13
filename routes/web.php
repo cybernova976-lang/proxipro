@@ -426,6 +426,7 @@ Route::middleware(['auth'])->group(function () {
 
 // Le document est traité sur l'appareil du visiteur. Aucun dépôt de fichier.
 Route::view('/outils', 'tools.index')->name('tools.index');
+Route::get('/outils/modifier-pdf', [ToolController::class, 'pdfEditor'])->name('tools.pdf-editor');
 Route::get('/outils/pdf-en-word', [ToolController::class, 'pdfConverter'])->name('tools.pdf-converter');
 Route::get('/tools/pdf-converter', fn () => redirect()->route('tools.pdf-converter', [], 301));
 

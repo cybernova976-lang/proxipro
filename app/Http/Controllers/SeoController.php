@@ -18,6 +18,7 @@ class SeoController extends Controller
             ['loc' => route('providers.index'), 'lastmod' => null, 'priority' => '0.8'],
             ['loc' => route('about'), 'lastmod' => null, 'priority' => '0.5'],
             ['loc' => route('tools.index'), 'lastmod' => null, 'priority' => '0.8'],
+            ['loc' => route('tools.pdf-editor'), 'lastmod' => null, 'priority' => '0.8'],
             ['loc' => route('tools.pdf-converter'), 'lastmod' => null, 'priority' => '0.8'],
             ['loc' => route('ads.index'), 'lastmod' => null, 'priority' => '0.9'],
             ['loc' => route('demand.create'), 'lastmod' => null, 'priority' => '0.8'],

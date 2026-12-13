@@ -18,10 +18,25 @@ class PublicPdfToolTest extends TestCase
         $this->assertGreaterThanOrEqual(3, substr_count($home, 'href="'.$hub.'"'));
         $this->get($hub)->assertOk()->assertSee('Documents et PDF')
             ->assertSee('Outils professionnels')->assertSee('Travaux et services')
-            ->assertSee($converter, false)->assertSee(route('quote-tool.landing'), false)
+            ->assertSeeInOrder([route('tools.pdf-editor'), $converter], false)->assertSee(route('quote-tool.landing'), false)
             ->assertSee(route('demand.create'), false);
         $this->get('/sitemap.xml')->assertOk()->assertSee($hub.'</loc>', false)
-            ->assertSee($converter.'</loc>', false);
+            ->assertSee(route('tools.pdf-editor').'</loc>', false)->assertSee($converter.'</loc>', false);
+    }
+
+    public function test_pdf_editor_is_local_with_a_separate_word_export_path(): void
+    {
+        $this->withoutVite();
+        $url = route('tools.pdf-editor');
+        $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF')
+            ->assertSee('Télécharger le PDF')->assertSee('exemple-scan.pdf')->assertSee('caviardage')
+            ->assertSee(route('tools.pdf-converter'), false)->assertDontSee('multipart/form-data')
+            ->assertDontSee('type="submit"', false)->assertDontSee('method="POST"', false);
+        $policy = $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("connect-src 'self'", $policy);
+        $this->assertStringContainsString("form-action 'none'", $policy);
+        $this->get(route('tools.pdf-converter'))->assertOk()->assertSee($url, false);
+        $this->post($url)->assertStatus(405);
     }
 
     public function test_public_converter_has_no_upload_route_and_no_external_script(): void
@@ -49,5 +64,6 @@ class PublicPdfToolTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->get('/outils')->assertOk()->assertSee('Mon espace');
         $this->get('/outils/pdf-en-word')->assertOk()->assertSee('Mon espace');
+        $this->get('/outils/modifier-pdf')->assertOk()->assertSee('Mon espace');
     }
 }

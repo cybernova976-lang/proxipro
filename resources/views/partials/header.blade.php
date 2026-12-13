@@ -37,6 +37,7 @@
                     </a>
                     <ul class="dropdown-menu dropdown-menu-modern mt-2">
                         <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.index') }}"><i class="fas fa-toolbox text-primary"></i>Prokejem Outils</a></li>
+                        <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.pdf-editor') }}"><i class="fas fa-pen text-primary"></i>Modifier un PDF</a></li>
                         <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.pdf-converter') }}"><i class="fas fa-file-pdf text-danger"></i>PDF en Word</a></li>
                         <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.image-compressor') }}"><i class="fas fa-compress text-primary"></i>Compresseur d'images</a></li>
                         <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.qr-generator') }}"><i class="fas fa-qrcode text-dark"></i>Générateur QR Code</a></li>

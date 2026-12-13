@@ -7,12 +7,19 @@ use Illuminate\Http\Response;
 
 class ToolController extends Controller
 {
-    /**
-     * Convertisseur PDF
-     */
+    public function pdfEditor(): Response
+    {
+        return $this->pdfTool('tools.pdf-editor');
+    }
+
     public function pdfConverter(): Response
     {
-        $response = response()->view('tools.pdf-converter');
+        return $this->pdfTool('tools.pdf-converter');
+    }
+
+    private function pdfTool(string $view): Response
+    {
+        $response = response()->view($view);
 
         // Page autonome sans mesure d'audience, script tiers ni envoi de formulaire.
         if (!app(\Illuminate\Foundation\Vite::class)->isRunningHot()) {

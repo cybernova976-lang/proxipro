@@ -42,7 +42,7 @@
                 <span aria-current="page">Prokejem Outils</span>
             @else
                 <a href="{{ route('tools.index') }}">Prokejem Outils</a><span aria-hidden="true">›</span>
-                <span aria-current="page">PDF en Word</span>
+                <span aria-current="page">@yield('crumb', 'PDF en Word')</span>
             @endif
         </nav>
         @yield('content')

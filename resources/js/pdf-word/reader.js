@@ -39,9 +39,10 @@ export class Reader {
     rotations = [];
     get signal() { return this.#abort.signal; }
 
-    async open(file) {
+    async open(file, {pdfOnly = false} = {}) {
         const type = await inspect(file);
         this.signal.throwIfAborted();
+        if (pdfOnly && type !== 'pdf') throw new ConversionError('Pour modifier un scan, ouvrez un fichier PDF.');
         if (type !== 'pdf') {
             const image = new Image();
             const url = URL.createObjectURL(file);
@@ -73,7 +74,7 @@ export class Reader {
         return count;
     }
 
-    async #draw(i, canvas, preview) {
+    async #draw(i, canvas, preview, editing = false) {
         const page = await this.#pdf?.getPage(i + 1);
         this.signal.throwIfAborted();
         const rotation = (this.rotations[i] + (page?.rotate || 0)) % 360;
@@ -89,11 +90,11 @@ export class Reader {
             Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
         canvas.width = Math.max(1, Math.round(width * scale));
         canvas.height = Math.max(1, Math.round(height * scale));
-        const ctx = canvas.getContext('2d', {alpha: false});
+        const ctx = canvas.getContext('2d', {alpha: false, willReadFrequently: editing});
         if (page) {
             await page.render({
                 canvasContext: ctx, viewport: page.getViewport({ scale, rotation }),
-                annotationMode: 0, background: '#fff',
+                annotationMode: editing ? 1 : 0, background: '#fff',
             }).promise;
             page.cleanup();
         } else {
@@ -105,6 +106,24 @@ export class Reader {
                 this.#photo.naturalWidth * scale, this.#photo.naturalHeight * scale);
         }
         this.signal.throwIfAborted();
+        return page?.getViewport({scale: 1, rotation});
+    }
+
+    async editPage(i) {
+        const canvas = document.createElement('canvas');
+        const viewport = await this.#draw(i, canvas, false, true);
+        canvas.setAttribute('aria-label', 'Page ' + (i + 1) + ' du PDF');
+        return {canvas, viewport};
+    }
+
+    // The editor never replaces a page with the OCR result. Read only a user-selected crop.
+    async suggest(crop, multiline) {
+        this.#progress = () => {};
+        const worker = await this.#ocr('fra');
+        this.signal.throwIfAborted();
+        const result = await worker.recognize(crop, {tessedit_pageseg_mode: multiline ? '6' : '7'}, {text: true});
+        this.signal.throwIfAborted();
+        return result.data.text.trim();
     }
 
     async preview(i) {

@@ -7,7 +7,8 @@
 @section('content')
     <div class="intro">
         <h1>Convertir un PDF scanné <span>en Word</span></h1>
-        <p>Récupérez le texte d’un scan ou d’une photo dans un document Word modifiable.</p>
+        <p>Récupérez le texte d’un scan ou d’une photo. La mise en page peut changer dans Word.</p>
+        <p>Pour conserver la mise en page, <a href="{{ route('tools.pdf-editor') }}">modifiez directement le PDF →</a></p>
     </div>
     <section class="card converter" aria-label="Convertisseur de documents">
         <noscript>Activez JavaScript dans votre navigateur pour convertir le document sur votre appareil.</noscript>

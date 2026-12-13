@@ -12,6 +12,7 @@ export default defineConfig({
                 'resources/sass/app.scss',
                 'resources/js/app.js',
                 'resources/js/pdf-word/index.js',
+                'resources/js/pdf-editor/index.js',
             ],
             refresh: true,
         }),

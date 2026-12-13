@@ -71,6 +71,7 @@ h2 { font-size:22px; letter-spacing:-.02em; }
 .faq details[open] summary::after { content:'−'; }
 .faq p { padding-bottom:18px; max-width:820px; }
 .related { background:#ebeeff; border-radius:14px; padding:20px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.word-link { margin-top:18px; padding:16px 24px; }
 footer { justify-content:center; gap:12px 24px; flex-wrap:wrap; font-size:14px; border-top:1px solid var(--edge); padding:22px; }
 footer a { color:var(--text); }
 #notice { color:#93262a; background:#fff0ee; padding:12px 16px; margin:0 0 16px; border-radius:10px; }

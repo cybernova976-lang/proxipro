@@ -1,6 +1,6 @@
 @extends('tools.layout')
-@section('title', 'Prokejem Outils – PDF en Word, devis et demandes de services')
-@section('description', 'Convertissez gratuitement un PDF scanné en document Word, découvrez les devis et factures de l’espace Pro ou rédigez une demande de service guidée.')
+@section('title', 'Prokejem Outils – Éditeur de PDF scanné, PDF en Word et services')
+@section('description', 'Corrigez un PDF scanné en conservant la mise en page, récupérez du texte dans Word ou préparez une demande de service sur Prokejem.')
 @section('content')
     <div class="intro">
         <h1>Prokejem <span>Outils</span></h1>
@@ -9,13 +9,17 @@
     <section class="feature card">
         <div>
             <p class="category">Documents et PDF</p>
-            <h2>Du PDF scanné au Word modifiable</h2>
-            <p>Retrouvez le texte d’un scan ou d’une photo. Relisez-le, corrigez-le et téléchargez votre document Word.</p>
-            <a class="primary" href="{{ route('tools.pdf-converter') }}">Convertir un PDF en Word <span aria-hidden="true">→</span></a>
+            <h2>Modifier un PDF scanné</h2>
+            <p>Corrigez une ligne ou remplissez un formulaire directement sur le scan. Téléchargez une copie PDF qui garde la mise en page d’origine.</p>
+            <a class="primary" href="{{ route('tools.pdf-editor') }}">Modifier mon PDF <span aria-hidden="true">→</span></a>
             <small>Gratuit · Sans inscription · Sur votre appareil</small>
         </div>
-        <div class="feature-art">@include('tools.pdf-symbol')</div>
+        <div class="feature-art">@include('tools.edit-symbol')</div>
     </section>
+    <div class="related word-link">
+        <span>Vous souhaitez récupérer le texte seul ?</span>
+        <a href="{{ route('tools.pdf-converter') }}">Convertir un PDF en Word <span aria-hidden="true">→</span></a>
+    </div>
     <div class="others">
         <article class="card">
             <p class="category">Outils professionnels</p>

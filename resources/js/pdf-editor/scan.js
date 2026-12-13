@@ -1,0 +1,119 @@
+// All editor coordinates are in the visible page's coordinate system (top left, scale 1).
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+
+export function bounded(box, {width, height}) {
+    const w = clamp(box.w, Math.min(4, width), width);
+    const h = clamp(box.h, Math.min(4, height), height);
+    return {x: clamp(box.x, 0, width - w), y: clamp(box.y, 0, height - h), w, h};
+}
+
+export function between(a, b) {
+    return {x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y)};
+}
+
+function pixels({canvas, viewport}, box) {
+    const sx = canvas.width / viewport.width, sy = canvas.height / viewport.height;
+    const left = Math.floor(box.x * sx), top = Math.floor(box.y * sy);
+    const w = Math.max(1, Math.min(canvas.width, Math.ceil((box.x + box.w) * sx)) - left);
+    const h = Math.max(1, Math.min(canvas.height, Math.ceil((box.y + box.h) * sy)) - top);
+    const {data} = canvas.getContext('2d').getImageData(left, top, w, h);
+    const light = i => (data[i * 4] * 3 + data[i * 4 + 1] * 6 + data[i * 4 + 2]) / 10;
+    return {data, light, left, top, w, h, sx, sy};
+}
+
+// Locate an ink run near the pointer, then stop at paragraph/column gaps. OCR is
+// independent of this geometry and can fail without blocking the correction.
+export function lineAt(page, point) {
+    const {width, height} = page.viewport;
+    const area = bounded({x: 0, y: point.y - 48, w: width, h: 96}, page.viewport);
+    const {light, w, h, top, sx, sy} = pixels(page, area);
+    const px = Math.round(point.x * sx), py = Math.round(point.y * sy - top);
+    const radius = Math.max(2, Math.round(16 * sx));
+    const lo = Math.max(0, px - radius), hi = Math.min(w, px + radius);
+    const rows = new Uint32Array(h);
+    let pivot = -1, distance = Infinity;
+    for (let y = 0; y < h; y++) {
+        for (let x = lo; x < hi; x++) {
+            if (light(y * w + x) < 155) rows[y]++;
+        }
+        if (rows[y] >= 2 && Math.abs(y - py) < distance) {
+            pivot = y;
+            distance = Math.abs(y - py);
+        }
+    }
+    if (pivot < 0 || distance > 6 * sy) return null;
+    let a = pivot, b = pivot;
+    while (a > 0 && rows[a - 1]) a--;
+    while (b < h - 1 && rows[b + 1]) b++;
+    const inkHeight = b - a + 1;
+    if (inkHeight < 2 * sy || inkHeight > Math.min(height, 65) * sy) return null;
+
+    // Include ascenders and accents even when the touched word has none.
+    const extra = Math.ceil(inkHeight * .17);
+    const columns = new Uint32Array(w);
+    const first = Math.max(0, a - extra), last = Math.min(h - 1, b + extra);
+    for (let y = first; y <= last; y++) {
+        for (let x = 0; x < w; x++) {
+            if (light(y * w + x) < 155) columns[x]++;
+        }
+    }
+    let start = -1;
+    for (let x = lo; x < hi; x++) {
+        if (columns[x] && (start < 0 || Math.abs(px - x) < Math.abs(px - start))) start = x;
+    }
+    if (start < 0) return null;
+    const gap = Math.max(4 * sx, .88 * inkHeight);
+    let left = start, right = start;
+    for (let x = start; x >= 0 && left - x < gap; x--) if (columns[x]) left = x;
+    for (let x = start; x < w && x - right < gap; x++) if (columns[x]) right = x;
+    // The local word may consist entirely of short letters. Recheck the
+    // complete run for capitals, accents and descenders before bounding it.
+    const rowHasInk = y => {
+        for (let x = left; x <= right; x++) {
+            if (light(y * w + x) < 170) return true;
+        }
+        return false;
+    };
+    const limit = Math.max(2, Math.round(inkHeight * .8));
+    for (let y = a - 1, min = Math.max(0, a - limit); y >= min && a - y <= extra; y--) {
+        if (rowHasInk(y)) a = y;
+    }
+    for (let y = b + 1, max = Math.min(h - 1, b + limit); y <= max && y - b <= extra; y++) {
+        if (rowHasInk(y)) b = y;
+    }
+    return bounded({x: left / sx - 1.5, y: (a + top) / sy - 1.3,
+        w: (right - left + 1) / sx + 3, h: (b - a + 1) / sy + 2.6}, page.viewport);
+}
+
+export function sample(page, box) {
+    const {data, light, w, h} = pixels(page, box);
+    const values = [];
+    const step = Math.max(1, Math.floor(w * h / 18000));
+    for (let i = 0; i < w * h; i += step) values.push(i);
+    values.sort((a, b) => light(a) - light(b));
+    const at = p => values[Math.floor((values.length - 1) * p)];
+    const hex = i => '#' + [...data.subarray(i * 4, i * 4 + 3)].map(v => v.toString(16).padStart(2, '0')).join('');
+    const dark = light(at(.55)) < 115;
+    const ink = at(dark ? .985 : .015);
+    return {
+        paper: hex(at(dark ? .3 : .73)),
+        color: Math.abs(light(ink) - light(at(.55))) > 65 ? hex(ink) : dark ? '#ffffff' : '#101820',
+        bold: dark ? light(at(.78)) > 145 : light(at(.22)) < 125,
+        size: clamp(Math.round((box.h - 2.6) * 1.18), 6, 72),
+    };
+}
+
+export function crop(page, box) {
+    const {canvas, viewport} = page;
+    const sx = canvas.width / viewport.width, sy = canvas.height / viewport.height;
+    const out = document.createElement('canvas');
+    const scale = Math.min(6, 2300 / box.w, 1350 / box.h);
+    const w = Math.max(1, Math.round(box.w * scale)), h = Math.max(1, Math.round(box.h * scale));
+    out.width = w + 24;
+    out.height = h + 24;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(canvas, box.x * sx, box.y * sy, box.w * sx, box.h * sy, 12, 12, w, h);
+    return out;
+}
