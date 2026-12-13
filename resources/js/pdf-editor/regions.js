@@ -47,13 +47,15 @@ function separateRules(mask, width, height, scale, vertical) {
             // A word with aligned serifs can look like a dashed line. Dots
             // repeat at a regular interval even when handwriting crosses them.
             let regular = false;
-            if (dotted && runs >= 14) {
+            const isolatedDots = thin > ink * (size < 58 * scale ? .9 : .56);
+            if (dotted && runs >= 14 && isolatedDots) {
                 for (const [period, hits] of periods) {
                     const adjacent = (periods.get(period-1) || 0) + (periods.get(period+1) || 0);
                     if (period >= scale * 1.5 && hits + adjacent >= runs * .77) regular = true;
                 }
             }
-            if (size >= 24 * scale && (dotted ? regular && thin > ink * .56 : thin > ink * .68)) {
+            const solid = ink >= size * .9 && thin > ink * .68;
+            if (size >= 24 * scale && (dotted ? regular : solid)) {
                 for (let k = start; k <= last; k++) {
                     if (mask[at(k, y - radius)] || mask[at(k, y + radius)]) continue;
                     for (let d = 1 - radius; d < radius; d++) mask[at(k, y + d)] = 0;

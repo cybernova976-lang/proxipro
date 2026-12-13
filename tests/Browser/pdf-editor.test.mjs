@@ -22,6 +22,11 @@ test('Dotted fields, a logo, a photo and a signature touching a banner remain in
     }
     ink(20,25,40,41);
     ink(265,45,65,87);
+    // Regularly spaced feet on printed characters are not a dotted form field.
+    for (let x = 25; x < 76; x += 3) {
+        ink(x,115,2,1);
+        if (x % 6 === 1) ink(x,108,1,7);
+    }
     for (let x = 26; x < 90; x += 6) ink(x,180,4,10);
     for (let x = 100; x < 350; x += 3) ink(x,191,1,1);
     for (let x = 130; x < 175; x += 6) ink(x,177,3,12);
@@ -31,6 +36,7 @@ test('Dotted fields, a logo, a photo and a signature touching a banner remain in
     const hit = (x,y) => regionAt(regions,{x,y});
     assert.equal(hit(30,40).kind, 'logo');
     assert.equal(hit(300,85).kind, 'image');
+    assert.equal(hit(50,112).kind, 'print');
     assert.equal(hit(48,185).kind, 'print');
     assert.equal(hit(150,185).kind, 'handwriting');
     assert.equal(hit(137,516).kind, 'signature');
