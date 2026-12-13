@@ -7052,6 +7052,7 @@
                                 <li><hr class="dropdown-divider my-2"></li>
                                 <li><a class="dropdown-item dropdown-item-modern" href="{{ route('contact.index') }}"><i class="fas fa-headset" style="color: #3b82f6;"></i>Contact</a></li>
                                 <li><a class="dropdown-item dropdown-item-modern" href="{{ route('guides.index') }}"><i class="fas fa-compass" style="color: #0f9f92;"></i>Conseils pratiques</a></li>
+                                <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.index') }}"><i class="fas fa-toolbox" style="color: #4f46e5;"></i>Prokejem Outils</a></li>
                                 <li><button type="button" class="dropdown-item dropdown-item-modern" data-site-share-trigger><i class="fas fa-share-nodes" style="color: #7c3aed;"></i>Partager {{ config('app.name', 'Prokejem') }}</button></li>
                                 @if($pkProEntry['is_provider'])
                                 <li><hr class="dropdown-divider my-2"></li>

@@ -1,0 +1,179 @@
+import { readLayout, tsvWords } from './layout.js';
+import { findTables } from './tables.js';
+
+const maxPixels = 5_500_000;
+const maxPages = 20;
+const maxBytes = 20 * 1024 * 1024;
+
+export class ConversionError extends Error {}
+
+export async function inspect(file) {
+    if (!file?.size) throw new ConversionError('Le fichier est vide. Choisissez un document lisible.');
+    if (file.size > maxBytes) throw new ConversionError('Ce fichier dépasse 20 Mo. Choisissez un document plus léger.');
+    const bytes = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+    if (new TextDecoder().decode(bytes).includes('%PDF-')) return 'pdf';
+    if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'jpg';
+    if (bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return 'png';
+    throw new ConversionError('Choisissez un PDF ou une photo JPG ou PNG.');
+}
+
+function nativeLines(content, viewport) {
+    const words = [];
+    for (const item of content.items) {
+        if (!item.str?.trim() || !item.width || !item.height) continue;
+        const [x,bottom] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+        const h = item.height * viewport.scale;
+        words.push({ x, y: bottom - h, w: item.width * viewport.scale, h, text: item.str.trim(), confidence: 100 });
+    }
+    return readLayout(words, viewport.width, viewport.height);
+}
+
+export class Reader {
+    #assets = new URL(__PDF_ASSETS__, location.origin).href;
+    #task;
+    #pdf;
+    #photo;
+    #worker;
+    #progress;
+    #abort = new AbortController();
+    rotations = [];
+    get signal() { return this.#abort.signal; }
+
+    async open(file) {
+        const type = await inspect(file);
+        this.signal.throwIfAborted();
+        if (type !== 'pdf') {
+            const image = new Image();
+            const url = URL.createObjectURL(file);
+            try {
+                image.src = url;
+                await image.decode();
+                this.signal.throwIfAborted();
+                if (image.naturalWidth * image.naturalHeight > 40_000_000) {
+                    throw new ConversionError('Cette image est trop grande. Réduisez sa résolution sous 40 mégapixels.');
+                }
+                this.#photo = image;
+            } finally { URL.revokeObjectURL(url); }
+        } else {
+            const assets = this.#assets;
+            const pdfjs = await import(/* @vite-ignore */ assets + '/pdf.js');
+            pdfjs.GlobalWorkerOptions.workerSrc = assets + '/pdf.worker.js';
+            const data = await file.arrayBuffer();
+            this.signal.throwIfAborted();
+            this.#task = pdfjs.getDocument({
+                data, isEvalSupported: false, enableXfa: false, maxImageSize: 40_000_000,
+                wasmUrl: assets + '/wasm/', standardFontDataUrl: assets + '/standard_fonts/',
+                cMapUrl: assets + '/cmaps/', cMapPacked: true, iccUrl: assets + '/iccs/',
+            });
+            this.#pdf = await this.#task.promise;
+        }
+        const count = this.#pdf?.numPages ?? 1;
+        if (count > maxPages) throw new ConversionError('Ce PDF dépasse 20 pages. Divisez-le en plusieurs fichiers.');
+        this.rotations = Array(count).fill(0);
+        return count;
+    }
+
+    async #draw(i, canvas, preview) {
+        const page = await this.#pdf?.getPage(i + 1);
+        this.signal.throwIfAborted();
+        const rotation = (this.rotations[i] + (page?.rotate || 0)) % 360;
+        let width, height;
+        if (page) {
+            ({width, height} = page.getViewport({scale: 1, rotation}));
+        } else {
+            ({ naturalWidth: width, naturalHeight: height } = this.#photo);
+            if (rotation % 180) [width,height] = [height,width];
+        }
+        if (!(width > 0 && height > 0)) throw new ConversionError('Cette page a des dimensions invalides.');
+        const scale = Math.min(preview ? 1500/Math.max(width,height) : 3600/Math.max(width,height),
+            Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        const ctx = canvas.getContext('2d', {alpha: false});
+        if (page) {
+            await page.render({
+                canvasContext: ctx, viewport: page.getViewport({ scale, rotation }),
+                annotationMode: 0, background: '#fff',
+            }).promise;
+            page.cleanup();
+        } else {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.translate(canvas.width/2, canvas.height/2);
+            ctx.rotate(rotation * Math.PI / 180);
+            ctx.drawImage(this.#photo, -this.#photo.naturalWidth * scale/2, -this.#photo.naturalHeight * scale/2,
+                this.#photo.naturalWidth * scale, this.#photo.naturalHeight * scale);
+        }
+        this.signal.throwIfAborted();
+    }
+
+    async preview(i) {
+        const canvas = document.createElement('canvas');
+        await this.#draw(i, canvas, true);
+        canvas.setAttribute('aria-label', 'Document original, page ' + (i + 1));
+        return canvas;
+    }
+
+    async #ocr(language) {
+        if (this.#worker) return this.#worker;
+        const { createWorker, OEM, PSM } = await import('tesseract.js');
+        this.signal.throwIfAborted();
+        const assets = this.#assets;
+        const worker = await createWorker(language, OEM.LSTM_ONLY, {
+            workerPath: assets + '/ocr.worker.js', corePath: assets, langPath: assets,
+            workerBlobURL: false, cacheMethod: 'none',
+            logger: ({status, progress}) => {
+                if (!this.signal.aborted && status === 'recognizing text') this.#progress(progress);
+            },
+            errorHandler: () => {}, // The rejected operation is handled by the UI.
+        });
+        if (this.signal.aborted) {
+            await worker.terminate();
+            this.signal.throwIfAborted();
+        }
+        this.#worker = worker;
+        await worker.setParameters({tessedit_pageseg_mode: PSM.AUTO, user_defined_dpi: '260'});
+        return worker;
+    }
+
+    async read(i, language, forceOcr, progress) {
+        this.#progress = progress;
+        const page = await this.#pdf?.getPage(i+1);
+        this.signal.throwIfAborted();
+        if (page && !forceOcr && !this.rotations[i]) {
+            const viewport = page.getViewport({scale: 1});
+            const content = await page.getTextContent();
+            const lines = nativeLines(content, viewport);
+            const text = lines.map(l => l.text).join('\n');
+            if (text.trim().length >= 40 && !text.includes('\uFFFD')) {
+                page.cleanup();
+                return {text, lines, native: true, landscape: viewport.width > viewport.height};
+            }
+        }
+        const canvas = document.createElement('canvas');
+        try {
+            await this.#draw(i, canvas, false);
+            const worker = await this.#ocr(language);
+            const result = await worker.recognize(canvas, {rotateAuto: true}, {tsv: true, text: true});
+            this.signal.throwIfAborted();
+            const rules = Math.abs(result.data.rotateRadians) > .01 ? [] : findTables(canvas);
+            const lines = readLayout(tsvWords(result.data.tsv), canvas.width, canvas.height, rules);
+            const text = lines.map(l => l.text).join('\n') || result.data.text.trim();
+            return {text, lines, native: false, landscape: canvas.width > canvas.height};
+        } finally {
+            canvas.width = canvas.height = 0;
+        }
+    }
+
+    stopOcr() {
+        this.#worker?.terminate();
+        this.#worker = null;
+    }
+
+    close() {
+        this.#abort.abort();
+        this.stopOcr();
+        this.#task?.destroy().catch(() => {});
+        this.#pdf = this.#photo = null;
+    }
+}

@@ -424,10 +424,12 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/lost-items/{id}', [LostItemController::class, 'destroy'])->name('lost-items.destroy');
 });
 
-// Routes outils
+// Le document est traité sur l'appareil du visiteur. Aucun dépôt de fichier.
+Route::view('/outils', 'tools.index')->name('tools.index');
+Route::get('/outils/pdf-en-word', [ToolController::class, 'pdfConverter'])->name('tools.pdf-converter');
+Route::get('/tools/pdf-converter', fn () => redirect()->route('tools.pdf-converter', [], 301));
+
 Route::middleware(['auth'])->group(function () {
-    Route::get('/tools/pdf-converter', [ToolController::class, 'pdfConverter'])->name('tools.pdf-converter');
-    Route::post('/tools/pdf-converter', [ToolController::class, 'convertPdf'])->name('tools.convert-pdf');
     Route::get('/tools/image-compressor', [ToolController::class, 'imageCompressor'])->name('tools.image-compressor');
     Route::post('/tools/image-compressor', [ToolController::class, 'compressImage'])->name('tools.compress-image');
     Route::get('/tools/qr-generator', [ToolController::class, 'qrGenerator'])->name('tools.qr-generator');

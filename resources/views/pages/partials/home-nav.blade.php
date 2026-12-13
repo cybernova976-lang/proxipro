@@ -7,6 +7,7 @@
             <div class="ph-nav">
                 <a href="{{ url('/ads') }}">Annonces</a>
                 <a href="{{ route('providers.index') }}">Prestataires</a>
+                <a href="{{ route('tools.index') }}">Prokejem Outils</a>
                 <a href="#comment-ca-marche">Comment ça marche</a>
                 <a href="{{ route('register', ['continue' => 'provider']) }}">Devenir prestataire</a>
             </div>
@@ -20,6 +21,7 @@
             <div class="ph-menu__list">
                 <a href="{{ url('/ads') }}"><i class="fas fa-bullhorn" aria-hidden="true"></i>Annonces</a>
                 <a href="{{ route('providers.index') }}"><i class="fas fa-user-group" aria-hidden="true"></i>Prestataires</a>
+                <a href="{{ route('tools.index') }}"><i class="fas fa-toolbox" aria-hidden="true"></i>Prokejem Outils</a>
                 <a href="#comment-ca-marche"><i class="fas fa-circle-question" aria-hidden="true"></i>Comment ça marche</a>
                 <a href="{{ route('register', ['continue' => 'provider']) }}"><i class="fas fa-toolbox" aria-hidden="true"></i>Devenir prestataire</a>
                 <a href="{{ route('guides.index') }}"><i class="fas fa-compass" aria-hidden="true"></i>Conseils</a>

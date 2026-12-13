@@ -3,16 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Response;
 
 class ToolController extends Controller
 {
     /**
      * Convertisseur PDF
      */
-    public function pdfConverter()
+    public function pdfConverter(): Response
     {
-        return view('tools.pdf-converter');
+        $response = response()->view('tools.pdf-converter');
+
+        // Page autonome sans mesure d'audience, script tiers ni envoi de formulaire.
+        if (!app(\Illuminate\Foundation\Vite::class)->isRunningHot()) {
+            $response->headers->set('Content-Security-Policy', implode('; ', [
+                "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'",
+                "style-src 'self' 'unsafe-inline'", "worker-src 'self' blob:",
+                "img-src 'self' blob: data:", "font-src 'self' blob: data:",
+                "connect-src 'self'", "object-src 'none'", "form-action 'none'", "base-uri 'none'",
+            ]));
+        }
+
+        return $response;
     }
 
     /**
@@ -29,21 +41,6 @@ class ToolController extends Controller
     public function qrGenerator()
     {
         return view('tools.qr-generator');
-    }
-
-    /**
-     * Traiter la conversion PDF
-     */
-    public function convertPdf(Request $request)
-    {
-        $request->validate([
-            'file' => 'required|file|mimes:pdf,doc,docx,jpg,jpeg,png|max:10240',
-            'format' => 'required|in:pdf,jpg,png,docx',
-        ]);
-
-        // Logique de conversion (à implémenter selon les besoins)
-        // Pour l'instant, on retourne un message
-        return back()->with('info', 'Fonctionnalité de conversion en cours de développement.');
     }
 
     /**
