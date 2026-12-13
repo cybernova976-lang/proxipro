@@ -1,163 +1,128 @@
-import {
-    PDFDocument, StandardFonts, degrees, rgb, pushGraphicsState, popGraphicsState, clip, rectangle, endPath,
-} from 'pdf-lib';
+import {PDFDocument, degrees, drawImage} from 'pdf-lib';
+import {cssFont} from './typography.js';
 
-const faces = {
-    sans: [StandardFonts.Helvetica, StandardFonts.HelveticaBold, 'Arial, sans-serif'],
-    serif: [StandardFonts.TimesRoman, StandardFonts.TimesRomanBold, '"Times New Roman", serif'],
-    mono: [StandardFonts.Courier, StandardFonts.CourierBold, '"Courier New", monospace'],
-    script: [null, null, '"Segoe Print", "Comic Sans MS", cursive'],
-};
-const metrics = new Map();
-
-function fontFor(edit) {
-    return faces[edit.family][Number(edit.bold)];
-}
-
-function cssFont(edit, size) {
-    return (edit.bold ? 'bold ' : '') + size + 'px ' + faces[edit.family][2];
-}
-
-export function prepare(edit, ctx) {
-    const lines = edit.text.replace(/\t/g, '    ').split(/\r?\n/);
-    const name = fontFor(edit);
-    const font = metrics.get(name);
-    let width = 0, up = 0, down = 0, vector = !!font;
-    ctx.font = cssFont(edit, 100);
-    for (const line of lines) {
-        const measured = ctx.measureText(line);
-        up = Math.max(up, measured.actualBoundingBoxAscent);
-        down = Math.max(down, measured.actualBoundingBoxDescent);
-        width = Math.max(width, measured.width, measured.actualBoundingBoxRight || 0);
-        if (!vector) continue;
-        try {
-            // drawText writes glyphs without pair kerning.
-            let advance = 0;
-            for (const letter of line) advance += font.widthOfTextAtSize(letter, 100);
-            width = Math.max(width, advance);
-        } catch {
-            // Characters outside WinAnsi are drawn in a transparent local bitmap.
-            vector = false;
+// Replace every intersecting pixel, including fractional edges. Never sample
+// the previous ink to reconstruct a rule crossing the correction.
+function erase(ctx, box, sx, sy) {
+    const x = Math.floor(box.x * sx), y = Math.floor(box.y * sy);
+    ctx.save();
+    ctx.fillStyle = box.paper;
+    ctx.fillRect(x, y, Math.ceil((box.x + box.w) * sx) - x, Math.ceil((box.y + box.h) * sy) - y);
+    ctx.scale(sx, sy);
+    ctx.beginPath();
+    ctx.rect(box.x, box.y, box.w, box.h);
+    ctx.clip();
+    for (const rule of box.rules || []) {
+        ctx.beginPath();
+        ctx.setLineDash(rule.dotted ? [.8, Math.max(.6, rule.spacing - .8)] : []);
+        ctx.lineWidth = rule.dotted ? .65 : .7;
+        ctx.strokeStyle = '#565b62';
+        if (rule.vertical) {
+            ctx.moveTo(rule.pos, rule.start);
+            ctx.lineTo(rule.pos, rule.end);
+        } else {
+            ctx.moveTo(rule.start, rule.pos);
+            ctx.lineTo(rule.end, rule.pos);
         }
+        ctx.stroke();
     }
-    const pad = Math.min(1.25, edit.w * .04, edit.h * .07);
-    const height = up + down + (lines.length - 1) * 118;
-    // Keep the text above a form's dotted baseline, including descenders.
-    let available = edit.h;
-    for (const rule of edit.rules || []) {
-        const offset = rule.pos - edit.y;
-        if (rule.dotted && !rule.vertical && offset > edit.h * .6) available = Math.min(available, offset);
-    }
-    const size = Math.min(edit.size, 100 * (edit.w - 2 * pad) / Math.max(1, width),
-        100 * (available - 2 * pad) / Math.max(1, height));
-    const baseline = (available - height * size / 100) / 2 + up * size / 100;
-    return {size, lines, vector, baseline, pad};
+    ctx.restore();
 }
 
-export async function initializeFonts() {
-    if (metrics.size) return;
-    const doc = await PDFDocument.create();
-    for (const [normal, bold] of Object.values(faces)) {
-        for (const name of [normal, bold]) {
-            if (name) metrics.set(name, doc.embedStandardFont(name));
-        }
-    }
-}
-
-// Paint only the selection. Leaving the underlying image intact avoids an image
-// resample or JPEG generation loss. This is deliberately not a redaction tool.
-export function paint(canvas, edit, layout, backgroundOnly = false) {
-    const scale = Math.min(6, 4096 / edit.w, 4096 / edit.h, Math.sqrt(4000000 / (edit.w * edit.h)));
-    canvas.width = Math.max(1, Math.round(edit.w * scale));
-    canvas.height = Math.max(1, Math.round(edit.h * scale));
-    const ctx = canvas.getContext('2d');
-    ctx.scale(canvas.width / edit.w, canvas.height / edit.h);
-    if (edit.cover && !edit.source) {
-        ctx.fillStyle = edit.paper;
-        ctx.fillRect(0, 0, edit.w, edit.h);
-        for (const rule of edit.rules || []) {
-            ctx.beginPath();
-            ctx.setLineDash(rule.dotted ? [.8, Math.max(.6, rule.spacing - .8)] : []);
-            ctx.lineWidth = rule.dotted ? .65 : .7;
-            ctx.strokeStyle = '#565b62';
-            if (rule.vertical) {
-                ctx.moveTo(rule.pos - edit.x, rule.start - edit.y);
-                ctx.lineTo(rule.pos - edit.x, rule.end - edit.y);
-            } else {
-                ctx.moveTo(rule.start - edit.x, rule.pos - edit.y);
-                ctx.lineTo(rule.end - edit.x, rule.pos - edit.y);
-            }
-            ctx.stroke();
-        }
-    }
-    if (backgroundOnly) return;
+function draw(ctx, edit, sx, sy) {
+    if (edit.cover && !edit.source) erase(ctx, edit, sx, sy);
+    ctx.save();
+    ctx.scale(sx, sy);
     if (edit.graphic) {
         const {width, height} = edit.graphic;
         const ratio = Math.min(edit.w / width, edit.h / height);
         const w = width * ratio, h = height * ratio;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(edit.graphic, (edit.w - w) / 2, (edit.h - h) / 2, w, h);
-        return;
+        ctx.drawImage(edit.graphic, edit.x + (edit.w - w) / 2, edit.y + (edit.h - h) / 2, w, h);
+    } else if (edit.text) {
+        const {size, lines, baseline, start} = edit.layout;
+        // Set the font at a large, stable size so preview and PDF don't round
+        // small point sizes differently or apply browser minimum font sizes.
+        ctx.translate(start, baseline);
+        ctx.scale(size / 100, size / 100);
+        ctx.font = cssFont(edit, 100);
+        ctx.fillStyle = edit.color;
+        if (edit.anchor?.spread) {
+            ctx.strokeStyle = edit.color;
+            ctx.lineWidth = edit.anchor.spread;
+            ctx.lineJoin = 'round';
+            lines.forEach((line, i) => ctx.strokeText(line, 0, i * 118));
+        }
+        lines.forEach((line, i) => ctx.fillText(line, 0, i * 118));
     }
-    if (!edit.text) return;
-    ctx.font = cssFont(edit, layout.size);
-    ctx.fillStyle = edit.color;
-    layout.lines.forEach((line, i) => {
-        ctx.fillText(line, layout.pad, layout.baseline + i * layout.size * 1.18, edit.w - 2 * layout.pad);
+    ctx.restore();
+}
+
+export function paint(canvas, edit) {
+    const frame = edit.layout?.frame || edit;
+    const scale = Math.min(6, 4096 / frame.w, 4096 / frame.h, Math.sqrt(4000000 / (frame.w * frame.h)));
+    canvas.width = Math.max(1, Math.round(frame.w * scale));
+    canvas.height = Math.max(1, Math.round(frame.h * scale));
+    const sx = canvas.width / frame.w, sy = canvas.height / frame.h;
+    const ctx = canvas.getContext('2d');
+    ctx.translate(-frame.x * sx, -frame.y * sy);
+    draw(ctx, edit, sx, sy);
+}
+
+// Stream rows into the lossless RGB image. Keeping a full PNG, an uncompressed
+// RGBA copy and pdf-lib's PNG decoder alive together exhausts mobile memory.
+async function imageStream(doc, canvas, ctx) {
+    const {width, height} = canvas;
+    const rows = new ReadableStream({
+        row: 0,
+        pull(controller) {
+            const count = Math.min(96, height - this.row);
+            const {data} = ctx.getImageData(0, this.row, width, count);
+            const rgb = new Uint8Array(width * count * 3);
+            for (let i = 0, j = 0; i < data.length; i += 4) {
+                rgb[j++] = data[i];
+                rgb[j++] = data[i+1];
+                rgb[j++] = data[i+2];
+            }
+            controller.enqueue(rgb);
+            this.row += count;
+            if (this.row === height) controller.close();
+        },
     });
+    const dictionary = {Type:'XObject', Subtype:'Image', Width:width, Height:height,
+        BitsPerComponent:8, ColorSpace:'DeviceRGB'};
+    const native = typeof CompressionStream !== 'undefined';
+    const stream = native ? rows.pipeThrough(new CompressionStream('deflate')) : rows;
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    return native ? doc.context.stream(bytes, {...dictionary, Filter:'FlateDecode'})
+        : doc.context.flateStream(bytes, dictionary);
 }
 
-function pdfColor(hex) {
-    const [r, g, b] = hex.slice(1).match(/../g).map(s => parseInt(s, 16) / 255);
-    return rgb(r, g, b);
-}
-
-// PDF.js includes CropBox offsets, rotation and UserUnit in the inverse transform.
-export function placement(viewport, box) {
-    const [x, y] = viewport.convertToPdfPoint(box.x, box.y + box.h);
-    const [endX, endY] = viewport.convertToPdfPoint(box.x + box.w, box.y);
-    const [ux, uy] = viewport.convertToPdfPoint(box.x + 1, box.y + box.h);
-    const unit = Math.hypot(ux - x, uy - y);
-    const bounds = [Math.min(x, endX), Math.min(y, endY), Math.abs(endX - x), Math.abs(endY - y)];
-    const options = {x, y, width: box.w * unit, height: box.h * unit, rotate: degrees(viewport.rotation)};
-    return {options, bounds, unit};
-}
-
-async function drawBitmap(doc, page, edit, options, backgroundOnly = false) {
-    const canvas = document.createElement('canvas');
-    paint(canvas, edit, edit.layout, backgroundOnly);
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    page.drawImage(await doc.embedPng(await blob.arrayBuffer()), options);
-    canvas.width = canvas.height = 0;
-}
-
-export async function editedPdf(original, edits, viewports) {
-    const doc = await PDFDocument.load(original, {updateMetadata: false});
-    const fonts = new Map();
-    for (const edit of edits) {
-        const page = doc.getPage(edit.page);
-        const viewport = viewports.get(edit.page);
-        const {options, bounds, unit} = placement(viewport, edit);
-        if (edit.source) {
-            await drawBitmap(doc, page, edit.source, placement(viewport, edit.source).options, true);
+// Only the final visible pixels enter this new document. Even an unmodified
+// page can reference another page's scan, text layer, attachments or history.
+// PDF.js already applies rotation, crop offsets and UserUnit to the viewport.
+export async function editedPdf(reader, count, edits, progress = () => {}) {
+    const doc = await PDFDocument.create();
+    for (let i = 0; i < count; i++) {
+        progress(i + 1, count);
+        const {canvas, viewport} = await reader.editPage(i, true);
+        try {
+            const {width, height} = viewport;
+            const ctx = canvas.getContext('2d');
+            const sx = canvas.width / width, sy = canvas.height / height;
+            for (const edit of edits) {
+                if (edit.page !== i) continue;
+                if (edit.source) erase(ctx, edit.source, sx, sy);
+                draw(ctx, edit, sx, sy);
+            }
+            const image = await imageStream(doc, canvas, ctx);
+            const page = doc.addPage([width, height]);
+            const key = page.node.newXObject('Scan', doc.context.register(image));
+            page.pushOperators(...drawImage(key, {x:0, y:0, width, height,
+                rotate:degrees(0), xSkew:degrees(0), ySkew:degrees(0)}));
+        } finally {
+            canvas.width = canvas.height = 0;
         }
-        page.pushOperators(pushGraphicsState(), rectangle(...bounds), clip(), endPath());
-        if (!edit.layout?.vector || !edit.text) {
-            await drawBitmap(doc, page, edit, options);
-        } else {
-            const {size, lines, baseline, pad} = edit.layout;
-            if (edit.rules?.length) await drawBitmap(doc, page, edit, options, true);
-            else if (edit.cover) page.drawRectangle({...options, color: pdfColor(edit.paper), borderWidth: 0});
-            const name = fontFor(edit);
-            if (!fonts.has(name)) fonts.set(name, doc.embedStandardFont(name));
-            lines.forEach((line, index) => {
-                if (!line) return;
-                const [x, y] = viewport.convertToPdfPoint(edit.x + pad, edit.y + baseline + index * 1.18 * size);
-                page.drawText(line, {x, y, size: size * unit, font: fonts.get(name),
-                    color: pdfColor(edit.color), rotate: options.rotate});
-            });
-        }
-        page.pushOperators(popGraphicsState());
     }
-    return doc.save({updateFieldAppearances: false, useObjectStreams: false});
+    return doc.save();
 }

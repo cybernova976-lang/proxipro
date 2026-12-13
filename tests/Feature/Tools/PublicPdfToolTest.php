@@ -29,7 +29,10 @@ class PublicPdfToolTest extends TestCase
         $this->withoutVite();
         $url = route('tools.pdf-editor');
         $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF')
-            ->assertSee('Télécharger le PDF')->assertSee('exemple-scan.pdf')->assertSee('caviardage')
+            ->assertSee('Télécharger le PDF')->assertSee('exemple-scan.pdf')
+            ->assertSee('Remplacer ou effacer supprime les pixels du cadre')
+            ->assertSee('sans texte sélectionnable')->assertSee('sans réduire la taille')
+            ->assertDontSee('reste récupérable')
             ->assertSee(route('tools.pdf-converter'), false)->assertDontSee('multipart/form-data')
             ->assertDontSee('type="submit"', false)->assertDontSee('method="POST"', false);
         $policy = $response->headers->get('Content-Security-Policy');

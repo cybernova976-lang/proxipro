@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {inflateSync} from 'node:zlib';
 import {PDFDocument, PDFName} from 'pdf-lib';
-import {placement, editedPdf, initializeFonts, prepare} from '../../resources/js/pdf-editor/output.js';
+import {editedPdf} from '../../resources/js/pdf-editor/output.js';
+import {prepare, fits, fieldStyle, inkBounds} from '../../resources/js/pdf-editor/typography.js';
 import {between, bounded, lineAt} from '../../resources/js/pdf-editor/scan.js';
 import {decodeLine} from '../../resources/js/pdf-editor/handwriting.js';
 import {analyzePixels, regionAt, rulesIn} from '../../resources/js/pdf-editor/regions.js';
@@ -69,51 +70,118 @@ test('Ink detection includes tall letters, ignores the next line and stops at co
 });
 
 const box = {x:40, y:50, w:100, h:15};
-for (const [rotation, transform, expected] of [
-    [0, (x,y) => [7+x/2, 400-y/2], [27,367.5,50,7.5]],
-    [90,(x,y) => [7+y/2, 9+x/2], [32,29,7.5,50]],
-    [180,(x,y) => [307-x/2, 9+y/2], [237,34,50,7.5]],
-    [270,(x,y) => [307-y/2, 400-x/2], [274.5,330,7.5,50]],
-]) {
-    test('Placement with offset crop, scaled units and rotation ' + rotation, () => {
-        const {unit, bounds, options} = placement({rotation,convertToPdfPoint:transform}, box);
-        assert.equal(unit, .5);
-        assert.equal(options.rotate.angle, rotation);
-        assert.deepEqual(bounds, expected);
-        assert.deepEqual([options.x, options.y], transform(40,65));
+const measure = {measureText:text => ({
+    width:text.length * 52, actualBoundingBoxLeft:0, actualBoundingBoxRight:text.length * 52,
+    actualBoundingBoxAscent:73, actualBoundingBoxDescent:20,
+})};
+const patch = {...box, text:'Réunion à 16 h', size:12, family:'sans', bold:false, color:'#111111', paper:'#ffffff', cover:true, page:0};
+
+test('Printed strokes anchor the baseline independently of descenders and ruling dots', () => {
+    const data = new Uint8ClampedArray(100*15*4).fill(255);
+    for (let x=2; x<95; x+=5) {
+        for (let y=2; y<=9; y++) data.fill(0,4*(100*y+x),4*(100*y+x+2));
+    }
+    for (let y=10; y<=11; y++) data.fill(0,4*(100*y+2),4*(100*y+4));
+    data.fill(0,4*1300,4*1400);
+    const page = {viewport:{width:160,height:90},
+        canvas:{width:160,height:90,getContext:()=>({getImageData:()=>({data})})},
+        regions:[{kind:'print',x:7,y:51,w:29,h:12.6}]};
+    const rules = [{dotted:true, pos:63}];
+    const ink = inkBounds(page,box,rules,'#ffffff');
+    assert.equal(ink.baseline,60);
+    assert.equal(ink.y + ink.h,62);
+    assert.equal(fieldStyle(page,box,rules).size,10.5);
+});
+
+test('The original size and baseline survive length changes, accents and descenders', () => {
+    const anchor = {left:1.75, baseline:10};
+    const layout = prepare({...patch, anchor, text:'G'.repeat(30)},measure);
+    assert.equal(layout.size,12);
+    assert.equal(layout.start,41.75);
+    assert.equal(layout.baseline,60);
+    assert.ok(layout.frame.w > box.w * 1.8);
+    const two = prepare({...patch, text:'1\n2'}, measure);
+    assert.equal(two.size,12);
+    assert.ok(two.frame.h > box.h);
+    assert.equal(prepare({...patch, text:'東京'}, measure).size,12);
+});
+
+test('A 13 pt telephone number grows upwards from the dots instead of shrinking to 6.3 pt', () => {
+    const edit = {...patch, size:13, h:8, text:'0123456789', rules:[{dotted:true, pos:box.y+6}]};
+    const {size,baseline,frame} = prepare(edit, measure);
+    assert.equal(size,13);
+    assert.ok(frame.y < box.y);
+    assert.ok(baseline + .20 * size < 56);
+    assert.equal(frame.y+frame.h,box.y+8);
+});
+
+test('A longer line uses blank space but stops at a neighbour, another correction or a page edge', () => {
+    const data = new Uint8ClampedArray(200 * 4).fill(255);
+    const page = {viewport:{width:230,height:90},
+        canvas:{width:230,height:90,getContext:() => ({getImageData:() => ({data})})}};
+    const frame = {...box,w:110};
+    assert.ok(fits(page,box,frame,[]));
+    assert.ok(!fits(page,box,frame,[{...box,x:143}]));
+    assert.ok(!fits(page,box,{...frame,w:210},[]));
+    data.fill(0,20,60);
+    assert.ok(!fits(page,box,frame,[]));
+});
+
+function testReader() {
+    return {async editPage(index, exporting) {
+        assert.equal(exporting,true);
+        const width = index ? 260 : 200, height = 128;
+        const data = new Uint8ClampedArray(width * height * 4).fill(255);
+        const rect = (x,y,w,h,shade) => {
+            for(let i=y; i<y+h; i++) data.fill(shade, (i*width+x)*4,(i*width+x+w)*4);
+        };
+        rect(40,50,100,15,37);
+        const ctx = {
+            getImageData:(x,y,w,h) => ({data:data.subarray(y*width*4,(y+h)*width*4)}),
+            fillRect:(x,y,w,h) => rect(x,y,w,h,255),
+            fillText:() => rect(68,55,3,7,12),
+            save(){},restore(){},translate(){},scale(){},beginPath(){},rect(){},clip(){},
+        };
+        return {viewport:{width,height},canvas:{width,height,getContext:()=>ctx}};
+    }};
+}
+
+async function exportedImage(edit) {
+    const updated = await editedPdf(testReader(),2,[edit]);
+    const result = await PDFDocument.load(updated);
+    assert.equal(result.getPageCount(),2);
+    assert.deepEqual(result.getPage(1).getSize(),{width:260,height:128});
+    const images = result.context.enumerateIndirectObjects()
+        .filter(([,obj]) => obj.dict?.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+    assert.equal(images.length,2);
+    return result.getPages().map(page => {
+        const resources = page.node.Resources().lookup(PDFName.of('XObject'));
+        assert.equal(resources.keys().length,1);
+        assert.equal(page.node.Annots()?.size() ?? 0,0);
+        const bytes = inflateSync(resources.lookup(resources.keys()[0]).getContents());
+        return (x,y) => bytes[3*(x+y*page.getWidth())];
     });
 }
 
-const measure = {measureText: text => ({width:text.length * 52, actualBoundingBoxAscent:73, actualBoundingBoxDescent:20})};
-const patch = {...box, text:'Réunion à 16 h', size:12, family:'sans', bold:false, color:'#111111', paper:'#ffffff', cover:true, page:0};
-test('Text scales within a selected frame and unsupported glyphs use a local fallback', async () => {
-    await initializeFonts();
-    assert.equal(prepare(patch, measure).vector, true);
-    assert.equal(prepare({...patch, text:'東京'}, measure).vector, false);
-    assert.ok(prepare({...patch, text:'a'.repeat(60)}, measure).size < 4);
-    const two = prepare({...patch, text:'1\n2'}, measure);
-    assert.ok(two.baseline + 1.18 * two.size <= patch.h);
-    const dotted = prepare({...patch, rules:[{dotted:true, pos:box.y+11}]}, measure);
-    assert.ok(dotted.baseline + .20 * dotted.size < 11);
+test('Replacement is baked into the only image on the page, with no underlying old pixels', async () => {
+    const [image,other] = await exportedImage({...patch,layout:prepare(patch,measure)});
+    assert.equal(image(69,56),12);
+    assert.equal(image(45,52),255);
+    assert.equal(image(139,64),255);
+    assert.equal(other(45,52),37);
 });
 
-test('Changing the demo keeps original scan streams byte-identical and does not rewrite other pages', async () => {
-    await initializeFonts();
-    const original = await PDFDocument.load(await readFile(new URL('../../public/exemples/exemple-scan.pdf', import.meta.url)));
-    original.addPage([210, 302]);
-    const images = page => {
-        const resources = page.node.Resources().lookup(PDFName.of('XObject'));
-        return resources.keys().map(k => Buffer.from(resources.lookup(k).getContents()));
-    };
-    const source = original.getPage(0);
-    const before = images(source);
-    assert.ok(before.length > 0);
-    const viewport = {rotation:0, convertToPdfPoint:(x,y) => [x,source.getHeight() - y]};
-    const updated = await editedPdf(await original.save(), [{...patch, layout:prepare(patch, measure)}], new Map([[0,viewport]]));
-    const result = await PDFDocument.load(updated);
-    assert.equal(result.getPageCount(), 2);
-    assert.deepEqual(result.getPage(0).getSize(), source.getSize());
-    assert.deepEqual(images(result.getPage(0)), before);
-    assert.deepEqual(result.getPage(1).getSize(), {width:210,height:302});
-    assert.equal(result.getPage(1).node.Contents(), undefined);
+test('Erase clears fractional edges and moved elements leave a blank source area', async () => {
+    for (const edit of [{...patch,x:40.1,w:99.1,text:''},
+        {...patch,source:{...box,paper:'#ffffff'},x:150,text:''}]) {
+        const [image] = await exportedImage(edit);
+        assert.equal(image(40,50),255);
+        assert.equal(image(139,64),255);
+    }
+});
+
+test('Add keeps the background intact', async () => {
+    const [image] = await exportedImage({...patch,cover:false,layout:prepare(patch,measure)});
+    assert.equal(image(45,52),37);
+    assert.equal(image(69,56),12);
 });

@@ -115,10 +115,10 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
 
     sheet.addEventListener('pointerup', e => {
         if (gesture?.id !== e.pointerId) return;
-        const {initial, start, box} = gesture;
+        const {initial, start, box, handle} = gesture;
         gesture = null;
         if (initial) {
-            if (box) adjust(box);
+            if (box) adjust(box, !handle);
             return;
         }
         activate(start, box);
@@ -147,7 +147,7 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
                 const rect = e.altKey ? {...box, w:box.w + dx, h:box.h + dy} : {...box, x:box.x + dx, y:box.y + dy};
                 const updated = bounded(rect, current().viewport);
                 position(frame, updated, current().viewport);
-                adjust(updated);
+                adjust(updated, !e.altKey);
             } else {
                 target.x += movement[0];
                 target.y += movement[1];

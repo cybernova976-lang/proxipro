@@ -43,8 +43,12 @@
                 <p>Touchez l’élément ou encadrez-le avec « Image ». Importez un fichier PNG ou JPEG, ou dessinez votre propre signature. Une signature scannée est une image.</p>
             </details>
             <details>
-                <summary>Que devient le contenu d’origine ?</summary>
-                <p>Seule la zone choisie est recouverte. Les pixels d’origine restent dans le fichier et peuvent être récupérés. N’utilisez pas cet outil pour dissimuler des données confidentielles. Une modification peut invalider une signature numérique.</p>
+                <summary>Que devient l’ancien texte ?</summary>
+                <p>Le remplacement efface les pixels dans le cadre. Le téléchargement crée un nouveau PDF à partir des images finales des pages, sans les couches de texte du fichier source. L’original reste sur votre appareil. Les textes, liens et champs ne sont plus interactifs dans la copie et les signatures numériques ne sont pas conservées.</p>
+            </details>
+            <details>
+                <summary>Comment garder la même police et la même taille ?</summary>
+                <p>Sélectionnez une ligne imprimée et attendez la proposition de lecture. L’éditeur compare la forme des lettres aux polices disponibles sur votre appareil. Le scan ne donne pas toujours le nom de la police. Vérifiez le résultat dans l’aperçu. Si le texte est plus long, le cadre s’étend dans l’espace libre sans réduire la taille.</p>
             </details>
             <details>
                 <summary>Que faire si la reconnaissance se trompe ?</summary>
@@ -159,13 +163,19 @@
                     <div class="style-row" id="typography">
                         <select id="family" aria-label="Police">
                             <option value="sans">Arial</option>
+                            <option value="calibri">Calibri</option>
+                            <option value="georgia">Georgia</option>
+                            <option value="tahoma">Tahoma</option>
+                            <option value="verdana">Verdana</option>
                             <option value="serif">Times</option>
                             <option value="mono">Courier</option>
                             <option value="script">Cursive</option>
                         </select>
-                        <input id="size" aria-label="Taille en points" title="Taille en points" type="number" step="0.5" min="3" max="144">
+                        <input id="size" aria-label="Taille en points" title="Taille en points" type="number" step="0.1" min="3" max="144">
                         <button id="bold" aria-label="Gras" aria-pressed="false" title="Gras">G</button>
+                        <button id="italic" aria-label="Italique" aria-pressed="false" title="Italique">I</button>
                     </div>
+                    <small id="style-info" role="status"></small>
                     <div class="palette">
                         <label id="ink-control">Encre <input id="ink" type="color"></label>
                         <label id="paper-control">Fond <input id="paper" type="color"></label>
@@ -179,7 +189,7 @@
                     <button id="remove" class="text-button" hidden>Retirer cette correction</button>
                     <small class="adjust">Déplacez le cadre ou tirez ses coins pour ajuster la zone.</small>
                 </div>
-                <small class="caution">Les corrections recouvrent l’original, qui reste récupérable. Pour protéger des données confidentielles, utilisez un outil de caviardage.</small>
+                <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques. Vérifiez les zones sensibles avant tout partage.</small>
             </aside>
         </div>
     </section>

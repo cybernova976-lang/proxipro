@@ -8,7 +8,7 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
 .file-title { flex:1; min-width:0; gap:16px; }
 .file-title strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:19px; }
 #download { min-height:46px; }
-.edit-history button,.view-controls button,#bold {
+.edit-history button,.view-controls button,#bold,#italic {
     background:white; min-width:42px; min-height:42px; border:1px solid var(--edge);
     border-radius:10px; color:var(--ink); font-size:22px; line-height:1;
 }
@@ -99,7 +99,9 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
 .style-row { margin:12px 0 6px; }
 .style-row select { flex:1; min-width:0; }
 #size { width:72px; border:1px solid #bdc9dc; border-radius:9px; padding:7px; color:var(--ink); height:44px; font:inherit; }
-#bold { font-size:18px; font-weight:800; }
+#bold,#italic { font-size:18px; font-weight:800; min-width:35px; }
+#italic { font-style:italic; font-family:Georgia,serif; }
+#style-info:not(:empty) { margin:2px 0 8px; }
 .palette { justify-content:space-between; }
 .palette input { height:40px; width:45px; background:white; border:1px solid #c5cde4; border-radius:8px; cursor:pointer; padding:4px; }
 #fit-message:not(:empty) { padding:7px; border-radius:6px; margin-top:8px; }

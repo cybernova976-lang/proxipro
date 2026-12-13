@@ -11,7 +11,7 @@ export function between(a, b) {
     return {x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y)};
 }
 
-function pixels({canvas, viewport}, box) {
+export function pixels({canvas, viewport}, box) {
     const sx = canvas.width / viewport.width, sy = canvas.height / viewport.height;
     const left = Math.floor(box.x * sx), top = Math.floor(box.y * sy);
     const w = Math.max(1, Math.min(canvas.width, Math.ceil((box.x + box.w) * sx)) - left);

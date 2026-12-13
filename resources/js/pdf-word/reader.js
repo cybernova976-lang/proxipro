@@ -74,7 +74,7 @@ export class Reader {
         return count;
     }
 
-    async #draw(i, canvas, preview, editing = false) {
+    async #draw(i, canvas, preview, editing = false, exporting = false) {
         const page = await this.#pdf?.getPage(i + 1);
         this.signal.throwIfAborted();
         const rotation = (this.rotations[i] + (page?.rotate || 0)) % 360;
@@ -86,14 +86,17 @@ export class Reader {
             if (rotation % 180) [width,height] = [height,width];
         }
         if (!(width > 0 && height > 0)) throw new ConversionError('Cette page a des dimensions invalides.');
-        const scale = Math.min(preview ? 1500/Math.max(width,height) : 3600/Math.max(width,height),
-            Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
+        const scale = exporting
+            ? Math.min(300 / 72, 5400 / Math.max(width,height), Math.sqrt(10_000_000 / (width * height)))
+            : Math.min(preview ? 1500/Math.max(width,height) : 3600/Math.max(width,height),
+                Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
         canvas.width = Math.max(1, Math.round(width * scale));
         canvas.height = Math.max(1, Math.round(height * scale));
         const ctx = canvas.getContext('2d', {alpha: false, willReadFrequently: editing});
         if (page) {
             await page.render({
                 canvasContext: ctx, viewport: page.getViewport({ scale, rotation }),
+                transform: exporting ? [canvas.width/(width*scale),0,0,canvas.height/(height*scale),0,0] : null,
                 annotationMode: editing ? 1 : 0, background: '#fff',
             }).promise;
             page.cleanup();
@@ -109,9 +112,9 @@ export class Reader {
         return page?.getViewport({scale: 1, rotation});
     }
 
-    async editPage(i) {
+    async editPage(i, exporting = false) {
         const canvas = document.createElement('canvas');
-        const viewport = await this.#draw(i, canvas, false, true);
+        const viewport = await this.#draw(i, canvas, false, true, exporting);
         canvas.setAttribute('aria-label', 'Page ' + (i + 1) + ' du PDF');
         return {canvas, viewport};
     }
