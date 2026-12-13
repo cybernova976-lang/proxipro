@@ -32,6 +32,8 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('Télécharger le PDF')->assertSee('exemple-scan.pdf')
             ->assertSee('Remplacer ou effacer supprime les pixels du cadre')
             ->assertSee('sans texte sélectionnable')->assertSee('sans réduire la taille')
+            ->assertSee('Aspect scanné')->assertSee('id="texture"', false)
+            ->assertSee('Cliquez sur une autre zone')->assertSee('en brouillon')
             ->assertDontSee('reste récupérable')
             ->assertSee(route('tools.pdf-converter'), false)->assertDontSee('multipart/form-data')
             ->assertDontSee('type="submit"', false)->assertDontSee('method="POST"', false);

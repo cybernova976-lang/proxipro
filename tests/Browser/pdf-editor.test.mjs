@@ -7,6 +7,47 @@ import {prepare, fits, fieldStyle, inkBounds} from '../../resources/js/pdf-edito
 import {between, bounded, lineAt} from '../../resources/js/pdf-editor/scan.js';
 import {decodeLine} from '../../resources/js/pdf-editor/handwriting.js';
 import {analyzePixels, regionAt, rulesIn} from '../../resources/js/pdf-editor/regions.js';
+import {scanProfile, textureMask} from '../../resources/js/pdf-editor/texture.js';
+
+test('Edge statistics distinguish a clean line from a scan and scale in page units', () => {
+    function edges(soft,scale) {
+        return scanProfile({w:180,h:80,sx:scale,sy:scale,light:i=>{
+            const x = i%20, y = Math.floor(i/180)%20;
+            if (y < 3 || y > 16) return 250;
+            if (!soft) return x>=6 && x<=13 ? 40 : 250;
+            return Math.max(40,Math.min(250,40+(Math.abs(x-9.5)-2.5)*55));
+        }});
+    }
+    const sharp = edges(false,4), soft = edges(true,4);
+    assert.equal(sharp.x,0);
+    assert.ok(soft.x > .2 && soft.x > soft.y);
+    assert.equal(edges(true,8).x,soft.x/2);
+    assert.equal(edges(true,1).x,.44);
+    assert.equal(scanProfile({w:125,h:36,sx:3,sy:3,light:()=>240}),null);
+});
+
+test('Scan softening acts locally and repeats exactly at the same coordinates', () => {
+    const profile = {x:.26,y:.17,inkNoise:5,paperNoise:2,sampledColor:'#333333'};
+    const edit = {profile,texture:100,color:'#333333',paper:'#ffffff'};
+    const render = () => {
+        const image = {width:50,height:40,data:new Uint8ClampedArray(50*40*4)};
+        for (let y=8; y<32; y++) for (let x=22; x<28; x++) image.data[4*(y*50+x)+3] = 255;
+        textureMask(image,edit,4,4,174,90);
+        return image.data;
+    };
+    const result = render();
+    assert.deepEqual(result,render());
+    const alpha = x => result[4*(20*50+x)+3];
+    assert.equal(alpha(2),0);
+    assert.ok(alpha(21)>0 && alpha(21)<alpha(22) && alpha(22)<255);
+    assert.ok(alpha(25)>240);
+    edit.texture = 175;
+    assert.notDeepEqual(render(),result);
+});
+
+test('Unfinished text is never included in an exported document', async () => {
+    await assert.rejects(editedPdf(null,1,[{unfinished:true}]),/Brouillon/);
+});
 
 test('Manuscript decoding preserves accents and repeated letters separated by CTC blanks', () => {
     const sequence = [0,1,1,2,2,0,2,3,3,4,0];
@@ -31,6 +72,10 @@ test('Dotted fields, a logo, a photo and a signature touching a banner remain in
     for (let x = 26; x < 90; x += 6) ink(x,180,4,10);
     for (let x = 100; x < 350; x += 3) ink(x,191,1,1);
     for (let x = 130; x < 175; x += 6) ink(x,177,3,12);
+    // A filled field almost touching the label must not swallow the label.
+    for (let x = 24; x < 94; x += 6) ink(x,235,5,9);
+    for (let x = 96; x < 330; x += 3) ink(x,246,1,1);
+    for (let x = 96; x < 244; x += 6) ink(x,231,3,13);
     for (let d = 0; d < 30; d++) ink(120 + d,500 + d,2,1);
     ink(10,530,375,35);
     const {regions, rules} = analyzePixels(data, width, height, 1, {width, height});
@@ -40,6 +85,8 @@ test('Dotted fields, a logo, a photo and a signature touching a banner remain in
     assert.equal(hit(50,112).kind, 'print');
     assert.equal(hit(48,185).kind, 'print');
     assert.equal(hit(150,185).kind, 'handwriting');
+    assert.equal(hit(64,239).kind, 'print');
+    assert.equal(hit(116,239).kind, 'handwriting');
     assert.equal(hit(137,516).kind, 'signature');
     assert.ok(hit(137,516).h < 35);
     assert.equal(hit(180,405), undefined);

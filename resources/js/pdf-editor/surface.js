@@ -16,9 +16,13 @@ const instructions = {
     add: 'Touchez un espace vide pour ajouter du texte sur fond transparent.',
 };
 
-export function attachSurface({current, selected, select, adjust, blocked}) {
+export function attachSurface({current, selected, select, adjust, busy, leaveSelection}) {
     const sheet = document.getElementById('sheet');
     const frame = document.getElementById('frame');
+    const marquee = document.createElement('div');
+    marquee.id = 'marquee';
+    marquee.hidden = true;
+    sheet.append(marquee);
     const info = document.getElementById('instruction');
     const buttons = [...document.querySelectorAll('[data-mode]')];
     let mode = 'line', gesture = null;
@@ -31,7 +35,7 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
         buttons.forEach(el => el.setAttribute('aria-pressed', String(el.dataset.mode === next)));
     }
     buttons.forEach(el => el.addEventListener('click', () => {
-        if (!blocked()) choose(el.dataset.mode);
+        if (leaveSelection()) choose(el.dataset.mode);
     }));
     let target, corner;
     choose(mode);
@@ -53,23 +57,24 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
     sheet.addEventListener('pointerdown', e => {
         if (!e.isPrimary || e.button !== 0 || !current() || e.target.closest('button')) return;
         const editing = frame.contains(e.target) && selected();
-        if (!editing && blocked()) return;
+        if (busy()) return;
         const handle = e.target.dataset.handle;
-        gesture = {start: point(e), initial: editing && {...editing}, handle, id: e.pointerId,
+        gesture = {start: point(e), initial: editing && {...editing}, handle, id: e.pointerId, x:e.clientX, y:e.clientY,
             draggable: editing || e.pointerType !== 'touch' || sheet.classList.contains('draw')};
         sheet.setPointerCapture(e.pointerId);
     });
 
     sheet.addEventListener('pointermove', e => {
         if (gesture?.id !== e.pointerId || !gesture.draggable) return;
+        if (!gesture.box && Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y) < 3) return;
         const {start, initial: box, handle} = gesture;
         const p = point(e), dx = p.x - start.x, dy = p.y - start.y;
         const {viewport} = current();
         if (!box) {
             if (Math.abs(dx) < 3 || Math.abs(dy) < 2) return;
             gesture.box = bounded(between(start, p), viewport);
-            position(frame, gesture.box, viewport);
-            frame.hidden = false;
+            position(marquee, gesture.box, viewport);
+            marquee.hidden = false;
         } else {
             const change = handle ? between(p, {
                 x: box.x + (handle.includes('w') ? box.w : 0),
@@ -82,7 +87,7 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
     function abort() {
         if (!gesture) return;
         if (gesture.initial) position(frame, gesture.initial, current().viewport);
-        else frame.hidden = true;
+        marquee.hidden = true;
         gesture = null;
     }
     sheet.addEventListener('pointercancel', abort);
@@ -94,7 +99,8 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
         if (!selection && (mode === 'line' || mode === 'handwriting')) {
             selection = lineAt(current(), start);
             if (!selection) {
-                info.textContent = 'Aucune ligne trouvée ici. Encadrez le texte ou choisissez « Ajouter » pour écrire.';
+                if (selected()) leaveSelection();
+                else info.textContent = 'Aucune ligne trouvée ici. Encadrez le texte ou choisissez « Ajouter » pour écrire.';
                 return;
             }
         }
@@ -109,7 +115,8 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
         let kind = detected?.kind || 'print';
         if (mode === 'handwriting') kind = 'handwriting';
         if (mode === 'graphic' && !['logo','signature'].includes(kind)) kind = 'image';
-        if (sheet.classList.contains('draw')) choose('line');
+        if (!leaveSelection()) return;
+        choose('line');
         select(selection, cover, null, kind);
     }
 
@@ -117,8 +124,11 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
         if (gesture?.id !== e.pointerId) return;
         const {initial, start, box, handle} = gesture;
         gesture = null;
+        marquee.hidden = true;
         if (initial) {
             if (box) adjust(box, !handle);
+            else if (handle && (start.x < initial.x || start.x > initial.x+initial.w ||
+                start.y < initial.y || start.y > initial.y+initial.h)) activate(start);
             return;
         }
         activate(start, box);
@@ -154,7 +164,7 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
                 aim();
                 cursor.scrollIntoView({block:'nearest', inline:'nearest'});
             }
-        } else if (e.key === 'Enter' && !blocked()) {
+        } else if (e.key === 'Enter' && !busy()) {
             e.preventDefault();
             if (mode === 'region' && !corner) {
                 corner = {...target};

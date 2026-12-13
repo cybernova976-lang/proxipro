@@ -33,7 +33,11 @@
         </section>
         <section class="faq">
             <h2>Comment modifier mon scan ?</h2>
-            <p>Ouvrez votre PDF et touchez une zone détectée. Vérifiez l’aperçu, choisissez « Appliquer » puis téléchargez la copie modifiée.</p>
+            <p>Ouvrez votre PDF, touchez une zone et vérifiez l’aperçu. Passez directement à la zone suivante ou choisissez « Appliquer ». Une correction valide est conservée à chaque changement de zone. Vous pouvez revenir en arrière avec la flèche d’annulation.</p>
+            <details>
+                <summary>Comment retrouver l’aspect du scan ?</summary>
+                <p>Le réglage « Auto » mesure les contours des lettres et le grain du papier près du texte. Ajustez le curseur « Aspect scanné » pour obtenir un texte plus net ou plus doux. Seule la correction est traitée.</p>
+            </details>
             <details>
                 <summary>Comment corriger une écriture manuscrite ?</summary>
                 <p>Choisissez « Manuscrit » et encadrez une ligne à la fois. Vérifiez la transcription, surtout les noms, accents et chiffres. Vous pouvez aussi écrire à main levée avec « Dessiner ».</p>
@@ -176,6 +180,15 @@
                         <button id="italic" aria-label="Italique" aria-pressed="false" title="Italique">I</button>
                     </div>
                     <small id="style-info" role="status"></small>
+                    <div id="scan-look">
+                        <div class="scan-heading">
+                            <label for="texture">Aspect scanné</label>
+                            <output for="texture" id="texture-value">Auto</output>
+                            <button type="button" class="text-button" id="texture-auto" aria-label="Rétablir l’aspect automatique" title="Rétablir l’aspect automatique">↺ Auto</button>
+                        </div>
+                        <input id="texture" type="range" min="0" max="200" value="100" step="5">
+                        <div class="range-ends" aria-hidden="true"><span>Net</span><span>Plus doux</span></div>
+                    </div>
                     <div class="palette">
                         <label id="ink-control">Encre <input id="ink" type="color"></label>
                         <label id="paper-control">Fond <input id="paper" type="color"></label>
@@ -187,7 +200,7 @@
                         <button id="apply" class="primary">Appliquer</button>
                     </div>
                     <button id="remove" class="text-button" hidden>Retirer cette correction</button>
-                    <small class="adjust">Déplacez le cadre ou tirez ses coins pour ajuster la zone.</small>
+                    <small class="adjust">Cliquez sur une autre zone pour continuer. Les corrections valides sont appliquées, les textes incomplets restent en brouillon.</small>
                 </div>
                 <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques. Vérifiez les zones sensibles avant tout partage.</small>
             </aside>

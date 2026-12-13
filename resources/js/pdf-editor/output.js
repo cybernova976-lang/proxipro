@@ -1,5 +1,6 @@
 import {PDFDocument, degrees, drawImage} from 'pdf-lib';
 import {cssFont} from './typography.js';
+import {paperTexture, textureMask} from './texture.js';
 
 // Replace every intersecting pixel, including fractional edges. Never sample
 // the previous ink to reconstruct a rule crossing the correction.
@@ -7,7 +8,9 @@ function erase(ctx, box, sx, sy) {
     const x = Math.floor(box.x * sx), y = Math.floor(box.y * sy);
     ctx.save();
     ctx.fillStyle = box.paper;
-    ctx.fillRect(x, y, Math.ceil((box.x + box.w) * sx) - x, Math.ceil((box.y + box.h) * sy) - y);
+    const w = Math.ceil((box.x + box.w) * sx) - x, h = Math.ceil((box.y + box.h) * sy) - y;
+    ctx.fillRect(x, y, w, h);
+    paperTexture(ctx, box, x, y, w, h);
     ctx.scale(sx, sy);
     ctx.beginPath();
     ctx.rect(box.x, box.y, box.w, box.h);
@@ -29,8 +32,58 @@ function erase(ctx, box, sx, sy) {
     ctx.restore();
 }
 
+function lettering(ctx, edit) {
+    const {size, lines, baseline, start} = edit.layout;
+    ctx.translate(start, baseline);
+    ctx.scale(size / 100, size / 100);
+    ctx.font = cssFont(edit, 100);
+    ctx.fillStyle = edit.color;
+    if (edit.anchor?.spread) {
+        ctx.strokeStyle = edit.color;
+        // Compensate for small losses of fine strokes without changing the
+        // saved style, even if a correction is opened repeatedly.
+        const extra = edit.profile && edit.anchor.spread < .9
+            ? Math.min(1,edit.texture/100)*Math.min(.22,edit.profile.x) : 0;
+        ctx.lineWidth = edit.anchor.spread + extra;
+        ctx.lineJoin = 'round';
+        lines.forEach((line, i) => ctx.strokeText(line, 0, i * 118));
+    }
+    lines.forEach((line, i) => ctx.fillText(line, 0, i * 118));
+}
+
+function raster(frame, sx, sy) {
+    const x = Math.floor(frame.x*sx), y = Math.floor(frame.y*sy);
+    return {x, y, w:Math.ceil((frame.x+frame.w)*sx)-x, h:Math.ceil((frame.y+frame.h)*sy)-y};
+}
+
+function scannedText(ctx, edit, sx, sy) {
+    const {x,y,w,h} = raster(edit.layout.frame, sx, sy);
+    const layer = document.createElement('canvas');
+    // Work in strips on large selections. Overlap covers the widest filter
+    // radius so the strip boundaries never appear in the export.
+    const step = Math.max(1, Math.floor(800000 / w));
+    for (let row = 0; row < h; row += step) {
+        const from = Math.max(0, row-15), count = Math.min(step, h-row);
+        layer.width = w;
+        layer.height = Math.min(h, row+count+15)-from;
+        const ink = layer.getContext('2d', {willReadFrequently:true});
+        ink.translate(-x, -y-from);
+        ink.scale(sx,sy);
+        lettering(ink,edit);
+        const image = ink.getImageData(0,0,w,layer.height);
+        textureMask(image,edit,sx,sy,x,y+from);
+        ink.putImageData(image,0,0);
+        ctx.drawImage(layer,0,row-from,w,count,x,y+row,w,count);
+    }
+    layer.width = layer.height = 0;
+}
+
 function draw(ctx, edit, sx, sy) {
     if (edit.cover && !edit.source) erase(ctx, edit, sx, sy);
+    if (edit.text && edit.profile && edit.texture) {
+        scannedText(ctx,edit,sx,sy);
+        return;
+    }
     ctx.save();
     ctx.scale(sx, sy);
     if (edit.graphic) {
@@ -39,27 +92,22 @@ function draw(ctx, edit, sx, sy) {
         const w = width * ratio, h = height * ratio;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(edit.graphic, edit.x + (edit.w - w) / 2, edit.y + (edit.h - h) / 2, w, h);
-    } else if (edit.text) {
-        const {size, lines, baseline, start} = edit.layout;
-        // Set the font at a large, stable size so preview and PDF don't round
-        // small point sizes differently or apply browser minimum font sizes.
-        ctx.translate(start, baseline);
-        ctx.scale(size / 100, size / 100);
-        ctx.font = cssFont(edit, 100);
-        ctx.fillStyle = edit.color;
-        if (edit.anchor?.spread) {
-            ctx.strokeStyle = edit.color;
-            ctx.lineWidth = edit.anchor.spread;
-            ctx.lineJoin = 'round';
-            lines.forEach((line, i) => ctx.strokeText(line, 0, i * 118));
-        }
-        lines.forEach((line, i) => ctx.fillText(line, 0, i * 118));
-    }
+    } else if (edit.text) lettering(ctx,edit);
     ctx.restore();
 }
 
 export function paint(canvas, edit) {
     const frame = edit.layout?.frame || edit;
+    if (edit.text && edit.profile) {
+        const {sx,sy} = edit.profile;
+        const {x,y,w,h} = raster(frame,sx,sy);
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.translate(-x,-y);
+        draw(ctx,edit,sx,sy);
+        return;
+    }
     const scale = Math.min(6, 4096 / frame.w, 4096 / frame.h, Math.sqrt(4000000 / (frame.w * frame.h)));
     canvas.width = Math.max(1, Math.round(frame.w * scale));
     canvas.height = Math.max(1, Math.round(frame.h * scale));
@@ -102,6 +150,7 @@ async function imageStream(doc, canvas, ctx) {
 // page can reference another page's scan, text layer, attachments or history.
 // PDF.js already applies rotation, crop offsets and UserUnit to the viewport.
 export async function editedPdf(reader, count, edits, progress = () => {}) {
+    if (edits.some(edit => edit.unfinished)) throw new Error('Brouillon à compléter.');
     const doc = await PDFDocument.create();
     for (let i = 0; i < count; i++) {
         progress(i + 1, count);

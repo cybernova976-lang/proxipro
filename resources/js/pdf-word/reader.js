@@ -74,7 +74,7 @@ export class Reader {
         return count;
     }
 
-    async #draw(i, canvas, preview, editing = false, exporting = false) {
+    async #draw(i, canvas, preview, editing = false) {
         const page = await this.#pdf?.getPage(i + 1);
         this.signal.throwIfAborted();
         const rotation = (this.rotations[i] + (page?.rotate || 0)) % 360;
@@ -86,7 +86,9 @@ export class Reader {
             if (rotation % 180) [width,height] = [height,width];
         }
         if (!(width > 0 && height > 0)) throw new ConversionError('Cette page a des dimensions invalides.');
-        const scale = exporting
+        // Measure scan edges at export resolution to avoid adding a second
+        // resize blur to the preview and to the estimated letter profile.
+        const scale = editing
             ? Math.min(300 / 72, 5400 / Math.max(width,height), Math.sqrt(10_000_000 / (width * height)))
             : Math.min(preview ? 1500/Math.max(width,height) : 3600/Math.max(width,height),
                 Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
@@ -96,7 +98,7 @@ export class Reader {
         if (page) {
             await page.render({
                 canvasContext: ctx, viewport: page.getViewport({ scale, rotation }),
-                transform: exporting ? [canvas.width/(width*scale),0,0,canvas.height/(height*scale),0,0] : null,
+                transform: editing ? [canvas.width/(width*scale),0,0,canvas.height/(height*scale),0,0] : null,
                 annotationMode: editing ? 1 : 0, background: '#fff',
             }).promise;
             page.cleanup();
@@ -114,8 +116,8 @@ export class Reader {
 
     async editPage(i, exporting = false) {
         const canvas = document.createElement('canvas');
-        const viewport = await this.#draw(i, canvas, false, true, exporting);
-        canvas.setAttribute('aria-label', 'Page ' + (i + 1) + ' du PDF');
+        const viewport = await this.#draw(i, canvas, false, true);
+        if (!exporting) canvas.setAttribute('aria-label', 'Page ' + (i + 1) + ' du PDF');
         return {canvas, viewport};
     }
 

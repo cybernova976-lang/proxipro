@@ -119,6 +119,15 @@ function onRule(box, rules) {
         line.start < box.x + box.w / 2 && line.end > box.x + box.w / 2 && Math.abs(line.pos - bottom(box)) < 5);
 }
 
+// A dotted field may start directly after a colon. An accent or a pen
+// stroke touching the dots shouldn't join the printed label to the entry.
+function acrossField(row, part, rules) {
+    return rules.some(line => !line.vertical && line.dotted &&
+        row.x < line.start-3 && right(row) <= line.start+1 &&
+        part.x + part.w/2 >= line.start && part.x < line.end &&
+        Math.abs(bottom(row)-line.pos) < 5 && Math.abs(centerY(part)-line.pos) < 12);
+}
+
 function groupLines(parts, rules, scale, viewport) {
     const graphics = [], letters = [];
     for (const part of parts.sort((a,b) => b.h - a.h)) {
@@ -154,6 +163,7 @@ function groupLines(parts, rules, scale, viewport) {
             const dy = Math.abs(centerY(row) - centerY(part));
             const tolerance = Math.max(row.h, part.h) * .55 + (small || row.h < 3 ? 1.6 : 0);
             if (dy > tolerance || dy + Math.max(0,gap) >= distance) continue;
+            if (acrossField(row, part, rules)) continue;
             if (row.h > 4 && part.h > 4 && gap > 2 && onRule(row, rules) !== onRule(part, rules)) continue;
             best = row;
             distance = dy + Math.max(0,gap);
@@ -185,12 +195,17 @@ export function analyzePixels(data, width, height, scale, viewport) {
     const mask = new Uint8Array(width * height);
     for (let i = 0; i < mask.length; i++) {
         const p = i * 4;
-        mask[i] = data[p] * .3 + data[p+1] * .6 + data[p+2] * .1 < 177 ? 1 : 0;
+        // Thin ruling dots become lighter than neighbouring letters during
+        // downsampling. Use them to find the start of a field, but don't
+        // leave faint paper noise in the connected components.
+        const value = data[p] * .3 + data[p+1] * .6 + data[p+2] * .1;
+        mask[i] = value < 177 ? 1 : value < 196 ? 2 : 0;
     }
     const rules = [
         ...separateRules(mask, width, height, scale, false),
         ...separateRules(mask, width, height, scale, true),
     ];
+    for (let i = 0; i < mask.length; i++) if (mask[i] === 2) mask[i] = 0;
     // Break the contact between a pen stroke and a solid footer or banner.
     let previous = 0;
     for (let y = 0; y < height; y++) {
