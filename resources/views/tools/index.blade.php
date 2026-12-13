@@ -10,7 +10,7 @@
         <div>
             <p class="category">Documents et PDF</p>
             <h2>Modifier un PDF scanné</h2>
-            <p>Corrigez une ligne ou remplissez un formulaire directement sur le scan. Téléchargez une copie PDF qui garde la mise en page d’origine.</p>
+            <p>Corrigez du texte imprimé ou manuscrit et remplacez un logo, une photo ou une signature en conservant la mise en page du scan.</p>
             <a class="primary" href="{{ route('tools.pdf-editor') }}">Modifier mon PDF <span aria-hidden="true">→</span></a>
             <small>Gratuit · Sans inscription · Sur votre appareil</small>
         </div>

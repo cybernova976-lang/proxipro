@@ -1,6 +1,6 @@
 @extends('tools.layout')
 @section('title', 'Modifier un PDF scanné en ligne gratuitement | Prokejem Outils')
-@section('description', 'Corrigez du texte sur un PDF scanné, ajoutez des informations à un formulaire et enregistrez une copie en PDF. Traitement sur votre appareil, sans inscription.')
+@section('description', 'Modifiez le texte imprimé ou manuscrit, les logos, les photos et les signatures de vos PDF scannés. Traitement sur votre appareil, sans inscription.')
 @section('crumb', 'Modifier un PDF')
 @push('head')
     <link rel="stylesheet" href="{{ asset('css/pdf-editor.css') }}?v={{ filemtime(public_path('css/pdf-editor.css')) }}">
@@ -10,7 +10,7 @@
     <div id="intro-editor">
         <div class="intro">
             <h1>Modifier un <span>PDF scanné</span></h1>
-            <p>Corrigez un passage ou remplissez un formulaire sur la page d’origine. Gardez les images, les tableaux et la mise en page de votre scan.</p>
+            <p>Corrigez du texte imprimé ou manuscrit, remplacez un logo ou ajoutez votre signature directement sur la page d’origine.</p>
         </div>
         <section class="card converter" aria-label="Ouvrir un PDF">
             <noscript>Activez JavaScript pour ouvrir le PDF sur votre appareil.</noscript>
@@ -33,14 +33,22 @@
         </section>
         <section class="faq">
             <h2>Comment modifier mon scan ?</h2>
-            <p>Cliquez sur une ligne ou encadrez quelques mots. Vérifiez le texte proposé, tapez votre correction et choisissez « Appliquer ». Téléchargez ensuite votre copie PDF.</p>
+            <p>Ouvrez votre PDF et touchez une zone détectée. Vérifiez l’aperçu, choisissez « Appliquer » puis téléchargez la copie modifiée.</p>
+            <details>
+                <summary>Comment corriger une écriture manuscrite ?</summary>
+                <p>Choisissez « Manuscrit » et encadrez une ligne à la fois. Vérifiez la transcription, surtout les noms, accents et chiffres. Vous pouvez aussi écrire à main levée avec « Dessiner ».</p>
+            </details>
+            <details>
+                <summary>Comment remplacer un logo, une photo ou une signature ?</summary>
+                <p>Touchez l’élément ou encadrez-le avec « Image ». Importez un fichier PNG ou JPEG, ou dessinez votre propre signature. Une signature scannée est une image.</p>
+            </details>
             <details>
                 <summary>Que devient le contenu d’origine ?</summary>
                 <p>Seule la zone choisie est recouverte. Les pixels d’origine restent dans le fichier et peuvent être récupérés. N’utilisez pas cet outil pour dissimuler des données confidentielles. Une modification peut invalider une signature numérique.</p>
             </details>
             <details>
                 <summary>Que faire si la reconnaissance se trompe ?</summary>
-                <p>Vous pouvez saisir directement votre texte et ajuster son apparence. Un fond uni donne le meilleur résultat. L’outil ne reconstitue pas les motifs ou les traits recouverts par la sélection.</p>
+                <p>Vous pouvez saisir directement votre texte et ajuster son apparence. Un fond uni donne le meilleur résultat. Les pointillés et traits détectés peuvent être conservés.</p>
             </details>
             <details>
                 <summary>Je veux remplir une case vide</summary>
@@ -71,8 +79,14 @@
                     <button id="region" data-mode="region" aria-pressed="false" title="Délimiter une zone précise">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="4 4"/></svg>Encadrer
                     </button>
+                    <button id="handwriting" data-mode="handwriting" aria-pressed="false" title="Lire une ligne manuscrite">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2-6 10-9 4 4-10 9-6 2Zm10-13 4 4M3 21q4-3 7-1t6-1q2-2 5 0"/></svg>Manuscrit
+                    </button>
+                    <button id="graphic" data-mode="graphic" aria-pressed="false" title="Logo, photo ou signature">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-4 3 2 4-5 5 6"/></svg>Image
+                    </button>
                     <button id="add" data-mode="add" aria-pressed="false" title="Écrire sur un fond transparent">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h14v3M10 4v16m-3 0h6M19 11v6m-3-3h6"/></svg>Ajouter
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>Ajouter
                     </button>
                 </div>
                 <div class="view-controls">
@@ -83,8 +97,10 @@
                 <div id="scroll" tabindex="0" role="region" aria-label="Page du PDF">
                     <div id="sheet" tabindex="0" role="group" aria-label="Sélection dans le PDF. Utilisez les flèches pour viser, puis Entrée.">
                         <div id="page-image"></div>
+                        <div id="regions" aria-hidden="true"></div>
                         <span id="cursor" aria-hidden="true"></span>
                         <div id="patches"></div>
+                        <canvas id="source-mask" hidden></canvas>
                         <div id="frame" hidden>
                             <canvas id="draft" hidden></canvas>
                             <span data-handle="nw"></span><span data-handle="ne"></span>
@@ -95,37 +111,66 @@
             </div>
             <aside class="card inspector" aria-label="Réglages et corrections">
                 <div id="idle">
+                    <div class="detected">
+                        <div class="zone-heading">
+                            <h2>Sur cette page</h2>
+                            <button id="toggle-regions" aria-pressed="false" class="text-button">Voir les zones</button>
+                        </div>
+                        <div id="breakdown"></div>
+                        <p id="zone-help">Touchez une zone pour la modifier. Le type proposé peut être corrigé.</p>
+                    </div>
                     <h2>Mes modifications</h2>
                     <div id="history"></div>
-                    <div id="guide">
-                        <p><strong>1.</strong> Touchez le texte à corriger.</p>
-                        <p><strong>2.</strong> Vérifiez votre correction sur la page.</p>
-                        <p><strong>3.</strong> Appliquez-la et téléchargez le PDF.</p>
-                    </div>
+                    <p id="guide">Vos modifications apparaîtront ici.</p>
                 </div>
                 <div id="settings" hidden>
                     <h2 id="editing">Modifier le texte</h2>
+                    <label class="type-label" for="kind">Type de zone</label>
+                    <select id="kind">
+                        <option value="print">Texte imprimé</option>
+                        <option value="handwriting">Texte manuscrit</option>
+                        <option value="logo">Logo</option>
+                        <option value="signature">Signature</option>
+                        <option value="image">Photo ou image</option>
+                    </select>
                     <div class="comparison">
                         <small>Original</small><div id="original"></div>
                         <div id="after" hidden><small>Aperçu de la correction</small><canvas id="proof"></canvas></div>
                     </div>
-                    <label for="text">Votre texte</label>
-                    <textarea id="text" rows="2" maxlength="3000" spellcheck="true" placeholder="Saisissez votre texte ici"></textarea>
+                    <div id="text-entry">
+                        <label for="text">Votre texte</label>
+                        <textarea id="text" rows="2" maxlength="3000" spellcheck="true" placeholder="Saisissez votre texte ici"></textarea>
+                    </div>
                     <small id="recognition" role="status"></small>
-                    <label class="erase"><input id="erase" type="checkbox"> Effacer le texte de la zone</label>
-                    <div class="style-row">
+                    <div id="readings"></div>
+                    <div id="artwork" hidden>
+                        <input id="picture-file" type="file" accept="image/png,image/jpeg" hidden>
+                        <button id="picture" class="secondary">Importer une image</button>
+                        <button id="move" class="secondary">Déplacer ou redimensionner</button>
+                        <small>PNG ou JPEG · 10 Mo maximum</small>
+                    </div>
+                    <button id="draw" class="secondary" hidden>Dessiner</button>
+                    <div id="pen" hidden>
+                        <span>Votre tracé</span>
+                        <canvas id="drawing" width="900" height="350" aria-label="Dessinez ici avec le doigt, le stylet ou la souris"></canvas>
+                        <button class="text-button" id="clear-drawing">Recommencer</button>
+                    </div>
+                    <label class="erase"><input id="erase" type="checkbox"> Effacer la zone</label>
+                    <div class="style-row" id="typography">
                         <select id="family" aria-label="Police">
                             <option value="sans">Arial</option>
                             <option value="serif">Times</option>
                             <option value="mono">Courier</option>
+                            <option value="script">Cursive</option>
                         </select>
                         <input id="size" aria-label="Taille en points" title="Taille en points" type="number" step="0.5" min="3" max="144">
                         <button id="bold" aria-label="Gras" aria-pressed="false" title="Gras">G</button>
                     </div>
                     <div class="palette">
-                        <label>Texte <input id="ink" type="color"></label>
+                        <label id="ink-control">Encre <input id="ink" type="color"></label>
                         <label id="paper-control">Fond <input id="paper" type="color"></label>
                     </div>
+                    <label class="erase" hidden><input id="keep-lines" type="checkbox" checked> Conserver les traits détectés</label>
                     <small id="fit-message" role="status"></small>
                     <div class="decisions">
                         <button id="cancel" class="secondary">Annuler</button>

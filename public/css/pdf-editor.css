@@ -16,10 +16,10 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
 #feedback.error,#fit-message { background:#fff3dc; color:#944608; }
 .desk { display:grid; grid-template-columns:minmax(0,1fr) 325px; gap:20px; align-items:start; }
 .worktop { display:grid; grid-template-columns:1fr auto; min-width:0; overflow:hidden; border-radius:16px; }
-.toolbar { padding:10px 0 0 14px; gap:2px; }
+.toolbar { padding:10px 0 0 12px; gap:2px; }
 .toolbar button {
     display:inline-flex; justify-content:center; align-items:center; gap:6px; border-radius:10px;
-    min-height:44px; padding:6px 12px; font-size:14px; color:var(--text);
+    min-height:44px; padding:6px 9px; font-size:14px; color:var(--text);
 }
 .toolbar svg { width:18px; height:18px; stroke:currentColor; stroke-width:1.9; stroke-linejoin:round; stroke-linecap:round; fill:none; }
 #editor button[aria-pressed=true] { color:var(--dark); background:var(--tint); box-shadow:inset 0 0 0 1px #ccd1ff; }
@@ -38,6 +38,18 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
 #cursor { display:none; position:absolute; z-index:1; pointer-events:none; width:15px; height:15px; transform:translate(-50%,-50%); border:2px solid var(--accent); border-radius:50%; background:#4f46e536; }
 #sheet:focus-visible #cursor { display:block; }
 #page-image canvas { display:block; width:100%; height:auto; }
+#regions span,#breakdown button { --marker:#5446ce; }
+#regions [data-kind=handwriting],#breakdown [data-kind=handwriting] { --marker:#087b69; }
+#regions [data-kind=signature],#breakdown [data-kind=signature] { --marker:#ad5512; }
+#regions [data-kind=logo],#breakdown [data-kind=logo] { --marker:#a63880; }
+#regions [data-kind=image],#breakdown [data-kind=image] { --marker:#12619e; }
+#regions span { position:absolute; cursor:pointer; }
+#regions.visible span,#regions span:hover {
+    outline:1px solid var(--marker); border-radius:2px;
+    background:color-mix(in srgb,var(--marker) 5%,transparent);
+}
+#regions span:hover { outline-width:2px; background:color-mix(in srgb,var(--marker) 11%,transparent); }
+#source-mask,#patches > canvas { position:absolute; pointer-events:none; }
 #patches > button,#frame { position:absolute; margin:0; padding:0; background:transparent !important; }
 #patches > button:hover,#patches > button:focus-visible { outline:2px dashed var(--accent); }
 #patches canvas,#frame canvas { display:block; width:100%; height:100%; pointer-events:none; }
@@ -53,9 +65,26 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
 .inspector { border-radius:16px; padding:18px; min-width:0; }
 .inspector h2 { font-size:19px; }
 .inspector small { font-size:13px; line-height:1.42; }
-#guide { margin:14px 0; font-size:15px; }
-#guide p { margin:12px 0; }
-#guide strong { color:var(--accent); margin-right:4px; }
+.detected { border-bottom:1px solid var(--edge); padding-bottom:16px; margin-bottom:16px; }
+.zone-heading { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; }
+#toggle-regions { font-size:14px; min-height:36px; border-radius:7px; padding:4px 7px; }
+#breakdown { display:grid; gap:4px; margin:10px 0; }
+#breakdown button { display:flex; align-items:center; gap:10px; text-align:left; color:var(--ink);
+    padding:7px 8px; border-radius:8px; font-size:14px; font-weight:550; }
+#breakdown button::before { content:""; background:var(--marker); border-radius:50%; width:9px; height:9px; }
+#breakdown span { margin-left:auto; background:#f1f3fa; border-radius:6px; font-variant-numeric:tabular-nums; min-width:30px; text-align:center; }
+#guide,#zone-help { margin-top:8px; font-size:14px; color:var(--muted); }
+.type-label { display:block; margin:10px 0 4px; }
+#artwork,#pen { display:grid; gap:7px; margin:8px 0; }
+#readings:not(:empty) { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0; font-size:13px; }
+#readings button { padding:6px 9px; background:#f2f4ff; border:1px solid #d5daf8; border-radius:8px;
+    text-align:left; overflow-wrap:anywhere; min-width:0; max-width:100%; }
+#artwork .secondary,#draw { padding:8px; width:100%; font-size:14px; }
+#draw { margin:6px 0; }
+#drawing { width:100%; display:block; border:1px dashed #8c9bbb; border-radius:9px; cursor:crosshair; touch-action:none;
+    background:linear-gradient(transparent 78%,#e0e6f4 78%,#e0e6f4 79%,transparent 79%); }
+#pen span { font-size:14px; font-weight:600; }
+#clear-drawing { min-height:34px; padding:3px; justify-self:start; }
 .caution { margin-top:16px; padding-top:14px; border-top:1px solid var(--edge); }
 #history { max-height:47vh; overflow-y:auto; }
 #history button { padding:10px 4px; text-align:left; font-size:15px; border-bottom:1px solid var(--edge);
@@ -78,7 +107,7 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
 .decisions button { flex:1; min-height:46px; padding:10px; }
 .adjust { margin-top:10px; }
 #remove { color:#b3203a; }
-@media (max-width:1060px) {
+@media (max-width:1240px) {
     .worktop { grid-template-columns:minmax(0,1fr); }
     .toolbar { padding:8px 8px 0; justify-content:center; }
     .toolbar button { flex:1; }
@@ -95,7 +124,10 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
     #scroll { max-height:66dvh; padding:10px; }
     #instruction { padding:4px 12px 9px; font-size:13px; }
     #download { font-size:14px; padding:10px; gap:6px; }
-    .toolbar button { padding:6px 3px; gap:4px; font-size:13px; }
+    .toolbar { padding:6px 4px 0; }
+    .toolbar button { flex-direction:column; padding:6px 2px; gap:3px; font-size:clamp(11px,3vw,13px); }
+    #breakdown { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }
+    #breakdown button { padding:7px 4px; gap:6px; font-size:13px; }
     .inspector { padding:14px; }
     .comparison { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:6px; }
     #after { display:contents; }
@@ -105,7 +137,7 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
     .decisions { padding:2px 0; }
 }
 @media (max-width:360px) {
-    .toolbar svg { display:none; }
+    .toolbar button { font-size:10px; padding-inline:0; }
     .edit-history { gap:4px; }
     #download svg { display:none; }
 }

@@ -1,4 +1,5 @@
 import {between, bounded, lineAt} from './scan.js';
+import {regionAt} from './regions.js';
 
 export function position(el, box, viewport) {
     Object.assign(el.style, {
@@ -8,8 +9,10 @@ export function position(el, box, viewport) {
 }
 
 const instructions = {
-    line: 'Cliquez sur une ligne pour la modifier. Pour quelques mots, utilisez « Encadrer ».',
+    line: 'Touchez un texte, une image ou une signature. Pour viser plus précisément, choisissez « Encadrer ».',
     region: 'Tracez un cadre autour du texte à remplacer, en évitant les traits et les images.',
+    handwriting: 'Touchez un mot manuscrit ou encadrez une seule ligne à lire.',
+    graphic: 'Touchez un logo, une photo ou une signature, ou tracez un cadre autour de l’image.',
     add: 'Touchez un espace vide pour ajouter du texte sur fond transparent.',
 };
 
@@ -23,12 +26,14 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
     function choose(next) {
         mode = next;
         info.textContent = instructions[next];
-        sheet.classList.toggle('draw', next === 'region');
+        corner = null;
+        sheet.classList.toggle('draw', ['region','handwriting','graphic'].includes(next));
         buttons.forEach(el => el.setAttribute('aria-pressed', String(el.dataset.mode === next)));
     }
     buttons.forEach(el => el.addEventListener('click', () => {
         if (!blocked()) choose(el.dataset.mode);
     }));
+    let target, corner;
     choose(mode);
     function point(e) {
         const {width, height} = current().viewport;
@@ -51,7 +56,7 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
         if (!editing && blocked()) return;
         const handle = e.target.dataset.handle;
         gesture = {start: point(e), initial: editing && {...editing}, handle, id: e.pointerId,
-            draggable: editing || e.pointerType !== 'touch' || mode === 'region'};
+            draggable: editing || e.pointerType !== 'touch' || sheet.classList.contains('draw')};
         sheet.setPointerCapture(e.pointerId);
     });
 
@@ -84,15 +89,16 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
     sheet.addEventListener('lostpointercapture', abort);
     function activate(start, box) {
         const {viewport} = current();
-        let selection = box;
-        if (!selection && mode === 'line') {
+        const detected = !box && mode !== 'add' && mode !== 'region' && regionAt(current().regions, start);
+        let selection = box || detected;
+        if (!selection && (mode === 'line' || mode === 'handwriting')) {
             selection = lineAt(current(), start);
             if (!selection) {
                 info.textContent = 'Aucune ligne trouvée ici. Encadrez le texte ou choisissez « Ajouter » pour écrire.';
                 return;
             }
         }
-        if (!selection && mode === 'region') {
+        if (!selection && (mode === 'region' || mode === 'graphic')) {
             info.textContent = 'Maintenez le doigt ou la souris et faites glisser pour tracer le cadre.';
             return;
         }
@@ -100,8 +106,11 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
             selection = bounded({x:start.x, y:start.y - 9, w:Math.min(190, Math.max(36, viewport.width - start.x)), h:18}, viewport);
         }
         const cover = mode !== 'add';
-        if (mode === 'region') choose('line');
-        select(selection, cover);
+        let kind = detected?.kind || 'print';
+        if (mode === 'handwriting') kind = 'handwriting';
+        if (mode === 'graphic' && !['logo','signature'].includes(kind)) kind = 'image';
+        if (sheet.classList.contains('draw')) choose('line');
+        select(selection, cover, null, kind);
     }
 
     sheet.addEventListener('pointerup', e => {
@@ -116,7 +125,6 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
     });
 
     const cursor = document.getElementById('cursor');
-    let target, corner;
     function aim() {
         if (!current()) return;
         const {width, height} = current().viewport;
@@ -157,5 +165,5 @@ export function attachSurface({current, selected, select, adjust, blocked}) {
             }
         }
     });
-    return () => { abort(); choose('line'); };
+    return () => { abort(); target = null; choose('line'); };
 }

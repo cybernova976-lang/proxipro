@@ -6,6 +6,7 @@
 *.md diff=markdown
 *.php diff=php
 /public/exemples/*.pdf binary
+*.onnx binary
 
 /.github export-ignore
 CHANGELOG.md export-ignore

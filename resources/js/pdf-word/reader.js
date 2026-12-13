@@ -117,11 +117,12 @@ export class Reader {
     }
 
     // The editor never replaces a page with the OCR result. Read only a user-selected crop.
-    async suggest(crop, multiline) {
+    async suggest(crop, multiline, singleCharacter = false) {
         this.#progress = () => {};
         const worker = await this.#ocr('fra');
         this.signal.throwIfAborted();
-        const result = await worker.recognize(crop, {tessedit_pageseg_mode: multiline ? '6' : '7'}, {text: true});
+        const mode = singleCharacter && !multiline ? '10' : multiline ? '6' : '7';
+        const result = await worker.recognize(crop, {tessedit_pageseg_mode: mode}, {text: true});
         this.signal.throwIfAborted();
         return result.data.text.trim();
     }

@@ -1,11 +1,16 @@
 import {Reader, ConversionError} from '../pdf-word/reader.js';
 import {initializeFonts, prepare, paint, editedPdf} from './output.js';
-import {sample, crop} from './scan.js';
+import {sample, crop, handwritingCrop} from './scan.js';
 import {attachSurface, position} from './surface.js';
+import {analyzePage, rulesIn} from './regions.js';
+import {labels, showRegions} from './markers.js';
+import {picture, attachPen} from './artwork.js';
+import {HandwritingReader} from './handwriting.js';
 
 const $ = id => document.getElementById(id);
 const viewports = new Map();
 const measure = document.createElement('canvas').getContext('2d');
+const handwriting = new HandwritingReader();
 const history = [], redo = [];
 let reader, file, count, page, index, zoom, busy = false, selection;
 let edits = [], saved = edits, queue = Promise.resolve();
@@ -22,7 +27,7 @@ function message(text = '', error = false) {
 function blocked() {
     if (busy) return true;
     if (!selection) return false;
-    $('recognition').textContent = 'Appliquez ou annulez la correction en cours pour continuer.';
+    message('Appliquez ou annulez la correction en cours pour continuer.');
     $('settings').scrollIntoView({block:'nearest'});
     return true;
 }
@@ -62,8 +67,14 @@ function focusArea(edit) {
 
 async function display(i) {
     const next = await reader.editPage(i);
+    Object.assign(next, analyzePage(next));
     if (page) page.canvas.width = page.canvas.height = 0;
     page = next;
+    showRegions(page, area => {
+        if (blocked()) return;
+        select(area, true, null, area.kind);
+        focusArea(area);
+    });
     index = i;
     viewports.set(i, next.viewport);
     $('page-image').replaceChildren(page.canvas);
@@ -115,6 +126,7 @@ async function openFile(input) {
 function closeFile() {
     if (busy || (dirty() && !window.confirm('Fermer sans télécharger les dernières modifications ?'))) return;
     reader.close();
+    handwriting.close();
     queue = Promise.resolve();
     resetSurface();
     clearSelection();
@@ -122,6 +134,8 @@ function closeFile() {
     page = reader = file = null;
     $('page-image').replaceChildren();
     $('patches').replaceChildren();
+    $('regions').replaceChildren();
+    $('breakdown').replaceChildren();
     $('history').replaceChildren();
     history.length = redo.length = 0;
     edits = saved = [];
@@ -141,7 +155,7 @@ async function navigate(i, edit = null) {
     try {
         if (i !== index) await display(i);
         if (edit) {
-            select(edit, edit.cover, edit);
+            select(edit, edit.cover, edit, edit.kind);
             focusArea(edit);
         } else $('scroll').scrollIntoView({block:'nearest'});
     } catch {
@@ -159,11 +173,17 @@ function render() {
     edits.forEach((edit, i) => {
         const item = document.createElement('button');
         const label = document.createElement('small');
-        label.textContent = 'Page ' + (edit.page + 1) + ' · ' + (edit.cover ? 'Correction' : 'Ajout');
-        item.append(label, edit.text || 'Zone effacée');
+        label.textContent = 'Page ' + (edit.page + 1) + ' · ' + labels[edit.kind];
+        item.append(label, edit.text || (edit.graphic ? 'Élément modifié' : 'Zone effacée'));
         item.onclick = () => navigate(edit.page, edit);
         $('history').append(item);
         if (edit.page !== index || selection?.previous === edit) return;
+        if (edit.source) {
+            const mask = document.createElement('canvas');
+            paint(mask, edit.source, null, true);
+            position(mask, edit.source, page.viewport);
+            $('patches').append(mask);
+        }
         const patch = document.createElement('button');
         patch.setAttribute('aria-label', 'Modifier la correction ' + (i + 1));
         const canvas = document.createElement('canvas');
@@ -199,47 +219,88 @@ function undoOrRedo(from, to) {
 
 function clearSelection() {
     selection = null;
+    clearDrawing();
+    $('source-mask').width = 0;
+    $('source-mask').hidden = true;
+    $('regions').hidden = false;
     $('idle').hidden = false;
     $('settings').hidden = $('frame').hidden = $('draft').hidden = $('after').hidden = true;
     $('original').replaceChildren();
     $('draft').width = $('proof').width = 0;
     $('text').value = $('recognition').textContent = $('fit-message').textContent = '';
+    $('readings').replaceChildren();
 }
 
 function finish() {
     const box = selection.box;
     clearSelection();
+    message();
     render();
     focusArea(box);
     if (mobile()) $('scroll').scrollIntoView({block:'nearest'});
 }
 
+function isGraphic(kind) {
+    return ['logo','signature','image'].includes(kind);
+}
+
+function showFields() {
+    const {kind, cover, drawing, source} = selection;
+    const art = isGraphic(kind);
+    const erase = cover && $('erase').checked;
+    $('editing').textContent = (cover ? 'Modifier' : 'Ajouter') + (art ? ' un élément' : ' du texte');
+    $('text-entry').hidden = $('typography').hidden = art || drawing || erase;
+    $('artwork').hidden = !art || erase || drawing;
+    $('picture').disabled = !!selection.loading;
+    $('ink-control').hidden = erase || (art && !drawing);
+    $('paper-control').hidden = !cover;
+    $('move').hidden = !cover || !!source;
+    $('erase').parentElement.hidden = !cover || !!source;
+    $('kind').disabled = !!source;
+    $('draw').hidden = erase || (!art && kind !== 'handwriting');
+    $('draw').textContent = drawing ? (art ? 'Revenir à l’image' : 'Revenir au texte') :
+        kind === 'signature' ? 'Tracer ma signature' : 'Dessiner';
+    $('pen').hidden = !drawing || erase;
+    $('keep-lines').parentElement.hidden = !cover || !selection.rules.length;
+}
+
 function preview() {
     if (!selection) return;
-    const erase = selection.cover && $('erase').checked;
-    const text = erase ? '' : $('text').value;
+    const {kind, cover, drawing, source} = selection;
+    const erase = cover && $('erase').checked;
+    const art = isGraphic(kind) || drawing;
+    const text = erase || art ? '' : $('text').value;
+    const graphic = !erase && art ? (drawing ? selection.stroke : selection.graphic) : null;
+    const rules = $('keep-lines').checked ? selection.rules : [];
     const edit = {
-        ...selection.box, page:index, text, cover:selection.cover, family:$('family').value,
+        ...selection.box, page:index, text, cover, kind, graphic, rules, family:$('family').value,
         bold:$('bold').getAttribute('aria-pressed') === 'true',
         size:$('size').valueAsNumber, color:$('ink').value, paper:$('paper').value,
     };
-    const valid = (erase || text.trim().length) && edit.size >= 3 && edit.size <= 144;
-    const layout = valid && prepare(edit, measure);
-    const tooSmall = valid && layout.size < 3;
+    if (source && !erase) edit.source = {...source, cover:true, paper:edit.paper, rules};
+    const valid = erase || !!graphic || (text.trim().length && edit.size >= 3 && edit.size <= 144);
+    const layout = valid && text ? prepare(edit, measure) : null;
+    const tooSmall = layout && layout.size < 3;
     $('fit-message').textContent = '';
     if (tooSmall) $('fit-message').textContent = 'Agrandissez le cadre ou raccourcissez le texte pour le rendre lisible.';
-    else if (valid && layout.size < edit.size - .3) {
+    else if (layout && layout.size < edit.size - .3) {
         $('fit-message').textContent = 'Taille ajustée à ' + layout.size.toFixed(1).replace('.', ',') + ' pt pour tenir dans le cadre.';
     }
-    $('apply').disabled = !valid || tooSmall || !selection.touched;
+    $('apply').disabled = !valid || tooSmall || !selection.touched || selection.loading;
     $('after').hidden = $('draft').hidden = !valid || tooSmall || (!selection.touched && !selection.previous);
+    const mask = $('source-mask');
+    mask.hidden = !edit.source || $('draft').hidden;
     if ($('draft').hidden) return;
+    if (edit.source) {
+        position(mask, edit.source, page.viewport);
+        paint(mask, edit.source, null, true);
+    }
     selection.edit = {...edit, layout};
     paint($('draft'), edit, layout);
     const proof = $('proof');
     proof.width = $('draft').width;
     proof.height = $('draft').height;
-    if (!edit.cover) {
+    if (!edit.cover || edit.source) {
         const {canvas, viewport} = page;
         const sx = canvas.width / viewport.width, sy = canvas.height / viewport.height;
         proof.getContext('2d').drawImage(canvas, edit.x * sx, edit.y * sy, edit.w * sx, edit.h * sy, 0, 0, proof.width, proof.height);
@@ -250,50 +311,82 @@ function preview() {
 function touched() {
     selection.touched = true;
     $('recognition').textContent = '';
+    $('readings').replaceChildren();
     preview();
 }
 
 function original() {
     const target = selection;
-    const area = crop(page, target.box);
+    const box = target.source || target.box;
+    target.rules = rulesIn(box, page.rules);
+    showFields();
+    const area = crop(page, box);
     $('original').replaceChildren(area);
-    if (!target.cover || target.touched || target.previous) return;
+    $('readings').replaceChildren();
+    if (!target.cover || target.touched || target.previous || target.drawing || isGraphic(target.kind)) return;
     $('text').value = '';
-    $('recognition').textContent = 'Lecture de la sélection… Vous pouvez déjà écrire.';
+    const manual = target.kind === 'handwriting';
+    $('recognition').textContent = manual ? 'Lecture manuscrite sur cet appareil…' : 'Lecture de la sélection… Vous pouvez déjà écrire.';
     // A completed OCR job must never replace a manual input or a later selection.
     const active = () => target === selection && !target.touched && area === $('original').firstChild;
     queue = queue.then(async () => {
         if (!active()) return;
-        let result = '';
+        let readings = [];
         try {
-            result = await reader.suggest(area, target.box.h > 35);
-        } catch { /* The scan and the manual editor still work offline. */ }
+            if (manual) {
+                readings = await handwriting.read(crop(page, box, 0), handwritingCrop(page, box, target.rules), active);
+            } else {
+                readings = [await reader.suggest(area, box.h > 35, box.w < box.h * 1.15)];
+            }
+        } catch {
+            if (active()) $('recognition').textContent = 'Lecture indisponible. Vous pouvez saisir votre texte ou réessayer.';
+            return;
+        }
         if (!active()) return;
-        if (result && result.length <= $('text').maxLength) {
+        const [result, ...others] = readings.filter(text => text && text.length <= $('text').maxLength);
+        if (result) {
             $('text').value = result;
-            $('recognition').textContent = 'Texte proposé. Vérifiez-le et modifiez-le avant d’appliquer.';
+            $('recognition').textContent = manual ? 'Lecture proposée. Vérifiez chaque caractère, surtout les chiffres.' :
+                'Texte proposé. Vérifiez-le et modifiez-le avant d’appliquer.';
+            if (others.length) {
+                $('readings').append('Autres lectures');
+                for (const value of others) {
+                    const button = document.createElement('button');
+                    button.textContent = value;
+                    button.onclick = () => {
+                        $('text').value = value;
+                        selection.typed = true;
+                        $('text').focus();
+                        $('text').select();
+                        selection.touched = true;
+                        preview();
+                    };
+                    $('readings').append(button);
+                }
+            }
             if (document.activeElement === $('text')) $('text').select();
         } else {
-            $('recognition').textContent = 'Lecture incertaine. Saisissez votre correction.';
+            $('recognition').textContent = 'Lecture incertaine. Saisissez votre correction ou ajustez le cadre.';
         }
     });
 }
 
-function select(box, cover, previous = null) {
+function select(box, cover, previous = null, kind = 'print') {
     message();
-    selection = {box, cover, previous, touched:false};
-    const values = previous || (cover ? sample(page, box) : {color:'#101820', size:12, paper:'#ffffff'});
-    $('editing').textContent = cover ? 'Modifier le texte' : 'Ajouter du texte';
+    const {x, y, w, h} = box;
+    selection = {box:{x,y,w,h}, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
+        stroke:previous?.graphic, graphic:previous?.graphic, source:previous?.source};
+    const values = previous || (cover ? sample(page, box, isGraphic(kind)) : {color:'#101820', size:12, paper:'#ffffff'});
+    $('kind').value = kind;
     $('text').value = previous?.text || '';
-    $('erase').parentElement.hidden = !cover;
-    $('text').disabled = $('erase').checked = previous?.text === '';
+    $('erase').checked = !!previous && !previous.text && !previous.graphic;
+    $('keep-lines').checked = previous ? previous.rules.length > 0 : true;
     $('size').value = values.size;
     $('ink').value = values.color;
     $('paper').value = values.paper;
     $('family').value = values.family || 'sans';
     $('bold').setAttribute('aria-pressed', String(!!values.bold));
-    $('paper-control').hidden = !cover;
-    $('idle').hidden = true;
+    $('idle').hidden = $('regions').hidden = true;
     $('settings').hidden = $('frame').hidden = false;
     $('remove').hidden = !previous;
     position($('frame'), box, page.viewport);
@@ -304,11 +397,78 @@ function select(box, cover, previous = null) {
     if (mobile()) {
         focusArea(box);
         $('settings').scrollIntoView({block:'end'});
-    } else {
+    } else if (!$('text-entry').hidden) {
         $('text').focus({preventScroll:true});
         $('text').select();
-    }
+    } else $('kind').focus({preventScroll:true});
 }
+
+const clearDrawing = attachPen($('drawing'), $('ink'), stroke => {
+    selection.stroke = stroke;
+    touched();
+});
+
+$('draw').onclick = () => {
+    selection.drawing = !selection.drawing;
+    showFields();
+    touched();
+};
+
+$('clear-drawing').onclick = () => {
+    clearDrawing();
+    selection.stroke = null;
+    touched();
+};
+
+$('picture').onclick = () => $('picture-file').click();
+$('picture-file').onchange = async e => {
+    const input = e.target.files[0];
+    e.target.value = '';
+    if (!input || !selection || selection.loading) return;
+    const target = selection;
+    target.loading = true;
+    $('picture').disabled = true;
+    preview();
+    try {
+        const image = await picture(input);
+        if (selection !== target) return;
+        target.graphic = image;
+        touched();
+    } catch (error) {
+        if (selection === target) $('recognition').textContent = error.message;
+    } finally {
+        target.loading = false;
+        if (selection === target) {
+            $('picture').disabled = false;
+            preview();
+        }
+    }
+};
+
+$('move').onclick = () => {
+    selection.source = {...selection.box};
+    selection.graphic ??= crop(page, selection.box, 0);
+    showFields();
+    touched();
+    $('recognition').textContent = 'Déplacez le cadre ou tirez ses coins. L’emplacement de départ sera recouvert.';
+    $('sheet').focus({preventScroll:true});
+    if (mobile()) $('scroll').scrollIntoView({block:'nearest'});
+};
+
+$('kind').onchange = () => {
+    const kind = $('kind').value;
+    if (selection.cover && isGraphic(kind) !== isGraphic(selection.kind)) {
+        $('paper').value = sample(page, selection.box, isGraphic(kind)).paper;
+    }
+    // Supersede any pending file decode or transcription. Preserve a manual
+    // correction when switching back from the image inspector.
+    selection = {...selection, kind, drawing:false, loading:false,
+        touched:isGraphic(kind) ? !!selection.graphic : !!selection.typed};
+    $('erase').checked = false;
+    $('recognition').textContent = '';
+    original();
+    preview();
+};
 
 const resetSurface = attachSurface({
     current:() => page, selected:() => selection?.box, select, blocked,
@@ -361,14 +521,18 @@ $('minus').onclick = () => magnify(zoom - .25);
 $('plus').onclick = () => magnify(zoom + .25);
 $('fit').onclick = () => magnify(1);
 $('erase').onchange = () => {
-    $('text').disabled = $('erase').checked;
+    showFields();
     touched();
 };
 $('bold').onclick = () => {
     $('bold').setAttribute('aria-pressed', String($('bold').getAttribute('aria-pressed') !== 'true'));
     touched();
 };
-for (const id of ['text','size','family','ink','paper']) $(id).oninput = touched;
+$('text').oninput = () => {
+    selection.typed = true;
+    touched();
+};
+for (const id of ['size','family','ink','paper','keep-lines']) $(id).oninput = touched;
 $('browse').onclick = () => $('document-file').click();
 $('sample').onclick = () => openFile('example');
 $('document-file').onchange = e => {

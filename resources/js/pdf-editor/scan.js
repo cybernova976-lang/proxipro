@@ -85,7 +85,7 @@ export function lineAt(page, point) {
         w: (right - left + 1) / sx + 3, h: (b - a + 1) / sy + 2.6}, page.viewport);
 }
 
-export function sample(page, box) {
+export function sample(page, box, graphic = false) {
     const {data, light, w, h} = pixels(page, box);
     const values = [];
     const step = Math.max(1, Math.floor(w * h / 18000));
@@ -93,27 +93,65 @@ export function sample(page, box) {
     values.sort((a, b) => light(a) - light(b));
     const at = p => values[Math.floor((values.length - 1) * p)];
     const hex = i => '#' + [...data.subarray(i * 4, i * 4 + 3)].map(v => v.toString(16).padStart(2, '0')).join('');
-    const dark = light(at(.55)) < 115;
+    const dark = !graphic && light(at(.55)) < 115;
     const ink = at(dark ? .985 : .015);
     return {
-        paper: hex(at(dark ? .3 : .73)),
+        paper: graphic ? marginColor(page, box) : hex(at(dark ? .3 : .73)),
         color: Math.abs(light(ink) - light(at(.55))) > 65 ? hex(ink) : dark ? '#ffffff' : '#101820',
         bold: dark ? light(at(.78)) > 145 : light(at(.22)) < 125,
         size: clamp(Math.round((box.h - 2.6) * 1.18), 6, 72),
     };
 }
 
-export function crop(page, box) {
+// For a photograph or a dark logo the dominant colour inside the selection
+// often belongs to the picture itself. Sample the surrounding paper instead.
+function marginColor(page, box) {
+    const outer = bounded({x:box.x-2, y:box.y-2, w:box.w+4, h:box.h+4}, page.viewport);
+    const {data, light, w, h} = pixels(page, outer);
+    const border = [];
+    for (let x = 0; x < w; x++) border.push(x, (h - 1) * w + x);
+    for (let y = 0; y < h; y++) border.push(y * w, (y + 1) * w - 1);
+    border.sort((a,b) => light(a) - light(b));
+    const start = border[Math.floor(border.length * .65)] * 4;
+    return '#' + [...data.subarray(start, start+3)].map(c => c.toString(16).padStart(2, '0')).join('');
+}
+
+export function crop(page, box, padding = 12) {
     const {canvas, viewport} = page;
     const sx = canvas.width / viewport.width, sy = canvas.height / viewport.height;
     const out = document.createElement('canvas');
     const scale = Math.min(6, 2300 / box.w, 1350 / box.h);
     const w = Math.max(1, Math.round(box.w * scale)), h = Math.max(1, Math.round(box.h * scale));
-    out.width = w + 24;
-    out.height = h + 24;
+    out.width = w + 2 * padding;
+    out.height = h + 2 * padding;
     const ctx = out.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, out.width, out.height);
-    ctx.drawImage(canvas, box.x * sx, box.y * sy, box.w * sx, box.h * sy, 12, 12, w, h);
+    ctx.drawImage(canvas, box.x * sx, box.y * sy, box.w * sx, box.h * sy, padding, padding, w, h);
     return out;
+}
+
+// Remove isolated ruling dots from a transcription copy, never from the scan.
+export function handwritingCrop(page, box, rules) {
+    const canvas = crop(page, box, 0);
+    const {width, height} = canvas;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.getImageData(0, 0, width, height);
+    const data = image.data;
+    const sy = height / box.h;
+    for (const rule of rules) {
+        if (rule.vertical) continue;
+        const row = Math.round((rule.pos - box.y) * sy);
+        const radius = Math.max(1, Math.round(1.35 * sy));
+        const start = Math.max(0, row - radius), stop = Math.min(row + radius, height - 1);
+        for (let x = 0; x < width; x++) {
+            if (data[(start * width + x) * 4 + 1] < 170 || data[(stop * width + x) * 4 + 1] < 170) continue;
+            for (let y = start; y <= stop; y++) {
+                const offset = (y * width + x) * 4;
+                data.fill(255, offset, offset + 3);
+            }
+        }
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
 }

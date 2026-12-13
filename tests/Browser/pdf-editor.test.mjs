@@ -4,6 +4,40 @@ import {readFile} from 'node:fs/promises';
 import {PDFDocument, PDFName} from 'pdf-lib';
 import {placement, editedPdf, initializeFonts, prepare} from '../../resources/js/pdf-editor/output.js';
 import {between, bounded, lineAt} from '../../resources/js/pdf-editor/scan.js';
+import {decodeLine} from '../../resources/js/pdf-editor/handwriting.js';
+import {analyzePixels, regionAt, rulesIn} from '../../resources/js/pdf-editor/regions.js';
+
+test('Manuscript decoding preserves accents and repeated letters separated by CTC blanks', () => {
+    const sequence = [0,1,1,2,2,0,2,3,3,4,0];
+    const data = new Float32Array(sequence.length * 5);
+    sequence.forEach((value,i) => data[value * sequence.length + i] = 1);
+    assert.equal(decodeLine({data,dims:[1,5,sequence.length]}, ['', 'É', 'l', 'è', '7']), 'Éllè7');
+});
+
+test('Dotted fields, a logo, a photo and a signature touching a banner remain individually selectable', () => {
+    const width = 400, height = 600;
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    function ink(x, y, w, h) {
+        for (let row = y; row < y + h; row++) data.fill(0, (row * width + x) * 4, (row * width + x + w) * 4);
+    }
+    ink(20,25,40,41);
+    ink(265,45,65,87);
+    for (let x = 26; x < 90; x += 6) ink(x,180,4,10);
+    for (let x = 100; x < 350; x += 3) ink(x,191,1,1);
+    for (let x = 130; x < 175; x += 6) ink(x,177,3,12);
+    for (let d = 0; d < 30; d++) ink(120 + d,500 + d,2,1);
+    ink(10,530,375,35);
+    const {regions, rules} = analyzePixels(data, width, height, 1, {width, height});
+    const hit = (x,y) => regionAt(regions,{x,y});
+    assert.equal(hit(30,40).kind, 'logo');
+    assert.equal(hit(300,85).kind, 'image');
+    assert.equal(hit(48,185).kind, 'print');
+    assert.equal(hit(150,185).kind, 'handwriting');
+    assert.equal(hit(137,516).kind, 'signature');
+    assert.ok(hit(137,516).h < 35);
+    assert.equal(hit(180,405), undefined);
+    assert.ok(rulesIn({x:110,y:173,w:65,h:22},rules).some(rule => rule.dotted));
+});
 
 test('Reverse dragging and resizing keep the correction inside the page', () => {
     const rect = between({x:100, y:90}, {x:20, y:30});
@@ -53,6 +87,8 @@ test('Text scales within a selected frame and unsupported glyphs use a local fal
     assert.ok(prepare({...patch, text:'a'.repeat(60)}, measure).size < 4);
     const two = prepare({...patch, text:'1\n2'}, measure);
     assert.ok(two.baseline + 1.18 * two.size <= patch.h);
+    const dotted = prepare({...patch, rules:[{dotted:true, pos:box.y+11}]}, measure);
+    assert.ok(dotted.baseline + .20 * dotted.size < 11);
 });
 
 test('Changing the demo keeps original scan streams byte-identical and does not rewrite other pages', async () => {

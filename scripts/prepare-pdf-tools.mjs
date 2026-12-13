@@ -8,7 +8,10 @@ import { join } from 'node:path';
 export function preparePdfTools() {
     const root = fileURLToPath(new URL('../', import.meta.url));
     const deps = join(root, 'node_modules');
+    const handwriting = join(root, 'resources/pdf-models/handwriting');
     const id = createHash('sha256')
+        .update(readFileSync(join(handwriting, 'htr-small-fp32.onnx')))
+        .update(readFileSync(join(handwriting, 'codec.json')))
         .update(readFileSync(join(root, 'package-lock.json')))
         .update(readFileSync(fileURLToPath(import.meta.url))).digest('hex').slice(0, 12);
     const dir = join(root, 'public/pdf-tools', id);
@@ -20,6 +23,10 @@ export function preparePdfTools() {
     }
     copy('pdfjs-dist/legacy/build/pdf.min.mjs', 'pdf.js');
     copy('pdfjs-dist/legacy/build/pdf.worker.min.mjs', 'pdf.worker.js');
+    cpSync(handwriting, join(dir, 'handwriting'), {recursive:true});
+    for (const file of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
+        copy('onnxruntime-web/dist/' + file, file.replace(/\.mjs$/, '.js'));
+    }
     copy('tesseract.js/dist/worker.min.js', 'ocr.worker.js');
     copy('tesseract.js/dist/worker.min.js.LICENSE.txt', 'ocr.worker.js.LICENSE.txt');
     for (const name of readdirSync(join(deps, 'tesseract.js-core'))) {

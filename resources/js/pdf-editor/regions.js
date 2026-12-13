@@ -1,0 +1,224 @@
+import {bounded} from './scan.js';
+
+const right = box => box.x + box.w;
+const bottom = box => box.y + box.h;
+const centerY = box => box.y + box.h / 2;
+
+function join(a, b) {
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return {x, y, w:Math.max(right(a), right(b)) - x, h:Math.max(bottom(a), bottom(b)) - y};
+}
+
+function contains(box, x, y, margin = 0) {
+    return x >= box.x - margin && x <= right(box) + margin && y >= box.y - margin && y <= bottom(box) + margin;
+}
+
+// Long, thin rules and dotted baselines join unrelated fields in a scan.
+// Remove them from the analysis mask only. Keep their geometry for the output.
+function separateRules(mask, width, height, scale, vertical) {
+    const length = vertical ? height : width;
+    const count = vertical ? width : height;
+    const at = (x, y) => vertical ? x * width + y : y * width + x;
+    const gap = Math.ceil((vertical ? 1 : 3.2) * scale);
+    const radius = Math.max(2, Math.round(1.7 * scale));
+    const rules = [];
+    for (let y = radius; y < count - radius; y++) {
+        let start = -1, last = -1, ink = 0, thin = 0, runs = 0, previousStart = -1;
+        const periods = new Map();
+        for (let x = 0; x <= length; x++) {
+            if (x < length && mask[at(x, y)]) {
+                if (start < 0) {
+                    start = x;
+                    previousStart = x;
+                } else if (x > last + 1) {
+                    const period = x - previousStart;
+                    periods.set(period, (periods.get(period) || 0) + 1);
+                    previousStart = x;
+                    runs++;
+                }
+                last = x;
+                ink++;
+                if (!mask[at(x, y - radius)] && !mask[at(x, y + radius)]) thin++;
+                continue;
+            }
+            if (start < 0 || (x < length && x - last <= gap)) continue;
+            const size = last - start + 1;
+            const dotted = ink < size * .75;
+            // A word with aligned serifs can look like a dashed line. Dots
+            // repeat at a regular interval even when handwriting crosses them.
+            let regular = false;
+            if (dotted && runs >= 14) {
+                for (const [period, hits] of periods) {
+                    const adjacent = (periods.get(period-1) || 0) + (periods.get(period+1) || 0);
+                    if (period >= scale * 1.5 && hits + adjacent >= runs * .77) regular = true;
+                }
+            }
+            if (size >= 24 * scale && (dotted ? regular && thin > ink * .56 : thin > ink * .68)) {
+                for (let k = start; k <= last; k++) {
+                    if (mask[at(k, y - radius)] || mask[at(k, y + radius)]) continue;
+                    for (let d = 1 - radius; d < radius; d++) mask[at(k, y + d)] = 0;
+                }
+                rules.push({vertical, dotted, start:start / scale, end:(last + 1) / scale,
+                    pos:y / scale, spacing:dotted ? size / ((runs + 1) * scale) : 0});
+            }
+            start = -1;
+            ink = thin = runs = 0;
+            periods.clear();
+        }
+    }
+    return rules;
+}
+
+// Connected ink islands in a downsampled bitmap. A local flood fill avoids
+// joining columns by their baseline or cutting a picture into text lines.
+function components(mask, width, height, scale) {
+    const stack = new Int32Array(mask.length);
+    const parts = [];
+    for (let i = 0; i < mask.length; i++) {
+        if (!mask[i]) continue;
+        mask[i] = 0;
+        stack[0] = i;
+        let size = 1, pixels = 0, left = width, top = height, end = 0, last = 0;
+        while (size) {
+            const point = stack[--size];
+            const x = point % width, y = Math.floor(point / width);
+            pixels++;
+            left = Math.min(x, left);
+            end = Math.max(x, end);
+            top = Math.min(y, top);
+            last = Math.max(y, last);
+            for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row++) {
+                for (let k = row * width + Math.max(0, x - 1); k <= row * width + Math.min(width - 1, x + 1); k++) {
+                    if (!mask[k]) continue;
+                    mask[k] = 0;
+                    stack[size++] = k;
+                }
+            }
+        }
+        if (pixels < scale * 1.4) continue;
+        const w = (end - left + 1) / scale, h = (last - top + 1) / scale;
+        if ((h > 35 && w < 2) || (w > 35 && h < 1.8)) continue;
+        parts.push({x:left / scale, y:top / scale, w, h, pixels});
+        if (parts.length > 10000) break;
+    }
+    return parts;
+}
+
+function categorizeGraphic(part, viewport, density) {
+    if (part.y < viewport.height * .32 && part.h >= 24 && part.w >= 16) {
+        return (density > .63 || part.h > 95) && part.h > 55 ? 'image' : 'logo';
+    }
+    if (part.h >= 21 && part.w >= 10 && density < .31 && part.y > viewport.height * .55) return 'signature';
+    return 'image';
+}
+
+function onRule(box, rules) {
+    return rules.some(line => !line.vertical && line.dotted &&
+        line.start < box.x + box.w / 2 && line.end > box.x + box.w / 2 && Math.abs(line.pos - bottom(box)) < 5);
+}
+
+function groupLines(parts, rules, scale, viewport) {
+    const graphics = [], letters = [];
+    for (const part of parts.sort((a,b) => b.h - a.h)) {
+        const {x,y,w,h,pixels} = part;
+        if (graphics.some(g => contains(g, x + w / 2, y + h / 2, 1))) continue;
+        const density = pixels / (w * h * scale * scale);
+        const kind = categorizeGraphic(part, viewport, density);
+        // Large type in headings forms a sequence of similarly sized
+        // components on one baseline. Avoid labelling each letter as a logo.
+        const largeType = h >= 23 && h < 56 && w < h * 1.7 && parts.some(other =>
+            other !== part && Math.abs(other.h - h) < h * .14 && Math.abs(other.y - y) < h * .18 &&
+            Math.min(Math.abs(right(other) - x), Math.abs(right(part) - other.x)) < h * .3);
+        if (!largeType && (h >= 23 || kind === 'signature')) {
+            if (h < viewport.height * .65 && w < viewport.width * .93 && w > 5) {
+                graphics.push({x, y, w, h, kind});
+            }
+        } else letters.push(part);
+    }
+
+    // Attach accents, dots and punctuation after larger letters.
+    const rows = [];
+    const active = new Set();
+    for (const part of letters.sort((a,b) => a.x - b.x)) {
+        const small = part.h < 3;
+        let best, distance = Infinity;
+        for (const row of active) {
+            const gap = part.x - right(row);
+            if (gap > 12) {
+                active.delete(row);
+                continue;
+            }
+            if (gap > Math.min(12, Math.max(4, row.h * .88, part.h * .8))) continue;
+            const dy = Math.abs(centerY(row) - centerY(part));
+            const tolerance = Math.max(row.h, part.h) * .55 + (small || row.h < 3 ? 1.6 : 0);
+            if (dy > tolerance || dy + Math.max(0,gap) >= distance) continue;
+            if (row.h > 4 && part.h > 4 && gap > 2 && onRule(row, rules) !== onRule(part, rules)) continue;
+            best = row;
+            distance = dy + Math.max(0,gap);
+        }
+        if (best) Object.assign(best, join(best, part));
+        else {
+            rows.push(part);
+            active.add(part);
+        }
+    }
+
+    // Merge detached pen strokes and elements of the same symbol. Leave
+    // adjacent printed captions and neighbouring ID photos independent.
+    const text = [];
+    for (const row of rows) {
+        const nearby = graphics.find(g => contains(g, row.x + row.w / 2, centerY(row), 3) ||
+            (g.kind === 'signature' && row.h > 4 && row.w < 36 && centerY(row) >= g.y &&
+                centerY(row) <= bottom(g) && right(row) > g.x - 5 && row.x < right(g) + 5));
+        if (nearby) Object.assign(nearby, join(nearby, row));
+        else if (row.h >= 3 && row.w >= 2.5) {
+            text.push({...row, kind:onRule(row,rules) ? 'handwriting' : 'print'});
+        }
+    }
+    return [...graphics, ...text].sort((a,b) => a.y - b.y || a.x - b.x).slice(0, 500)
+        .map(({x,y,w,h,kind}) => ({...bounded({x:x-1.3, y:y-1.3, w:w+2.6, h:h+2.6},viewport), kind}));
+}
+
+export function analyzePixels(data, width, height, scale, viewport) {
+    const mask = new Uint8Array(width * height);
+    for (let i = 0; i < mask.length; i++) {
+        const p = i * 4;
+        mask[i] = data[p] * .3 + data[p+1] * .6 + data[p+2] * .1 < 177 ? 1 : 0;
+    }
+    const rules = [
+        ...separateRules(mask, width, height, scale, false),
+        ...separateRules(mask, width, height, scale, true),
+    ];
+    // Break the contact between a pen stroke and a solid footer or banner.
+    let previous = 0;
+    for (let y = 0; y < height; y++) {
+        let pixels = 0;
+        for (let x = 0; x < width; x++) pixels += mask[y * width + x];
+        if (pixels > width * .52 && previous < width * .35) mask.fill(0, y * width, (y + 1) * width);
+        previous = pixels;
+    }
+    const parts = components(mask, width, height, scale);
+    return {regions:groupLines(parts, rules, scale, viewport), rules};
+}
+
+export function analyzePage({canvas, viewport}) {
+    const thumb = document.createElement('canvas');
+    const scale = Math.min(2.4, 2100 / Math.max(viewport.width, viewport.height));
+    thumb.width = Math.max(1, Math.round(viewport.width * scale));
+    thumb.height = Math.max(1, Math.round(viewport.height * scale));
+    const ctx = thumb.getContext('2d');
+    ctx.drawImage(canvas, 0, 0, thumb.width, thumb.height);
+    const {data} = ctx.getImageData(0, 0, thumb.width, thumb.height);
+    return analyzePixels(data, thumb.width, thumb.height, scale, viewport);
+}
+
+export function regionAt(regions, point) {
+    return regions.filter(box => contains(box, point.x, point.y, 1))
+        .sort((a,b) => a.w * a.h - b.w * b.h)[0];
+}
+
+export function rulesIn(box, rules) {
+    return rules.filter(({vertical, start, end, pos}) => vertical ?
+        pos >= box.x && pos <= right(box) && start < bottom(box) && end > box.y :
+        pos >= box.y && pos <= bottom(box) && start < right(box) && end > box.x);
+}
