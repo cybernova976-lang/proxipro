@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {inflateSync} from 'node:zlib';
 import {PDFDocument, PDFName} from 'pdf-lib';
 import {editedPdf} from '../../resources/js/pdf-editor/output.js';
-import {prepare, fits, fieldStyle, inkBounds, detectItalic} from '../../resources/js/pdf-editor/typography.js';
+import {prepare, fits, fieldStyle, inkBounds, detectItalic, alignedError} from '../../resources/js/pdf-editor/typography.js';
 import {between, bounded, lineAt} from '../../resources/js/pdf-editor/scan.js';
 import {decodeLine} from '../../resources/js/pdf-editor/handwriting.js';
 import {analyzePixels, regionAt, rulesIn, embeddedLines} from '../../resources/js/pdf-editor/regions.js';
 import {scanProfile, textureMask} from '../../resources/js/pdf-editor/texture.js';
+import {printMetrics, tunePrint} from '../../resources/js/pdf-editor/calibration.js';
 
 test('Edge statistics distinguish a clean line from a scan and scale in page units', () => {
     function edges(soft,scale) {
@@ -53,6 +54,32 @@ test('Scan softening acts locally and repeats exactly at the same coordinates', 
     assert.ok(alpha(25)>240);
     edit.texture = 175;
     assert.notDeepEqual(render(),result);
+});
+
+test('Trial print measures stroke weight, ink and edge contrast independently', () => {
+    const strokes = (width,color) => printMetrics({w:180,h:48,light:i =>
+        i%15 < width && Math.floor(i/180)%24 > 5 ? color : 250},150);
+    const original = strokes(5,58);
+    assert.equal(original.tone,58);
+    assert.equal(original.contrast,192);
+    assert.equal(strokes(0,58),null);
+    assert.equal(tunePrint(original,strokes(1,60),42,0),null);
+    assert.equal(tunePrint(original,original,10,0),null);
+    assert.deepEqual(tunePrint(original,original,42,.35),{tone:0,weight:.35,softness:1});
+    const correction = tunePrint(original,strokes(4,74),42,.3);
+    assert.equal(correction.tone,-16);
+    assert.ok(correction.weight>.3 && correction.weight<=1.3);
+    assert.ok(correction.softness>=.88 && correction.softness<=1.15);
+});
+
+test('Manual ink is not recoloured by the automatic optical correction', () => {
+    const image={width:3,height:3,data:new Uint8ClampedArray(36).fill(255)};
+    const patch={profile:{sampledColor:'#222222',x:0,y:0,inkNoise:0,inkShift:5},
+        anchor:{calibration:{tone:-12,softness:1}},texture:100,color:'#222222',paper:'#ffffff'};
+    textureMask(image,patch,4,4,0,0);
+    assert.equal(image.data[0],27);
+    textureMask(image,{...patch,color:'#ac192a'},4,4,0,0);
+    assert.deepEqual([...image.data.slice(0,3)],[172,25,42]);
 });
 
 test('Unfinished text is never included in an exported document', async () => {
@@ -101,6 +128,28 @@ test('Dotted fields, a logo, a photo and a signature touching a banner remain in
     assert.ok(hit(137,516).h < 35);
     assert.equal(hit(180,405), undefined);
     assert.ok(rulesIn({x:110,y:173,w:65,h:22},rules).some(rule => rule.dotted));
+});
+
+test('Spacing drift is cheaper than substituting a face with different stroke endings', () => {
+    const w=168, h=24;
+    const target=new Float32Array(w*h);
+    const candidate=(offset,serifs)=>{
+        const rgba=new Uint8ClampedArray(w*h*4);
+        for(let i=0;i<8;i++){
+            const shift=i>=2 && i<=5 ? offset : 0;
+            for(let y=2;y<h-2;y++){
+                const foot=serifs && (y<5 || y>=h-5) ? 5 : 0;
+                for(let x=8-foot;x<=11+foot;x++) rgba[(y*w+i*21+x+shift)*4+3]=255;
+            }
+        }
+        return rgba;
+    };
+    const exact=candidate(0,false);
+    for(let i=0;i<w*h;i++)target[i]=exact[i*4+3]/255;
+    assert.equal(alignedError(target,exact,w,h),0);
+    const shifted=alignedError(target,candidate(4,false),w,h);
+    assert.ok(shifted > 0 && shifted < alignedError(target,candidate(0,true),w,h));
+    assert.ok(alignedError(target,new Uint8ClampedArray(w*h*4),w,h) > .1);
 });
 
 test('Slant is independent of OCR spelling, ink intensity and stem spacing', () => {

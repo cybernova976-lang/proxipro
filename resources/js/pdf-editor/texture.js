@@ -124,7 +124,8 @@ export function textureMask(image, edit, sx, sy, left, top) {
     const amount = texture/100;
     const mask = new Float32Array(width * height);
     for (let i = 0; i < mask.length; i++) mask[i] = data[4*i+3];
-    const blur = (axis, scale) => Math.min(5, scale * (axis * amount + Math.max(0,amount-1)*.12));
+    const calibration = edit.anchor?.calibration;
+    const blur = (axis, scale) => Math.min(5, scale * (axis * amount * (calibration?.softness ?? 1) + Math.max(0,amount-1)*.12));
     const x = smooth(mask,width,height,blur(profile.x,sx),false);
     const alpha = smooth(x,width,height,blur(profile.y,sy),true);
     const [red,green,blue] = channels(edit.color);
@@ -133,7 +134,9 @@ export function textureMask(image, edit, sx, sy, left, top) {
     const tone = edit.color === profile.sampledColor ? Math.sign(green - channels(edit.paper)[1]) : 0;
     const strength = Math.min(amount,1.4);
     const variation = profile.inkNoise * strength;
-    const bias = tone < 0 && profile.inkShift ? profile.inkShift * Math.min(strength,1) : tone * variation;
+    const bias = tone < 0 && (profile.inkShift || calibration)
+        ? ((profile.inkShift || -profile.inkNoise) + (calibration?.tone ?? 0)) * Math.min(strength,1)
+        : tone * variation;
     const across = (profile.across || 0)*strength, along = (profile.along || 0)*strength;
     for (let i = 0; i < alpha.length; i++) {
         const value = alpha[i];

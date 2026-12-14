@@ -9,8 +9,13 @@ async function headings() {
     const page = pdf.addPage([595,842]);
     const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
     const oblique = await pdf.embedFont(StandardFonts.HelveticaBoldOblique);
+    const body = await pdf.embedFont(StandardFonts.Helvetica);
+    const serif = await pdf.embedFont(StandardFonts.TimesRoman);
     page.drawText('Les informations du dossier', {font:bold,size:16,x:50,y:712});
     page.drawText('Les informations du dossier', {font:oblique,size:16,x:50,y:660});
+    page.drawText('Justificatif de domicile', {font:body,size:10,x:50,y:624});
+    page.drawText('Certificat de radiation', {font:body,size:10,x:50,y:608});
+    page.drawText('Certificat de radiation', {font:serif,size:10,x:50,y:592});
     page.drawRectangle({x:44,y:469,width:495,height:81,color:rgb(.36,.38,.42)});
     const line = {x:62,size:13,font:bold,color:rgb(1,1,1)};
     page.drawText('Accueil du public', {...line,y:518});
@@ -110,6 +115,33 @@ async function check(browser, url, touch) {
         await click('close');
         await page.locator('#document-file').setInputFiles(await headings());
         await page.locator('#page-image canvas').waitFor();
+        // Even when the user types before OCR starts, only the original
+        // lettering is measured. Neither text nor caret may be replaced.
+        let resume;
+        const hold = new Promise(resolve => { resume = resolve; });
+        await page.route('**/ocr.worker.js', async route => { await hold; await route.fallback(); }, {times:1});
+        await tap(96,214);
+        const early = 'Justification de domicile';
+        await page.keyboard.insertText(early);
+        await page.keyboard.press('ArrowLeft');
+        resume();
+        await page.waitForFunction(() => document.getElementById('style-info').textContent.includes('estimées'));
+        assert.equal(await inline.inputValue(),early);
+        assert.equal(await inline.evaluate(e => e.selectionStart),early.length-1);
+        const firstFamily = await page.inputValue('#family');
+        assert.ok(['sans','tahoma','calibri'].includes(firstFamily),firstFamily);
+        const firstSize = Number(await page.inputValue('#size'));
+        await tap(90,230);
+        await ready();
+        assert.equal(await page.inputValue('#family'),firstFamily);
+        assert.ok(Math.abs(Number(await page.inputValue('#size'))-firstSize) < .45);
+        await inline.fill('Certification de radiation');
+        await inline.press('Enter');
+        await tap(96,246);
+        await ready();
+        const family = await page.inputValue('#family');
+        assert.ok(['serif','georgia'].includes(family),family);
+        await page.keyboard.press('Escape');
         await tap(107,125);
         await ready();
         assert.equal(await page.getAttribute('#bold','aria-pressed'),'true');

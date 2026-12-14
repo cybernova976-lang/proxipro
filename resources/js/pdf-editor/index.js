@@ -2,6 +2,7 @@ import {Reader, ConversionError} from '../pdf-word/reader.js';
 import {paint, editedPdf} from './output.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare} from './typography.js';
 import {localProfile} from './texture.js';
+import {calibratePrint} from './calibration.js';
 import {sample, crop, handwritingCrop, invertedCrop} from './scan.js';
 import {attachSurface, position} from './surface.js';
 import {attachInline} from './inline.js';
@@ -350,11 +351,14 @@ function preview() {
     if (edit.text && edit.profile && !edit.source) {
         // Equal crop, resolution and scale in both views. The OCR crop
         // includes a white margin and must not serve as a visual reference.
-        const reference = $('original').firstElementChild || document.createElement('canvas');
+        // The OCR worker may still be reading its crop while the user types.
+        // Never resize or paint over that canvas.
+        const shown = $('original').firstElementChild;
+        const reference = shown && selection.reading !== shown ? shown : document.createElement('canvas');
         reference.width = proof.width;
         reference.height = proof.height;
         reference.getContext('2d').drawImage(canvas, -Math.floor(frame.x*sx), -Math.floor(frame.y*sy));
-        if (!reference.parentElement) $('original').append(reference);
+        if (!reference.parentElement) $('original').replaceChildren(reference);
         ctx.drawImage(reference, 0, 0);
     } else {
         ctx.drawImage(canvas, frame.x * sx, frame.y * sy, frame.w * sx, frame.h * sy, 0, 0, proof.width, proof.height);
@@ -367,7 +371,10 @@ function preview() {
 }
 
 function touched(origin) {
-    if (origin !== 'text') selection.prefix = null;
+    if (origin !== 'text') {
+        selection.prefix = null;
+        selection.reading = null;
+    }
     selection.touched = true;
     $('recognition').textContent = '';
     $('readings').replaceChildren();
@@ -375,7 +382,7 @@ function touched(origin) {
 }
 
 function changeStyle() {
-    if (selection.anchor) selection.anchor = {...selection.anchor, spread:0};
+    if (selection.anchor) selection.anchor = {...selection.anchor, spread:0, calibration:null};
     $('style-info').textContent = '';
     touched();
 }
@@ -391,6 +398,7 @@ function applyStyle(style, label = '') {
 
 function original() {
     const target = selection;
+    target.reading = null;
     const box = target.source || target.box;
     target.rules = target.reversed ? [] : rulesIn(box, page.rules);
     if (!isGraphic(target.kind) && (!target.profile || (!target.previous && !target.touched))) {
@@ -407,6 +415,16 @@ function original() {
     target.prefix = null;
     const ink = inkBounds(page, box, target.rules, $('paper').value, target.reversed);
     if (!manual && ink?.italic != null) $('italic').setAttribute('aria-pressed', String(ink.italic));
+    // Keep an immediate edit on the printed baseline even if it is
+    // committed before OCR completes, or if OCR is offline.
+    if (!manual && !target.reversed && !target.rules.length && ink?.baseline && box.h < 35) {
+        const height = ink.baseline-ink.y;
+        const size = Math.round(height/.75*10)/10;
+        if (height >= 4 && Math.abs(size-$('size').valueAsNumber) < size*.25) {
+            $('size').value = size;
+            target.anchor = {left:ink.x-box.x,baseline:ink.baseline-box.y,spread:0};
+        }
+    }
     const field = fieldStyle(page, box, target.rules);
     if (field && (!ink || ink.h < 2)) {
         applyStyle(field, 'Taille estimée à partir du formulaire.');
@@ -415,8 +433,11 @@ function original() {
         return;
     }
     $('recognition').textContent = manual ? 'Lecture manuscrite sur cet appareil…' : 'Lecture de la sélection… Vous pouvez déjà écrire.';
-    // A completed OCR job must never replace a manual input or a later selection.
-    const active = () => target === selection && !target.touched && area === $('original').firstChild;
+    // Keep measuring the source after early keystrokes, but never replace
+    // typed text, a manual style or the contents of another selection.
+    target.reading = area;
+    const active = () => target === selection && target.reading === area && (!target.touched ||
+        (target.typed && !manual && !field));
     queue = queue.then(async () => {
         if (!active()) return;
         let readings = [];
@@ -428,20 +449,34 @@ function original() {
                 readings = [await reader.suggest(input, box.h > 35, box.w < box.h * 1.15)];
             }
         } catch {
-            if (active()) $('recognition').textContent = 'Lecture indisponible. Vous pouvez saisir votre texte ou réessayer.';
+            if (active() && !target.touched) $('recognition').textContent = 'Lecture indisponible. Vous pouvez saisir votre texte ou réessayer.';
+            if (target.reading === area) target.reading = null;
             return;
         }
         if (!active()) return;
+        target.reading = null;
         const [result, ...others] = readings.filter(text => text && text.length <= $('text').maxLength);
         if (result) {
             if (!manual && !field) {
                 const match = matchStyle(page, box, ink, result);
                 if (match) {
-                    applyStyle(match, 'Police et taille estimées sur le scan.');
                     // For a simple extension, preserve the visible original
                     // line verbatim. Any typography or geometry change opts out.
-                    if (!target.reversed && !target.rules.length) target.prefix = result;
+                    if (!target.reversed && !target.rules.length) {
+                        target.prefix = result;
+                        if (match.confident) {
+                            const calibration = calibratePrint(page, box, result, match, target.profile, $('paper').value);
+                            if (calibration) match.anchor = {...match.anchor, calibration, spread:calibration.weight};
+                        }
+                    }
+                    applyStyle(match, match.anchor.calibration
+                        ? 'Police et taille estimées. Encre et contours ajustés au scan.'
+                        : 'Police et taille estimées sur le scan.');
                 }
+            }
+            if (target.typed) {
+                preview();
+                return;
             }
             $('text').value = result;
             $('recognition').textContent = manual ? 'Lecture proposée. Vérifiez chaque caractère, surtout les chiffres.' :
@@ -464,7 +499,7 @@ function original() {
             }
             preview();
             inline.selectReading();
-        } else {
+        } else if (!target.typed) {
             $('recognition').textContent = 'Lecture incertaine. Saisissez votre correction ou ajustez le cadre.';
         }
     });

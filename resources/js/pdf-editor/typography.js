@@ -115,6 +115,31 @@ export function fieldStyle(page, box, rules) {
     return {size:Math.max(7, size), color:'#202027', bold:false};
 }
 
+// The spacing of an otherwise correct typeface can drift by several pixels
+// in the middle of a line. Compare columns in order within a narrow band,
+// charging for each expansion or contraction so no stroke is skipped.
+export function alignedError(target, bitmap, width, height) {
+    const radius = Math.min(14,Math.max(3,Math.round(width*.035)));
+    let previous = new Float64Array(width+1).fill(Infinity);
+    let current = previous.slice();
+    previous[0] = 0;
+    for (let x=1; x<=width; x++) {
+        const from = Math.max(1,x-radius), to = Math.min(width,x+radius);
+        current[from-1] = Infinity;
+        if (to < width) current[to+1] = Infinity;
+        for (let cx=from; cx<=to; cx++) {
+            let cost = 0;
+            for (let y=0; y<height; y++) {
+                const delta = target[y*width+x-1] - bitmap[(y*width+cx-1)*4+3]/255;
+                cost += delta*delta;
+            }
+            current[cx] = cost / height + Math.min(previous[cx-1], Math.min(previous[cx],current[cx-1])+.045);
+        }
+        [current,previous] = [previous,current];
+    }
+    return previous[width]/width;
+}
+
 // Compare the OCR line with rasterized candidate faces. Normalising both to
 // the same ink rectangle keeps the comparison independent of point size.
 export function matchStyle(page, box, ink, text) {
@@ -135,6 +160,10 @@ export function matchStyle(page, box, ink, text) {
         target[i] = Math.max(0, Math.min(1, alpha));
         coverage += target[i];
     }
+    // Longer samples contain enough letters for the global spacing to
+    // carry more weight. On reverse print the texture of the dark band
+    // makes local edge alignment unreliable, so keep the full-line score.
+    const globalWeight = ink.dark ? 1 : Math.max(.1,Math.min(.4,(width-240)/800));
     let best;
     for (const family of Object.keys(fonts)) {
         if (family === 'script') continue;
@@ -164,7 +193,9 @@ export function matchStyle(page, box, ink, text) {
                 error += (alpha - target[i]) ** 2;
             }
             const density = (inkSum - coverage * .94) / target.length;
-            const score = error / target.length + 10 * density ** 2 + Math.log(ratio) ** 2 + (italic ? .008 : 0);
+            const fixed = globalWeight*error/target.length + 10 * density ** 2 + Math.log(ratio) ** 2 + (italic ? .008 : 0);
+            if (best && fixed >= best.score) continue;
+            const score = fixed + (ink.dark ? 0 : (1-globalWeight)*alignedError(target,bitmap,width,height));
             if (!best || score < best.score) best = {style,score,m,w,h,inkSum};
         }
     }
@@ -180,7 +211,7 @@ export function matchStyle(page, box, ink, text) {
     // below a bold stroke and leave low-confidence matches unadjusted.
     const spread = best.score < .17 ? Math.max(0, Math.min(1.25, 8 * (coverage / best.inkSum - 1.035))) : 0;
     const anchor = {left:ink.x - box.x, baseline:baseline - box.y, spread};
-    return {...style, size, anchor};
+    return {...style, size, anchor, confident:best.score < .115};
 }
 
 // Keep the original baseline and point size. The frame may grow into empty
