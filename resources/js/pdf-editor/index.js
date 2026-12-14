@@ -2,8 +2,9 @@ import {Reader, ConversionError} from '../pdf-word/reader.js';
 import {paint, editedPdf} from './output.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare} from './typography.js';
 import {localProfile} from './texture.js';
-import {sample, crop, handwritingCrop} from './scan.js';
+import {sample, crop, handwritingCrop, invertedCrop} from './scan.js';
 import {attachSurface, position} from './surface.js';
+import {attachInline} from './inline.js';
 import {analyzePage, rulesIn} from './regions.js';
 import {labels, showRegions} from './markers.js';
 import {picture, attachPen} from './artwork.js';
@@ -18,6 +19,7 @@ let reader, file, count, page, index, zoom, busy = false, selection;
 let edits = [], saved = edits, queue = Promise.resolve();
 const mobile = () => matchMedia('(max-width:820px)').matches;
 const dirty = () => saved !== edits || selection?.touched;
+const inline = attachInline($('text'), typeText, () => $('apply').click());
 
 function message(text = '', error = false) {
     $('feedback').textContent = text;
@@ -239,6 +241,7 @@ function undoOrRedo(from, to) {
 
 function clearSelection() {
     selection = null;
+    inline.update(null);
     clearDrawing();
     $('source-mask').width = 0;
     $('source-mask').hidden = true;
@@ -275,6 +278,7 @@ function showFields() {
     $('style-info').hidden = $('typography').hidden;
     $('scan-look').hidden = $('typography').hidden;
     $('artwork').hidden = !art || erase || drawing;
+    $('image-text').hidden = !cover || !!source || !!selection.graphic || kind === 'signature';
     $('picture').disabled = !!selection.loading;
     $('ink-control').hidden = erase || (art && !drawing);
     $('paper-control').hidden = !cover;
@@ -297,9 +301,9 @@ function preview() {
     const graphic = !erase && art ? (drawing ? selection.stroke : selection.graphic) : null;
     const rules = $('keep-lines').checked ? selection.rules : [];
     const edit = {
-        ...selection.box, page:index, text, cover, kind, graphic, rules, family:$('family').value,
+        ...selection.box, page:index, text, cover, kind, graphic, rules, reversed:selection.reversed, family:$('family').value,
         bold:$('bold').getAttribute('aria-pressed') === 'true', italic:$('italic').getAttribute('aria-pressed') === 'true',
-        anchor:selection.anchor,
+        anchor:selection.anchor, prefix:selection.prefix,
         profile:art || erase ? null : selection.profile, texture:Number($('texture').value),
         size:$('size').valueAsNumber, color:$('ink').value, paper:$('paper').value,
     };
@@ -323,6 +327,11 @@ function preview() {
     controls();
     selection.frame = $('draft').hidden ? selection.box : frame;
     position($('frame'), selection.frame, page.viewport);
+    inline.update(art || erase ? null : {
+        edit, layout, frame:selection.frame, width:page.viewport.width,
+        reading:!selection.touched && !selection.previous,
+        incomplete:unfinished && (selection.touched || !!selection.previous),
+    });
     const mask = $('source-mask');
     mask.hidden = !edit.source || $('draft').hidden;
     if ($('draft').hidden) return;
@@ -357,7 +366,8 @@ function preview() {
     ctx.drawImage($('draft'), 0, 0);
 }
 
-function touched() {
+function touched(origin) {
+    if (origin !== 'text') selection.prefix = null;
     selection.touched = true;
     $('recognition').textContent = '';
     $('readings').replaceChildren();
@@ -382,9 +392,9 @@ function applyStyle(style, label = '') {
 function original() {
     const target = selection;
     const box = target.source || target.box;
-    target.rules = rulesIn(box, page.rules);
+    target.rules = target.reversed ? [] : rulesIn(box, page.rules);
     if (!isGraphic(target.kind) && (!target.profile || (!target.previous && !target.touched))) {
-        target.profile = {...localProfile(page,box,target.kind), sampledColor:$('ink').value,
+        target.profile = {...localProfile(page,box,target.kind,target.reversed), sampledColor:$('ink').value,
             sx:page.canvas.width/page.viewport.width, sy:page.canvas.height/page.viewport.height};
     }
     showFields();
@@ -394,7 +404,9 @@ function original() {
     if (!target.cover || target.touched || target.previous || target.drawing || isGraphic(target.kind)) return;
     $('text').value = '';
     const manual = target.kind === 'handwriting';
-    const ink = inkBounds(page, box, target.rules, $('paper').value);
+    target.prefix = null;
+    const ink = inkBounds(page, box, target.rules, $('paper').value, target.reversed);
+    if (!manual && ink?.italic != null) $('italic').setAttribute('aria-pressed', String(ink.italic));
     const field = fieldStyle(page, box, target.rules);
     if (field && (!ink || ink.h < 2)) {
         applyStyle(field, 'Taille estimée à partir du formulaire.');
@@ -412,7 +424,8 @@ function original() {
             if (manual) {
                 readings = await handwriting.read(crop(page, box, 0), handwritingCrop(page, box, target.rules), active);
             } else {
-                readings = [await reader.suggest(area, box.h > 35, box.w < box.h * 1.15)];
+                const input = target.reversed ? invertedCrop(area,$('paper').value,box) : area;
+                readings = [await reader.suggest(input, box.h > 35, box.w < box.h * 1.15)];
             }
         } catch {
             if (active()) $('recognition').textContent = 'Lecture indisponible. Vous pouvez saisir votre texte ou réessayer.';
@@ -423,7 +436,12 @@ function original() {
         if (result) {
             if (!manual && !field) {
                 const match = matchStyle(page, box, ink, result);
-                if (match) applyStyle(match, 'Police et taille estimées sur le scan.');
+                if (match) {
+                    applyStyle(match, 'Police et taille estimées sur le scan.');
+                    // For a simple extension, preserve the visible original
+                    // line verbatim. Any typography or geometry change opts out.
+                    if (!target.reversed && !target.rules.length) target.prefix = result;
+                }
             }
             $('text').value = result;
             $('recognition').textContent = manual ? 'Lecture proposée. Vérifiez chaque caractère, surtout les chiffres.' :
@@ -444,7 +462,8 @@ function original() {
                     $('readings').append(button);
                 }
             }
-            if (document.activeElement === $('text')) $('text').select();
+            preview();
+            inline.selectReading();
         } else {
             $('recognition').textContent = 'Lecture incertaine. Saisissez votre correction ou ajustez le cadre.';
         }
@@ -453,10 +472,12 @@ function original() {
 
 function select(box, cover, previous = null, kind = 'print') {
     message();
-    const {x, y, w, h} = box;
-    selection = {box:{x,y,w,h}, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
-        stroke:previous?.graphic, graphic:previous?.graphic, source:previous?.source, profile:previous?.profile};
+    const {x, y, w, h, embedded, edge} = box;
+    selection = {box:{x,y,w,h,embedded,edge}, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
+        stroke:previous?.graphic, graphic:previous?.graphic, source:previous?.source, profile:previous?.profile,
+        prefix:previous?.prefix};
     const values = previous || (cover ? sample(page, box, isGraphic(kind)) : {color:'#101820', size:12, paper:'#ffffff'});
+    selection.reversed = !!values.reversed;
     $('kind').value = kind;
     $('text').value = previous?.text || '';
     $('erase').checked = !!previous && !previous.unfinished && !previous.text && !previous.graphic;
@@ -477,10 +498,9 @@ function select(box, cover, previous = null, kind = 'print') {
     if (mobile()) {
         focusArea(box);
         $('scroll').scrollIntoView({block:'start'});
-    } else if (!$('text-entry').hidden) {
-        $('text').focus({preventScroll:true});
-        $('text').select();
-    } else $('kind').focus({preventScroll:true});
+    }
+    if (!$('text-entry').hidden) inline.focus();
+    else if (!mobile()) $('kind').focus({preventScroll:true});
 }
 
 const clearDrawing = attachPen($('drawing'), $('ink'), stroke => {
@@ -538,27 +558,36 @@ $('move').onclick = () => {
 $('kind').onchange = () => {
     const kind = $('kind').value;
     if (selection.cover && isGraphic(kind) !== isGraphic(selection.kind)) {
-        $('paper').value = sample(page, selection.box, isGraphic(kind)).paper;
+        const values = sample(page, selection.box, isGraphic(kind));
+        $('paper').value = values.paper;
+        selection.reversed = !!values.reversed;
+        if (!isGraphic(kind) && !selection.typed) {
+            $('ink').value = values.color;
+            applyStyle(values);
+        }
     }
     // Supersede any pending file decode or transcription. Preserve a manual
     // correction when switching back from the image inspector.
     selection = {...selection, kind, drawing:false, loading:false,
+        prefix:null,
         touched:isGraphic(kind) ? !!selection.graphic : !!selection.typed};
     $('erase').checked = false;
     $('recognition').textContent = '';
     original();
     preview();
+    inline.focus();
 };
 
 const resetSurface = attachSurface({
     current:() => page, selected:() => selection?.frame, select, leaveSelection, busy:() => busy || !!selection?.loading,
     adjust(box, moving) {
+        selection.prefix = null;
         if (selection.cover && selection.edit?.text && !selection.source) {
             const {x,y,w,h} = selection.box;
             // After typing, shrinking or moving the frame must not uncover
             // part of the old line. Keep the original erasure area fixed.
             if (moving || box.x > x || box.y > y || box.x+box.w < x+w || box.y+box.h < y+h) {
-                selection.source = {x,y,w,h};
+                selection.source = {...selection.box};
             }
         }
         selection.box = box;
@@ -627,10 +656,11 @@ for (const id of ['bold','italic']) $(id).onclick = () => {
     $(id).setAttribute('aria-pressed', String($(id).getAttribute('aria-pressed') !== 'true'));
     changeStyle();
 };
-$('text').oninput = () => {
+function typeText() {
     selection.typed = true;
-    touched();
-};
+    touched('text');
+}
+$('text').oninput = typeText;
 for (const id of ['size','family']) $(id).oninput = changeStyle;
 for (const id of ['ink','paper','keep-lines']) $(id).oninput = touched;
 function textureLabel() {
@@ -665,7 +695,7 @@ window.addEventListener('beforeunload', e => {
     if (dirty()) { e.preventDefault(); e.returnValue = true; }
 });
 window.addEventListener('keydown', e => {
-    if (!file || busy) return;
+    if (!file || busy || e.isComposing) return;
     if (e.key === 'Escape' && selection) $('cancel').click();
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && selection) $('apply').click();
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !selection) {

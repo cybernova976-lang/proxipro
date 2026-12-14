@@ -9,6 +9,14 @@ function erase(ctx, box, sx, sy) {
     ctx.save();
     ctx.fillStyle = box.paper;
     const w = Math.ceil((box.x + box.w) * sx) - x, h = Math.ceil((box.y + box.h) * sy) - y;
+    if (box.edge) {
+        ctx.beginPath();
+        ctx.moveTo(box.edge[0]*sx, y);
+        ctx.lineTo(x+w, y);
+        ctx.lineTo(x+w, y+h);
+        ctx.lineTo(box.edge[1]*sx, y+h);
+        ctx.clip();
+    }
     ctx.fillRect(x, y, w, h);
     paperTexture(ctx, box, x, y, w, h);
     ctx.scale(sx, sy);
@@ -33,9 +41,11 @@ function erase(ctx, box, sx, sy) {
 }
 
 function lettering(ctx, edit) {
-    const {size, lines, baseline, start} = edit.layout;
+    const {size, baseline, start, continuation} = edit.layout;
+    const lines = continuation ? [continuation.tail] : edit.layout.lines;
     ctx.translate(start, baseline);
     ctx.scale(size / 100, size / 100);
+    if (continuation) ctx.translate(continuation.offset, 0);
     ctx.font = cssFont(edit, 100);
     ctx.fillStyle = edit.color;
     if (edit.anchor?.spread) {
@@ -79,7 +89,7 @@ function scannedText(ctx, edit, sx, sy) {
 }
 
 function draw(ctx, edit, sx, sy) {
-    if (edit.cover && !edit.source) erase(ctx, edit, sx, sy);
+    if (edit.cover && !edit.source && !edit.layout?.continuation) erase(ctx, edit, sx, sy);
     if (edit.text && edit.profile && edit.texture) {
         scannedText(ctx,edit,sx,sy);
         return;

@@ -9,7 +9,7 @@ export function position(el, box, viewport) {
 }
 
 const instructions = {
-    line: 'Touchez un texte, une image ou une signature. Pour viser plus précisément, choisissez « Encadrer ».',
+    line: 'Cliquez sur un texte pour écrire sur la page, ou sélectionnez une image ou une signature.',
     region: 'Tracez un cadre autour du texte à remplacer, en évitant les traits et les images.',
     handwriting: 'Touchez un mot manuscrit ou encadrez une seule ligne à lire.',
     graphic: 'Touchez un logo, une photo ou une signature, ou tracez un cadre autour de l’image.',
@@ -37,6 +37,12 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
     buttons.forEach(el => el.addEventListener('click', () => {
         if (leaveSelection()) choose(el.dataset.mode);
     }));
+    document.getElementById('image-text').onclick = () => {
+        if (!leaveSelection()) return;
+        choose('region');
+        info.textContent = 'Encadrez une ligne de texte dans l’image en faisant glisser le doigt ou la souris.';
+        document.getElementById('scroll').scrollIntoView({block:'nearest'});
+    };
     let target, corner;
     choose(mode);
     function point(e) {
@@ -51,11 +57,11 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
     // On touch, pointerup reveals the inspector and moves it under the finger.
     // Prevent the synthetic click from toggling a newly exposed control.
     sheet.addEventListener('touchend', e => {
-        if (e.cancelable && !e.target.closest('button')) e.preventDefault();
+        if (e.cancelable && !e.target.closest('button,textarea')) e.preventDefault();
     }, {passive:false});
 
     sheet.addEventListener('pointerdown', e => {
-        if (!e.isPrimary || e.button !== 0 || !current() || e.target.closest('button')) return;
+        if (!e.isPrimary || e.button !== 0 || !current() || e.target.closest('button,textarea')) return;
         const editing = frame.contains(e.target) && selected();
         if (busy()) return;
         const handle = e.target.dataset.handle;
@@ -94,7 +100,8 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
     sheet.addEventListener('lostpointercapture', abort);
     function activate(start, box) {
         const {viewport} = current();
-        const detected = !box && mode !== 'add' && mode !== 'region' && regionAt(current().regions, start);
+        const detected = !box && mode !== 'add' && mode !== 'region' &&
+            regionAt(current().regions, start, mode === 'graphic');
         let selection = box || detected;
         if (!selection && (mode === 'line' || mode === 'handwriting')) {
             selection = lineAt(current(), start);

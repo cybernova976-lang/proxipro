@@ -52,7 +52,11 @@
             </details>
             <details>
                 <summary>Comment garder la même police et la même taille ?</summary>
-                <p>Sélectionnez une ligne imprimée et attendez la proposition de lecture. L’éditeur compare la forme des lettres aux polices disponibles sur votre appareil. Le scan ne donne pas toujours le nom de la police. Vérifiez le résultat dans l’aperçu. Si le texte est plus long, le cadre s’étend dans l’espace libre sans réduire la taille.</p>
+                <p>Cliquez sur une ligne et attendez la proposition de lecture. Écrivez sur la page ou dans « Votre texte ». L’éditeur estime la police, la taille, le gras et l’italique d’après les lettres visibles sur le scan et les polices disponibles sur votre appareil. Si le texte est plus long, le cadre s’étend dans l’espace libre sans réduire la taille.</p>
+            </details>
+            <details>
+                <summary>Comment modifier le texte d’une image ou d’un bandeau ?</summary>
+                <p>Cliquez sur les lettres. Si toute l’image est sélectionnée, choisissez « Modifier le texte de l’image » et encadrez une ligne au plus près. Le fond dans le cadre est reconstitué avec une couleur et un grain estimés. Sur une photo ou un motif complexe, vérifiez l’aperçu avant de valider.</p>
             </details>
             <details>
                 <summary>Que faire si la reconnaissance se trompe ?</summary>
@@ -102,6 +106,7 @@
                     <div><button id="minus" aria-label="Zoom arrière">−</button><button id="fit" title="Adapter à la largeur" aria-label="Adapter à la largeur">100 %</button><button id="plus" aria-label="Zoom avant">+</button></div>
                 </div>
                 <p id="instruction" role="status"></p>
+                <p id="inline-help" hidden>Écrivez dans le cadre. Entrée valide, Maj + Entrée ajoute une ligne. Déplacez le cadre avec la poignée à six points.</p>
                 <div id="scroll" tabindex="0" role="region" aria-label="Page du PDF">
                     <div id="sheet" tabindex="0" role="group" aria-label="Sélection dans le PDF. Utilisez les flèches pour viser, puis Entrée.">
                         <div id="page-image"></div>
@@ -111,6 +116,9 @@
                         <canvas id="source-mask" hidden></canvas>
                         <div id="frame" hidden>
                             <canvas id="draft" hidden></canvas>
+                            <textarea id="inline-text" hidden rows="1" wrap="off" maxlength="3000" spellcheck="false"
+                                      aria-label="Modifier le texte sur la page" aria-describedby="inline-help" autocomplete="off"></textarea>
+                            <span id="grip" hidden title="Déplacer le cadre" aria-hidden="true"></span>
                             <span data-handle="nw"></span><span data-handle="ne"></span>
                             <span data-handle="se"></span><span data-handle="sw"></span>
                         </div>
@@ -152,6 +160,7 @@
                     <small id="recognition" role="status"></small>
                     <div id="readings"></div>
                     <div id="artwork" hidden>
+                        <button id="image-text" class="secondary">Modifier le texte de l’image</button>
                         <input id="picture-file" type="file" accept="image/png,image/jpeg" hidden>
                         <button id="picture" class="secondary">Importer une image</button>
                         <button id="move" class="secondary">Déplacer ou redimensionner</button>
@@ -168,6 +177,8 @@
                         <select id="family" aria-label="Police">
                             <option value="sans">Arial</option>
                             <option value="calibri">Calibri</option>
+                            <option value="calibriLight">Calibri Light</option>
+                            <option value="light">Segoe UI Light</option>
                             <option value="georgia">Georgia</option>
                             <option value="tahoma">Tahoma</option>
                             <option value="verdana">Verdana</option>

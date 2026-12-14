@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {inflateSync} from 'node:zlib';
 import {PDFDocument, PDFName} from 'pdf-lib';
 import {editedPdf} from '../../resources/js/pdf-editor/output.js';
-import {prepare, fits, fieldStyle, inkBounds} from '../../resources/js/pdf-editor/typography.js';
+import {prepare, fits, fieldStyle, inkBounds, detectItalic} from '../../resources/js/pdf-editor/typography.js';
 import {between, bounded, lineAt} from '../../resources/js/pdf-editor/scan.js';
 import {decodeLine} from '../../resources/js/pdf-editor/handwriting.js';
-import {analyzePixels, regionAt, rulesIn} from '../../resources/js/pdf-editor/regions.js';
+import {analyzePixels, regionAt, rulesIn, embeddedLines} from '../../resources/js/pdf-editor/regions.js';
 import {scanProfile, textureMask} from '../../resources/js/pdf-editor/texture.js';
 
 test('Edge statistics distinguish a clean line from a scan and scale in page units', () => {
@@ -24,6 +24,16 @@ test('Edge statistics distinguish a clean line from a scan and scale in page uni
     assert.equal(edges(true,8).x,soft.x/2);
     assert.equal(edges(true,1).x,.44);
     assert.equal(scanProfile({w:125,h:36,sx:3,sy:3,light:()=>240}),null);
+});
+
+test('Thick printed strokes use their typical ink rather than the darkest scan specks', () => {
+    const scan = density => scanProfile({w:200,h:100,sx:4,sy:4,light:i=>{
+        const x=i%20, y=Math.floor(i/200)%20;
+        if (x >= density || y>15) return 250;
+        return y===5 ? 46 : 67;
+    }});
+    assert.ok(scan(9).inkShift > 0);
+    assert.equal(scan(3).inkShift,0);
 });
 
 test('Scan softening acts locally and repeats exactly at the same coordinates', () => {
@@ -93,6 +103,47 @@ test('Dotted fields, a logo, a photo and a signature touching a banner remain in
     assert.ok(rulesIn({x:110,y:173,w:65,h:22},rules).some(rule => rule.dotted));
 });
 
+test('Slant is independent of OCR spelling, ink intensity and stem spacing', () => {
+    function stems(slope, contrast) {
+        return detectItalic(245,42,(x,y) => {
+            const d = (x+y*slope)%21;
+            return Math.max(0, Math.min(1,4-Math.abs(10-d))) * contrast;
+        });
+    }
+    assert.equal(stems(0,180),false);
+    assert.equal(stems(.02,126),false);
+    assert.equal(stems(.21,112),true);
+    assert.equal(stems(.28,197),true);
+    assert.equal(stems(.2,0),null);
+});
+
+test('Light print, separate columns, bullets and the underlying image can be selected independently', () => {
+    const w=380, h=90;
+    const bitmap = new Uint8Array(w*h).fill(125);
+    const region = {kind:'image',x:0,y:0,w,h};
+    function rect(x,y,width,height) {
+        for (let k=y; k<y+height; k++) bitmap.fill(249,k*w+x,k*w+x+width);
+    }
+    for (const y of [15,53]) {
+        for (let i=0; i<10; i++) rect(24+10*i,y,4,17);
+    }
+    rect(130,22,3,3);
+    for (let i=0; i<9; i++) rect(146+10*i,15,4,17);
+    for (let i=0; i<3; i++) rect(320+10*i,15,4,17);
+    const source = {w,h,sx:1,sy:1,top:0,left:0,light:i=>bitmap[i]};
+    const lines = embeddedLines(source,{width:w,height:h});
+    const regions = [region,...lines];
+    assert.equal(lines.length,4);
+    assert.ok(lines.every(r => r.embedded && r.kind === 'print'));
+    assert.ok(regionAt(regions,{x:46,y:26}).w < 110);
+    assert.equal(regionAt(regions,{x:46,y:26},true),region);
+    assert.equal(regionAt(regions,{x:131,y:23}),region);
+    assert.ok(regionAt(regions,{x:330,y:21}).w < 40);
+    assert.ok(regionAt(regions,{x:76,y:56}).y > 40);
+    bitmap.fill(108);
+    assert.deepEqual(embeddedLines(source,{width:w,height:h}),[]);
+});
+
 test('Reverse dragging and resizing keep the correction inside the page', () => {
     const rect = between({x:100, y:90}, {x:20, y:30});
     assert.deepEqual(rect, {x:20,y:30,w:80,h:60});
@@ -153,6 +204,16 @@ test('The original size and baseline survive length changes, accents and descend
     assert.equal(prepare({...patch, text:'東京'}, measure).size,12);
 });
 
+test('Only an exact extension with a clear gap can retain the original printed line', () => {
+    const ctx = {measureText:text=>({...measure.measureText(text), actualBoundingBoxLeft:text.startsWith(' ') ? -42 : 0})};
+    const title = {...patch,prefix:'Titre',text:'Titre et suite',w:33};
+    assert.deepEqual(prepare(title,ctx).continuation,{offset:260,tail:' et suite'});
+    for (const change of [{text:'Titres'}, {text:'Autre titre'}, {text:'Titre et\nsuite'},
+        {source:box}, {w:90}, {prefix:null}]) {
+        assert.equal(prepare({...title,...change},ctx).continuation,undefined);
+    }
+});
+
 test('A 13 pt telephone number grows upwards from the dots instead of shrinking to 6.3 pt', () => {
     const edit = {...patch, size:13, h:8, text:'0123456789', rules:[{dotted:true, pos:box.y+6}]};
     const {size,baseline,frame} = prepare(edit, measure);
@@ -160,6 +221,17 @@ test('A 13 pt telephone number grows upwards from the dots instead of shrinking 
     assert.ok(frame.y < box.y);
     assert.ok(baseline + .20 * size < 56);
     assert.equal(frame.y+frame.h,box.y+8);
+});
+
+test('Light lettering can extend into a grey strip but cannot cover adjacent white text', () => {
+    const data = new Uint8ClampedArray(200 * 4).fill(128);
+    const page = {viewport:{width:230,height:90},
+        canvas:{width:230,height:90,getContext:() => ({getImageData:() => ({data})})}};
+    const line = {...box,reversed:true,paper:'#808080'};
+    const frame = {...box,w:110};
+    assert.ok(fits(page,line,frame,[]));
+    data.fill(239,20,60);
+    assert.ok(!fits(page,line,frame,[]));
 });
 
 test('A longer line uses blank space but stops at a neighbour, another correction or a page edge', () => {

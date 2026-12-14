@@ -1,4 +1,4 @@
-import {bounded} from './scan.js';
+import {bounded, pixels} from './scan.js';
 
 const right = box => box.x + box.w;
 const bottom = box => box.y + box.h;
@@ -218,6 +218,89 @@ export function analyzePixels(data, width, height, scale, viewport) {
     return {regions:groupLines(parts, rules, scale, viewport), rules};
 }
 
+// A grey or coloured strip looks like one solid object in the page mask.
+// Inspect its light components at scan resolution, leaving the parent
+// selectable in Image mode. Exclude the white page surrounding the strip.
+export function embeddedLines({w,h,light,sx,sy,left,top}, viewport) {
+    const histogram = new Uint32Array(256);
+    const step = Math.max(1, Math.ceil(w*h / 12000));
+    for (let i = 0; i < w*h; i += step) histogram[Math.round(light(i))]++;
+    const tone = fraction => {
+        let count = Math.ceil(w*h / step) * fraction;
+        return histogram.findIndex(n => (count -= n) <= 0);
+    };
+    const bg = tone(.5);
+    if (bg > 178 || tone(.75) - tone(.25) > 52) return [];
+    const limit = bg + Math.max(44, (255-bg)*.39);
+    if (tone(.985) < limit) return [];
+    const mask = new Uint8Array(w*h);
+    for (let i = 0; i < mask.length; i++) mask[i] = light(i) > limit;
+    const letters = components(mask,w,h,sx).filter(p =>
+        p.y > 0 && bottom(p)*sx < h && p.x > 0 && right(p)*sx < w &&
+        p.h < .8*h/sx && p.w < Math.min(.5*w/sx, p.h*5) && p.pixels >= Math.max(3, sx*sy*.35));
+    if (letters.length < 2) return [];
+
+    // First group by baseline, then split distant columns such as a page
+    // number. A single punctuation mark must not bridge two distinct lines.
+    const rows = [];
+    for (const p of letters.sort((a,b) => b.h-a.h)) {
+        const row = rows.find(r => Math.abs(r.center-centerY(p)) <= r.height*.56);
+        if (row) row.parts.push(p);
+        else if (p.h >= 2.5) rows.push({center:centerY(p), height:p.h, parts:[p]});
+    }
+    const lines = [];
+    for (const {parts,height} of rows) {
+        let group = [];
+        function append() {
+            if (group.length < 2) return;
+            const r = group.reduce(join);
+            if (r.w < r.h || r.h < 3 || r.h > height*1.6) return;
+            const density = group.reduce((n,p) => n+p.pixels,0)/(r.w*r.h*sx*sx);
+            if (density < .055 || density > .68) return;
+            const pad = Math.min(1.2, height*.14);
+            const line = {...bounded({
+                x:left/sx + r.x-pad, y:(top+(r.y-pad)*sx)/sy,
+                w:r.w+2*pad, h:(r.h+2*pad)*sx/sy,
+            },viewport), kind:'print', embedded:true};
+            // A cut-off first letter can touch the white page and be lost
+            // with its margin. Estimate the strip edge above and below the
+            // line, so the erasure also covers this fragment on a slant.
+            if (r.x < 1.6*height) {
+                const edge = y => {
+                    let x = 0;
+                    while (x < r.x*sx && light(y*w+x) > limit) x++;
+                    return (left+x)/sx;
+                };
+                const a = edge(Math.max(0, Math.floor((r.y-pad)*sx)));
+                const b = edge(Math.min(h-1, Math.ceil((bottom(r)+pad)*sx)));
+                const x = Math.min(a,b);
+                if (x > left/sx && line.x-x > .5 && line.x-x < height && Math.abs(a-b) < .45*height) {
+                    line.w += line.x-x;
+                    line.x = x;
+                    line.edge = [a,b];
+                }
+            }
+            lines.push(line);
+        }
+        let end = -Infinity;
+        parts.sort((a,b) => a.x-b.x);
+        for (const [i,p] of parts.entries()) {
+            // A small isolated bullet between two wide spaces separates
+            // independent entries. Leave it and the neighbouring text intact.
+            const separator = p.h < height*.32 && p.w < height*.34 &&
+                p.x-end > height*.48 && parts[i+1]?.x-right(p) > height*.48;
+            if (separator || p.x-end > Math.max(4, height*.95)) {
+                append();
+                group = [];
+            }
+            if (!separator) group.push(p);
+            end = Math.max(end,right(p));
+        }
+        append();
+    }
+    return lines;
+}
+
 export function analyzePage({canvas, viewport}) {
     const thumb = document.createElement('canvas');
     const scale = Math.min(2.4, 2100 / Math.max(viewport.width, viewport.height));
@@ -226,11 +309,20 @@ export function analyzePage({canvas, viewport}) {
     const ctx = thumb.getContext('2d');
     ctx.drawImage(canvas, 0, 0, thumb.width, thumb.height);
     const {data} = ctx.getImageData(0, 0, thumb.width, thumb.height);
-    return analyzePixels(data, thumb.width, thumb.height, scale, viewport);
+    const result = analyzePixels(data, thumb.width, thumb.height, scale, viewport);
+    for (const region of [...result.regions]) {
+        if (region.w < 24 || region.h < 10 || region.kind === 'signature' || region.kind === 'handwriting') continue;
+        if (region.kind === 'print' && region.w < region.h*2) continue;
+        const lines = embeddedLines(pixels({canvas,viewport}, region), viewport);
+        if (!lines.length) continue;
+        if (region.kind === 'print') region.kind = 'image';
+        result.regions.push(...lines);
+    }
+    return result;
 }
 
-export function regionAt(regions, point) {
-    return regions.filter(box => contains(box, point.x, point.y, 1))
+export function regionAt(regions, point, graphic = false) {
+    return regions.filter(box => (!graphic || !box.embedded) && contains(box, point.x, point.y, 1))
         .sort((a,b) => a.w * a.h - b.w * b.h)[0];
 }
 

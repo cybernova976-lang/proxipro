@@ -1,10 +1,12 @@
-import {pixels} from './scan.js';
+import {brightness, pixels} from './scan.js';
 
 const fonts = {
     sans: 'Arial, sans-serif',
     serif: '"Times New Roman", serif',
     mono: '"Courier New", monospace',
     calibri: 'Calibri, sans-serif',
+    light: '"Segoe UI", "Helvetica Neue", sans-serif',
+    calibriLight: 'Calibri, sans-serif',
     verdana: 'Verdana, sans-serif',
     georgia: 'Georgia, serif',
     tahoma: 'Tahoma, sans-serif',
@@ -12,15 +14,52 @@ const fonts = {
 };
 
 export function cssFont({family, bold, italic}, size) {
-    return (italic ? 'italic ' : '') + (bold ? 'bold ' : '') + size + 'px ' + fonts[family];
+    const thin = family === 'light' || family === 'calibriLight';
+    return (italic ? 'italic ' : '') + (bold ? 'bold ' : thin ? '300 ' : '') + size + 'px ' + fonts[family];
+}
+
+// Check the tilt of the stems independently of OCR spelling and letter
+// spacing. Straightening a slanted stroke aligns its two edges across rows
+// and gives a sharper horizontal projection. Ignore weak or ambiguous peaks.
+export function detectItalic(w, h, shade) {
+    if (h < 9 || h > 180 || w < h*1.6) return null;
+    const width = Math.min(w,1200);
+    const ink = new Float32Array(width*h);
+    for (let y=0; y<h; y++) for (let x=0; x<width; x++) ink[y*width+x] = shade(x,y);
+    const columns = new Float32Array(width + Math.ceil(h*.34) + 2);
+    function sharpness(slope) {
+        columns.fill(0);
+        for (let y=0; y<h; y++) {
+            const shift = y*slope, offset = Math.floor(shift), f = shift-offset;
+            for (let x=0; x<width; x++) {
+                const v = ink[y*width+x];
+                columns[x+offset] += (1-f)*v;
+                columns[x+offset+1] += f*v;
+            }
+        }
+        let score = 0;
+        for (let i=1; i<columns.length; i++) score += (columns[i]-columns[i-1])**2;
+        return score;
+    }
+    const straight = Math.max(sharpness(0),sharpness(.04));
+    let peak = 0;
+    for (let slope=.12; slope<=.32; slope+=.02) peak = Math.max(peak,sharpness(slope));
+    if (peak > straight*1.18) return true;
+    if (straight > peak*1.15) return false;
+    return null;
 }
 
 // Find the actual ink, ignoring the margin of the selection and form rules.
 // A dark background reverses the polarity of the sample.
-export function inkBounds(page, box, rules, paper) {
+export function inkBounds(page, box, rules, paper, dark = box.embedded || brightness(paper) < 115) {
     const {w,h,left,top,sx,sy,light} = pixels(page, box);
-    const dark = parseInt(paper.slice(3,5), 16) < 115;
+    const bg = brightness(paper);
+    const cutoff = dark ? bg + (255-bg)*.38 : 158;
     const skipRows = new Set(), skipCols = new Set();
+    if (box.edge) {
+        const start = (Math.max(...box.edge)+.5)*sx-left;
+        for (let x=0; x<start; x++) skipCols.add(x);
+    }
     for (const {vertical, pos} of rules) {
         const axis = vertical ? skipCols : skipRows;
         const center = vertical ? pos*sx-left : pos*sy-top;
@@ -34,7 +73,10 @@ export function inkBounds(page, box, rules, paper) {
         for (let x = 0; x < w; x++) {
             if (skipCols.has(x)) continue;
             const value = light(y*w+x);
-            if (dark ? value < 155 : value > 158) continue;
+            if (dark ? value < cutoff : value > cutoff) continue;
+            if (dark && value < bg + (255-bg)*.7 && !(x && light(y*w+x-1) >= cutoff) &&
+                !(x+1 < w && light(y*w+x+1) >= cutoff) && !(y && light((y-1)*w+x) >= cutoff) &&
+                !(y+1 < h && light((y+1)*w+x) >= cutoff)) continue;
             last[x] = y;
             x0 = Math.min(x0,x);
             x1 = Math.max(x1,x);
@@ -50,7 +92,11 @@ export function inkBounds(page, box, rules, paper) {
     let row = y1;
     for (let y = y1-1; y > y0 + (y1-y0)*.57; y--) if (ends[y] > ends[row]) row = y;
     const baseline = ends[row] > .1*(x1-x0+1) ? (row+1+top)/sy : null;
-    return {x:(x0+left)/sx, y:(y0+top)/sy, w:(x1-x0+1)/sx, h:(y1-y0+1)/sy, dark, baseline};
+    const italic = detectItalic(x1-x0+1, y1-y0+1, (x,y) => {
+        const value = light((y+y0)*w+x+x0);
+        return Math.max(0, dark ? value-bg : bg-value);
+    });
+    return {x:(x0+left)/sx, y:(y0+top)/sy, w:(x1-x0+1)/sx, h:(y1-y0+1)/sy, dark, bg, baseline, italic};
 }
 
 function dottedBaseline(box, rules) {
@@ -85,13 +131,16 @@ export function matchStyle(page, box, ink, text) {
     let coverage = 0;
     for (let i = 0; i < target.length; i++) {
         const value = sample[4*i+1];
-        target[i] = Math.max(0, Math.min(1, ((ink.dark ? value : 255-value) - 25)/155));
+        const alpha = ink.dark ? (value-ink.bg)/Math.max(1,255-ink.bg) : (255-value-25)/155;
+        target[i] = Math.max(0, Math.min(1, alpha));
         coverage += target[i];
     }
     let best;
     for (const family of Object.keys(fonts)) {
         if (family === 'script') continue;
         for (const bold of [false,true]) for (const italic of [false,true]) {
+            if (bold && (family === 'light' || family === 'calibriLight')) continue;
+            if (ink.italic != null && italic !== ink.italic) continue;
             const style = {family,bold,italic};
             ctx.font = cssFont(style, 100);
             const m = ctx.measureText(text);
@@ -129,7 +178,7 @@ export function matchStyle(page, box, ink, text) {
     const baseline = ink.baseline !== null && Math.abs(ink.baseline-center) < size*.08 ? ink.baseline : center;
     // Optical spread is relative to the 100 px reference font. Cap it well
     // below a bold stroke and leave low-confidence matches unadjusted.
-    const spread = best.score < .16 ? Math.max(0, Math.min(1.25, 8 * (coverage / best.inkSum - 1.035))) : 0;
+    const spread = best.score < .17 ? Math.max(0, Math.min(1.25, 8 * (coverage / best.inkSum - 1.035))) : 0;
     const anchor = {left:ink.x - box.x, baseline:baseline - box.y, spread};
     return {...style, size, anchor};
 }
@@ -156,9 +205,21 @@ export function prepare(edit, ctx) {
     const baseline = rule ? rule.pos - .85 - down - (lines.length - 1) * size * 1.18
         : edit.y + (anchor?.baseline ?? ((edit.h - height) / 2 + up));
     const x = Math.min(edit.x, start-left-.45), y = Math.min(edit.y, baseline-up-.45);
+    let continuation;
+    if (edit.cover && !edit.source && edit.prefix && lines.length === 1 && lines[0].startsWith(edit.prefix+' ')) {
+        const tail = lines[0].slice(edit.prefix.length);
+        const offset = ctx.measureText(edit.prefix).width;
+        const metrics = ctx.measureText(tail);
+        // A whole unchanged line followed by a space is unambiguous. Never
+        // reuse any source pixels underneath a changed word or a tight join.
+        if (start+(offset-metrics.actualBoundingBoxLeft)*scale >= edit.x+edit.w) {
+            continuation = {offset,tail};
+            right = Math.max(right,(offset+metrics.actualBoundingBoxRight)*scale);
+        }
+    }
     const w = Math.max(edit.x+edit.w, start+right+.45)-x;
     const h = Math.max(edit.y+edit.h, baseline+height-up+.45)-y;
-    return {size, lines, start, baseline, frame:{x,y,w,h}};
+    return {size, lines, start, baseline, continuation, frame:{x,y,w,h}};
 }
 
 // Check the extra space for neighbouring text, checkboxes, rules and edits.
@@ -175,6 +236,7 @@ export function fits(page, box, frame, others) {
         {x:box.x,y:frame.y,w:box.w,h:top},
         {x:box.x,y:box.y+box.h,w:box.w,h:bottom},
     ];
+    const paper = box.reversed ? brightness(box.paper) : null;
     for (const strip of strips) {
         if (strip.w < .001 || strip.h < .001) continue;
         if (others.some(r => r.x < strip.x+strip.w && r.x+r.w > strip.x &&
@@ -182,7 +244,8 @@ export function fits(page, box, frame, others) {
         const {light, w, h, sx, sy} = pixels(page, strip);
         let count = 0;
         for (let i = 0; i < w*h; i++) {
-            if (light(i) < 174 && ++count > Math.max(2, sx * sy * .22)) return false;
+            const occupied = box.reversed ? Math.abs(light(i)-paper) > 50 : light(i) < 174;
+            if (occupied && ++count > Math.max(2, sx * sy * .22)) return false;
         }
     }
     return true;

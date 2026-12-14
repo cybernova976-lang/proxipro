@@ -92,15 +92,53 @@ export function sample(page, box, graphic = false) {
     for (let i = 0; i < w * h; i += step) values.push(i);
     values.sort((a, b) => light(a) - light(b));
     const at = p => values[Math.floor((values.length - 1) * p)];
-    const hex = i => '#' + [...data.subarray(i * 4, i * 4 + 3)].map(v => v.toString(16).padStart(2, '0')).join('');
-    const dark = !graphic && light(at(.55)) < 115;
-    const ink = at(dark ? .985 : .015);
+    // Average several pixels of similar brightness to suppress individual
+    // JPEG colour fringes, especially on neutral grey backgrounds.
+    const hex = (p,radius) => {
+        const from = Math.floor((p-radius)*(values.length-1)), to = Math.ceil((p+radius)*(values.length-1));
+        const rgb = [0,0,0];
+        for (let i=from; i<=to; i++) for (let c=0; c<3; c++) rgb[c] += data[4*values[i]+c];
+        return '#' + rgb.map(v => Math.round(v/(to-from+1)).toString(16).padStart(2, '0')).join('');
+    };
+    const dark = !graphic && (box.embedded || light(at(.55)) < 115 ||
+        (light(at(.5)) < 175 && light(at(.985)) - light(at(.5)) > 60 && light(at(.5)) - light(at(.015)) < 60));
+    const ink = dark ? .995 : .015;
     return {
-        paper: graphic ? marginColor(page, box) : hex(at(dark ? .3 : .73)),
-        color: Math.abs(light(ink) - light(at(.55))) > 65 ? hex(ink) : dark ? '#ffffff' : '#101820',
-        bold: dark ? light(at(.78)) > 145 : light(at(.22)) < 125,
+        paper: graphic ? marginColor(page, box) : hex(dark ? .4 : .73,.04),
+        color: Math.abs(light(at(ink)) - light(at(.55))) > 65 ? hex(ink,.004) : dark ? '#ffffff' : '#101820',
+        bold: dark ? light(at(.78)) > light(at(.4))+55 : light(at(.22)) < 125,
+        reversed: dark,
         size: clamp(Math.round((box.h - 2.6) * 1.18), 6, 72),
     };
+}
+
+export function brightness(hex) {
+    const rgb = parseInt(hex.slice(1),16);
+    return .3*(rgb>>16) + .6*((rgb>>8)&255) + .1*(rgb&255);
+}
+
+// Tesseract expects dark letters on light paper. Leave the comparison
+// canvas untouched and suppress grey halftone noise on the OCR copy only.
+export function invertedCrop(area, paper, box) {
+    const canvas = document.createElement('canvas');
+    canvas.width = area.width;
+    canvas.height = area.height;
+    const ctx = canvas.getContext('2d');
+    const pad = 12;
+    const image = area.getContext('2d').getImageData(pad,pad,area.width-pad*2,area.height-pad*2);
+    const bg = brightness(paper);
+    const low = bg + (255-bg)*.17, gain = 255 / Math.max(15, (255-bg)*.64);
+    const {data,width,height} = image;
+    for (let i=0; i<data.length; i+=4) {
+        const value = .3*data[i]+.6*data[i+1]+.1*data[i+2];
+        const margin = box.edge && (i/4%width)*box.w/width <
+            box.edge[0]-box.x + (box.edge[1]-box.edge[0])*Math.floor(i/4/width)/height + .25;
+        data[i] = data[i+1] = data[i+2] = margin ? 255 : 255-(value-low)*gain;
+    }
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.putImageData(image,pad,pad);
+    return canvas;
 }
 
 // For a photograph or a dark logo the dominant colour inside the selection

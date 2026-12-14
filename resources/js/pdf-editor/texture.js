@@ -12,7 +12,7 @@ function percentile(histogram, count, fraction) {
 // Measure the slope across the strongest letter edges, independently on
 // each axis. A broad edge has a smaller step at mid-contrast. Keep only
 // numerical statistics, never a bitmap or the positions of original ink.
-export function scanProfile({w,h,sx,sy,light}) {
+export function scanProfile({w,h,sx,sy,light}, reversed) {
     const tones = new Uint32Array(256);
     const step = Math.max(1, Math.ceil(w*h / 180000));
     let samples = 0;
@@ -20,12 +20,17 @@ export function scanProfile({w,h,sx,sy,light}) {
         tones[Math.round(light(i))]++;
         samples++;
     }
-    const reversed = percentile(tones, samples, .55) < 115;
+    reversed ??= percentile(tones, samples, .55) < 115;
     const quantile = p => percentile(tones, samples, reversed ? 1-p : p);
     const paper = quantile(.73), ink = quantile(.015);
     const contrast = Math.abs(paper - ink);
     if (contrast < 65) return null;
     const middle = (ink + paper) / 2;
+    // On wide strokes the darkest specks are much darker than a typical
+    // part of the letter. Use the lower quartile inside the ink, after
+    // excluding the paper. Keep fine print and light lettering separate.
+    const coverage = tones.slice(0,Math.round(middle)).reduce((total,n) => total+n,0) / samples;
+    const inkShift = !reversed && coverage > .16 ? Math.min(22,quantile(coverage*.27)-ink) : 0;
     const horizontal = new Uint32Array(256), vertical = new Uint32Array(256);
     let nx = 0, ny = 0;
     for (let i = 0; i < w*h-w-1; i += step) {
@@ -56,22 +61,22 @@ export function scanProfile({w,h,sx,sy,light}) {
     return {
         x:softness(horizontal,nx,sx), y:softness(vertical,ny,sy),
         across:scatter(horizontal,nx), along:scatter(vertical,ny),
-        paperNoise:Math.min(5, Math.abs(quantile(.93)-quantile(.62)) / 1.4),
-        inkNoise:Math.min(11, Math.abs(ink-quantile(.003)) * .6),
+        paperNoise:Math.min(reversed ? 20 : 5, Math.abs(quantile(.93)-quantile(.62)) / 1.4),
+        inkShift, inkNoise:Math.min(11, Math.max(Math.abs(ink-quantile(.003))*.6, inkShift*.7)),
     };
 }
 
 // For a short entry or a blank field, prefer the nearby printed caption.
-export function localProfile(page, box, kind) {
-    if (kind === 'print' && box.w > 16 && box.h < 85) {
-        const profile = scanProfile(pixels(page, box));
+export function localProfile(page, box, kind, reversed) {
+    if (kind === 'print' && (box.w > 16 || reversed) && box.h < 85) {
+        const profile = scanProfile(pixels(page, box),reversed);
         if (profile) return profile;
     }
-    const rows = page.regions.filter(r => r.kind === 'print' && r.w >= 35 && r.h > 6 && r.h < 30);
+    const rows = page.regions.filter(r => r.kind === 'print' && !!r.embedded === !!reversed && r.w >= 35 && r.h > 6 && r.h < 30);
     const distance = r => Math.abs(r.y-box.y)*3 + Math.min(Math.abs(r.x-box.x), Math.abs(r.x+r.w-box.x));
     rows.sort((a,b) => distance(a)-distance(b));
     for (const row of rows.slice(0,3)) {
-        const profile = scanProfile(pixels(page, row));
+        const profile = scanProfile(pixels(page, row),reversed);
         if (profile) return profile;
     }
     return {x:.17, y:.17, paperNoise:0, inkNoise:0};
@@ -128,6 +133,7 @@ export function textureMask(image, edit, sx, sy, left, top) {
     const tone = edit.color === profile.sampledColor ? Math.sign(green - channels(edit.paper)[1]) : 0;
     const strength = Math.min(amount,1.4);
     const variation = profile.inkNoise * strength;
+    const bias = tone < 0 && profile.inkShift ? profile.inkShift * Math.min(strength,1) : tone * variation;
     const across = (profile.across || 0)*strength, along = (profile.along || 0)*strength;
     for (let i = 0; i < alpha.length; i++) {
         const value = alpha[i];
@@ -136,7 +142,7 @@ export function textureMask(image, edit, sx, sy, left, top) {
             continue;
         }
         const px = left + i%width, py = top + Math.floor(i/width);
-        const noise = (1.45*grain(px,py) + .85*grain(px>>1,py>>1) + tone) * variation;
+        const noise = (1.45*grain(px,py) + .85*grain(px>>1,py>>1)) * variation + bias;
         data[i*4] = red + noise;
         data[i*4+1] = green + noise;
         data[i*4+2] = blue + noise;
@@ -157,7 +163,9 @@ export function paperTexture(ctx, box, left, top, width, height) {
     const amplitude = box.profile.paperNoise * box.texture/100;
     for (let i = 0; i < width*height; i++) {
         const x = left+i%width, y = top+Math.floor(i/width);
-        const noise = (grain(x,y) + 1.3 * grain(x>>2,y>>2)) * amplitude;
+        const noise = amplitude * (box.reversed
+            ? .55*(grain(x,y)+grain(x+1,y)) + 1.1*grain(x>>2,y)
+            : grain(x,y) + 1.3*grain(x>>2,y>>2));
         image.data[i*4] = red + noise;
         image.data[i*4+1] = green + noise;
         image.data[i*4+2] = blue + noise;

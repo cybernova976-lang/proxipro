@@ -1,7 +1,23 @@
-// Run with Playwright available on NODE_PATH. Uses the public sample only.
+// Run with Playwright available on NODE_PATH. Only public or generated PDFs.
 // node tests/Browser/pdf-editor-switching.cjs http://127.0.0.1:8000
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
+const {PDFDocument, StandardFonts, rgb} = require('pdf-lib');
+
+async function headings() {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595,842]);
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const oblique = await pdf.embedFont(StandardFonts.HelveticaBoldOblique);
+    page.drawText('Les informations du dossier', {font:bold,size:16,x:50,y:712});
+    page.drawText('Les informations du dossier', {font:oblique,size:16,x:50,y:660});
+    page.drawRectangle({x:44,y:469,width:495,height:81,color:rgb(.36,.38,.42)});
+    const line = {x:62,size:13,font:bold,color:rgb(1,1,1)};
+    page.drawText('Accueil du public', {...line,y:518});
+    page.drawText('Les horaires', {...line,y:490});
+    page.drawText('Page 1', {...line,x:450,y:518});
+    return {name:'styles.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())};
+}
 
 async function check(browser, url, touch) {
     const page = await browser.newPage({viewport:{width:touch ? 375 : 1400, height:850},
@@ -15,6 +31,7 @@ async function check(browser, url, touch) {
         return route.continue();
     });
     const text = page.locator('#text');
+    const inline = page.locator('#inline-text');
     const click = id => page.locator('#'+id).click();
     const ready = () => page.waitForFunction(() => document.getElementById('recognition').textContent.includes('Vérifiez'),
         null, {timeout:60000});
@@ -41,9 +58,17 @@ async function check(browser, url, touch) {
         await tap(177,168);
         await ready();
         assert.match(await text.inputValue(), /Compte rendu/);
+        assert.equal(await inline.inputValue(),await text.inputValue());
+        assert.ok(await inline.evaluate(e => document.activeElement === e && e.selectionEnd === e.value.length && !e.selectionStart));
         assert.equal(await page.locator('#patches button').count(),0);
         const replacement = 'Nouveau titre de présentation';
-        await text.fill(replacement);
+        await page.keyboard.insertText(replacement);
+        assert.equal(await text.inputValue(),replacement);
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.insertText('é');
+        assert.equal(await text.inputValue(),replacement.slice(0,-1)+'én');
+        await page.keyboard.press('Backspace');
+        assert.equal(await text.inputValue(),replacement);
         const auto = await digest();
         await page.locator('#texture').press('Home');
         assert.ok(auto !== await digest());
@@ -67,6 +92,7 @@ async function check(browser, url, touch) {
         assert.equal(await text.inputValue(),'W'.repeat(160));
         const line = 'Texte de contrôle pour la deuxième ligne.';
         await text.fill(line);
+        assert.equal(await inline.inputValue(),line);
         await tap(177,168);
         assert.equal(await text.inputValue(),replacement);
         assert.equal(await drafts(),0);
@@ -81,9 +107,73 @@ async function check(browser, url, touch) {
         assert.equal(await text.inputValue(),line);
         const [file] = await Promise.all([page.waitForEvent('download',{timeout:60000}), click('download')]);
         assert.equal(await file.failure(),null);
+        await click('close');
+        await page.locator('#document-file').setInputFiles(await headings());
+        await page.locator('#page-image canvas').waitFor();
+        await tap(107,125);
+        await ready();
+        assert.equal(await page.getAttribute('#bold','aria-pressed'),'true');
+        assert.equal(await page.getAttribute('#italic','aria-pressed'),'false');
+        await page.keyboard.press('End');
+        await page.keyboard.insertText(' et du service');
+        const kept = () => page.locator('#draft').evaluate(c => {
+            const data = c.getContext('2d').getImageData(0,0,Math.floor(c.width/2),c.height).data;
+            return !data.some((v,i) => i%4 === 3 && v);
+        });
+        assert.ok(await kept());
+        await click('italic');
+        assert.ok(!await kept());
+        await click('cancel');
+        await tap(121,175);
+        await ready();
+        assert.equal(await page.getAttribute('#bold','aria-pressed'),'true');
+        assert.equal(await page.getAttribute('#italic','aria-pressed'),'true');
+        await page.keyboard.insertText('Titre en italique');
+        await page.keyboard.press('Enter');
+        assert.ok(await inline.isHidden());
+        await tap(86,175);
+        assert.equal(await inline.inputValue(),'Titre en italique');
+        assert.equal(await page.getAttribute('#italic','aria-pressed'),'true');
+        await page.keyboard.press('Escape');
+        await tap(113,320);
+        await ready();
+        assert.match(await inline.inputValue(),/Accueil/);
+        assert.equal(await page.inputValue('#ink'),'#ffffff');
+        await page.keyboard.insertText('Les inscriptions sont ouvertes');
+        assert.ok(await page.isEnabled('#apply'));
+        await tap(109,348);
+        await ready();
+        assert.match(await inline.inputValue(),/horaires/i);
+        await page.keyboard.press('Escape');
+        await page.locator('[data-mode=graphic]').click();
+        await tap(113,348);
+        assert.ok(await inline.isHidden());
+        await click('image-text');
+        assert.equal(await page.getAttribute('[data-mode=region]','aria-pressed'),'true');
+        assert.match(await page.textContent('#instruction'),/dans l’image/);
+        const bounds = await page.locator('#sheet').boundingBox();
+        const drag = (x,y) => page.mouse.move(bounds.x+x/595*bounds.width,bounds.y+y/842*bounds.height);
+        await drag(60,338);
+        await page.mouse.down();
+        await drag(149,356);
+        await page.mouse.up();
+        await ready();
+        assert.match(await inline.inputValue(),/horaires/i);
+        assert.equal(await page.inputValue('#ink'),'#ffffff');
+        const fontSize = () => inline.evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+        const before = await fontSize();
+        await click('plus');
+        await page.waitForFunction(size => parseFloat(getComputedStyle(document.getElementById('inline-text')).fontSize) > size, before);
+        await click('italic');
+        assert.equal(await page.getAttribute('#italic','aria-pressed'),'true');
+        await inline.fill('Ouverture');
+        await inline.press('Enter');
+        assert.ok(await inline.isHidden());
+        const [second] = await Promise.all([page.waitForEvent('download',{timeout:60000}), click('download')]);
+        assert.equal(await second.failure(),null);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth-window.innerWidth),0);
         assert.deepEqual(errors,[]);
-        console.log('OK',touch ? '375 px tactile' : '1400 px',file.suggestedFilename());
+        console.log('OK',touch ? '375 px tactile' : '1400 px',file.suggestedFilename(),second.suggestedFilename());
     } finally {
         await page.close();
     }

@@ -33,6 +33,7 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('Remplacer ou effacer supprime les pixels du cadre')
             ->assertSee('sans texte sélectionnable')->assertSee('sans réduire la taille')
             ->assertSee('Aspect scanné')->assertSee('id="texture"', false)
+            ->assertSee('id="inline-text"', false)->assertSee('Modifier le texte de l’image')
             ->assertSee('Cliquez sur une autre zone')->assertSee('en brouillon')
             ->assertDontSee('reste récupérable')
             ->assertSee(route('tools.pdf-converter'), false)->assertDontSee('multipart/form-data')
