@@ -13,13 +13,14 @@ export function overlaps(a, b, margin = 0) {
 // rectangle is subject to the same checks as a detected line.
 export function reviewArea(regions, frame, source, kind) {
     if (kind === 'signature') return 'pen';
+    const resizing = source && overlaps(source,frame);
     let rows = 0;
     for (const r of regions) {
         const margin = Math.min(1.7,r.h*.2,r.w*.2);
         if (!overlaps(frame,r,margin) && !(source && overlaps(source,r,margin))) continue;
         if (r.kind === 'signature' || r.kind === 'handwriting') return 'pen';
         if (kind === 'print' && r.kind === 'print' && r.w > 10 &&
-            overlaps(source || frame,r,margin)) rows++;
+            (!source || resizing || overlaps(source,r,margin))) rows++;
     }
     return rows > 1 ? 'multiple' : '';
 }

@@ -1,5 +1,5 @@
 import {Reader, ConversionError} from '../pdf-word/reader.js';
-import {paint, editedPdf} from './output.js';
+import {paint, editedPdf, extensionInk} from './output.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
 import {calibratePrint} from './calibration.js';
@@ -325,7 +325,8 @@ function preview() {
     const frame = layout?.frame || edit;
     const others = edits.filter(e => e.page === index && e !== selection.previous && !e.unfinished).map(e => e.layout?.frame || e);
     const conflict = cover && others.some(r => overlaps(r,edit,1) || (source && overlaps(r,source,1)));
-    const collision = conflict || (layout && !fits(page, edit, frame, others));
+    const collision = conflict || (layout && !fits(page, edit, frame, others,
+        (strip, sample) => extensionInk(edit,layout,strip,sample)));
     const review = reviewArea(page.regions,frame,source,kind);
     if (selection.review !== review) $('review-check').checked = false;
     selection.review = review;
@@ -646,11 +647,12 @@ const resetSurface = attachSurface({
     adjust(box, moving) {
         $('review-check').checked = false;
         selection.prefix = null;
-        if (selection.cover && selection.edit?.text && !selection.source) {
+        const keepBackdrop = page.photo && selection.reversed && selection.kind === 'print' && selection.typed;
+        if (selection.cover && (selection.edit?.text || keepBackdrop) && !selection.source) {
             const {x,y,w,h} = selection.box;
-            // After typing, shrinking or moving the frame must not uncover
-            // part of the old line. Keep the original erasure area fixed.
-            if (moving || box.x > x || box.y > y || box.x+box.w < x+w || box.y+box.h < y+h) {
+            // Growing a white caption after typing must not paint a solid
+            // rectangle over the photograph around the original word.
+            if (keepBackdrop || moving || box.x > x || box.y > y || box.x+box.w < x+w || box.y+box.h < y+h) {
                 selection.source = {...selection.box};
             }
         }

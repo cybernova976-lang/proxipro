@@ -330,7 +330,7 @@ export function prepare(edit, ctx) {
 
 // Check the extra space for neighbouring text, checkboxes, rules and edits.
 // Ignore isolated scanner speckles, but never silently overwrite another word.
-export function fits(page, box, frame, others) {
+export function fits(page, box, frame, others, extensionInk) {
     const {width,height} = page.viewport;
     const endY = topAt(frame,frame.x+frame.w);
     if (frame.x < -.001 || Math.min(frame.y,endY) < -.001 || frame.x+frame.w > width+.001 ||
@@ -349,11 +349,18 @@ export function fits(page, box, frame, others) {
         if (strip.w < .001 || strip.h < .001) continue;
         strip.slope = frame.slope;
         if (others.some(r => overlaps(r,strip))) return false;
-        const {light, w, h, sx, sy} = pixels(page, strip);
+        const sample = pixels(page, strip);
+        const {light, w, h, sx, sy} = sample;
+        const limit = Math.max(2, sx * sy * .22);
         let count = 0;
+        let ink;
         for (let i = 0; i < w*h; i++) {
             const occupied = box.reversed ? Math.abs(light(i)-paper) > 50 : light(i) < 174;
-            if (occupied && ++count > Math.max(2, sx * sy * .22)) return false;
+            if (!occupied) continue;
+            if (ink === undefined && page.photo && box.reversed && box.profile && extensionInk) {
+                ink = extensionInk(strip,sample);
+            }
+            if ((!ink || ink[4*i+3]>8) && ++count>limit) return false;
         }
     }
     return true;

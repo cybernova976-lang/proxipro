@@ -127,6 +127,22 @@ export function paint(canvas, edit) {
     draw(ctx, edit, sx, sy);
 }
 
+// Only the original box is erased. In an extension of a photographed
+// line the background remains visible through the gaps between glyphs.
+// Use the very same softened ink and coordinates as the preview/export.
+export function extensionInk(edit, layout, strip, sample) {
+    const {sx,sy,left,top,w,h} = sample;
+    const frame = layout.frame;
+    const bounds = raster(frame,sx,sy);
+    if (bounds.w*bounds.h > 800000 || bounds.w>5400 || bounds.h>5400) return null;
+    const canvas = document.createElement('canvas');
+    paint(canvas,{...edit,layout,cover:false});
+    const shift = (frame.slope || 0)*(strip.x-frame.x)*sy;
+    const data = canvas.getContext('2d').getImageData(left-bounds.x,Math.round(top-shift)-bounds.y,w,h).data;
+    canvas.width = canvas.height = 0;
+    return data;
+}
+
 // The UI positions its canvases with the same shear in CSS. Apply the
 // transform only to the correction, independently for a moved source.
 function onPage(ctx, box, sx, sy, render) {

@@ -348,6 +348,30 @@ test('Slant is independent of OCR spelling, ink intensity and stem spacing', () 
     assert.equal(stems(.2,0),null);
 });
 
+test('A wider white caption ignores light spots but still flags a second line or a signature', () => {
+    const width=540, height=245, scale=2.4;
+    const data=new Uint8ClampedArray(width*height*4).fill(210);
+    const fill=(x,y,w,h,tone=245)=>{
+        for(let i=y; i<y+h; i++) data.fill(tone,4*(i*width+x),4*(i*width+x+w));
+    };
+    fill(55,40,420,150,30);
+    for(let i=0;i<10;i++) fill(90+12*i,74,5,21);
+    // Two small out-of-focus reflections, then a short line of light type.
+    fill(238,73,23,8);
+    fill(266,75,5,4);
+    for(let i=0;i<6;i++) fill(236+i*6,117,3,9);
+    const {regions}=analyzePixels(data,width,height,scale,{width:width/scale,height:height/scale});
+    const hit=(x,y)=>regionAt(regions,{x:x/scale,y:y/scale});
+    const caption=hit(112,85);
+    assert.ok(caption.embedded);
+    assert.ok(!hit(248,76)?.embedded);
+    assert.ok(hit(245,122)?.embedded);
+    const wide={...caption,w:87};
+    assert.equal(reviewArea(regions,wide,caption,'print'),'');
+    assert.equal(reviewArea(regions,{...wide,h:28},caption,'print'),'multiple');
+    assert.equal(reviewArea([...regions,{...wide,kind:'signature'}],wide,caption,'print'),'pen');
+});
+
 test('Light print, separate columns, bullets and the underlying image can be selected independently', () => {
     const w=380, h=90;
     const bitmap = new Uint8Array(w*h).fill(125);
@@ -463,6 +487,22 @@ test('Light lettering can extend into a grey strip but cannot cover adjacent whi
     assert.ok(fits(page,line,frame,[]));
     data.fill(239,20,60);
     assert.ok(!fits(page,line,frame,[]));
+});
+
+test('Only transparent margins of white text can extend over detail in a photograph', () => {
+    const data = new Uint8ClampedArray(200 * 4).fill(35);
+    const page = {photo:true,viewport:{width:230,height:90},
+        canvas:{width:230,height:90,getContext:() => ({getImageData:() => ({data})})}};
+    const line = {...box,reversed:true,paper:'#232323',profile:{}};
+    const frame = {...box,w:110};
+    data.fill(200,20,60);
+    const mask = new Uint8ClampedArray(data.length);
+    assert.equal(fits(page,line,frame,[],()=>mask),true);
+    assert.equal(fits(page,line,frame,[],()=>null),false);
+    assert.equal(fits(page,line,frame,[{...box,x:143}],()=>mask),false);
+    assert.equal(fits({...page,photo:false},line,frame,[],()=>mask),false);
+    mask.fill(255,20,60);
+    assert.equal(fits(page,line,frame,[],()=>mask),false);
 });
 
 test('A longer line uses blank space but stops at a neighbour, another correction or a page edge', () => {

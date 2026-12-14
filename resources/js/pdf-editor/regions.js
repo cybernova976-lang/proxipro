@@ -159,7 +159,7 @@ function joinSpacedWords(rows, rules) {
     }
 }
 
-function groupLines(parts, rules, scale, viewport, photo=false) {
+function groupLines(parts, rules, scale, viewport, {photo=false, reversed=false}={}) {
     const graphics = [], letters = [], dots = [];
     const backdrops = new Set();
     for (const part of parts.sort((a,b) => b.h - a.h)) {
@@ -205,6 +205,12 @@ function groupLines(parts, rules, scale, viewport, photo=false) {
             }
             if (gap > Math.min(12, Math.max(4, row.h * .88, part.h * .8))) continue;
             const dy = Math.abs(centerY(row) - centerY(part));
+            // Reflections may sit just above the baseline or leave a
+            // small speck at the far end of a word. Keep nearby stops.
+            if (reversed && part.h < row.h*.48) {
+                if (gap > Math.max(3,row.h*.5) && part.h < row.h*.32) continue;
+                if (gap>1 && part.h>2 && part.w>part.h*2 && bottom(part)<bottom(row)-row.h*.3) continue;
+            }
             if (photo && gap > 2 && Math.max(part.h,row.h) > 2*Math.min(part.h,row.h) &&
                 Math.max(part.h,row.h) > 10 && Math.min(part.h,row.h)>3) continue;
             const tolerance = Math.max(row.h, part.h) * .55 + (small || row.h < 3 ? 1.6 : 0);
@@ -246,6 +252,30 @@ function groupLines(parts, rules, scale, viewport, photo=false) {
         .map(({x,y,w,h,kind}) => ({...bounded({x:x-1.3, y:y-1.3, w:w+2.6, h:h+2.6},viewport), kind}));
 }
 
+// Out-of-focus lights on a dark photo can line up like a short word.
+// Letters have narrower strokes between the solid horizontal bars. Check
+// the unpadded ink instead of treating every small bright cluster as text.
+function lightStrokes(mask, width, row, scale) {
+    const height = (row.h-2.6)*scale;
+    if (row.h > 8) return true;
+    const left = Math.round((row.x+1.3)*scale), end = Math.round((right(row)-1.3)*scale);
+    const top = Math.round((row.y+1.3)*scale), last = Math.round((bottom(row)-1.3)*scale);
+    let ink = 0, narrow = 0;
+    for (let y=top; y<last; y++) {
+        let run = 0;
+        for (let x=left; x<=end; x++) {
+            if (x<end && mask[y*width+x]) {
+                run++;
+            } else if (run) {
+                ink += run;
+                if (run <= height*.5) narrow += run;
+                run = 0;
+            }
+        }
+    }
+    return narrow >= ink*.2 && ink>0;
+}
+
 export function analyzePixels(data, width, height, scale, viewport) {
     let mask = new Uint8Array(width * height);
     const model = perspective(data,width,height);
@@ -281,7 +311,7 @@ export function analyzePixels(data, width, height, scale, viewport) {
     }
     const parts = components(mask, width, height, scale);
     const noisy = parts.filter(p=>p.pixels < scale*2).length > Math.max(parts.length*.28,width*height*.00015);
-    const regions = groupLines(parts, rules, scale, viewport,photo);
+    const regions = groupLines(parts, rules, scale, viewport,{photo});
     if (photo) {
         // A coloured banner can be connected to the rest of the artwork.
         // Find its light letters even when there is no isolated parent.
@@ -291,7 +321,7 @@ export function analyzePixels(data, width, height, scale, viewport) {
         const inverse = rectify(mask);
         const light = components(inverse.slice(),width,height,scale)
             .filter(r=>r.h<35 && r.w<r.h*6 && r.x>0 && r.y>0);
-        for (const row of groupLines(light,[],scale,viewport,true)) {
+        for (const row of groupLines(light,[],scale,viewport,{photo,reversed:true})) {
             if (row.kind !== 'print' || row.w < row.h*1.6 || row.h < 5) continue;
             const x = Math.floor(row.x*scale), end = Math.floor(right(row)*scale);
             let dark = 0, total = 0;
@@ -301,7 +331,9 @@ export function analyzePixels(data, width, height, scale, viewport) {
                     total++;
                 }
             }
-            if (dark>total*.5 && dark<total*.94) regions.push({...row,embedded:true});
+            if (dark>total*.5 && dark<total*.94 && lightStrokes(inverse,width,row,scale)) {
+                regions.push({...row,embedded:true});
+            }
         }
     }
     separateLines(regions);
