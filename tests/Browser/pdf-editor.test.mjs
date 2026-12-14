@@ -3,12 +3,84 @@ import assert from 'node:assert/strict';
 import {inflateSync} from 'node:zlib';
 import {PDFDocument, PDFName} from 'pdf-lib';
 import {editedPdf} from '../../resources/js/pdf-editor/output.js';
-import {prepare, fits, fieldStyle, inkBounds, detectItalic, alignedError} from '../../resources/js/pdf-editor/typography.js';
+import {prepare, fits, fieldStyle, inkBounds, detectItalic, alignedError, readingText} from '../../resources/js/pdf-editor/typography.js';
 import {between, bounded, lineAt} from '../../resources/js/pdf-editor/scan.js';
 import {decodeLine} from '../../resources/js/pdf-editor/handwriting.js';
 import {analyzePixels, regionAt, rulesIn, embeddedLines} from '../../resources/js/pdf-editor/regions.js';
 import {scanProfile, textureMask} from '../../resources/js/pdf-editor/texture.js';
 import {printMetrics, tunePrint} from '../../resources/js/pdf-editor/calibration.js';
+import {scanSlope, straighten, separateLines, penKind, overlaps, reviewArea, topAt} from '../../resources/js/pdf-editor/lines.js';
+
+test('Skew measurement follows the words across the page, in either direction', () => {
+    const width = 660, height = 480;
+    for (const slope of [-.045,-.012,0,.011,.036]) {
+        const mask = new Uint8Array(width*height);
+        for (let x=40; x<600; x+=9) for (let y=56; y<430; y+=20) {
+            const last = y+Math.round(slope*(x-width/2));
+            for(let k=last-11; k<=last; k++) mask.fill(1,k*width+x,k*width+x+5);
+        }
+        const measured = scanSlope(mask,width,height);
+        assert.ok(Math.abs(measured-slope)<.0015, measured+' vs '+slope);
+        const aligned = straighten(mask,width,height,measured);
+        assert.ok(aligned[51*width+40] && aligned[51*width+580]);
+    }
+    assert.equal(scanSlope(new Uint8Array(width*height),width,height),0);
+});
+
+test('Tilted hit targets, frame expansion and protection use the same local coordinates', () => {
+    const line = {x:10,y:15,w:170,h:8,slope:.07,kind:'print'};
+    const next = {...line,y:24};
+    assert.equal(regionAt([line,next],{x:170,y:32}),line);
+    assert.equal(topAt(line,110),22);
+    assert.equal(overlaps(line,next),false);
+    assert.equal(overlaps(line,{...next,slope:-.02}),true);
+    const page = {viewport:{width:200,height:30}};
+    assert.equal(fits(page,line,line,[]),false);
+    const beside = {...next,y:22};
+    separateLines([line,beside]);
+    assert.ok(!overlaps(line,beside));
+    assert.ok(topAt(line,142)+line.h < topAt(beside,142));
+    assert.equal(reviewArea([line,beside],line,null,'print'),'');
+    assert.equal(reviewArea([line,beside],{...line,h:23},null,'print'),'multiple');
+    assert.equal(reviewArea([{...beside,kind:'signature'}],line,beside,'image'),'pen');
+});
+
+test('Several columns below a heading cannot consume its padding more than once', () => {
+    const heading = {x:8,y:20,w:250,h:14,kind:'print'};
+    const cells = [10,70,130,190].map(x => ({x,y:31.6,w:50,h:12,kind:'print'}));
+    separateLines([heading,...cells]);
+    assert.ok(heading.h >= 12.95);
+    assert.equal(new Set(cells.map(c=>c.y)).size,1);
+    assert.equal(reviewArea([],heading,null,'signature'),'pen');
+});
+
+test('Printed blue letters keep their category while irregular pen marks are flagged', () => {
+    const w=120,h=32;
+    const classify=(wavy,wide=false) => {
+        const data = new Uint8ClampedArray(w*h*4).fill(255);
+        for (let x=2;x<w-2;x++) {
+            if (x%5===0) continue;
+            const bottom = wavy ? 17+Math.round(11*Math.sin(x/6)) : 18;
+            for(let y=bottom-4;y<=bottom;y++) data.set([30,70,168,255],4*(y*w+x));
+        }
+        return penKind({data,w,h},{y:70,w:wide ? 220 : 40,h:15},{height:100});
+    };
+    assert.equal(classify(false),'print');
+    assert.equal(classify(true),'signature');
+    assert.equal(classify(true,true),'handwriting');
+});
+
+test('Only distinct inter-word gaps and duplicated mixed apostrophes change the OCR proposal', () => {
+    const ink = {gaps:[9,17,10,4].map((width,pos)=>({width,pos}))};
+    assert.equal(readingText('UN TITRE EN MAJUSCULES',ink),'UN TITRE  EN MAJUSCULES');
+    assert.equal(readingText('UN TITRE EN MAJUSCULES',{gaps:ink.gaps.slice(1)}),'UN TITRE EN MAJUSCULES');
+    assert.equal(readingText("l’'exemple",ink),'l’exemple');
+    assert.equal(readingText("5'' ou 6''",ink),"5'' ou 6''");
+});
+
+test('Unconfirmed edits cannot be exported even without a draft flag', async () => {
+    await assert.rejects(editedPdf({},1,[{unconfirmed:true}],()=>{}),/Brouillon/);
+});
 
 test('Edge statistics distinguish a clean line from a scan and scale in page units', () => {
     function edges(soft,scale) {

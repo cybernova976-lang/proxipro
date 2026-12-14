@@ -127,6 +127,15 @@ export function paint(canvas, edit) {
     draw(ctx, edit, sx, sy);
 }
 
+// The UI positions its canvases with the same shear in CSS. Apply the
+// transform only to the correction, independently for a moved source.
+function onPage(ctx, box, sx, sy, render) {
+    ctx.save();
+    if (box.slope) ctx.transform(1,box.slope*sy/sx,0,1,0,-box.slope*box.x*sy);
+    render(ctx,box,sx,sy);
+    ctx.restore();
+}
+
 // Stream rows into the lossless RGB image. Keeping a full PNG, an uncompressed
 // RGBA copy and pdf-lib's PNG decoder alive together exhausts mobile memory.
 async function imageStream(doc, canvas, ctx) {
@@ -160,7 +169,7 @@ async function imageStream(doc, canvas, ctx) {
 // page can reference another page's scan, text layer, attachments or history.
 // PDF.js already applies rotation, crop offsets and UserUnit to the viewport.
 export async function editedPdf(reader, count, edits, progress = () => {}) {
-    if (edits.some(edit => edit.unfinished)) throw new Error('Brouillon à compléter.');
+    if (edits.some(edit => edit.unfinished || edit.unconfirmed)) throw new Error('Brouillon à compléter.');
     const doc = await PDFDocument.create();
     for (let i = 0; i < count; i++) {
         progress(i + 1, count);
@@ -171,8 +180,8 @@ export async function editedPdf(reader, count, edits, progress = () => {}) {
             const sx = canvas.width / width, sy = canvas.height / height;
             for (const edit of edits) {
                 if (edit.page !== i) continue;
-                if (edit.source) erase(ctx, edit.source, sx, sy);
-                draw(ctx, edit, sx, sy);
+                if (edit.source) onPage(ctx,edit.source,sx,sy,erase);
+                onPage(ctx,edit,sx,sy,draw);
             }
             const image = await imageStream(doc, canvas, ctx);
             const page = doc.addPage([width, height]);

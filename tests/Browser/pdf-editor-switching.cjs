@@ -2,7 +2,7 @@
 // node tests/Browser/pdf-editor-switching.cjs http://127.0.0.1:8000
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
-const {PDFDocument, StandardFonts, rgb} = require('pdf-lib');
+const {PDFDocument, StandardFonts, degrees, rgb} = require('pdf-lib');
 
 async function headings() {
     const pdf = await PDFDocument.create();
@@ -21,7 +21,21 @@ async function headings() {
     page.drawText('Accueil du public', {...line,y:518});
     page.drawText('Les horaires', {...line,y:490});
     page.drawText('Page 1', {...line,x:450,y:518});
+    // A diagonal pen stroke is enough to exercise the signature guard.
+    page.drawLine({start:{x:50,y:286},end:{x:95,y:254},thickness:2,color:rgb(.1,.2,.6)});
     return {name:'styles.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())};
+}
+
+async function tilted() {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595,842]);
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const body = await pdf.embedFont(StandardFonts.Helvetica);
+    const props = {rotate:degrees(-1.3),x:55,size:10};
+    page.drawText('QUELQUES EXEMPLES  POUR LE GROUPE', {...props,y:721,font:bold});
+    page.drawText('Chaque groupe propose une promenade dans le parc et une visite du jardin.', {...props,y:706,font:body});
+    page.drawText('Les arbres du jardin apportent de la fraîcheur en été.', {...props,y:694,font:body});
+    return {name:'inclinaison.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())};
 }
 
 async function check(browser, url, touch) {
@@ -203,9 +217,40 @@ async function check(browser, url, touch) {
         assert.ok(await inline.isHidden());
         const [second] = await Promise.all([page.waitForEvent('download',{timeout:60000}), click('download')]);
         assert.equal(await second.failure(),null);
+        await click('fit');
+        await tap(72,572);
+        assert.equal(await page.inputValue('#kind'),'signature');
+        await page.locator('#erase').check();
+        assert.ok(await page.isVisible('#review-area'));
+        assert.ok(await page.isDisabled('#apply'));
+        await click('download');
+        await page.waitForFunction(()=>document.getElementById('feedback').textContent.includes('Vérifiez la zone'));
+        assert.ok(await page.isChecked('#erase'));
+        await page.locator('#review-check').check();
+        assert.ok(await page.isEnabled('#apply'));
+        await click('cancel');
+        assert.equal(await drafts(),0);
+        page.once('dialog',dialog=>dialog.accept());
+        await click('close');
+        await page.locator('#document-file').setInputFiles(await tilted());
+        await page.locator('#page-image canvas').waitFor();
+        await tap(116,119);
+        await ready();
+        assert.match(await inline.inputValue(),/EXEMPLES/);
+        const slope = await page.locator('#frame').evaluate(e=>new DOMMatrix(getComputedStyle(e).transform).b);
+        assert.ok(Math.abs(slope-.0227)<.003,'Incorrect slope '+slope);
+        assert.equal(await page.getAttribute('#bold','aria-pressed'),'true');
+        await tap(100,145);
+        await ready();
+        assert.match(await inline.inputValue(),/arbres/i);
+        await inline.fill('Le parc est accessible à pied.');
+        assert.ok(await page.isEnabled('#apply'));
+        await inline.press('Enter');
+        const [third] = await Promise.all([page.waitForEvent('download',{timeout:60000}), click('download')]);
+        assert.equal(await third.failure(),null);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth-window.innerWidth),0);
         assert.deepEqual(errors,[]);
-        console.log('OK',touch ? '375 px tactile' : '1400 px',file.suggestedFilename(),second.suggestedFilename());
+        console.log('OK',touch ? '375 px tactile' : '1400 px',file.suggestedFilename(),second.suggestedFilename(),third.suggestedFilename());
     } finally {
         await page.close();
     }

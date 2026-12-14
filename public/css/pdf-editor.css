@@ -130,6 +130,10 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
 .palette { justify-content:space-between; }
 .palette input { height:40px; width:45px; background:white; border:1px solid #c5cde4; border-radius:8px; cursor:pointer; padding:4px; }
 #fit-message:not(:empty) { padding:7px; border-radius:6px; margin-top:8px; }
+#review-area,#review-summary { background:#fff3dc; color:#804408; border-radius:8px; padding:9px 11px; margin-top:10px; }
+#review-area small,#review-area label,#history .review-note { color:#804408; }
+#review-area label.erase { font-size:14px; padding-bottom:0; }
+#review-summary:not([hidden]) { display:block; }
 .decisions { margin-top:12px; }
 .decisions button { flex:1; min-height:46px; padding:10px; }
 .adjust { margin-top:10px; }

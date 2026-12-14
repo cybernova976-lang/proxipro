@@ -1,4 +1,5 @@
 import {bounded, pixels} from './scan.js';
+import {penKind, scanSlope, separateLines, straighten, topAt} from './lines.js';
 
 const right = box => box.x + box.w;
 const bottom = box => box.y + box.h;
@@ -10,7 +11,8 @@ function join(a, b) {
 }
 
 function contains(box, x, y, margin = 0) {
-    return x >= box.x - margin && x <= right(box) + margin && y >= box.y - margin && y <= bottom(box) + margin;
+    const top = topAt(box,x);
+    return x >= box.x - margin && x <= right(box) + margin && y >= top - margin && y <= top+box.h+margin;
 }
 
 // Long, thin rules and dotted baselines join unrelated fields in a scan.
@@ -192,7 +194,7 @@ function groupLines(parts, rules, scale, viewport) {
 }
 
 export function analyzePixels(data, width, height, scale, viewport) {
-    const mask = new Uint8Array(width * height);
+    let mask = new Uint8Array(width * height);
     for (let i = 0; i < mask.length; i++) {
         const p = i * 4;
         // Thin ruling dots become lighter than neighbouring letters during
@@ -201,6 +203,8 @@ export function analyzePixels(data, width, height, scale, viewport) {
         const value = data[p] * .3 + data[p+1] * .6 + data[p+2] * .1;
         mask[i] = value < 177 ? 1 : value < 196 ? 2 : 0;
     }
+    const slope = scanSlope(mask,width,height);
+    mask = straighten(mask,width,height,slope);
     const rules = [
         ...separateRules(mask, width, height, scale, false),
         ...separateRules(mask, width, height, scale, true),
@@ -215,7 +219,22 @@ export function analyzePixels(data, width, height, scale, viewport) {
         previous = pixels;
     }
     const parts = components(mask, width, height, scale);
-    return {regions:groupLines(parts, rules, scale, viewport), rules};
+    const regions = groupLines(parts, rules, scale, viewport);
+    separateLines(regions);
+    if (slope) {
+        for (const box of regions) {
+            const y = box.y+slope*(box.x-width/(2*scale));
+            const delta = slope*box.w;
+            if (y+Math.min(0,delta) < 0 || y+box.h+Math.max(0,delta) > viewport.height) {
+                Object.assign(box,bounded({...box,y:y+Math.min(0,delta),h:box.h+Math.abs(delta)},viewport));
+            } else Object.assign(box,{y,slope});
+        }
+        for (const rule of rules) {
+            rule.slope = slope;
+            rule.offset = -slope*width/(2*scale);
+        }
+    }
+    return {regions,rules,slope};
 }
 
 // A grey or coloured strip looks like one solid object in the page mask.
@@ -311,11 +330,18 @@ export function analyzePage({canvas, viewport}) {
     const {data} = ctx.getImageData(0, 0, thumb.width, thumb.height);
     const result = analyzePixels(data, thumb.width, thumb.height, scale, viewport);
     for (const region of [...result.regions]) {
+        if (region.kind === 'print' && region.h >= 11 && region.h <= 48 && region.w >= 15) {
+            region.kind = penKind(pixels({canvas:thumb,viewport},region),region,viewport);
+        }
         if (region.w < 24 || region.h < 10 || region.kind === 'signature' || region.kind === 'handwriting') continue;
         if (region.kind === 'print' && region.w < region.h*2) continue;
         const lines = embeddedLines(pixels({canvas,viewport}, region), viewport);
         if (!lines.length) continue;
         if (region.kind === 'print') region.kind = 'image';
+        if (region.slope) for (const line of lines) {
+            line.y += region.slope*(line.x-region.x);
+            line.slope = region.slope;
+        }
         result.regions.push(...lines);
     }
     return result;
@@ -327,7 +353,11 @@ export function regionAt(regions, point, graphic = false) {
 }
 
 export function rulesIn(box, rules) {
-    return rules.filter(({vertical, start, end, pos}) => vertical ?
+    return rules.map(rule => {
+        if (!rule.slope) return rule;
+        const dy = rule.offset + rule.slope*box.x;
+        return rule.vertical ? {...rule,start:rule.start+dy,end:rule.end+dy} : {...rule,pos:rule.pos+dy};
+    }).filter(({vertical, start, end, pos}) => vertical ?
         pos >= box.x && pos <= right(box) && start < bottom(box) && end > box.y :
         pos >= box.y && pos <= bottom(box) && start < right(box) && end > box.x);
 }

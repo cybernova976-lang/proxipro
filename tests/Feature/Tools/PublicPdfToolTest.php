@@ -34,6 +34,8 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('sans texte sélectionnable')->assertSee('sans réduire la taille')
             ->assertSee('Aspect scanné')->assertSee('id="texture"', false)
             ->assertSee('id="inline-text"', false)->assertSee('Modifier le texte de l’image')
+            ->assertSee('id="review-check"', false)->assertSee('J’ai vérifié cette zone')
+            ->assertSee('id="review-summary"', false)
             ->assertSee('Cliquez sur une autre zone')->assertSee('en brouillon')
             ->assertDontSee('reste récupérable')
             ->assertSee(route('tools.pdf-converter'), false)->assertDontSee('multipart/form-data')

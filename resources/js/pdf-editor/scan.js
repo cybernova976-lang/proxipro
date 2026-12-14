@@ -4,6 +4,10 @@ const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 export function bounded(box, {width, height}) {
     const w = clamp(box.w, Math.min(4, width), width);
     const h = clamp(box.h, Math.min(4, height), height);
+    const slope = box.slope || 0, delta = slope*w;
+    if (slope && h+Math.abs(delta) <= height) {
+        return {x:clamp(box.x,0,width-w), y:clamp(box.y,-Math.min(0,delta),height-h-Math.max(0,delta)),w,h,slope};
+    }
     return {x: clamp(box.x, 0, width - w), y: clamp(box.y, 0, height - h), w, h};
 }
 
@@ -11,12 +15,44 @@ export function between(a, b) {
     return {x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y)};
 }
 
+// Read a tilted strip straight into the target. No full-size rotated copy
+// of the page, and no new sampling outside the selected strip on export.
+export function readStrip(ctx, page, box, left, top, w, h, dx=0, dy=0, dw=w, dh=h) {
+    const {canvas,viewport} = page;
+    if (!box.slope) {
+        ctx.drawImage(canvas,left,top,w,h,dx,dy,dw,dh);
+        return;
+    }
+    const sx = canvas.width/viewport.width, sy = canvas.height/viewport.height;
+    const slope = box.slope*sy/sx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx,dy,dw,dh);
+    ctx.clip();
+    ctx.translate(dx,dy);
+    ctx.scale(dw/w,dh/h);
+    ctx.transform(1,-slope,0,1,-left,slope*box.x*sx-top);
+    ctx.drawImage(canvas,0,0);
+    ctx.restore();
+}
+
 export function pixels({canvas, viewport}, box) {
     const sx = canvas.width / viewport.width, sy = canvas.height / viewport.height;
     const left = Math.floor(box.x * sx), top = Math.floor(box.y * sy);
     const w = Math.max(1, Math.min(canvas.width, Math.ceil((box.x + box.w) * sx)) - left);
     const h = Math.max(1, Math.min(canvas.height, Math.ceil((box.y + box.h) * sy)) - top);
-    const {data} = canvas.getContext('2d').getImageData(left, top, w, h);
+    let data;
+    if (box.slope) {
+        const strip = document.createElement('canvas');
+        strip.width = w;
+        strip.height = h;
+        const ctx = strip.getContext('2d',{willReadFrequently:true});
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0,0,w,h);
+        readStrip(ctx,{canvas,viewport},box,left,top,w,h);
+        data = ctx.getImageData(0,0,w,h).data;
+        strip.width = strip.height = 0;
+    } else data = canvas.getContext('2d').getImageData(left, top, w, h).data;
     const light = i => (data[i * 4] * 3 + data[i * 4 + 1] * 6 + data[i * 4 + 2]) / 10;
     return {data, light, left, top, w, h, sx, sy};
 }
@@ -165,7 +201,7 @@ export function crop(page, box, padding = 12) {
     const ctx = out.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, out.width, out.height);
-    ctx.drawImage(canvas, box.x * sx, box.y * sy, box.w * sx, box.h * sy, padding, padding, w, h);
+    readStrip(ctx,page,box,box.x*sx,box.y*sy,box.w*sx,box.h*sy,padding,padding,w,h);
     return out;
 }
 

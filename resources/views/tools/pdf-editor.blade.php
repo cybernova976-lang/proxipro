@@ -136,6 +136,7 @@
                         <p id="zone-help">Touchez une zone pour la modifier. Le type proposé peut être corrigé.</p>
                     </div>
                     <h2>Mes modifications</h2>
+                    <small id="review-summary" role="status" hidden></small>
                     <div id="history"></div>
                     <p id="guide">Vos modifications apparaîtront ici.</p>
                 </div>
@@ -206,6 +207,10 @@
                     </div>
                     <label class="erase" hidden><input id="keep-lines" type="checkbox" checked> Conserver les traits détectés</label>
                     <small id="fit-message" role="status"></small>
+                    <div id="review-area" hidden>
+                        <small id="review-reason" role="status"></small>
+                        <label class="erase"><input id="review-check" type="checkbox"> J’ai vérifié cette zone</label>
+                    </div>
                     <div class="decisions">
                         <button id="cancel" class="secondary">Annuler</button>
                         <button id="apply" class="primary">Appliquer</button>

@@ -1,10 +1,12 @@
 import {between, bounded, lineAt} from './scan.js';
 import {regionAt} from './regions.js';
+import {topAt} from './lines.js';
 
 export function position(el, box, viewport) {
     Object.assign(el.style, {
         left: (box.x / viewport.width * 100) + '%', top: (box.y / viewport.height * 100) + '%',
         width: (box.w / viewport.width * 100) + '%', height: (box.h / viewport.height * 100) + '%',
+        transformOrigin:'0 0', transform:box.slope ? 'matrix(1,'+box.slope+',0,1,0,0)' : '',
     });
 }
 
@@ -82,10 +84,14 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
             position(marquee, gesture.box, viewport);
             marquee.hidden = false;
         } else {
-            const change = handle ? between(p, {
+            const change = handle ? between({x:p.x,y:p.y-(box.slope || 0)*(p.x-box.x)}, {
                 x: box.x + (handle.includes('w') ? box.w : 0),
                 y: box.y + (handle.includes('n') ? box.h : 0),
             }) : {...box, x: box.x + dx, y: box.y + dy};
+            if (handle && box.slope) {
+                change.y += box.slope*(change.x-box.x);
+                change.slope = box.slope;
+            }
             gesture.box = bounded(change, viewport);
             position(frame, gesture.box, viewport);
         }
@@ -135,7 +141,7 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
         if (initial) {
             if (box) adjust(box, !handle);
             else if (handle && (start.x < initial.x || start.x > initial.x+initial.w ||
-                start.y < initial.y || start.y > initial.y+initial.h)) activate(start);
+                start.y < topAt(initial,start.x) || start.y > topAt(initial,start.x)+initial.h)) activate(start);
             return;
         }
         activate(start, box);

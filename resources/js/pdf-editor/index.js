@@ -1,12 +1,13 @@
 import {Reader, ConversionError} from '../pdf-word/reader.js';
 import {paint, editedPdf} from './output.js';
-import {fieldStyle, fits, inkBounds, matchStyle, prepare} from './typography.js';
+import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
 import {calibratePrint} from './calibration.js';
-import {sample, crop, handwritingCrop, invertedCrop} from './scan.js';
+import {sample, crop, handwritingCrop, invertedCrop, readStrip} from './scan.js';
 import {attachSurface, position} from './surface.js';
 import {attachInline} from './inline.js';
 import {analyzePage, rulesIn} from './regions.js';
+import {overlaps, reviewArea} from './lines.js';
 import {labels, showRegions} from './markers.js';
 import {picture, attachPen} from './artwork.js';
 import {HandwritingReader} from './handwriting.js';
@@ -178,12 +179,21 @@ function render() {
         if (edit.page !== index || !edits.includes(edit)) paintCache.delete(edit);
     }
     $('history').replaceChildren();
+    const review = edits.filter(e=>e.uncertain && !e.unfinished);
+    $('review-summary').hidden = !review.length;
+    $('review-summary').textContent = review.length ? 'Avant de télécharger, vérifiez la police et la taille des corrections signalées.' : '';
     $('guide').hidden = edits.length > 0;
     edits.forEach((edit, i) => {
         const item = document.createElement('button');
         const label = document.createElement('small');
         label.textContent = 'Page ' + (edit.page + 1) + ' · ' + (edit.unfinished ? 'Brouillon à compléter' : labels[edit.kind]);
         item.append(label, edit.text || (edit.unfinished ? 'Texte vide' : edit.graphic ? 'Élément modifié' : 'Zone effacée'));
+        if (edit.uncertain && !edit.unfinished) {
+            const note = document.createElement('small');
+            note.className = 'review-note';
+            note.textContent = 'Police à vérifier';
+            item.append(note);
+        }
         item.onclick = () => navigate(edit.page, edit);
         $('history').append(item);
         if (edit.page !== index || selection?.previous === edit) return;
@@ -313,15 +323,25 @@ function preview() {
     const valid = erase || !!graphic || (text.trim().length && edit.size >= 3 && edit.size <= 144);
     const layout = valid && text ? prepare(edit, measure) : null;
     const frame = layout?.frame || edit;
-    const others = edits.filter(e => e.page === index && e !== selection.previous).map(e => e.layout?.frame || e);
-    const collision = layout && !fits(page, edit, frame, others);
-    const unfinished = !art && !erase && (!valid || collision);
+    const others = edits.filter(e => e.page === index && e !== selection.previous && !e.unfinished).map(e => e.layout?.frame || e);
+    const conflict = cover && others.some(r => overlaps(r,edit,1) || (source && overlaps(r,source,1)));
+    const collision = conflict || (layout && !fits(page, edit, frame, others));
+    const review = reviewArea(page.regions,frame,source,kind);
+    if (selection.review !== review) $('review-check').checked = false;
+    selection.review = review;
+    $('review-area').hidden = !review;
+    $('review-reason').textContent = review === 'pen' ? 'Le cadre touche une signature ou une mention manuscrite possible. Vérifiez le tracé avant de continuer.' :
+        'Le cadre couvre plusieurs textes. Vérifiez les lignes voisines ou réduisez la sélection.';
+    edit.unconfirmed = !!review && !$('review-check').checked;
+    edit.uncertain = !!text && cover && kind === 'print' && selection.uncertain;
+    edit.erase = erase;
+    const unfinished = (!art && !erase && !valid) || (valid && (collision || edit.unconfirmed));
     selection.draft = unfinished ? {...edit, unfinished:true,
         last:selection.previous?.unfinished ? selection.previous.last : selection.previous} : null;
-    $('fit-message').textContent = collision && selection.touched
+    $('fit-message').textContent = conflict ? 'Cette zone recouvre une correction. Sélectionnez-la dans « Mes modifications » ou ajustez le cadre.' : collision && selection.touched
         ? 'À ' + edit.size.toLocaleString('fr-FR') + ' pt, le texte dépasserait la place libre. Raccourcissez-le ou choisissez une taille plus petite.' : '';
-    $('apply').disabled = !valid || collision || !selection.touched || selection.loading;
-    if (selection.previous?.unfinished && !selection.touched) {
+    $('apply').disabled = !valid || collision || edit.unconfirmed || !selection.touched || selection.loading;
+    if (selection.previous?.unfinished && !selection.touched && !edit.unconfirmed && !conflict) {
         $('fit-message').textContent = 'Brouillon à compléter. Vérifiez le texte, sa taille et la place disponible.';
     }
     $('after').hidden = $('draft').hidden = !valid || collision || (!selection.touched && !selection.previous);
@@ -357,11 +377,11 @@ function preview() {
         const reference = shown && selection.reading !== shown ? shown : document.createElement('canvas');
         reference.width = proof.width;
         reference.height = proof.height;
-        reference.getContext('2d').drawImage(canvas, -Math.floor(frame.x*sx), -Math.floor(frame.y*sy));
+        readStrip(reference.getContext('2d'),page,frame,Math.floor(frame.x*sx),Math.floor(frame.y*sy),proof.width,proof.height);
         if (!reference.parentElement) $('original').replaceChildren(reference);
         ctx.drawImage(reference, 0, 0);
     } else {
-        ctx.drawImage(canvas, frame.x * sx, frame.y * sy, frame.w * sx, frame.h * sy, 0, 0, proof.width, proof.height);
+        readStrip(ctx,page,frame,frame.x*sx,frame.y*sy,frame.w*sx,frame.h*sy,0,0,proof.width,proof.height);
     }
     if (edit.source) {
         const rx = proof.width/frame.w, ry = proof.height/frame.h;
@@ -382,6 +402,7 @@ function touched(origin) {
 }
 
 function changeStyle() {
+    selection.uncertain = false;
     if (selection.anchor) selection.anchor = {...selection.anchor, spread:0, calibration:null};
     $('style-info').textContent = '';
     touched();
@@ -455,7 +476,8 @@ function original() {
         }
         if (!active()) return;
         target.reading = null;
-        const [result, ...others] = readings.filter(text => text && text.length <= $('text').maxLength);
+        const [raw, ...others] = readings.filter(text => text && text.length <= $('text').maxLength);
+        const result = raw && !manual && !field ? readingText(raw,ink) : raw;
         if (result) {
             if (!manual && !field) {
                 const match = matchStyle(page, box, ink, result);
@@ -471,7 +493,11 @@ function original() {
                     }
                     applyStyle(match, match.anchor.calibration
                         ? 'Police et taille estimées. Encre et contours ajustés au scan.'
-                        : 'Police et taille estimées sur le scan.');
+                        : match.confident ? 'Police et taille estimées sur le scan.' :
+                            'Police incertaine. Comparez les lettres et la taille avec l’original.');
+                    target.uncertain = !match.confident;
+                } else {
+                    $('style-info').textContent = 'Police non identifiée. Vérifiez la taille, le gras et l’italique.';
                 }
             }
             if (target.typed) {
@@ -507,15 +533,16 @@ function original() {
 
 function select(box, cover, previous = null, kind = 'print') {
     message();
-    const {x, y, w, h, embedded, edge} = box;
-    selection = {box:{x,y,w,h,embedded,edge}, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
+    const {x, y, w, h, embedded, edge, slope} = box;
+    selection = {box:{x,y,w,h,embedded,edge,slope}, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
         stroke:previous?.graphic, graphic:previous?.graphic, source:previous?.source, profile:previous?.profile,
-        prefix:previous?.prefix};
+        prefix:previous?.prefix, uncertain:previous?.uncertain ?? true};
+    $('review-check').checked = false;
     const values = previous || (cover ? sample(page, box, isGraphic(kind)) : {color:'#101820', size:12, paper:'#ffffff'});
     selection.reversed = !!values.reversed;
     $('kind').value = kind;
     $('text').value = previous?.text || '';
-    $('erase').checked = !!previous && !previous.unfinished && !previous.text && !previous.graphic;
+    $('erase').checked = !!previous?.erase;
     $('texture').value = previous?.texture ?? 100;
     textureLabel();
     $('keep-lines').checked = previous ? previous.rules.length > 0 : true;
@@ -616,6 +643,7 @@ $('kind').onchange = () => {
 const resetSurface = attachSurface({
     current:() => page, selected:() => selection?.frame, select, leaveSelection, busy:() => busy || !!selection?.loading,
     adjust(box, moving) {
+        $('review-check').checked = false;
         selection.prefix = null;
         if (selection.cover && selection.edit?.text && !selection.source) {
             const {x,y,w,h} = selection.box;
@@ -637,7 +665,8 @@ async function download() {
     const draft = edits.find(e => e.unfinished);
     if (draft) {
         await navigate(draft.page, draft);
-        message('Un brouillon reste à compléter. Corrigez-le ou annulez-le avant de télécharger.', true);
+        message(draft.unconfirmed ? 'Vérifiez la zone signalée et cochez la case de confirmation avant de télécharger.' :
+            'Un brouillon reste à compléter. Corrigez-le ou annulez-le avant de télécharger.', true);
         return;
     }
     busy = true;
@@ -686,6 +715,10 @@ $('fit').onclick = () => magnify(1);
 $('erase').onchange = () => {
     showFields();
     touched();
+};
+$('review-check').onchange = () => {
+    if (selection.previous?.unfinished) selection.touched = true;
+    preview();
 };
 for (const id of ['bold','italic']) $(id).onclick = () => {
     $(id).setAttribute('aria-pressed', String($(id).getAttribute('aria-pressed') !== 'true'));

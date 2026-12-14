@@ -1,4 +1,5 @@
-import {brightness, pixels} from './scan.js';
+import {brightness, pixels, readStrip} from './scan.js';
+import {overlaps, topAt} from './lines.js';
 
 const fonts = {
     sans: 'Arial, sans-serif',
@@ -68,6 +69,7 @@ export function inkBounds(page, box, rules, paper, dark = box.embedded || bright
     }
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
     const last = new Int32Array(w).fill(-1);
+    const density = new Uint32Array(h);
     for (let y = 0; y < h; y++) {
         if (skipRows.has(y)) continue;
         for (let x = 0; x < w; x++) {
@@ -78,6 +80,7 @@ export function inkBounds(page, box, rules, paper, dark = box.embedded || bright
                 !(x+1 < w && light(y*w+x+1) >= cutoff) && !(y && light((y-1)*w+x) >= cutoff) &&
                 !(y+1 < h && light((y+1)*w+x) >= cutoff)) continue;
             last[x] = y;
+            density[y]++;
             x0 = Math.min(x0,x);
             x1 = Math.max(x1,x);
             y0 = Math.min(y0,y);
@@ -96,7 +99,33 @@ export function inkBounds(page, box, rules, paper, dark = box.embedded || bright
         const value = light((y+y0)*w+x+x0);
         return Math.max(0, dark ? value-bg : bg-value);
     });
-    return {x:(x0+left)/sx, y:(y0+top)/sy, w:(x1-x0+1)/sx, h:(y1-y0+1)/sy, dark, bg, baseline, italic};
+    // Measure the solid band separately. On capitals an accent or a single
+    // descending Q can increase the bounding height by more than a third.
+    const core = density.reduce((a,b)=>Math.max(a,b),0)*.18;
+    const first = density.findIndex(n=>n>=core), end = density.findLastIndex(n=>n>=core);
+    const gaps = [];
+    for (let x=x0; x<x1; x++) {
+        if (last[x] >= 0) continue;
+        const start = x;
+        while (x<x1 && last[x]<0) x++;
+        if (x-start >= 1.2*sx) gaps.push({pos:start-x0,width:x-start});
+    }
+    return {x:(x0+left)/sx, y:(y0+top)/sy, w:(x1-x0+1)/sx, h:(y1-y0+1)/sy, dark, bg, baseline, italic,
+        band:{y:(first+top)/sy,h:(end-first+1)/sy}, gaps};
+}
+
+// OCR collapses repeated spaces. Restore a wider break only when the gaps
+// between words are cleanly separated from all inter-letter gaps.
+export function readingText(text, ink) {
+    text = text.replace(/(\p{L})(?:’'|'’)(?=\p{L})/gu,'$1’');
+    const words = text.split(' '), count = words.length-1;
+    if (!ink || count < 3 || count > 60 || words.includes('') || /[\r\n]/.test(text)) return text;
+    const gaps = ink.gaps.slice().sort((a,b)=>b.width-a.width);
+    if (gaps.length < count || gaps[count-1].width < 1.45*(gaps[count]?.width || 0)) return text;
+    const middle = gaps[Math.floor(count/2)].width;
+    if (gaps[count-1].width < middle*.65 || gaps[0].width <= middle*1.6 || gaps[0].width > middle*2.6) return text;
+    const breaks = gaps.slice(0,count).sort((a,b)=>a.pos-b.pos);
+    return words.map((word,i)=>i && breaks[i-1].width > middle*1.6 ? ' '+word : word).join(' ');
 }
 
 function dottedBaseline(box, rules) {
@@ -144,13 +173,16 @@ export function alignedError(target, bitmap, width, height) {
 // the same ink rectangle keeps the comparison independent of point size.
 export function matchStyle(page, box, ink, text) {
     if (!ink || ink.h < 3 || ink.w < 3 || text.length > 200 || /[\r\n]/.test(text)) return null;
+    const caps = /^[\p{Lu}\p{N}\p{P} ]+$/u.test(text) && (text.match(/\p{Lu}/gu)?.length || 0) >= 5 &&
+        ink.band?.h > ink.h*.48 && !ink.dark;
+    if (caps) ink = {...ink,...ink.band,baseline:ink.band.y+ink.band.h};
     const canvas = document.createElement('canvas');
     const height = 28, width = Math.min(1400, Math.max(12, Math.round(height * ink.w/ink.h)));
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d', {willReadFrequently:true});
     const sx = page.canvas.width/page.viewport.width, sy = page.canvas.height/page.viewport.height;
-    ctx.drawImage(page.canvas, ink.x*sx, ink.y*sy, ink.w*sx, ink.h*sy, 0,0,width,height);
+    readStrip(ctx,page,box,ink.x*sx,ink.y*sy,ink.w*sx,ink.h*sy,0,0,width,height);
     const sample = ctx.getImageData(0,0,width,height).data;
     const target = new Float32Array(width * height);
     let coverage = 0;
@@ -163,7 +195,7 @@ export function matchStyle(page, box, ink, text) {
     // Longer samples contain enough letters for the global spacing to
     // carry more weight. On reverse print the texture of the dark band
     // makes local edge alignment unreliable, so keep the full-line score.
-    const globalWeight = ink.dark ? 1 : Math.max(.1,Math.min(.4,(width-240)/800));
+    const globalWeight = ink.dark ? 1 : Math.max(.1,Math.min(caps ? .2 : .4,(width-240)/800));
     let best;
     for (const family of Object.keys(fonts)) {
         if (family === 'script') continue;
@@ -174,14 +206,15 @@ export function matchStyle(page, box, ink, text) {
             ctx.font = cssFont(style, 100);
             const m = ctx.measureText(text);
             const w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
-            const h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+            const cap = caps ? ctx.measureText('H') : m;
+            const h = cap.actualBoundingBoxAscent + cap.actualBoundingBoxDescent;
             if (!(w > 0 && h > 0)) continue;
             const ratio = (ink.w / ink.h) / (w / h);
             if (ratio < .67 || ratio > 1.48) continue;
             ctx.clearRect(0,0,width,height);
             ctx.save();
             ctx.scale(width / w, height / h);
-            ctx.fillText(text, m.actualBoundingBoxLeft, m.actualBoundingBoxAscent);
+            ctx.fillText(text, m.actualBoundingBoxLeft, cap.actualBoundingBoxAscent);
             ctx.restore();
             const bitmap = ctx.getImageData(0,0,width,height).data;
             // A slightly blurred scan can match a bold outline even when
@@ -192,11 +225,11 @@ export function matchStyle(page, box, ink, text) {
                 inkSum += alpha;
                 error += (alpha - target[i]) ** 2;
             }
-            const density = (inkSum - coverage * .94) / target.length;
+            const density = (inkSum - coverage * (caps ? 1 : .94)) / target.length;
             const fixed = globalWeight*error/target.length + 10 * density ** 2 + Math.log(ratio) ** 2 + (italic ? .008 : 0);
             if (best && fixed >= best.score) continue;
             const score = fixed + (ink.dark ? 0 : (1-globalWeight)*alignedError(target,bitmap,width,height));
-            if (!best || score < best.score) best = {style,score,m,w,h,inkSum};
+            if (!best || score < best.score) best = {style,score,m:cap,w,h,inkSum};
         }
     }
     if (!best || best.score > .235) return null;
@@ -250,28 +283,35 @@ export function prepare(edit, ctx) {
     }
     const w = Math.max(edit.x+edit.w, start+right+.45)-x;
     const h = Math.max(edit.y+edit.h, baseline+height-up+.45)-y;
-    return {size, lines, start, baseline, continuation, frame:{x,y,w,h}};
+    const frame = {x,y,w,h};
+    if (edit.slope) {
+        frame.slope = edit.slope;
+        frame.y += edit.slope*(x-edit.x);
+    }
+    return {size, lines, start, baseline, continuation, frame};
 }
 
 // Check the extra space for neighbouring text, checkboxes, rules and edits.
 // Ignore isolated scanner speckles, but never silently overwrite another word.
 export function fits(page, box, frame, others) {
     const {width,height} = page.viewport;
-    if (frame.x < -.001 || frame.y < -.001 || frame.x+frame.w > width+.001 || frame.y+frame.h > height+.001) return false;
-    const left = box.x-frame.x, top = box.y-frame.y;
+    const endY = topAt(frame,frame.x+frame.w);
+    if (frame.x < -.001 || Math.min(frame.y,endY) < -.001 || frame.x+frame.w > width+.001 ||
+        Math.max(frame.y,endY)+frame.h > height+.001) return false;
+    const left = box.x-frame.x, top = box.y-topAt(frame,box.x);
     const right = frame.w-box.w-left, bottom = frame.h-box.h-top;
     if (Math.max(left,top,right,bottom) < .001) return true;
     const strips = [
         {x:frame.x,y:frame.y,w:left,h:frame.h},
-        {x:box.x+box.w,y:frame.y,w:right,h:frame.h},
-        {x:box.x,y:frame.y,w:box.w,h:top},
+        {x:box.x+box.w,y:topAt(frame,box.x+box.w),w:right,h:frame.h},
+        {x:box.x,y:topAt(frame,box.x),w:box.w,h:top},
         {x:box.x,y:box.y+box.h,w:box.w,h:bottom},
     ];
     const paper = box.reversed ? brightness(box.paper) : null;
     for (const strip of strips) {
         if (strip.w < .001 || strip.h < .001) continue;
-        if (others.some(r => r.x < strip.x+strip.w && r.x+r.w > strip.x &&
-            r.y < strip.y+strip.h && r.y+r.h > strip.y)) return false;
+        strip.slope = frame.slope;
+        if (others.some(r => overlaps(r,strip))) return false;
         const {light, w, h, sx, sy} = pixels(page, strip);
         let count = 0;
         for (let i = 0; i < w*h; i++) {
