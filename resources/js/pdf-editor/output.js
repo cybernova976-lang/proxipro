@@ -44,7 +44,7 @@ function lettering(ctx, edit) {
     const {size, baseline, start, continuation} = edit.layout;
     const lines = continuation ? [continuation.tail] : edit.layout.lines;
     ctx.translate(start, baseline);
-    ctx.scale(size / 100, size / 100);
+    ctx.scale(size / 100, size * (edit.layout.capScale || 1) / 100);
     if (continuation) ctx.translate(continuation.offset, 0);
     ctx.font = cssFont(edit, 100);
     ctx.fillStyle = edit.color;

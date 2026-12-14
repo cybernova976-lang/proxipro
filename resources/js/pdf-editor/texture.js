@@ -12,7 +12,7 @@ function percentile(histogram, count, fraction) {
 // Measure the slope across the strongest letter edges, independently on
 // each axis. A broad edge has a smaller step at mid-contrast. Keep only
 // numerical statistics, never a bitmap or the positions of original ink.
-export function scanProfile({w,h,sx,sy,light}, reversed) {
+export function scanProfile({w,h,sx,sy,light}, reversed, noisy=false) {
     const tones = new Uint32Array(256);
     const step = Math.max(1, Math.ceil(w*h / 180000));
     let samples = 0;
@@ -49,9 +49,12 @@ export function scanProfile({w,h,sx,sy,light}, reversed) {
     // The peak derivative of a Gaussian step is 1/(sqrt(2*pi)*sigma).
     // Remove the edge smoothing already supplied by canvas rasterisation.
     function softness(histogram, count, scale) {
-        const slope = percentile(histogram, count, .85) / contrast;
+        // On repeated copies, isolated toner dots contribute much steeper
+        // edges than the letters. Prefer the median edge on noisy paper.
+        const slope = percentile(histogram, count, noisy ? .5 : .85) / contrast;
         const sigma = .395 / Math.max(.15, slope);
-        return Math.min(.44, Math.sqrt(Math.max(0, sigma*sigma - .18)) / scale);
+        const softness = Math.sqrt(Math.max(0, sigma*sigma - .18)) / scale;
+        return noisy ? Math.max(.2,Math.min(.33,softness)) : Math.min(.44,softness);
     }
     // Variations along a row and along a column need not be identical.
     // Estimate both from the dispersion of the strong edges, in luminance.
@@ -66,10 +69,62 @@ export function scanProfile({w,h,sx,sy,light}, reversed) {
     };
 }
 
+// Estimate the illumination across a photographed line from paper tones
+// in equal-width strips. Save only the RGB coefficients. Reject busy artwork
+// and abrupt colour changes instead of stretching them over the text.
+export function paperGradient({data,light,w,h}, reversed) {
+    if (w < 80 || w < h*2 || w*h > 1000000) return null;
+    const bins = 8, samples = [];
+    for (let b=0; b<bins; b++) {
+        const from = Math.floor(b*w/bins), end = Math.floor((b+1)*w/bins);
+        const hist = new Uint32Array(256);
+        for (let y=0; y<h; y++) for (let x=from; x<end; x++) hist[Math.round(light(y*w+x))]++;
+        const tone = percentile(hist,(end-from)*h,reversed ? .18 : .82);
+        const sum = [0,0,0];
+        let count = 0;
+        for (let y=0; y<h; y++) for (let x=from; x<end; x++) {
+            const i = y*w+x;
+            if (Math.abs(light(i)-tone)>4) continue;
+            for (let c=0; c<3; c++) sum[c] += data[4*i+c];
+            count++;
+        }
+        if (count < (end-from)*h*.07) return null;
+        samples.push(sum.map(value=>value/count));
+    }
+    // Fit a quadratic in centred coordinates. A window reflection in the
+    // middle of the sheet can make both ends darker than the centre.
+    const start = [], delta = [], curve = [];
+    const variance = (1-1/(bins*bins))/12;
+    for (let c=0; c<3; c++) {
+        let mean=0, xy=0, qy=0, qq=0;
+        for (const [i,rgb] of samples.entries()) {
+            const x = (i+.5)/bins-.5, q=x*x-variance;
+            mean += rgb[c]/bins;
+            xy += rgb[c]*x;
+            qy += rgb[c]*q;
+            qq += q*q;
+        }
+        const slope = xy/(bins*variance), bend = qy/qq;
+        if (Math.abs(slope)>62 || Math.abs(bend)>80 || samples.some((rgb,i)=>{
+            const x = (i+.5)/bins-.5;
+            return Math.abs(rgb[c]-mean-slope*x-bend*(x*x-variance))>6;
+        })) return null;
+        start.push(mean-slope/2+bend*(.25-variance));
+        delta.push(slope);
+        curve.push(bend);
+    }
+    return delta.some((v,c)=>Math.abs(v)>=3 || Math.abs(curve[c])>=10) ? {start,delta,curve} : null;
+}
+
 // For a short entry or a blank field, prefer the nearby printed caption.
 export function localProfile(page, box, kind, reversed) {
     if (kind === 'print' && (box.w > 16 || reversed) && box.h < 85) {
-        const profile = scanProfile(pixels(page, box),reversed);
+        const source = pixels(page,box);
+        const profile = scanProfile(source,reversed,page.noisy);
+        if (profile && page.photo) {
+            profile.gradient = paperGradient(source,reversed);
+            if (profile.gradient) profile.paperNoise = Math.min(profile.paperNoise,2);
+        }
         if (profile) return profile;
     }
     const rows = page.regions.filter(r => r.kind === 'print' && !!r.embedded === !!reversed && r.w >= 35 && r.h > 6 && r.h < 30);
@@ -156,22 +211,26 @@ export function textureMask(image, edit, sx, sy, left, top) {
 }
 
 export function paperTexture(ctx, box, left, top, width, height) {
-    if (!box.profile?.paperNoise || !box.texture || width*height > 1000000) return;
+    const gradient = box.paper === box.profile?.sampledPaper && box.profile?.gradient;
+    if ((!box.profile?.paperNoise && !gradient) || !box.texture || width*height > 1000000) return;
     const tile = document.createElement('canvas');
     tile.width = width;
     tile.height = height;
     const layer = tile.getContext('2d');
     const image = layer.createImageData(width,height);
-    const [red,green,blue] = channels(box.paper);
+    const [red,green,blue] = gradient ? gradient.start : channels(box.paper);
+    const [dr,dg,db] = gradient ? gradient.delta : [0,0,0];
+    const [cr,cg,cb] = gradient ? gradient.curve : [0,0,0];
     const amplitude = box.profile.paperNoise * box.texture/100;
     for (let i = 0; i < width*height; i++) {
         const x = left+i%width, y = top+Math.floor(i/width);
         const noise = amplitude * (box.reversed
             ? .55*(grain(x,y)+grain(x+1,y)) + 1.1*grain(x>>2,y)
             : grain(x,y) + 1.3*grain(x>>2,y>>2));
-        image.data[i*4] = red + noise;
-        image.data[i*4+1] = green + noise;
-        image.data[i*4+2] = blue + noise;
+        const t = (x-left+.5)/width, q = t*(t-1);
+        image.data[i*4] = red + dr*t + cr*q + noise;
+        image.data[i*4+1] = green + dg*t + cg*q + noise;
+        image.data[i*4+2] = blue + db*t + cb*q + noise;
         image.data[i*4+3] = 255;
     }
     layer.putImageData(image,0,0);

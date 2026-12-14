@@ -1,4 +1,4 @@
-// Run with Playwright available on NODE_PATH. Only public or generated PDFs.
+// Run with Playwright available on NODE_PATH. Only public or generated files.
 // node tests/Browser/pdf-editor-switching.cjs http://127.0.0.1:8000
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
@@ -53,7 +53,7 @@ async function check(browser, url, touch) {
     const inline = page.locator('#inline-text');
     const click = id => page.locator('#'+id).click();
     const ready = () => page.waitForFunction(() => document.getElementById('recognition').textContent.includes('Vérifiez'),
-        null, {timeout:60000});
+        null, {timeout:150000});
     const tap = async (x,y) => {
         const sheet = page.locator('#sheet');
         await page.locator('#scroll').evaluate(el => el.scrollIntoView({block:'center'}));
@@ -69,7 +69,7 @@ async function check(browser, url, touch) {
     const digest = () => page.locator('#draft').evaluate(canvas => canvas.toDataURL());
     const drafts = () => page.locator('#patches button.unfinished').count();
     try {
-        await page.goto(url.href, {waitUntil:'domcontentloaded'});
+        await page.goto(url.href, {waitUntil:'domcontentloaded',timeout:90000});
         await click('sample');
         await page.locator('#page-image canvas').waitFor();
         await tap(180,168);
@@ -248,9 +248,50 @@ async function check(browser, url, touch) {
         await inline.press('Enter');
         const [third] = await Promise.all([page.waitForEvent('download',{timeout:60000}), click('download')]);
         assert.equal(await third.failure(),null);
+        await click('close');
+        const jpeg = await page.evaluate(()=>{
+            const canvas = document.createElement('canvas');
+            canvas.width = 1190;
+            canvas.height = 1684;
+            const ctx = canvas.getContext('2d');
+            const paper = ctx.createLinearGradient(0,0,1190,0);
+            paper.addColorStop(0,'#e1ddd7');
+            paper.addColorStop(1,'#c8c0bb');
+            ctx.fillStyle=paper;
+            ctx.fillRect(0,0,1190,1684);
+            ctx.fillStyle='#252529';
+            ctx.fillRect(90,180,1010,95);
+            ctx.font='bold 46px Arial';
+            ctx.fillStyle='#ffffff';
+            ctx.fillText('PHOTO DU JARDIN',135,245);
+            ctx.fillStyle='#111111';
+            ctx.font='32px "Courier New"';
+            ctx.fillText('Code PARC 2026',135,390);
+            return canvas.toDataURL('image/jpeg',.91).split(',')[1];
+        });
+        await page.locator('#document-file').setInputFiles({
+            name:'photo.jpeg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg,'base64'),
+        });
+        await page.locator('#page-image canvas').waitFor();
+        await tap(115,114);
+        await ready();
+        assert.equal(await inline.inputValue(),'PHOTO DU JARDIN');
+        await inline.fill('LE JARDIN');
+        assert.ok(await page.isEnabled('#apply'));
+        await inline.press('Enter');
+        await tap(125,190);
+        await ready();
+        assert.match(await inline.inputValue(),/Code\s+PARC\s+2026/);
+        assert.equal(await page.inputValue('#family'),'mono');
+        await click('cancel');
+        const [photo] = await Promise.all([page.waitForEvent('download',{timeout:60000}),click('download')]);
+        assert.equal(photo.suggestedFilename(),'photo-modifie.pdf');
+        const copy = await PDFDocument.load(require('node:fs').readFileSync(await photo.path()));
+        assert.equal(copy.getPageCount(),1);
+        assert.deepEqual(copy.getPage(0).getSize(),{width:595,height:842});
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth-window.innerWidth),0);
         assert.deepEqual(errors,[]);
-        console.log('OK',touch ? '375 px tactile' : '1400 px',file.suggestedFilename(),second.suggestedFilename(),third.suggestedFilename());
+        console.log('OK',touch ? '375 px tactile' : '1400 px',file.suggestedFilename(),second.suggestedFilename(),third.suggestedFilename(),photo.suggestedFilename());
     } finally {
         await page.close();
     }

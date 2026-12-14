@@ -39,10 +39,9 @@ export class Reader {
     rotations = [];
     get signal() { return this.#abort.signal; }
 
-    async open(file, {pdfOnly = false} = {}) {
+    async open(file) {
         const type = await inspect(file);
         this.signal.throwIfAborted();
-        if (pdfOnly && type !== 'pdf') throw new ConversionError('Pour modifier un scan, ouvrez un fichier PDF.');
         if (type !== 'pdf') {
             const image = new Image();
             const url = URL.createObjectURL(file);
@@ -88,8 +87,11 @@ export class Reader {
         if (!(width > 0 && height > 0)) throw new ConversionError('Cette page a des dimensions invalides.');
         // Measure scan edges at export resolution to avoid adding a second
         // resize blur to the preview and to the estimated letter profile.
+        // A photo has pixels, but no reliable physical page size. Preserve
+        // its proportions, cap its long edge at A4 and never upscale it.
+        const pageScale = page || !editing ? 1 : Math.min(1, 842 / Math.max(width,height));
         const scale = editing
-            ? Math.min(300 / 72, 5400 / Math.max(width,height), Math.sqrt(10_000_000 / (width * height)))
+            ? Math.min(page ? 300 / 72 : 1, 5400 / Math.max(width,height), Math.sqrt(10_000_000 / (width * height)))
             : Math.min(preview ? 1500/Math.max(width,height) : 3600/Math.max(width,height),
                 Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
         canvas.width = Math.max(1, Math.round(width * scale));
@@ -105,13 +107,16 @@ export class Reader {
         } else {
             ctx.fillStyle = '#fff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
             ctx.translate(canvas.width/2, canvas.height/2);
             ctx.rotate(rotation * Math.PI / 180);
-            ctx.drawImage(this.#photo, -this.#photo.naturalWidth * scale/2, -this.#photo.naturalHeight * scale/2,
-                this.#photo.naturalWidth * scale, this.#photo.naturalHeight * scale);
+            const w = rotation % 180 ? canvas.height : canvas.width;
+            const h = rotation % 180 ? canvas.width : canvas.height;
+            ctx.drawImage(this.#photo, -w/2, -h/2, w, h);
+            ctx.restore();
         }
         this.signal.throwIfAborted();
-        return page?.getViewport({scale: 1, rotation});
+        return page?.getViewport({scale: 1, rotation}) ?? {width:width*pageScale, height:height*pageScale};
     }
 
     async editPage(i, exporting = false) {
@@ -129,7 +134,7 @@ export class Reader {
         const mode = singleCharacter && !multiline ? '10' : multiline ? '6' : '7';
         const result = await worker.recognize(crop, {tessedit_pageseg_mode: mode}, {text: true});
         this.signal.throwIfAborted();
-        return result.data.text.trim();
+        return {text:result.data.text.trim(), confidence:result.data.confidence};
     }
 
     async preview(i) {

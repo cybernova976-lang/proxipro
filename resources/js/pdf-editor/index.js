@@ -3,7 +3,7 @@ import {paint, editedPdf} from './output.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
 import {calibratePrint} from './calibration.js';
-import {sample, crop, handwritingCrop, invertedCrop, readStrip} from './scan.js';
+import {sample, crop, handwritingCrop, invertedCrop, readStrip, printedReadings} from './scan.js';
 import {attachSurface, position} from './surface.js';
 import {attachInline} from './inline.js';
 import {analyzePage, rulesIn} from './regions.js';
@@ -95,7 +95,7 @@ async function display(i) {
 function describeFailure(e) {
     if (e instanceof ConversionError) return e.message;
     if (e.name === 'PasswordException' || /encrypt/i.test(e.message)) return 'Ce PDF est protégé. Ouvrez une copie non chiffrée.';
-    return 'Ce document ne peut pas être ouvert. Vérifiez le PDF et réessayez.';
+    return 'Ce document ne peut pas être ouvert. Vérifiez le fichier et réessayez.';
 }
 
 async function openFile(input) {
@@ -111,7 +111,7 @@ async function openFile(input) {
             if (!response.ok) throw new ConversionError('L’exemple est indisponible. Réessayez ou choisissez votre PDF.');
             input = new File([await response.blob()], 'Exemple de scan.pdf', {type:'application/pdf'});
         }
-        count = await reader.open(input, {pdfOnly:true});
+        count = await reader.open(input);
         await display(0);
         file = input;
         $('filename').textContent = file.name;
@@ -125,7 +125,7 @@ async function openFile(input) {
         $('notice').hidden = false;
     } finally {
         busy = false;
-        $('browse').textContent = 'Ouvrir mon PDF';
+        $('browse').textContent = 'Ouvrir mon PDF ou ma photo';
         controls();
     }
 }
@@ -403,7 +403,7 @@ function touched(origin) {
 
 function changeStyle() {
     selection.uncertain = false;
-    if (selection.anchor) selection.anchor = {...selection.anchor, spread:0, calibration:null};
+    if (selection.anchor) selection.anchor = {...selection.anchor, spread:0, capScale:1, calibration:null};
     $('style-info').textContent = '';
     touched();
 }
@@ -423,7 +423,7 @@ function original() {
     const box = target.source || target.box;
     target.rules = target.reversed ? [] : rulesIn(box, page.rules);
     if (!isGraphic(target.kind) && (!target.profile || (!target.previous && !target.touched))) {
-        target.profile = {...localProfile(page,box,target.kind,target.reversed), sampledColor:$('ink').value,
+        target.profile = {...localProfile(page,box,target.kind,target.reversed), sampledColor:$('ink').value, sampledPaper:$('paper').value,
             sx:page.canvas.width/page.viewport.width, sy:page.canvas.height/page.viewport.height};
     }
     showFields();
@@ -461,13 +461,13 @@ function original() {
         (target.typed && !manual && !field));
     queue = queue.then(async () => {
         if (!active()) return;
-        let readings = [];
+        let readings = [], uncertain = false;
         try {
             if (manual) {
                 readings = await handwriting.read(crop(page, box, 0), handwritingCrop(page, box, target.rules), active);
             } else {
                 const input = target.reversed ? invertedCrop(area,$('paper').value,box) : area;
-                readings = [await reader.suggest(input, box.h > 35, box.w < box.h * 1.15)];
+                ({readings,uncertain} = await printedReadings(reader,input,box,active));
             }
         } catch {
             if (active() && !target.touched) $('recognition').textContent = 'Lecture indisponible. Vous pouvez saisir votre texte ou réessayer.';
@@ -506,6 +506,7 @@ function original() {
             }
             $('text').value = result;
             $('recognition').textContent = manual ? 'Lecture proposée. Vérifiez chaque caractère, surtout les chiffres.' :
+                uncertain ? 'Lecture incertaine. Vérifiez les mots, les chiffres et la ponctuation sur l’original.' :
                 'Texte proposé. Vérifiez-le et modifiez-le avant d’appliquer.';
             if (others.length) {
                 $('readings').append('Autres lectures');
@@ -677,7 +678,7 @@ async function download() {
             (number,total) => message('Création de la copie · Page ' + number + ' sur ' + total));
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
-        link.download = file.name.replace(/\.pdf$/i, '') + '-modifie.pdf';
+        link.download = file.name.replace(/\.(pdf|jpe?g|png)$/i, '') + '-modifie.pdf';
         document.body.append(link);
         link.click();
         link.remove();

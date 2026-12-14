@@ -12,18 +12,18 @@
             <h1>Modifier un <span>PDF scanné</span></h1>
             <p>Corrigez du texte imprimé ou manuscrit, remplacez un logo ou ajoutez votre signature directement sur la page d’origine.</p>
         </div>
-        <section class="card converter" aria-label="Ouvrir un PDF">
-            <noscript>Activez JavaScript pour ouvrir le PDF sur votre appareil.</noscript>
+        <section class="card converter" aria-label="Ouvrir un PDF ou une photo">
+            <noscript>Activez JavaScript pour ouvrir le fichier sur votre appareil.</noscript>
             <div id="notice" role="alert" hidden></div>
-            <input id="document-file" type="file" accept=".pdf,application/pdf" hidden>
+            <input id="document-file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
             <div class="drop" id="drop">
                 @include('tools.edit-symbol')
                 <button class="primary" type="button" id="browse" disabled>
                     <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-                    Ouvrir mon PDF
+                    Ouvrir mon PDF ou ma photo
                 </button>
-                <span class="drag-help">ou déposez-le ici</span>
-                <small>PDF · 20 Mo et 20 pages maximum</small>
+                <span class="drag-help">ou déposez votre fichier ici</span>
+                <small>PDF, JPG ou PNG · 20 Mo maximum · Jusqu’à 20 pages par PDF</small>
             </div>
             <div class="sample"><button type="button" id="sample" data-url="{{ asset('exemples/exemple-scan.pdf') }}" disabled>Essayer avec un exemple</button></div>
             <p class="privacy">
@@ -33,7 +33,11 @@
         </section>
         <section class="faq">
             <h2>Comment modifier mon scan ?</h2>
-            <p>Ouvrez votre PDF, touchez une zone et vérifiez l’aperçu. Passez directement à la zone suivante ou choisissez « Appliquer ». Une correction valide est conservée à chaque changement de zone. Vous pouvez revenir en arrière avec la flèche d’annulation.</p>
+            <p>Ouvrez votre PDF ou une photo, touchez une zone et vérifiez l’aperçu. Passez directement à la zone suivante ou choisissez « Appliquer ». Une correction valide est conservée à chaque changement de zone. Vous pouvez revenir en arrière avec la flèche d’annulation.</p>
+            <details>
+                <summary>Comment modifier une photo prise au téléphone ?</summary>
+                <p>Choisissez une photo JPG ou PNG. Pour une lecture plus précise, photographiez la feuille à plat et de face, sans reflets. Vérifiez le cadre avant de corriger chaque ligne. La copie PDF conserve les proportions de la photo, avec un grand côté limité à 29,7 cm.</p>
+            </details>
             <details>
                 <summary>Comment retrouver l’aspect du scan ?</summary>
                 <p>Le réglage « Auto » mesure les contours des lettres et le grain du papier près du texte. Ajustez le curseur « Aspect scanné » pour obtenir un texte plus net ou plus doux. Seule la correction est traitée.</p>

@@ -205,6 +205,36 @@ export function crop(page, box, padding = 12) {
     return out;
 }
 
+// Scattered toner and JPEG blocks can look like strokes on enlarged
+// letters. Retry at a smaller scale on a disposable copy. Keep readings
+// whole, including numbers and punctuation, without dictionary guesses.
+export async function printedReadings(reader, input, box, active) {
+    const multi = box.h > 35, single = box.w < box.h*1.15;
+    const first = await reader.suggest(input,multi,single);
+    const readings = [first.text];
+    const uncertain = first.confidence < 85;
+    if (!active() || multi || single || !uncertain || input.width < 100) return {readings,uncertain};
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(input.width*.7);
+    canvas.height = Math.floor(input.height*.7);
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(input,0,0,canvas.width,canvas.height);
+    try {
+        const second = await reader.suggest(canvas,false,false);
+        if (second.text && second.text !== first.text) {
+            if (!first.text || (second.confidence > first.confidence+5 && second.text.length >= first.text.length*.82)) {
+                readings.unshift(second.text);
+            } else readings.push(second.text);
+        }
+    } catch {
+        // A failed retry must not discard the first proposal.
+    } finally {
+        canvas.width = canvas.height = 0;
+    }
+    return {readings,uncertain};
+}
+
 // Remove isolated ruling dots from a transcription copy, never from the scan.
 export function handwritingCrop(page, box, rules) {
     const canvas = crop(page, box, 0);

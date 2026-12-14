@@ -1,5 +1,6 @@
 import {bounded, pixels} from './scan.js';
 import {penKind, scanSlope, separateLines, straighten, topAt} from './lines.js';
+import {flatten, localTilt, perspective} from './photo.js';
 
 const right = box => box.x + box.w;
 const bottom = box => box.y + box.h;
@@ -99,7 +100,7 @@ function components(mask, width, height, scale) {
                 }
             }
         }
-        if (pixels < scale * 1.4) continue;
+        if (pixels < Math.max(2,scale*.8)) continue;
         const w = (end - left + 1) / scale, h = (last - top + 1) / scale;
         if ((h > 35 && w < 2) || (w > 35 && h < 1.8)) continue;
         parts.push({x:left / scale, y:top / scale, w, h, pixels});
@@ -130,11 +131,44 @@ function acrossField(row, part, rules) {
         Math.abs(bottom(row)-line.pos) < 5 && Math.abs(centerY(part)-line.pos) < 12);
 }
 
-function groupLines(parts, rules, scale, viewport) {
-    const graphics = [], letters = [];
+// Fixed-pitch type can leave a full character between words. Require two
+// matching spaces, a shared baseline and no column separator in either gap.
+function joinSpacedWords(rows, rules) {
+    const words = rows.filter(r=>r.kind === 'print' && r.w > r.h*1.6 && r.h >= 4);
+    for (const first of words) {
+        if (!first.w) continue;
+        let last = first;
+        const run = [first];
+        let space;
+        for (const next of words) {
+            const gap = next.x-right(last);
+            if (!next.w || gap <= 0 || Math.abs(bottom(first)-bottom(next)) > first.h*.2) continue;
+            if (gap > Math.min(13,first.h*1.65) || gap < first.h*.7 ||
+                Math.abs(first.h-next.h) > first.h*.25 || (space && Math.abs(space-gap) > space*.24)) break;
+            if (rules.some(r=>r.vertical && r.pos>right(last) && r.pos<next.x &&
+                r.start<bottom(first) && r.end>first.y)) break;
+            space = gap;
+            run.push(next);
+            last = next;
+        }
+        if (run.length < 3) continue;
+        for (const word of run.slice(1)) {
+            Object.assign(first,join(first,word));
+            word.w = 0;
+        }
+    }
+}
+
+function groupLines(parts, rules, scale, viewport, photo=false) {
+    const graphics = [], letters = [], dots = [];
+    const backdrops = new Set();
     for (const part of parts.sort((a,b) => b.h - a.h)) {
         const {x,y,w,h,pixels} = part;
-        if (graphics.some(g => contains(g, x + w / 2, y + h / 2, 1))) continue;
+        if (pixels < scale*1.4) {
+            dots.push(part);
+            continue;
+        }
+        if (graphics.some(g => !backdrops.has(g) && contains(g, x + w / 2, y + h / 2, 1))) continue;
         const density = pixels / (w * h * scale * scale);
         const kind = categorizeGraphic(part, viewport, density);
         // Large type in headings forms a sequence of similarly sized
@@ -142,9 +176,17 @@ function groupLines(parts, rules, scale, viewport) {
         const largeType = h >= 23 && h < 56 && w < h * 1.7 && parts.some(other =>
             other !== part && Math.abs(other.h - h) < h * .14 && Math.abs(other.y - y) < h * .18 &&
             Math.min(Math.abs(right(other) - x), Math.abs(right(part) - other.x)) < h * .3);
-        if (!largeType && (h >= 23 || kind === 'signature')) {
+        const icon = photo && h > 13 && w > h*.68 && w < h*1.45 && density > .2 &&
+            parts.some(p=>p.x>right(part) && p.x-right(part)<h && p.h<h*.48 &&
+                p.h>h*.17 && Math.abs(centerY(p)-centerY(part)) < h*.5);
+        const banner = photo && w > h*3 && h > 8 && density > .55;
+        if (!largeType && (h >= 23 || kind === 'signature' || icon || banner)) {
             if (h < viewport.height * .65 && w < viewport.width * .93 && w > 5) {
-                graphics.push({x, y, w, h, kind});
+                const graphic = {x, y, w, h, kind};
+                graphics.push(graphic);
+                // A loose outline can surround several independent columns.
+                // A solid strip instead encloses the counters of light glyphs.
+                if (photo && w > viewport.width*.32 && h > 45 && density < .6) backdrops.add(graphic);
             }
         } else letters.push(part);
     }
@@ -163,6 +205,8 @@ function groupLines(parts, rules, scale, viewport) {
             }
             if (gap > Math.min(12, Math.max(4, row.h * .88, part.h * .8))) continue;
             const dy = Math.abs(centerY(row) - centerY(part));
+            if (photo && gap > 2 && Math.max(part.h,row.h) > 2*Math.min(part.h,row.h) &&
+                Math.max(part.h,row.h) > 10 && Math.min(part.h,row.h)>3) continue;
             const tolerance = Math.max(row.h, part.h) * .55 + (small || row.h < 3 ? 1.6 : 0);
             if (dy > tolerance || dy + Math.max(0,gap) >= distance) continue;
             if (acrossField(row, part, rules)) continue;
@@ -181,30 +225,47 @@ function groupLines(parts, rules, scale, viewport) {
     // adjacent printed captions and neighbouring ID photos independent.
     const text = [];
     for (const row of rows) {
-        const nearby = graphics.find(g => contains(g, row.x + row.w / 2, centerY(row), 3) ||
+        const nearby = graphics.find(g => !backdrops.has(g) && (contains(g, row.x + row.w / 2, centerY(row), 3) ||
             (g.kind === 'signature' && row.h > 4 && row.w < 36 && centerY(row) >= g.y &&
-                centerY(row) <= bottom(g) && right(row) > g.x - 5 && row.x < right(g) + 5));
+                centerY(row) <= bottom(g) && right(row) > g.x - 5 && row.x < right(g) + 5)));
         if (nearby) Object.assign(nearby, join(nearby, row));
         else if (row.h >= 3 && row.w >= 2.5) {
             text.push({...row, kind:onRule(row,rules) ? 'handwriting' : 'print'});
         }
     }
-    return [...graphics, ...text].sort((a,b) => a.y - b.y || a.x - b.x).slice(0, 500)
+    joinSpacedWords(text,rules);
+    // Let a tiny final stop extend a word, never start a second row or
+    // bridge two words. OCR still decides whether it really is punctuation.
+    for (const row of text) {
+        if (row.kind !== 'print' || row.w < row.h*2) continue;
+        const dot = dots.find(d=>d.x>=right(row) && d.x-right(row)<2.7 &&
+            Math.abs(bottom(row)-bottom(d)) < Math.min(3.2,row.h*.36));
+        if (dot) row.w = right(dot)-row.x;
+    }
+    return [...graphics, ...text.filter(r=>r.w)].sort((a,b) => a.y - b.y || a.x - b.x).slice(0, 500)
         .map(({x,y,w,h,kind}) => ({...bounded({x:x-1.3, y:y-1.3, w:w+2.6, h:h+2.6},viewport), kind}));
 }
 
 export function analyzePixels(data, width, height, scale, viewport) {
     let mask = new Uint8Array(width * height);
+    const model = perspective(data,width,height);
+    let midtones = 0;
+    for (let i=0; i<mask.length; i+=17) {
+        const v = data[i*4+1];
+        if (v>120 && v<232) midtones++;
+    }
+    const photo = !!model || midtones*17 > mask.length*.36;
     for (let i = 0; i < mask.length; i++) {
         const p = i * 4;
         // Thin ruling dots become lighter than neighbouring letters during
         // downsampling. Use them to find the start of a field, but don't
         // leave faint paper noise in the connected components.
         const value = data[p] * .3 + data[p+1] * .6 + data[p+2] * .1;
-        mask[i] = value < 177 ? 1 : value < 196 ? 2 : 0;
+        mask[i] = photo ? Number(value < 145) : value < 177 ? 1 : value < 196 ? 2 : 0;
     }
-    const slope = scanSlope(mask,width,height);
-    mask = straighten(mask,width,height,slope);
+    const slope = model ? model.slope : scanSlope(mask,width,height);
+    const rectify = input => model ? flatten(input,width,height,model) : straighten(input,width,height,slope);
+    mask = rectify(mask);
     const rules = [
         ...separateRules(mask, width, height, scale, false),
         ...separateRules(mask, width, height, scale, true),
@@ -219,22 +280,49 @@ export function analyzePixels(data, width, height, scale, viewport) {
         previous = pixels;
     }
     const parts = components(mask, width, height, scale);
-    const regions = groupLines(parts, rules, scale, viewport);
-    separateLines(regions);
-    if (slope) {
-        for (const box of regions) {
-            const y = box.y+slope*(box.x-width/(2*scale));
-            const delta = slope*box.w;
-            if (y+Math.min(0,delta) < 0 || y+box.h+Math.max(0,delta) > viewport.height) {
-                Object.assign(box,bounded({...box,y:y+Math.min(0,delta),h:box.h+Math.abs(delta)},viewport));
-            } else Object.assign(box,{y,slope});
-        }
-        for (const rule of rules) {
-            rule.slope = slope;
-            rule.offset = -slope*width/(2*scale);
+    const noisy = parts.filter(p=>p.pixels < scale*2).length > Math.max(parts.length*.28,width*height*.00015);
+    const regions = groupLines(parts, rules, scale, viewport,photo);
+    if (photo) {
+        // A coloured banner can be connected to the rest of the artwork.
+        // Find its light letters even when there is no isolated parent.
+        // components consumes its mask. Keep a copy to verify the local
+        // contrast even when no rotation was needed.
+        for (let i=0; i<mask.length; i++) mask[i] = data[4*i+1] > 130;
+        const inverse = rectify(mask);
+        const light = components(inverse.slice(),width,height,scale)
+            .filter(r=>r.h<35 && r.w<r.h*6 && r.x>0 && r.y>0);
+        for (const row of groupLines(light,[],scale,viewport,true)) {
+            if (row.kind !== 'print' || row.w < row.h*1.6 || row.h < 5) continue;
+            const x = Math.floor(row.x*scale), end = Math.floor(right(row)*scale);
+            let dark = 0, total = 0;
+            for (let col=x; col<end; col+=2) {
+                for (let y=Math.floor(row.y*scale); y<bottom(row)*scale; y+=2) {
+                    if (!inverse[y*width+col]) dark++;
+                    total++;
+                }
+            }
+            if (dark>total*.5 && dark<total*.94) regions.push({...row,embedded:true});
         }
     }
-    return {regions,rules,slope};
+    separateLines(regions);
+    if (slope || model) {
+        const angle = y => slope+(model?.change || 0)*y*scale;
+        for (const box of regions) {
+            const local = angle(centerY(box));
+            const delta = local*box.w;
+            const dx = box.x-width/(2*scale);
+            const h = box.h*(1+(model?.change || 0)*scale*(dx+box.w/2));
+            const y = centerY(box)+local*dx-h/2;
+            if (y+Math.min(0,delta) < 0 || y+h+Math.max(0,delta) > viewport.height) {
+                Object.assign(box,bounded({...box,y:y+Math.min(0,delta),h:h+Math.abs(delta)},viewport));
+            } else Object.assign(box,{y,h,slope:local});
+        }
+        for (const rule of rules) {
+            rule.slope = angle(rule.vertical ? (rule.start+rule.end)/2 : rule.pos);
+            rule.offset = -rule.slope*width/(2*scale);
+        }
+    }
+    return {regions,rules,slope,photo,noisy,perspective:!!model};
 }
 
 // A grey or coloured strip looks like one solid object in the page mask.
@@ -330,6 +418,16 @@ export function analyzePage({canvas, viewport}) {
     const {data} = ctx.getImageData(0, 0, thumb.width, thumb.height);
     const result = analyzePixels(data, thumb.width, thumb.height, scale, viewport);
     for (const region of [...result.regions]) {
+        if (result.photo && !result.perspective && region.kind === 'print' && region.w>=36) {
+            const delta = localTilt(pixels({canvas:thumb,viewport},region),region.embedded);
+            if (delta) {
+                const slope = (region.slope||0)+delta;
+                const y = region.y-delta*region.w/2;
+                const end = y+slope*region.w;
+                if (Math.min(y,end)>=0 && Math.max(y,end)+region.h<=viewport.height) Object.assign(region,{slope,y});
+            }
+        }
+        if (region.embedded) continue;
         if (region.kind === 'print' && region.h >= 11 && region.h <= 48 && region.w >= 15) {
             region.kind = penKind(pixels({canvas:thumb,viewport},region),region,viewport);
         }
@@ -342,7 +440,10 @@ export function analyzePage({canvas, viewport}) {
             line.y += region.slope*(line.x-region.x);
             line.slope = region.slope;
         }
-        result.regions.push(...lines);
+        for (const line of lines) {
+            const existing = result.photo && regionAt(result.regions,{x:line.x+line.w/2,y:topAt(line,line.x+line.w/2)+line.h/2});
+            if (!existing?.embedded) result.regions.push(line);
+        }
     }
     return result;
 }

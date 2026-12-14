@@ -28,7 +28,8 @@ class PublicPdfToolTest extends TestCase
     {
         $this->withoutVite();
         $url = route('tools.pdf-editor');
-        $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF')
+        $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF ou ma photo')
+            ->assertSee('image/jpeg,image/png')->assertSee('La copie PDF conserve les proportions')
             ->assertSee('Télécharger le PDF')->assertSee('exemple-scan.pdf')
             ->assertSee('Remplacer ou effacer supprime les pixels du cadre')
             ->assertSee('sans texte sélectionnable')->assertSee('sans réduire la taille')

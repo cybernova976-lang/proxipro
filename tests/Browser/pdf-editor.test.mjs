@@ -4,11 +4,12 @@ import {inflateSync} from 'node:zlib';
 import {PDFDocument, PDFName} from 'pdf-lib';
 import {editedPdf} from '../../resources/js/pdf-editor/output.js';
 import {prepare, fits, fieldStyle, inkBounds, detectItalic, alignedError, readingText} from '../../resources/js/pdf-editor/typography.js';
-import {between, bounded, lineAt} from '../../resources/js/pdf-editor/scan.js';
+import {between, bounded, lineAt, printedReadings} from '../../resources/js/pdf-editor/scan.js';
 import {decodeLine} from '../../resources/js/pdf-editor/handwriting.js';
 import {analyzePixels, regionAt, rulesIn, embeddedLines} from '../../resources/js/pdf-editor/regions.js';
-import {scanProfile, textureMask} from '../../resources/js/pdf-editor/texture.js';
+import {scanProfile, textureMask, paperGradient} from '../../resources/js/pdf-editor/texture.js';
 import {printMetrics, tunePrint} from '../../resources/js/pdf-editor/calibration.js';
+import {localTilt} from '../../resources/js/pdf-editor/photo.js';
 import {scanSlope, straighten, separateLines, penKind, overlaps, reviewArea, topAt} from '../../resources/js/pdf-editor/lines.js';
 
 test('Skew measurement follows the words across the page, in either direction', () => {
@@ -25,6 +26,115 @@ test('Skew measurement follows the words across the page, in either direction', 
         assert.ok(aligned[51*width+40] && aligned[51*width+580]);
     }
     assert.equal(scanSlope(new Uint8Array(width*height),width,height),0);
+});
+
+test('A photographed sheet has different slopes at the top and bottom, without rotating the original', () => {
+    const width=520, height=680;
+    const data=new Uint8ClampedArray(width*height*4).fill(85);
+    const slope=y=>.127-y*.00024;
+    const project=(x,y)=>Math.round(y+slope(y)*(x-width/2));
+    for (let x=35;x<480;x++) {
+        for (let y=project(x,44); y<project(x,624); y++) data.fill(222,4*(width*y+x),4*(width*y+x+1));
+        if (x<85 || x>=400 || x%10>5) continue;
+        for (const baseline of [150,520]) {
+            for (let y=project(x,baseline)-12;y<project(x,baseline);y++) data.fill(20,4*(width*y+x),4*(width*y+x+1));
+        }
+    }
+    const source=data.slice();
+    const page=analyzePixels(data,width,height,2,{width:width/2,height:height/2});
+    assert.ok(page.perspective);
+    for (const baseline of [150,520]) {
+        const hit=x=>regionAt(page.regions,{x:x/2,y:(project(x,baseline)-6)/2});
+        assert.equal(hit(93)?.kind,'print');
+        assert.equal(hit(93),hit(393));
+        assert.ok(Math.abs(hit(93).slope-slope(baseline))<.004);
+    }
+    assert.deepEqual(data,source);
+    data.fill(240);
+    assert.equal(analyzePixels(data,width,height,2,{width:width/2,height:height/2}).perspective,false);
+});
+
+test('Local angles follow opposite columns and leave weak or flat evidence alone', () => {
+    const w=260,h=44;
+    for (const slope of [-.04,0,.033]) {
+        const light=i=>{
+            const x=i%w,y=Math.floor(i/w),end=31+Math.round((x-w/2)*slope);
+            return x%13<7 && y<=end && y>end-17 ? 38 : 200;
+        };
+        assert.ok(Math.abs(localTilt({w,h,light},false)-slope)<.004);
+        assert.ok(Math.abs(localTilt({w,h,light:i=>255-light(i)},true)-slope)<.004);
+    }
+    assert.equal(localTilt({w,h,light:()=>205},false),0);
+});
+
+test('A paper gradient follows the light and ignores letter shapes and abrupt changes of background', () => {
+    const w=256,h=32,data=new Uint8ClampedArray(w*h*4);
+    const measure=()=>paperGradient({data,w,h,light:i=>data[i*4+1]},false);
+    for (let i=0;i<w*h;i++) {
+        const x=i%w, tone=x%16<5 ? 7 : 224+Math.floor(x/8);
+        data.set([tone,tone,tone-4,255],4*i);
+    }
+    const {start,delta}=measure();
+    assert.ok(Math.abs(start[1]-224)<2 && Math.abs(delta[1]-32)<2);
+    assert.ok(Math.abs(start[1]-start[2]-4)<.001);
+    for (let i=0;i<w*h;i++) {
+        const x=(i%w)/w;
+        data.fill(Math.round(247+28*x*(1-x)),4*i,4*i+3);
+    }
+    const fit=measure();
+    assert.ok(Math.abs(fit.start[1]-247)<1);
+    assert.ok(Math.abs(fit.start[1]+fit.delta[1]/2-fit.curve[1]/4-254)<1);
+    for (let i=0;i<w*h;i++) if (i%w>165) data.fill(118,i*4,i*4+3);
+    assert.equal(measure(),null);
+});
+
+test('A faint two-pixel stop joins its word, while dust above and a distant mark stay outside', () => {
+    const width=400,height=180,scale=2.4;
+    const data=new Uint8ClampedArray(width*height*4).fill(255);
+    for (let x=40;x<139;x+=10) for (let y=61;y<78;y++) {
+        data.fill(18,(y*width+x)*4,(y*width+x+6)*4);
+    }
+    for (const [x,y] of [[140,76],[141,58],[154,76]]) data.fill(65,(y*width+x)*4,(y*width+x+2)*4);
+    const page=analyzePixels(data,width,height,scale,{width:width/scale,height:height/scale});
+    const row=regionAt(page.regions,{x:52/scale,y:70/scale});
+    assert.ok((row.x+row.w)*scale>=142);
+    assert.ok((row.x+row.w)*scale<154);
+    assert.equal(page.regions.length,1);
+});
+
+test('Even word spacing reconnects a monospaced line but respects table rules', () => {
+    const width=420,height=240;
+    const data=new Uint8ClampedArray(width*height*4).fill(255);
+    function block(x,y,w,h) {
+        for (let j=y;j<y+h;j++) data.fill(0,(j*width+x)*4,(j*width+x+w)*4);
+    }
+    for (const y of [45,150]) for (const start of [50,110,170]) {
+        for (let x=start;x<start+48;x+=12) block(x,y,9,12);
+    }
+    block(102,110,1,100);
+    block(162,110,1,100);
+    const {regions}=analyzePixels(data,width,height,2,{width:width/2,height:height/2});
+    const hit=(x,y)=>regionAt(regions,{x:x/2,y:y/2});
+    assert.equal(hit(55,51).kind,'print');
+    assert.equal(hit(55,51),hit(210,51));
+    assert.notEqual(hit(55,156),hit(115,156));
+    assert.notEqual(hit(115,156),hit(210,156));
+});
+
+test('A low confidence retry keeps the original proposal and never guesses missing punctuation', async t => {
+    const prior=globalThis.document;
+    t.after(()=>{if(prior) globalThis.document=prior; else delete globalThis.document;});
+    globalThis.document={createElement:()=>({getContext:()=>({drawImage(){}})})};
+    const first={text:'Dossier 67',confidence:64};
+    const next={text:'Dossier 87',confidence:86};
+    const input={width:400,height:70}, box={w:72,h:12};
+    const run=(second,active=true)=>printedReadings({suggest:async c=>c===input?first:second()},input,box,()=>active);
+    assert.deepEqual(await run(()=>next),{readings:[next.text,first.text],uncertain:true});
+    assert.deepEqual((await run(()=>({...next,text:'87'}))).readings,[first.text,'87']);
+    assert.deepEqual((await run(()=>{throw Error('offline');})).readings,[first.text]);
+    let retried=false;
+    await run(()=>{retried=true;return next;},false);
+    assert.equal(retried,false);
 });
 
 test('Tilted hit targets, frame expansion and protection use the same local coordinates', () => {
