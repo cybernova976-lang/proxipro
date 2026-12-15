@@ -40,10 +40,16 @@ class ProviderAlertAndElsewhereOffersTest extends TestCase
             // L'état vide reste dit en clair…
             ->assertSee('Aucun prestataire n\'a encore publié d\'offre à La Réunion.', false)
             ->assertSee('Me prévenir')
-            // …et les offres d'ailleurs sont montrées, annoncées comme telles.
-            ->assertSee('Offres publiées dans d’autres territoires')
-            ->assertSee('Dépannage plomberie à Mamoudzou')
-            ->assertSee('offres de toutes les zones');
+            // Vérifier les liens du bloc des offres d'ailleurs, y compris le périmètre de « Tout voir ».
+            ->assertSeeInOrder([
+                'id="pkElsewhere"',
+                'Offres publiées dans d’autres territoires',
+                'href="'.route('feed', ['scope' => 'all']).'"',
+                'aria-label="Tout voir – les offres de tous les territoires"',
+                'href="'.route('legal.platform-rules').'#classement"',
+                'Règles de classement',
+                'Dépannage plomberie à Mamoudzou',
+            ], false);
     }
 
     public function test_no_elsewhere_block_when_no_offer_exists_anywhere(): void

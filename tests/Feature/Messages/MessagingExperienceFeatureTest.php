@@ -156,10 +156,13 @@ class MessagingExperienceFeatureTest extends TestCase
         [$buyer, $seller, $target] = $this->pair();
         $target->update(['last_message_at' => now()->subDays(2)]);
         foreach (range(1, 21) as $n) {
-            $other = User::factory()->create();
+            $other = User::factory()->create(['name' => "Autre prestataire $n"]);
             Conversation::getOrCreate($buyer->id, $other->id)->update(['last_message_at' => now()]);
         }
-        $this->actingAs($buyer)->get(route('messages.index', ['q' => 'camille']))->assertOk()
+        $this->actingAs($buyer)->get(route('messages.index'))->assertOk()
+            ->assertViewHas('conversations', fn ($items) => $items->hasMorePages()
+                && ! $items->getCollection()->contains('id', $target->id));
+        $this->get(route('messages.index', ['q' => 'camille']))->assertOk()
             ->assertViewHas('conversations', fn ($items) => $items->count() === 1 && $items->first()->id === $target->id);
         $this->getJson(route('messages.index', ['q' => ['bad']]))->assertUnprocessable();
     }
