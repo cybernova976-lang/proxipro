@@ -21,11 +21,9 @@ class PasswordResetFlowTest extends TestCase
 
         $user = User::factory()->create();
 
-        $response = $this
-            ->withHeader('Host', 'web-production-daad.up.railway.app')
-            ->post('/password/email', [
-                'email' => $user->email,
-            ]);
+        $response = $this->post('https://web-production-daad.up.railway.app/password/email', [
+            'email' => $user->email,
+        ]);
 
         $response
             ->assertRedirect()

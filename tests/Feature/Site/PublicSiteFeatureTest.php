@@ -23,11 +23,12 @@ class PublicSiteFeatureTest extends TestCase
         $this->app['env'] = 'production';
         config(['app.url' => 'https://www.prokejem.fr']);
 
-        $this
-            ->withHeader('Host', 'web-production-daad.up.railway.app')
-            ->get('/?source=railway')
+        // Symfony derives the host from the request URL, even when a Host header is supplied.
+        $this->get('https://web-production-daad.up.railway.app/?source=railway')
             ->assertRedirect('https://www.prokejem.fr/?source=railway')
             ->assertStatus(301);
+
+        $this->get('https://www.prokejem.fr/?source=railway')->assertOk();
     }
 
     public function test_homepage_uses_real_marketplace_content_and_security_headers(): void
