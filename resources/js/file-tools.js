@@ -5,23 +5,64 @@ const $ = id => document.getElementById(id);
 const tool = document.querySelector('.file-tool').dataset.tool;
 const multiple = tool === 'image-pdf';
 const compression = $('compression-level');
+const slider = $('image-quality');
+const rasterize = $('rasterize');
+const previewPage = $('preview-page');
+const dialog = $('preview-dialog');
 const target = $('target-format');
 const pageNumber = $('page-number');
-const levels = {
-    light: {quality: .88, edge: 3200, dpi: 200},
-    balanced: {quality: .74, edge: 2000, dpi: 150},
-    strong: {quality: .53, edge: 1280, dpi: 100},
-};
+const levels = {light:92, balanced:80, strong:55};
 const size = n => new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 2}).format(
     n > 1048576 ? n / 1048576 : n / 1024) + (n > 1048576 ? ' Mo' : ' Ko');
 const dimensions = img => img.width + ' × ' + img.height + ' px';
-const preset = () => levels[compression?.value];
 const pdfOnly = ['pdf-compressor', 'pdf-image'].includes(tool);
-let files = [], total = 0, pages = 0, reader, busy = false, outputUrl;
+let files = [], total = 0, pages = 0, reader, busy = false, outputUrl, outputBlob, copyReader;
+
+function preset() {
+    if (!compression) return null;
+    const value = Number(slider.value);
+    // Interpolate between the labelled presets. Keep image quality and the
+    // maximum dimensions monotonic, including between preset positions.
+    const interpolate = ([min, strong, balanced, light, max]) => {
+        if (value <= 55) return min + (strong - min) * (value - 40) / 15;
+        if (value <= 80) return strong + (balanced - strong) * (value - 55) / 25;
+        if (value <= 92) return balanced + (light - balanced) * (value - 80) / 12;
+        return light + (max - light) * (value - 92) / 3;
+    };
+    const edges = reader ? [960,1280,2400,4200,5400] : [960,1280,2000,3200,5400];
+    return {original:compression.dataset.level === 'original', quality:value / 100,
+        edge:Math.round(interpolate(edges)), dpi:Math.round(interpolate([80,100,170,250,300]))};
+}
+
+function chooseLevel(name) {
+    if (name === 'original') rasterize.checked = false;
+    else if (levels[name]) slider.value = levels[name];
+    compression.dataset.level = name;
+    for (const button of compression.querySelectorAll('button')) {
+        button.hidden = button.dataset.level === 'original' && !reader;
+        button.setAttribute('aria-pressed',String(button.dataset.level === name));
+    }
+    updateSettings();
+}
+
+function showVersion(copy) {
+    for (const canvas of $('file-preview').querySelectorAll('canvas')) {
+        canvas.hidden = (canvas.dataset.version === 'copy') !== copy;
+    }
+    $('view-original').setAttribute('aria-pressed',String(!copy));
+    $('view-copy').setAttribute('aria-pressed',String(copy));
+}
 
 function clearResult() {
     if (outputUrl) URL.revokeObjectURL(outputUrl);
-    outputUrl = null;
+    outputUrl = outputBlob = null;
+    copyReader?.close();
+    copyReader = null;
+    if (compression) {
+        $('file-preview').querySelector('[data-version="copy"]')?.remove();
+        $('view-copy').hidden = true;
+        showVersion(false);
+    }
     $('file-save').removeAttribute('href');
     $('file-result').hidden = true;
     $('notice').hidden = true;
@@ -39,11 +80,12 @@ function reset() {
     $('drop').hidden = false;
 }
 
-async function run(operation, opening = false) {
+async function run(operation, {opening = false, keepResult = false} = {}) {
     if (busy) return;
     busy = true;
-    clearResult();
-    const controls = document.querySelectorAll('.file-tool button:not(.order), .file-tool select');
+    if (!keepResult) clearResult();
+    else $('notice').hidden = true;
+    const controls = document.querySelectorAll('.file-tool button:not(.order), .file-tool select, .file-tool input');
     controls.forEach(el => { el.disabled = true; });
     if (multiple) $('image-list').inert = true;
     try {
@@ -85,13 +127,36 @@ async function photoCanvas(file, edge, white) {
     }
 }
 
+async function previewCanvas(copy) {
+    const index = Number(pageNumber?.value || previewPage?.value || 0);
+    const source = copy ? copyReader : reader;
+    const canvas = source ? (await source.editPage(index, true, dialog?.open ? 250 : 96)).canvas
+        : await photoCanvas(copy ? outputBlob : files[0], dialog?.open ? 4200 : 1024, false);
+    canvas.dataset.version = copy ? 'copy' : 'original';
+    if (source) canvas.dataset.document = '';
+    canvas.setAttribute('aria-label', (copy ? 'Copie' : 'Original') + (source ? ' · page ' + (index + 1) : ''));
+    return canvas;
+}
+
 async function preview() {
-    const index = Number(pageNumber?.value || 0);
-    $('file-preview').replaceChildren();
-    const canvas = reader ? (await reader.editPage(index, true, 96)).canvas
-        : await photoCanvas(files[0], 1024, false);
-    canvas.setAttribute('aria-label', reader ? 'Aperçu de la page ' + (index + 1) : 'Aperçu de la photo');
-    $('file-preview').replaceChildren(canvas);
+    const showCopy = outputBlob && $('view-copy').getAttribute('aria-pressed') === 'true';
+    const original = await previewCanvas(false);
+    const copy = outputBlob ? await previewCanvas(true) : null;
+    $('file-preview').replaceChildren(original);
+    if (copy) $('file-preview').append(copy);
+    if (compression) showVersion(!!showCopy);
+    $('file-preview').scrollTo(0,0);
+}
+
+async function previewResult(blob) {
+    outputBlob = blob;
+    if (reader) {
+        copyReader = new Reader();
+        if (await copyReader.open(blob) !== pages) throw new ConversionError('Le nombre de pages a changé. Gardez votre original.');
+    }
+    $('file-preview').append(await previewCanvas(true));
+    $('view-copy').hidden = false;
+    showVersion(true);
 }
 
 function listImages() {
@@ -128,9 +193,18 @@ function listImages() {
 function updateSettings() {
     clearResult();
     if (compression) {
-        $('flatten-warning').hidden = !reader;
-        $('level-details').textContent = reader ? 'PDF en images · jusqu’à ' + preset().dpi + ' ppp'
-            : 'Grand côté limité à ' + preset().edge + ' pixels';
+        const {original, edge, dpi} = preset();
+        $('custom-level').hidden = compression.dataset.level !== 'custom';
+        $('quality-control').hidden = original;
+        $('quality-value').textContent = slider.value + ' / 100';
+        slider.setAttribute('aria-valuetext', slider.value + ' sur 100');
+        $('pdf-options').hidden = !reader;
+        $('image-mode').hidden = $('pdf-advice').hidden = original;
+        $('pdf-summary').textContent = rasterize.checked ? 'Copie en images · texte non sélectionnable' : 'Options PDF · Texte et liens conservés';
+        $('level-details').textContent = original ? 'Les images restent intactes. Seule la structure du PDF est optimisée.'
+            : reader ? (rasterize.checked ? 'Résolution maximale de la copie · ' + dpi + ' ppp' : '')
+            : 'Grand côté limité à ' + edge.toLocaleString('fr-FR') + ' pixels';
+        $('level-details').hidden = !$('level-details').textContent;
     }
     if (target) {
         $('format-control').hidden = !!reader && !!compression;
@@ -160,10 +234,17 @@ function openFiles(selection) {
         if (formats[0] === 'pdf') {
             reader = new Reader();
             pages = await reader.open(files[0]);
-            if (pageNumber) {
-                pageNumber.replaceChildren(...Array.from({length: pages}, (_, i) =>
+            const pageSelect = pageNumber || previewPage;
+            if (pageSelect) {
+                pageSelect.replaceChildren(...Array.from({length: pages}, (_, i) =>
                     new Option('Page ' + (i + 1) + ' sur ' + pages, i)));
             }
+        }
+        if (compression) {
+            previewPage.hidden = !reader || pages < 2;
+            if (!reader) previewPage.replaceChildren();
+            $('pdf-options').open = false;
+            rasterize.checked = false;
         }
         if (target) {
             for (const option of target.options) {
@@ -171,15 +252,16 @@ function openFiles(selection) {
             }
             target.value = [...target.options].find(option => !option.disabled).value;
         }
+        if (compression) chooseLevel('balanced');
         if (multiple) listImages();
         else await preview();
         $('file-title').textContent = multiple ? files.length + (files.length === 1 ? ' image' : ' images') : files[0].name;
         $('file-details').textContent = size(total) + (reader ? ' · ' + pages + (pages === 1 ? ' page' : ' pages') : '');
         $('drop').hidden = true;
         $('file-panel').hidden = false;
-        updateSettings();
+        if (!compression) updateSettings();
         $('file-title').focus({preventScroll:true});
-    }, true);
+    }, {opening:true});
 }
 
 async function makePdf() {
@@ -207,8 +289,19 @@ async function makePdf() {
 async function processFile() {
     $('file-progress').textContent = 'Préparation de la copie…';
     const format = multiple || (reader && compression) ? 'pdf' : target.value;
-    let blob, details = '';
-    if (format === 'pdf') {
+    const nativePdf = reader && compression && !rasterize.checked;
+    let blob, details = '', changed;
+    if (nativePdf) {
+        const {optimizePdf} = await import('./pdf-compression.js');
+        try {
+            ({blob, changed} = await optimizePdf(files[0], preset(), (i,count) => {
+                $('file-progress').textContent = 'Optimisation des images · ' + i + ' sur ' + count;
+            }));
+        } catch (error) {
+            if (error instanceof ConversionError) throw error;
+            throw new ConversionError('Ce PDF ne peut pas être optimisé directement. Essayez la copie en images dans les options PDF.');
+        }
+    } else if (format === 'pdf') {
         blob = await makePdf();
     } else {
         const canvas = reader ? (await reader.editPage(Number(pageNumber.value), true)).canvas
@@ -220,13 +313,24 @@ async function processFile() {
             canvas.width = canvas.height = 0;
         }
     }
-    const gain = Math.floor((1 - blob.size / total) * 100);
-    $('file-comparison').textContent = size(total) + ' → ' + size(blob.size) + details
-        + (compression && gain > 0 ? ' · ' + gain + ' % de réduction' : '');
+    const gain = (1 - blob.size / total) * 100;
     const noGain = compression && blob.size >= total;
+    if (compression && !noGain) {
+        try { await previewResult(blob); }
+        catch (error) {
+            clearResult();
+            throw error;
+        }
+    }
+    $('file-comparison').textContent = size(total) + ' → ' + size(blob.size) + details
+        + (compression && !noGain ? ' · ' + (gain >= 1 ? '−' + gain.toLocaleString('fr-FR',{maximumFractionDigits:1}) + ' %' : size(total - blob.size) + ' de moins') : '');
     $('file-progress').textContent = noGain
         ? 'La copie ne serait pas plus légère. Essayez un autre réglage ou gardez le fichier original.'
-        : 'Votre fichier ' + format.toUpperCase() + ' est prêt.';
+        : compression ? 'Comparez l’original et la copie avant de télécharger.' : 'Votre fichier ' + format.toUpperCase() + ' est prêt.';
+    if (nativePdf && !changed && !preset().original) {
+        $('file-progress').textContent += ' Aucune image à alléger. Pour un scan, vous pouvez essayer la copie en images.';
+        $('pdf-options').open = true;
+    }
     $('file-save').hidden = !!noGain;
     if (!noGain) {
         const suffix = compression ? '-compresse' : pageNumber ? '-page-' + (Number(pageNumber.value) + 1) : '-converti';
@@ -261,6 +365,30 @@ $('file-reset').onclick = () => {
     $('browse').focus();
 };
 $('process-file').onclick = () => run(processFile);
-if (compression) compression.onchange = updateSettings;
+if (compression) {
+    for (const button of compression.querySelectorAll('button')) {
+        button.onclick = () => chooseLevel(button.dataset.level);
+    }
+    slider.oninput = () => chooseLevel(Object.keys(levels).find(key => levels[key] === Number(slider.value)) || 'custom');
+    rasterize.onchange = updateSettings;
+    $('view-original').onclick = () => showVersion(false);
+    $('view-copy').onclick = () => showVersion(true);
+    const refresh = () => run(preview, {keepResult:true});
+    previewPage.onchange = refresh;
+    $('expand-preview').onclick = () => {
+        if (dialog.open) return dialog.close();
+        dialog.append($('comparison-viewer'));
+        $('expand-preview').textContent = 'Fermer';
+        dialog.showModal();
+        refresh();
+    };
+    dialog.oncancel = event => { if (busy) event.preventDefault(); };
+    dialog.onclose = async () => {
+        $('preview-host').append($('comparison-viewer'));
+        $('expand-preview').textContent = 'Agrandir';
+        await refresh();
+        $('expand-preview').focus({preventScroll:true});
+    };
+}
 if (target) target.onchange = updateSettings;
 if (pageNumber) pageNumber.onchange = () => run(preview);

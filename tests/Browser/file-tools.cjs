@@ -3,11 +3,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {chromium} = require('playwright');
-const {PDFDocument} = require('pdf-lib');
+const {PDFDocument,PDFName,PDFRawStream} = require('pdf-lib');
 const origin = new URL(process.argv[2] || 'http://127.0.0.1:8000').origin;
 
-async function fixture(page, width, height, name) {
-    const base64 = await page.evaluate(([width, height]) => {
+async function fixture(page, width, height, name, transparent = true) {
+    const base64 = await page.evaluate(([width, height, transparent]) => {
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -17,14 +17,38 @@ async function fixture(page, width, height, name) {
         for (let i = 0; i < image.data.length; i += 4) {
             seed = (seed * 16807) % 2147483647;
             image.data.fill(185 + seed % 70, i, i + 3);
-            image.data[i + 3] = i ? 255 : 0;
+            image.data[i + 3] = i || !transparent ? 255 : 0;
         }
         ctx.putImageData(image, 0, 0);
         ctx.font = 'bold 64px Arial';
         ctx.fillText('Document test', 35, 155);
         return canvas.toDataURL().split(',')[1];
-    }, [width, height]);
+    }, [width, height, transparent]);
     return {name, mimeType:'image/png', buffer:Buffer.from(base64, 'base64')};
+}
+
+function imageStreams(doc) {
+    return doc.context.enumerateIndirectObjects()
+        .filter(([,obj]) => obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'))
+        .map(([,obj]) => obj.contents);
+}
+
+async function interactiveDocument(doc) {
+    const first = doc.getPage(0);
+    first.drawText('Prokejem',{x:40,y:20,size:14});
+    const field = doc.getForm().createTextField('test');
+    field.setText('Essai');
+    field.addToPage(first,{x:40,y:45,width:100,height:24});
+    const link = doc.context.obj({Type:'Annot',Subtype:'Link',Rect:[30,90,90,105],Dest:[first.ref,'Fit']});
+    first.node.addAnnot(doc.context.register(link));
+    return Buffer.from(await doc.save({useObjectStreams:false}));
+}
+
+function assertInteractive(doc) {
+    assert.equal(doc.getForm().getTextField('test').getText(),'Essai');
+    const annotations = doc.getPage(0).node.Annots().asArray().map(ref => doc.context.lookup(ref));
+    assert.ok(annotations.some(a => a.get(PDFName.of('Subtype')) === PDFName.of('Link')));
+    assert.ok(annotations.some(a => a.get(PDFName.of('Subtype')) === PDFName.of('Widget')));
 }
 
 async function check(browser, width) {
@@ -108,25 +132,91 @@ async function check(browser, width) {
         await page.locator('#document-file').setInputFiles(pdf);
         await page.locator('#notice').waitFor();
         await choose(landscape);
+        assert.equal(await page.locator('#compression-level button:visible').count(),3);
+        assert.equal(await page.isVisible('#pdf-options'),false);
         const reduced = await convert('jpg');
         assert.ok(reduced.length < landscape.buffer.length);
+        assert.equal(await page.getAttribute('#view-copy','aria-pressed'),'true');
+        await page.fill('#image-quality','46');
+        assert.ok(await page.isVisible('#custom-level'));
+        assert.equal(await page.isVisible('#file-save'),false);
+        const tiny = await convert('jpg');
+        assert.ok(tiny.length < reduced.length);
         await go('/compresser-pdf');
-        await choose(pdf);
-        await page.selectOption('#compression-level','strong');
+        const interactive = await interactiveDocument(mergedDoc);
+        await choose({...pdf, buffer:interactive});
+        assert.equal(await page.locator('#compression-level button:visible').count(),4);
+        assert.equal(await page.isChecked('#rasterize'),false);
+        assert.equal(await page.isVisible('#pdf-advice'),false);
+        await page.click('[data-level="original"]');
+        assert.ok(!await page.isVisible('#image-quality'));
+        const optimized = await PDFDocument.load(await convert('pdf'));
+        assertInteractive(optimized);
+        assert.deepEqual(imageStreams(optimized),imageStreams(mergedDoc));
+        await page.click('[data-level="light"]');
+        assert.equal(await page.inputValue('#image-quality'),'92');
+        assert.ok(!await page.isVisible('#file-save'));
+        await page.click('[data-level="strong"]');
+        assert.equal(await page.inputValue('#image-quality'),'55');
         const compressed = await convert('pdf');
         const compressedDoc = await PDFDocument.load(compressed);
+        assertInteractive(compressedDoc);
+        assert.ok(imageStreams(compressedDoc)[0].length < imageStreams(mergedDoc)[0].length);
         assert.equal(compressedDoc.getPageCount(),2);
         assert.deepEqual(compressedDoc.getPage(1).getSize(),mergedDoc.getPage(1).getSize());
         assert.ok(compressed.length < merged.length);
+        await page.selectOption('#preview-page','1');
+        await page.click('#expand-preview');
+        await page.click('#view-original');
+        const visibleCanvas = page.locator('#file-preview canvas:visible');
+        assert.equal(await visibleCanvas.getAttribute('aria-label'),'Original · page 2');
+        const originalPreview = await visibleCanvas.evaluate(c => c.toDataURL());
+        await page.click('#view-copy');
+        assert.equal(await visibleCanvas.getAttribute('aria-label'),'Copie · page 2');
+        assert.ok(originalPreview !== await visibleCanvas.evaluate(c => c.toDataURL()));
+        await page.click('#expand-preview');
+        await page.locator('#preview-host #comparison-viewer').waitFor();
+        await page.locator('#pdf-options summary').click();
+        await page.check('#rasterize');
+        assert.match(await page.textContent('#pdf-summary'),/non sélectionnable/);
+        assert.ok(!await page.isVisible('#file-save'));
+        const flat = await PDFDocument.load(await convert('pdf'));
+        assert.equal(flat.getPageCount(),2);
+        assert.equal(flat.getPage(0).node.Annots()?.size() || 0,0);
+        assert.equal(flat.getForm().getFields().length,0);
+        await page.click('[data-level="original"]');
+        assert.ok(!await page.isChecked('#rasterize'));
+        await page.click('#file-reset');
+        const opaque = await fixture(page,520,380,'opaque.png',false);
+        const scan = await PDFDocument.create();
+        const scanImg = await scan.embedPng(opaque.buffer);
+        scan.addPage([520,380]).drawImage(scanImg);
+        const scanBytes = await scan.save();
+        await choose({...pdf, buffer:Buffer.from(scanBytes)});
+        const lighter = await convert('pdf');
+        assert.ok(lighter.length < scanBytes.length);
+        const jpgStreams = imageStreams(await PDFDocument.load(lighter));
+        assert.equal(Buffer.from(jpgStreams[0]).toString('hex',0,3),'ffd8ff');
+        await page.click('#file-reset');
+        // A marker is sufficient to check that no rewritten signed copy is offered.
+        scan.context.register(scan.context.obj({Type:'Sig',ByteRange:[0,12,32,55]}));
+        await choose({...pdf, buffer:Buffer.from(await scan.save())});
+        await page.click('#process-file');
+        await page.locator('#notice').waitFor();
+        assert.match(await page.textContent('#notice'),/Signature numérique détectée/);
+        assert.ok(!await page.isVisible('#file-save'));
         await go('/compresser-fichier');
         await choose(portrait);
-        assert.ok(!await page.isVisible('#flatten-warning'));
+        assert.ok(!await page.isVisible('#pdf-options'));
         await convert('jpg');
         await page.click('#file-reset');
         const small = await PDFDocument.create();
         small.addPage([600,800]).drawText('Document texte');
         await choose({...pdf, buffer:Buffer.from(await small.save())});
-        assert.ok(await page.isVisible('#flatten-warning'));
+        assert.ok(await page.isVisible('#pdf-options'));
+        assert.equal(await page.getAttribute('#compression-level','data-level'),'balanced');
+        assert.equal(await page.inputValue('#image-quality'),'80');
+        assert.ok(!await page.isVisible('#view-copy'));
         await page.click('#process-file');
         await page.locator('#file-result').waitFor();
         assert.match(await page.textContent('#file-progress'),/pas plus légère/);

@@ -63,6 +63,23 @@ class PublicPdfToolTest extends TestCase
             ->assertDontSee('exemple-scan.pdf')->assertSee('id="inline-text"', false);
     }
 
+    public function test_pdf_compression_offers_quality_settings_and_keeps_image_only_export_opt_in(): void
+    {
+        $this->withoutVite();
+        foreach (['/outils/compresser-fichier', '/outils/compresser-pdf'] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('Qualité d’origine')->assertSee('Légère')->assertSee('Équilibrée')->assertSee('Forte')
+                ->assertSee('id="image-quality" type="range"', false)
+                ->assertSee('id="view-original"', false)->assertSee('id="view-copy"', false)
+                ->assertSee('id="preview-page"', false)->assertSee('id="expand-preview"', false)
+                ->assertSee('Texte et liens conservés')
+                ->assertSee('<input type="checkbox" id="rasterize">', false)
+                ->assertSee('Pour un PDF signé, conservez l’original')
+                ->assertDontSee('Les pages deviennent des images fixes')
+                ->assertDontSee('id="flatten-warning"', false);
+        }
+    }
+
     public function test_public_tools_have_distinct_crawlable_pages_and_local_processing(): void
     {
         $this->withoutVite();

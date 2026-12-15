@@ -42,6 +42,20 @@
                         <h2>Ordre des pages</h2>
                         <ol id="image-list"></ol>
                     </div>
+                @elseif($compress)
+                    <div id="preview-host">
+                        <div id="comparison-viewer">
+                            <div class="preview-actions">
+                                <div id="preview-switch" role="group" aria-label="Comparer les versions">
+                                    <button type="button" id="view-original" aria-pressed="true">Original</button>
+                                    <button type="button" id="view-copy" aria-pressed="false" hidden>Copie</button>
+                                </div>
+                                <button type="button" id="expand-preview" aria-haspopup="dialog">Agrandir</button>
+                            </div>
+                            <div id="file-preview"></div>
+                            <select id="preview-page" aria-label="Page à comparer" hidden></select>
+                        </div>
+                    </div>
                 @else
                     <div id="file-preview"></div>
                 @endif
@@ -51,14 +65,31 @@
                         <select id="page-number"></select>
                     @endif
                     @if($compress)
-                        <label for="compression-level">Niveau de compression</label>
-                        <select id="compression-level">
-                            <option value="light">Légère · priorité aux détails</option>
-                            <option value="balanced" selected>Équilibrée · usage courant</option>
-                            <option value="strong">Forte · priorité au poids</option>
-                        </select>
+                        <div class="compression-heading">
+                            <strong id="level-label">Niveau de compression</strong>
+                            <small id="custom-level" hidden>Sur mesure</small>
+                        </div>
+                        <div id="compression-level" role="group" aria-labelledby="level-label">
+                            <button type="button" data-level="original" aria-pressed="false" hidden>Qualité d’origine<small>Gain limité</small></button>
+                            <button type="button" data-level="light" aria-pressed="false">Légère<small>Détails fins</small></button>
+                            <button type="button" data-level="balanced" aria-pressed="true">Équilibrée<small>Usage courant</small></button>
+                            <button type="button" data-level="strong" aria-pressed="false">Forte<small>Poids réduit</small></button>
+                        </div>
+                        <div id="quality-control">
+                            <div class="compression-heading">
+                                <label for="image-quality">Qualité des images</label>
+                                <output id="quality-value" for="image-quality"></output>
+                            </div>
+                            <input id="image-quality" type="range" min="40" max="95" step="1" value="80" aria-describedby="level-details">
+                            <div class="quality-ends" aria-hidden="true"><span>Plus léger</span><span>Plus net</span></div>
+                        </div>
                         <small id="level-details"></small>
-                        <p id="flatten-warning" hidden>Les pages deviennent des images fixes. Le texte ne sera plus sélectionnable. Les liens, champs interactifs et signatures numériques seront perdus dans la copie.</p>
+                        <details id="pdf-options" hidden>
+                            <summary><span id="pdf-summary">Texte et liens conservés</span></summary>
+                            <label id="image-mode"><input type="checkbox" id="rasterize"> Créer une copie en images</label>
+                            <small id="pdf-advice">Cette option peut alléger davantage un scan. Le texte de la copie ne sera plus sélectionnable et les liens et champs ne seront plus actifs.</small>
+                            <small>Pour un PDF signé, conservez l’original. La copie ne conserve pas la signature numérique.</small>
+                        </details>
                     @endif
                     @if($multiple)
                         <p>Les images apparaîtront dans l’ordre indiqué, sur des pages adaptées à leurs proportions. Les zones transparentes deviendront blanches.</p>
@@ -82,7 +113,10 @@
             </div>
         </div>
         <p id="file-progress" role="status" aria-live="polite"></p>
-        <p class="privacy">Vos fichiers restent sur votre appareil. Aucun envoi au serveur.</p>
+        @if($compress)
+            <dialog id="preview-dialog" aria-label="Comparaison en grand format"></dialog>
+        @endif
+        <p class="privacy">{{ $compress ? 'Votre original reste intact. Tout se passe sur votre appareil.' : 'Vos fichiers restent sur votre appareil. Aucun envoi au serveur.' }}</p>
     </section>
     <section class="faq">
         @switch($tool)
@@ -90,19 +124,22 @@
                 <h2>Comment réduire la taille d’un fichier ?</h2>
                 <p>Choisissez un document ou une photo. Prokejem détecte son format et propose les réglages adaptés. Commencez par la compression équilibrée, comparez les tailles et vérifiez la lisibilité de la copie avant de la partager.</p>
                 <details open><summary>Quels fichiers peut-on alléger ?</summary>
-                    <p>Pour un dossier numérisé, vous pouvez <a href="{{ route('tools.pdf-compressor') }}">compresser un PDF</a> en gardant les dimensions des pages. La copie contient des images fixes et perd les éléments interactifs. Pour une photo, vous pouvez <a href="{{ route('tools.image-compressor') }}">compresser une image</a> en JPG ou en WebP.</p>
+                    <p>Vous pouvez <a href="{{ route('tools.pdf-compressor') }}">compresser un PDF</a> tout en gardant le texte et les liens ou <a href="{{ route('tools.image-compressor') }}">compresser une image</a> en JPG ou WebP. Ajustez la qualité avec le curseur. Après la compression, choisissez « Agrandir » pour comparer l’original et la copie.</p>
                 </details>
                 @break
             @case('pdf-compressor')
                 <h2>Comment compresser un PDF scanné ?</h2>
-                <p>Choisissez le PDF et vérifiez l’aperçu de la première page. La compression réduit la résolution des scans et réencode chaque page en JPEG. Si vous devez encore lire des caractères fins ou un tampon, privilégiez la compression légère.</p>
-                <details open><summary>Qu’est-ce qui change dans le document ?</summary>
-                    <p>L’ordre et les dimensions des pages sont conservés. Le texte sélectionnable, les champs, les liens, les pièces jointes et les signatures numériques ne sont pas conservés. Gardez le fichier original, notamment pour un document signé. Pour récupérer le texte, utilisez <a href="{{ route('tools.pdf-converter') }}">PDF en Word</a> avant la compression.</p>
+                <p>Pour un manuel ou un document en petits caractères, choisissez « Légère ». Pour un envoi par e-mail, essayez « Équilibrée ». Ajustez le curseur si nécessaire, puis comparez l’original et la copie en grand sur la page de votre choix.</p>
+                <details><summary>Comment garder la qualité d’origine ?</summary>
+                    <p>Avec « Qualité d’origine », seule la structure du PDF est optimisée. Les images gardent leurs pixels et le texte reste sélectionnable s’il l’était déjà. Le gain peut être faible, surtout sur un scan déjà compressé.</p>
+                </details>
+                <details><summary>À quoi sert la copie en images ?</summary>
+                    <p>Par défaut, Prokejem optimise le PDF et allège les images compatibles. Si le résultat reste trop lourd, vous pouvez choisir de convertir les pages en images. Cette copie est destinée à la lecture. Les textes, liens et champs ne sont plus interactifs. Pour extraire le texte d’un scan, utilisez <a href="{{ route('tools.pdf-converter') }}">PDF en Word</a>.</p>
                 </details>
                 @break
             @case('image-compressor')
                 <h2>Comment alléger une photo avant de l’envoyer ?</h2>
-                <p>Choisissez une image et un niveau de compression. Le plus grand côté est limité à 3 200, 2 000 ou 1 280 pixels selon le réglage. La copie respecte les proportions et les petites images ne sont pas agrandies.</p>
+                <p>Choisissez un niveau de compression et ajustez la qualité avec le curseur. La taille maximale s’adapte à votre choix. Les petites images gardent leurs proportions sans être agrandies. Comparez les deux versions avant de télécharger la copie.</p>
                 <details open><summary>JPG ou WebP pour une image transparente ?</summary>
                     <p>Le JPG remplace les zones transparentes par du blanc. Choisissez WebP pour garder la transparence ou <a href="{{ route('tools.image-converter') }}">convertissez l’image en PNG</a> pour conserver les contours sans compression avec perte.</p>
                 </details>
@@ -131,11 +168,11 @@
         @endswitch
         @if($compress)
             <details><summary>Pourquoi le fichier ne devient-il pas toujours plus léger ?</summary>
-                <p>Un PDF composé de texte ou une image déjà optimisée peut prendre plus de place après traitement. Si le poids ne diminue pas, essayez un autre réglage ou gardez l’original.</p>
+                <p>Un document déjà optimisé peut prendre plus de place après traitement. Si le poids ne diminue pas, essayez un autre réglage ou gardez l’original.</p>
             </details>
         @endif
         <details><summary>Quelles sont les limites de traitement ?</summary>
-            <p>La sélection est limitée à 20 Mo. @if($pdf || $mixed)Les PDF non protégés peuvent contenir jusqu’à 20 pages. @endif @unless($pdf)Les photos sont limitées à 40 mégapixels. Seule la première image d’un fichier animé est utilisée. @endunless Les images produites sont limitées à 10 mégapixels et 5 400 pixels de côté. Le traitement a lieu dans votre navigateur.</p>
+            <p>La sélection est limitée à 20 Mo. @if($pdf || $mixed)Les PDF non protégés peuvent contenir jusqu’à 20 pages. @endif @unless($pdf)Les photos sont limitées à 40 mégapixels. Seule la première image d’un fichier animé est utilisée. @endunless Les images réencodées sont limitées à 10 mégapixels et 5 400 pixels de côté. Le traitement a lieu dans votre navigateur.</p>
         </details>
     </section>
     <div class="related"><a href="{{ route('tools.index') }}">Tous les outils</a><a href="{{ route('tools.convert') }}">Convertir un fichier →</a></div>
