@@ -1,4 +1,5 @@
 import {PDFDocument, degrees, drawImage} from 'pdf-lib';
+import {encodeImage} from '../image-export.js';
 import {cssFont} from './typography.js';
 import {paperTexture, textureMask} from './texture.js';
 
@@ -181,6 +182,28 @@ async function imageStream(doc, canvas, ctx) {
         : doc.context.flateStream(bytes, dictionary);
 }
 
+function renderEdits(canvas, viewport, edits, index) {
+    const ctx = canvas.getContext('2d');
+    const sx = canvas.width / viewport.width, sy = canvas.height / viewport.height;
+    for (const edit of edits) {
+        if (edit.page !== index) continue;
+        if (edit.source) onPage(ctx,edit.source,sx,sy,erase);
+        onPage(ctx,edit,sx,sy,draw);
+    }
+    return ctx;
+}
+
+export async function editedImage(reader, edits, format) {
+    if (edits.some(edit => edit.unfinished || edit.unconfirmed)) throw new Error('Brouillon à compléter.');
+    const {canvas, viewport} = await reader.editPage(0, true);
+    try {
+        renderEdits(canvas, viewport, edits, 0);
+        return await encodeImage(canvas, format);
+    } finally {
+        canvas.width = canvas.height = 0;
+    }
+}
+
 // Only the final visible pixels enter this new document. Even an unmodified
 // page can reference another page's scan, text layer, attachments or history.
 // PDF.js already applies rotation, crop offsets and UserUnit to the viewport.
@@ -192,13 +215,7 @@ export async function editedPdf(reader, count, edits, progress = () => {}) {
         const {canvas, viewport} = await reader.editPage(i, true);
         try {
             const {width, height} = viewport;
-            const ctx = canvas.getContext('2d');
-            const sx = canvas.width / width, sy = canvas.height / height;
-            for (const edit of edits) {
-                if (edit.page !== i) continue;
-                if (edit.source) onPage(ctx,edit.source,sx,sy,erase);
-                onPage(ctx,edit,sx,sy,draw);
-            }
+            const ctx = renderEdits(canvas, viewport, edits, i);
             const image = await imageStream(doc, canvas, ctx);
             const page = doc.addPage([width, height]);
             const key = page.node.newXObject('Scan', doc.context.register(image));

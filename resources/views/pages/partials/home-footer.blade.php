@@ -24,6 +24,10 @@
                     <li><a href="{{ url('/ads') }}">Annonces des membres</a></li>
                     <li><a href="{{ route('providers.index') }}">Consulter l’annuaire</a></li>
                     <li><a href="{{ route('tools.index') }}">Prokejem Outils</a></li>
+                    <li><a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné</a></li>
+                    <li><a href="{{ route('tools.photo-editor') }}">Modifier une photo</a></li>
+                    <li><a href="{{ route('tools.convert') }}">Convertir un fichier</a></li>
+                    <li><a href="{{ route('tools.compress') }}">Compresser un fichier</a></li>
                     <li><a href="{{ route('guides.index') }}">Conseils pratiques</a></li>
                     <li><a href="{{ route('register') }}">Créer un compte</a></li>
                     <li><a href="{{ route('contact.index') }}">Nous contacter</a></li>

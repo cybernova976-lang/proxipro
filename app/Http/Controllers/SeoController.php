@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\ServicePageDirectory;
 use App\Support\MarketplaceGuideCatalog;
 use App\Support\ServicePageCatalog;
+use App\Support\ToolCatalog;
 use Illuminate\Http\Response;
 
 class SeoController extends Controller
@@ -17,9 +18,6 @@ class SeoController extends Controller
             ['loc' => route('homepage'), 'lastmod' => null, 'priority' => '1.0'],
             ['loc' => route('providers.index'), 'lastmod' => null, 'priority' => '0.8'],
             ['loc' => route('about'), 'lastmod' => null, 'priority' => '0.5'],
-            ['loc' => route('tools.index'), 'lastmod' => null, 'priority' => '0.8'],
-            ['loc' => route('tools.pdf-editor'), 'lastmod' => null, 'priority' => '0.8'],
-            ['loc' => route('tools.pdf-converter'), 'lastmod' => null, 'priority' => '0.8'],
             ['loc' => route('ads.index'), 'lastmod' => null, 'priority' => '0.9'],
             ['loc' => route('demand.create'), 'lastmod' => null, 'priority' => '0.8'],
             ['loc' => route('contact.index'), 'lastmod' => null, 'priority' => '0.5'],
@@ -29,6 +27,10 @@ class SeoController extends Controller
             ['loc' => route('legal.privacy'), 'lastmod' => null, 'priority' => '0.3'],
             ['loc' => route('legal.mentions'), 'lastmod' => null, 'priority' => '0.3'],
         ]);
+
+        foreach (array_keys(ToolCatalog::PAGES) as $tool) {
+            $urls->push(['loc' => route('tools.'.$tool), 'lastmod' => null, 'priority' => '0.8']);
+        }
 
         MarketplaceGuideCatalog::all()->each(fn (array $guide) => $urls->push([
             'loc' => route('guides.show', $guide['slug']),

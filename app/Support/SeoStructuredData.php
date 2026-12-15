@@ -20,6 +20,29 @@ class SeoStructuredData
 {
     private const SERVICE_DOMAINS = ['service', 'services'];
 
+    public static function forTool(string $tool, array $meta, array $items): array
+    {
+        $url = route('tools.'.$tool);
+        $steps = [['Accueil', route('homepage')], ['Prokejem Outils', route('tools.index')]];
+        if ($tool !== 'index') {
+            $steps[] = [$meta['name'], $url];
+        }
+        $page = ['name' => $meta['name'], 'url' => $url, 'description' => $meta['description'], 'inLanguage' => 'fr'];
+        if (in_array($tool, ['index', 'convert'], true)) {
+            $list = [];
+            foreach ($items as $id => $item) {
+                $list[] = ['@type' => 'ListItem', 'position' => count($list) + 1,
+                    'name' => $item['name'], 'url' => route('tools.'.$id)];
+            }
+            $page += ['@type' => 'CollectionPage', 'mainEntity' => ['@type' => 'ItemList', 'itemListElement' => $list]];
+        } else {
+            $page += ['@type' => 'WebApplication', 'applicationCategory' => 'UtilitiesApplication',
+                'operatingSystem' => 'Web', 'isAccessibleForFree' => true];
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => [self::breadcrumb($steps), $page]];
+    }
+
     /**
      * Fiche d'une annonce : fil d'Ariane, et description du service pour une offre.
      */

@@ -1,6 +1,4 @@
 @extends('tools.layout')
-@section('title', 'Convertir un PDF scanné en Word modifiable gratuitement | Prokejem Outils')
-@section('description', 'Transformez un PDF scanné ou une photo en document Word modifiable (.docx). Reconnaissance de texte en français et anglais, relecture et téléchargement sans inscription.')
 @push('head')
     @vite('resources/js/pdf-word/index.js')
 @endpush

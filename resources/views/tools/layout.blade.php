@@ -3,16 +3,23 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title')</title>
-    <meta name="description" content="@yield('description')">
-    <link rel="canonical" href="{{ url()->current() }}">
-    <meta property="og:url" content="{{ url()->current() }}">
+    <title>{{ $meta['title'] }}</title>
+    <meta name="description" content="{{ $meta['description'] }}">
+    <meta name="robots" content="index,follow,max-image-preview:large">
+    <link rel="canonical" href="{{ route('tools.'.$tool) }}">
+    <meta property="og:url" content="{{ route('tools.'.$tool) }}">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="@yield('title')">
-    <meta property="og:description" content="@yield('description')">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:site_name" content="Prokejem Outils">
+    <meta property="og:title" content="{{ $meta['title'] }}">
+    <meta property="og:description" content="{{ $meta['description'] }}">
+    <meta property="og:image" content="{{ asset('images/social-card.png') }}">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#4f46e5">
     <link rel="icon" href="{{ asset('images/brand/prokejem-symbol.png') }}">
+    @include('partials.structured-data')
     <link rel="stylesheet" href="{{ asset('css/tools.css') }}?v={{ filemtime(public_path('css/tools.css')) }}">
+    <script defer src="{{ asset('js/tools.js') }}?v={{ filemtime(public_path('js/tools.js')) }}"></script>
     @guest
         <link rel="stylesheet" href="{{ asset('css/header-guest.css') }}?v={{ filemtime(public_path('css/header-guest.css')) }}">
         <script defer src="{{ asset('js/guest-identify.js') }}"></script>
@@ -23,11 +30,40 @@
     <a class="skip" href="#content">Aller au contenu</a>
     <header class="mast">
         <nav aria-label="Navigation principale">
-            <a class="brand" href="{{ route('homepage') }}"><x-brand-mark variant="wordmark" :decorative="false" :size="32" /></a>
-            <a class="wide" href="{{ route('ads.index') }}">Annonces</a>
-            <a class="wide" href="{{ route('providers.index') }}">Prestataires</a>
-            <a class="wide active" href="{{ route('tools.index') }}">Prokejem Outils</a>
-            <a class="wide" href="{{ route('contact.index') }}">Contact</a>
+            <a class="brand" href="{{ route('tools.index') }}"><x-brand-mark variant="wordmark" :decorative="false" :size="30" /><span>Outils</span></a>
+            <div class="tools-nav">
+                <a href="{{ route('tools.index') }}" @if($tool === 'index') aria-current="page" @endif>Tous les outils</a>
+                @foreach(\App\Support\ToolCatalog::items('edit') as $key => $entry)
+                    <a href="{{ route('tools.'.$key) }}" @if($tool === $key) aria-current="page" @endif>{{ $key === 'pdf-editor' ? 'Modifier un PDF' : $entry['name'] }}</a>
+                @endforeach
+                @foreach(['convert' => 'Convertir', 'compress' => 'Compresser'] as $group => $label)
+                    <details class="tool-menu" @if(($meta['group'] ?? $tool) === $group) data-active @endif>
+                        <summary>{{ $label }}</summary>
+                        <div>
+                            <a href="{{ route('tools.'.$group) }}">{{ $label }} un fichier</a>
+                            @foreach(\App\Support\ToolCatalog::items($group) as $key => $entry)
+                                <a href="{{ route('tools.'.$key) }}">{{ $entry['name'] }}</a>
+                            @endforeach
+                        </div>
+                    </details>
+                @endforeach
+            </div>
+            <details class="tool-menu mobile-menu">
+                <summary aria-label="Menu des outils">
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+                </summary>
+                <div>
+                    <a href="{{ route('tools.index') }}">Tous les outils</a>
+                    @foreach(['edit', 'convert', 'compress'] as $group)
+                        @if($group !== 'edit')
+                            <a class="group-link" href="{{ route('tools.'.$group) }}">{{ \App\Support\ToolCatalog::PAGES[$group]['name'] }}</a>
+                        @endif
+                        @foreach(\App\Support\ToolCatalog::items($group) as $key => $entry)
+                            <a href="{{ route('tools.'.$key) }}" @if($key === $tool) aria-current="page" @endif>{{ $entry['name'] }}</a>
+                        @endforeach
+                    @endforeach
+                </div>
+            </details>
             @auth
                 <a class="secondary" href="{{ route('feed') }}">Mon espace</a>
             @else
@@ -35,20 +71,20 @@
             @endauth
         </nav>
     </header>
-    <main id="content">
+    <main id="content" @class(['hub' => in_array($tool, ['index','convert'], true)])>
         <nav class="crumbs" aria-label="Fil d’Ariane">
             <a href="{{ route('homepage') }}">Accueil</a><span aria-hidden="true">›</span>
-            @if(request()->routeIs('tools.index'))
-                <span aria-current="page">Prokejem Outils</span>
-            @else
+            @if($tool !== 'index')
                 <a href="{{ route('tools.index') }}">Prokejem Outils</a><span aria-hidden="true">›</span>
-                <span aria-current="page">@yield('crumb', 'PDF en Word')</span>
             @endif
+            <span aria-current="page">{{ $meta['name'] }}</span>
         </nav>
         @yield('content')
     </main>
     <footer>
         <span>© {{ date('Y') }} Prokejem</span>
+        <a href="{{ route('ads.index') }}">Annonces</a>
+        <a href="{{ route('providers.index') }}">Prestataires</a>
         <a href="{{ route('about') }}">Qui sommes-nous ?</a>
         <a href="{{ route('contact.index') }}">Contact</a>
         <a href="{{ route('legal.privacy') }}">Confidentialité</a>

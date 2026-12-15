@@ -1,5 +1,6 @@
-import {Reader, ConversionError} from '../pdf-word/reader.js';
-import {paint, editedPdf, extensionInk} from './output.js';
+import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
+import {paint, editedImage, editedPdf, extensionInk} from './output.js';
+import {encodeImage} from '../image-export.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
 import {calibratePrint} from './calibration.js';
@@ -13,6 +14,8 @@ import {picture, attachPen} from './artwork.js';
 import {HandwritingReader} from './handwriting.js';
 
 const $ = id => document.getElementById(id);
+const photoFormat = $('photo-format');
+const browseLabel = $('browse-label').textContent;
 const measure = document.createElement('canvas').getContext('2d');
 const handwriting = new HandwritingReader();
 const history = [], redo = [];
@@ -43,6 +46,7 @@ function leaveSelection() {
 
 function controls() {
     const locked = busy || !!selection?.loading;
+    if (photoFormat) photoFormat.disabled = locked;
     $('undo').disabled = locked || !history.length;
     $('redo').disabled = locked || !redo.length || !!selection?.touched;
     $('previous').disabled = locked || !index;
@@ -98,19 +102,52 @@ function describeFailure(e) {
     return 'Ce document ne peut pas être ouvert. Vérifiez le fichier et réessayez.';
 }
 
+async function examplePhoto() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 800;
+    const ctx = canvas.getContext('2d');
+    const sky = ctx.createLinearGradient(0, 0, 0, 800);
+    sky.addColorStop(0, '#d7eaff');
+    sky.addColorStop(.64, '#ffebc5');
+    sky.addColorStop(1, '#ffc296');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 1200, 800);
+    ctx.fillStyle = '#ffae55';
+    ctx.beginPath();
+    ctx.arc(895, 427, 85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#068092';
+    ctx.fillRect(0, 500, 1200, 300);
+    ctx.fillStyle = '#185863';
+    ctx.fill(new Path2D('M0 400L180 325 360 460 430 422 610 550 0 550Z'));
+    ctx.font = 'bold 76px Arial';
+    ctx.fillStyle = '#163057';
+    ctx.fillText('Souvenirs de voyage', 90, 195);
+    ctx.font = '48px Arial';
+    ctx.fillStyle = '#fff';
+    ctx.fillText('Un soir au bord du lagon', 90, 690);
+    return new File([await encodeImage(canvas, 'jpg')], 'Exemple voyage.jpg', {type:'image/jpeg'});
+}
+
 async function openFile(input) {
     if (busy || file || !input) return;
     busy = true;
     $('notice').hidden = true;
-    $('browse').textContent = 'Ouverture…';
+    $('browse-label').textContent = 'Ouverture…';
     controls();
     reader = new Reader();
     try {
+        if (input === 'example' && photoFormat) input = await examplePhoto();
         if (input === 'example') {
             const response = await fetch($('sample').dataset.url);
             if (!response.ok) throw new ConversionError('L’exemple est indisponible. Réessayez ou choisissez votre PDF.');
             input = new File([await response.blob()], 'Exemple de scan.pdf', {type:'application/pdf'});
         }
+        const format = await inspect(input);
+        if (photoFormat && format === 'pdf') throw new ConversionError('Pour un PDF, choisissez « Modifier un PDF scanné ».');
+        if (!photoFormat && format !== 'pdf') throw new ConversionError('Pour une image JPG ou PNG, choisissez « Modifier une photo ».');
+        if (photoFormat) photoFormat.value = format;
         count = await reader.open(input);
         await display(0);
         file = input;
@@ -125,7 +162,7 @@ async function openFile(input) {
         $('notice').hidden = false;
     } finally {
         busy = false;
-        $('browse').textContent = 'Ouvrir mon PDF ou ma photo';
+        $('browse-label').textContent = browseLabel;
         controls();
     }
 }
@@ -674,22 +711,25 @@ async function download() {
     }
     busy = true;
     controls();
-    message('Préparation de votre PDF…');
+    const format = photoFormat?.value || 'pdf';
+    message('Préparation de votre copie…');
     try {
-        const bytes = await editedPdf(reader, count, edits,
-            (number,total) => message('Création de la copie · Page ' + number + ' sur ' + total));
+        const blob = format === 'pdf'
+            ? new Blob([await editedPdf(reader, count, edits,
+                (number,total) => message('Création de la copie · Page ' + number + ' sur ' + total))], {type:'application/pdf'})
+            : await editedImage(reader, edits, format);
         const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
-        link.download = file.name.replace(/\.(pdf|jpe?g|png)$/i, '') + '-modifie.pdf';
+        link.href = URL.createObjectURL(blob);
+        link.download = file.name.replace(/\.(pdf|jpe?g|png)$/i, '') + '-modifie.' + format;
         document.body.append(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
         saved = edits;
-        message('Copie PDF prête. Votre fichier d’origine est inchangé.');
+        message('Copie ' + format.toUpperCase() + ' prête. Votre fichier d’origine est inchangé.');
     } catch (error) {
         message(/encrypt/i.test(error.message) ? 'PDF protégé. Ouvrez une copie non chiffrée.' :
-            'Impossible de créer la copie PDF. Les corrections restent disponibles sur cette page.', true);
+            'Impossible de créer la copie. Les corrections restent disponibles sur cette page.', true);
     } finally {
         busy = false;
         controls();

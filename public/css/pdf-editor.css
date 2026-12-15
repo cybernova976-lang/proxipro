@@ -8,6 +8,7 @@ main:has(#editor:not([hidden])) { width:min(1250px,100% - 44px); }
 .file-title { flex:1; min-width:0; gap:16px; }
 .file-title strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:19px; }
 #download { min-height:46px; }
+#photo-format { width:auto; padding:7px; }
 .edit-history button,.view-controls button,#bold,#italic {
     background:white; min-width:42px; min-height:42px; border:1px solid var(--edge);
     border-radius:10px; color:var(--ink); font-size:22px; line-height:1;

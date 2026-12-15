@@ -3,6 +3,7 @@
 namespace Tests\Feature\Tools;
 
 use App\Models\User;
+use App\Support\ToolCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,6 +17,9 @@ class PublicPdfToolTest extends TestCase
         $converter = route('tools.pdf-converter');
         $home = $this->get('/')->assertOk()->getContent();
         $this->assertGreaterThanOrEqual(3, substr_count($home, 'href="'.$hub.'"'));
+        foreach (['pdf-editor', 'photo-editor', 'convert', 'compress'] as $entry) {
+            $this->assertStringContainsString('href="'.route('tools.'.$entry).'"', $home);
+        }
         $this->get($hub)->assertOk()->assertSee('Documents et PDF')
             ->assertSee('Outils professionnels')->assertSee('Travaux et services')
             ->assertSeeInOrder([route('tools.pdf-editor'), $converter], false)->assertSee(route('quote-tool.landing'), false)
@@ -28,8 +32,9 @@ class PublicPdfToolTest extends TestCase
     {
         $this->withoutVite();
         $url = route('tools.pdf-editor');
-        $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF ou ma photo')
-            ->assertSee('image/jpeg,image/png')->assertSee('La copie PDF conserve les proportions')
+        $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF')
+            ->assertSee('accept=".pdf,application/pdf"', false)->assertDontSee('id="photo-format"', false)
+            ->assertSee(route('tools.photo-editor'), false)
             ->assertSee('Télécharger le PDF')->assertSee('exemple-scan.pdf')
             ->assertSee('Remplacer ou effacer supprime les pixels du cadre')
             ->assertSee('sans texte sélectionnable')->assertSee('sans réduire la taille')
@@ -46,6 +51,63 @@ class PublicPdfToolTest extends TestCase
         $this->assertStringContainsString("form-action 'none'", $policy);
         $this->get(route('tools.pdf-converter'))->assertOk()->assertSee($url, false);
         $this->post($url)->assertStatus(405);
+    }
+
+    public function test_photo_editor_has_dedicated_input_and_output_options(): void
+    {
+        $this->withoutVite();
+        $this->get('/outils/modifier-photo')->assertOk()->assertSee('Ouvrir ma photo')
+            ->assertSee('accept=".jpg,.jpeg,.png,image/jpeg,image/png"', false)
+            ->assertSee('La copie PDF conserve les proportions')->assertSee('id="photo-format"', false)
+            ->assertSeeInOrder(['value="jpg"', 'value="png"', 'value="pdf"'], false)
+            ->assertDontSee('exemple-scan.pdf')->assertSee('id="inline-text"', false);
+    }
+
+    public function test_public_tools_have_distinct_crawlable_pages_and_local_processing(): void
+    {
+        $this->withoutVite();
+        $sitemap = $this->get('/sitemap.xml')->assertOk()->getContent();
+        $hub = $this->get('/outils')->assertOk();
+        $conversion = $this->get('/outils/convertir-fichier')->assertOk();
+        $this->assertCount(8, ToolCatalog::items());
+        $titles = $descriptions = [];
+        foreach (ToolCatalog::PAGES as $key => $meta) {
+            $url = route('tools.'.$key);
+            $this->assertSame(url($meta['path']), $url);
+            $this->assertSame(1, substr_count($sitemap, '<loc>'.$url.'</loc>'));
+            $hub->assertSee('href="'.$url.'"', false);
+            if (($meta['group'] ?? '') === 'convert') {
+                $conversion->assertSee('href="'.$url.'"', false);
+            }
+            $page = $this->get($url.'?utm_source=tests')->assertOk()->assertHeaderMissing('X-Robots-Tag')
+                ->assertSee('<title>'.e($meta['title']).'</title>', false)
+                ->assertSee('name="description" content="'.e($meta['description']).'"', false)
+                ->assertSee('rel="canonical" href="'.$url.'"', false)
+                ->assertSee('content="index,follow,max-image-preview:large"', false)
+                ->assertDontSee('noindex')->assertDontSee('multipart/form-data');
+            $titles[] = $meta['title'];
+            $descriptions[] = $meta['description'];
+            $this->assertStringContainsString("form-action 'none'", $page->headers->get('Content-Security-Policy'));
+            $this->assertSame(1, substr_count($page->getContent(), '<h1>'));
+            $this->assertSame(1, preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $page->getContent(), $match));
+            [$crumbs, $content] = json_decode($match[1], true, flags: JSON_THROW_ON_ERROR)['@graph'];
+            $this->assertSame('BreadcrumbList', $crumbs['@type']);
+            $this->assertSame($url, collect($crumbs['itemListElement'])->last()['item']);
+            $this->assertSame($url, $content['url']);
+            if (in_array($key, ['index','convert'], true)) {
+                $this->assertSame('CollectionPage', $content['@type']);
+                $this->assertCount($key === 'index' ? 8 : 4, $content['mainEntity']['itemListElement']);
+            } else {
+                $this->assertSame('WebApplication', $content['@type']);
+                $this->assertTrue($content['isAccessibleForFree']);
+                $page->assertSee('id="document-file"', false);
+            }
+            $this->post($url)->assertStatus(405);
+        }
+        $this->assertSame($titles, array_unique($titles));
+        $this->assertSame($descriptions, array_unique($descriptions));
+        $this->get('/tools/image-compressor')->assertStatus(301)->assertRedirect(route('tools.image-compressor'));
+        $this->post('/tools/image-compressor')->assertStatus(405);
     }
 
     public function test_public_converter_has_no_upload_route_and_no_external_script(): void
@@ -74,5 +136,7 @@ class PublicPdfToolTest extends TestCase
         $this->get('/outils')->assertOk()->assertSee('Mon espace');
         $this->get('/outils/pdf-en-word')->assertOk()->assertSee('Mon espace');
         $this->get('/outils/modifier-pdf')->assertOk()->assertSee('Mon espace');
+        $this->get('/outils/modifier-photo')->assertOk()->assertSee('Mon espace');
+        $this->get('/outils/compresser-fichier')->assertOk()->assertSee('Mon espace');
     }
 }

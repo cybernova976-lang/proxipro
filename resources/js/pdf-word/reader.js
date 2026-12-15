@@ -7,10 +7,12 @@ const maxBytes = 20 * 1024 * 1024;
 
 export class ConversionError extends Error {}
 
-export async function inspect(file) {
+export async function inspect(file, allowWebp = false) {
     if (!file?.size) throw new ConversionError('Le fichier est vide. Choisissez un document lisible.');
     if (file.size > maxBytes) throw new ConversionError('Ce fichier dépasse 20 Mo. Choisissez un document plus léger.');
     const bytes = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+    if (allowWebp && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF'
+        && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP') return 'webp';
     if (new TextDecoder().decode(bytes).includes('%PDF-')) return 'pdf';
     if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'jpg';
     if (bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return 'png';
@@ -73,7 +75,7 @@ export class Reader {
         return count;
     }
 
-    async #draw(i, canvas, preview, editing = false) {
+    async #draw(i, canvas, preview, editing = false, dpi = 300) {
         const page = await this.#pdf?.getPage(i + 1);
         this.signal.throwIfAborted();
         const rotation = (this.rotations[i] + (page?.rotate || 0)) % 360;
@@ -91,7 +93,7 @@ export class Reader {
         // its proportions, cap its long edge at A4 and never upscale it.
         const pageScale = page || !editing ? 1 : Math.min(1, 842 / Math.max(width,height));
         const scale = editing
-            ? Math.min(page ? 300 / 72 : 1, 5400 / Math.max(width,height), Math.sqrt(10_000_000 / (width * height)))
+            ? Math.min(page ? dpi / 72 : 1, 5400 / Math.max(width,height), Math.sqrt(10_000_000 / (width * height)))
             : Math.min(preview ? 1500/Math.max(width,height) : 3600/Math.max(width,height),
                 Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
         canvas.width = Math.max(1, Math.round(width * scale));
@@ -119,10 +121,10 @@ export class Reader {
         return page?.getViewport({scale: 1, rotation}) ?? {width:width*pageScale, height:height*pageScale};
     }
 
-    async editPage(i, exporting = false) {
+    async editPage(i, exporting = false, dpi = 300) {
         const canvas = document.createElement('canvas');
-        const viewport = await this.#draw(i, canvas, false, true);
-        if (!exporting) canvas.setAttribute('aria-label', 'Page ' + (i + 1) + ' du PDF');
+        const viewport = await this.#draw(i, canvas, false, true, dpi);
+        if (!exporting) canvas.setAttribute('aria-label', this.#photo ? 'Photo' : 'Page ' + (i + 1) + ' du PDF');
         return {canvas, viewport};
     }
 

@@ -1,7 +1,5 @@
 @extends('tools.layout')
-@section('title', 'Modifier un PDF scanné en ligne gratuitement | Prokejem Outils')
-@section('description', 'Modifiez le texte imprimé ou manuscrit, les logos, les photos et les signatures de vos PDF scannés. Traitement sur votre appareil, sans inscription.')
-@section('crumb', 'Modifier un PDF')
+@php($photo = $tool === 'photo-editor')
 @push('head')
     <link rel="stylesheet" href="{{ asset('css/pdf-editor.css') }}?v={{ filemtime(public_path('css/pdf-editor.css')) }}">
     @vite('resources/js/pdf-editor/index.js')
@@ -9,35 +7,58 @@
 @section('content')
     <div id="intro-editor">
         <div class="intro">
-            <h1>Modifier un <span>PDF scanné</span></h1>
-            <p>Corrigez du texte imprimé ou manuscrit, remplacez un logo ou ajoutez votre signature directement sur la page d’origine.</p>
+            @if($photo)
+                <h1>Modifier une <span>photo</span></h1>
+                <p>Modifiez le texte d’une photo, ajoutez une légende, dessinez ou insérez un logo. Enregistrez le résultat en JPG, PNG ou PDF.</p>
+                <p>Votre fichier est un PDF ? <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a></p>
+            @else
+                <h1>Modifier un <span>PDF scanné</span></h1>
+                <p>Corrigez du texte imprimé ou manuscrit, remplacez un logo ou ajoutez votre signature directement sur la page d’origine.</p>
+                <p>Votre fichier est en JPG ou PNG ? <a href="{{ route('tools.photo-editor') }}">Modifier une photo →</a></p>
+            @endif
         </div>
-        <section class="card converter" aria-label="Ouvrir un PDF ou une photo">
+        <section class="card converter" aria-label="{{ $meta['name'] }}">
             <noscript>Activez JavaScript pour ouvrir le fichier sur votre appareil.</noscript>
             <div id="notice" role="alert" hidden></div>
-            <input id="document-file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
+            <input id="document-file" type="file" accept="{{ $photo ? '.jpg,.jpeg,.png,image/jpeg,image/png' : '.pdf,application/pdf' }}" hidden>
             <div class="drop" id="drop">
-                @include('tools.edit-symbol')
+                @if($photo)
+                    @include('tools.icon', ['icon' => $tool, 'color' => $meta['color']])
+                @else
+                    @include('tools.edit-symbol')
+                @endif
                 <button class="primary" type="button" id="browse" disabled>
                     <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-                    Ouvrir mon PDF ou ma photo
+                    <b id="browse-label">{{ $photo ? 'Ouvrir ma photo' : 'Ouvrir mon PDF' }}</b>
                 </button>
                 <span class="drag-help">ou déposez votre fichier ici</span>
-                <small>PDF, JPG ou PNG · 20 Mo maximum · Jusqu’à 20 pages par PDF</small>
+                <small>{{ $photo ? 'JPG ou PNG · 20 Mo maximum · Jusqu’à 40 mégapixels' : 'PDF · 20 Mo maximum · Jusqu’à 20 pages par PDF' }}</small>
             </div>
-            <div class="sample"><button type="button" id="sample" data-url="{{ asset('exemples/exemple-scan.pdf') }}" disabled>Essayer avec un exemple</button></div>
+            <div class="sample"><button type="button" id="sample" @unless($photo) data-url="{{ asset('exemples/exemple-scan.pdf') }}" @endunless disabled>Essayer avec un exemple</button></div>
             <p class="privacy">
                 <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="8" width="14" height="10" rx="2"/><path d="M5 8V6a4 4 0 1 1 8 0v2M9 12v3"/></svg>
                 Votre document reste sur votre appareil. Aucun envoi au serveur.
             </p>
         </section>
         <section class="faq">
-            <h2>Comment modifier mon scan ?</h2>
-            <p>Ouvrez votre PDF ou une photo, touchez une zone et vérifiez l’aperçu. Passez directement à la zone suivante ou choisissez « Appliquer ». Une correction valide est conservée à chaque changement de zone. Vous pouvez revenir en arrière avec la flèche d’annulation.</p>
+            @if($photo)
+            <h2>Comment retoucher une photo ?</h2>
+            <p>Ouvrez une image et touchez les mots à corriger. Si le cadre englobe toute la photo, choisissez « Modifier le texte de l’image » et encadrez une ligne. Pour écrire sur la photo sans effacer le fond, utilisez « Ajouter ».</p>
             <details>
                 <summary>Comment modifier une photo prise au téléphone ?</summary>
                 <p>Choisissez une photo JPG ou PNG. Pour une lecture plus précise, photographiez la feuille à plat et de face, sans reflets. Vérifiez le cadre avant de corriger chaque ligne. La copie PDF conserve les proportions de la photo, avec un grand côté limité à 29,7 cm.</p>
             </details>
+            <details>
+                <summary>Comment enregistrer la photo modifiée ?</summary>
+                <p>Appliquez vos modifications, choisissez JPG, PNG ou PDF à côté du bouton de téléchargement, puis téléchargez la copie. Le fond transparent devient blanc. L’éditeur limite la copie à 10 mégapixels et 5 400 pixels de côté. Pour seulement changer le format en conservant la transparence, utilisez <a href="{{ route('tools.image-converter') }}">Convertir une image</a> et choisissez PNG ou WebP.</p>
+            </details>
+            <details>
+                <summary>Comment ajouter un logo ou dessiner sur une image ?</summary>
+                <p>Choisissez « Image », tracez le cadre à remplacer et importez un logo ou choisissez « Dessiner ». Vérifiez le résultat sur les arrière-plans complexes avant d’appliquer la correction.</p>
+            </details>
+            @else
+            <h2>Comment modifier un fichier PDF scanné ?</h2>
+            <p>Ouvrez votre PDF, touchez une zone et vérifiez l’aperçu. Passez directement à la zone suivante ou choisissez « Appliquer ». Une correction valide est conservée à chaque changement de zone. Vous pouvez revenir en arrière avec la flèche d’annulation.</p>
             <details>
                 <summary>Comment retrouver l’aspect du scan ?</summary>
                 <p>Le réglage « Auto » mesure les contours des lettres et le grain du papier près du texte. Ajustez le curseur « Aspect scanné » pour obtenir un texte plus net ou plus doux. Seule la correction est traitée.</p>
@@ -70,19 +91,25 @@
                 <summary>Je veux remplir une case vide</summary>
                 <p>Choisissez « Ajouter » et touchez la case. Le texte s’inscrit sur fond transparent. Ajustez le cadre avec ses poignées.</p>
             </details>
+            @endif
         </section>
         <div class="related"><span>Besoin d’extraire le texte ?</span> <a href="{{ route('tools.pdf-converter') }}">Convertir en Word →</a></div>
     </div>
-    <section id="editor" aria-label="Éditeur PDF" hidden>
+    <section id="editor" aria-label="{{ $meta['name'] }}" hidden>
         <div class="edit-bar">
             <div class="file-title"><strong id="filename" tabindex="-1"></strong><button id="close" class="text-button">Fermer</button></div>
             <div class="edit-history">
                 <button id="undo" aria-label="Annuler la dernière modification" title="Annuler" disabled>↶</button>
                 <button id="redo" aria-label="Rétablir la modification" title="Rétablir" disabled>↷</button>
             </div>
+            @if($photo)
+                <select id="photo-format" aria-label="Format de téléchargement">
+                    <option value="jpg">JPG</option><option value="png">PNG</option><option value="pdf">PDF</option>
+                </select>
+            @endif
             <button id="download" class="primary" disabled>
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-6-6 6 6 6-6M3 16v4h18v-4"/></svg>
-                Télécharger le PDF
+                {{ $photo ? 'Télécharger' : 'Télécharger le PDF' }}
             </button>
         </div>
         <p id="feedback" role="status" hidden></p>
@@ -222,7 +249,7 @@
                     <button id="remove" class="text-button" hidden>Retirer cette correction</button>
                     <small class="adjust">Cliquez sur une autre zone pour continuer. Les corrections valides sont appliquées, les textes incomplets restent en brouillon.</small>
                 </div>
-                <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques. Vérifiez les zones sensibles avant tout partage.</small>
+                <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. {{ $photo ? 'La transparence devient blanche. La copie est limitée à 10 mégapixels.' : 'Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques.' }} Vérifiez les zones sensibles avant tout partage.</small>
             </aside>
         </div>
     </section>

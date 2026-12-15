@@ -425,14 +425,13 @@ Route::middleware(['auth'])->group(function () {
 });
 
 // Le document est traité sur l'appareil du visiteur. Aucun dépôt de fichier.
-Route::view('/outils', 'tools.index')->name('tools.index');
-Route::get('/outils/modifier-pdf', [ToolController::class, 'pdfEditor'])->name('tools.pdf-editor');
-Route::get('/outils/pdf-en-word', [ToolController::class, 'pdfConverter'])->name('tools.pdf-converter');
+foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
+    Route::get($page['path'], [ToolController::class, 'show'])->defaults('tool', $key)->name('tools.'.$key);
+}
 Route::get('/tools/pdf-converter', fn () => redirect()->route('tools.pdf-converter', [], 301));
+Route::get('/tools/image-compressor', fn () => redirect()->route('tools.image-compressor', [], 301));
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('/tools/image-compressor', [ToolController::class, 'imageCompressor'])->name('tools.image-compressor');
-    Route::post('/tools/image-compressor', [ToolController::class, 'compressImage'])->name('tools.compress-image');
     Route::get('/tools/qr-generator', [ToolController::class, 'qrGenerator'])->name('tools.qr-generator');
     Route::post('/tools/qr-generator', [ToolController::class, 'generateQr'])->name('tools.generate-qr');
 });

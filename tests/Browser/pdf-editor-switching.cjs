@@ -249,6 +249,7 @@ async function check(browser, url, touch) {
         const [third] = await Promise.all([page.waitForEvent('download',{timeout:60000}), click('download')]);
         assert.equal(await third.failure(),null);
         await click('close');
+        await page.goto(new URL('/outils/modifier-photo',url).href, {waitUntil:'domcontentloaded'});
         const jpeg = await page.evaluate(()=>{
             const canvas = document.createElement('canvas');
             canvas.width = 1190;
@@ -284,6 +285,15 @@ async function check(browser, url, touch) {
         assert.match(await inline.inputValue(),/Code\s+PARC\s+2026/);
         assert.equal(await page.inputValue('#family'),'mono');
         await click('cancel');
+        assert.equal(await page.inputValue('#photo-format'), 'jpg');
+        for (const [format, signature] of [['jpg','ffd8ff'],['png','89504e47']]) {
+            await page.selectOption('#photo-format',format);
+            const [image] = await Promise.all([page.waitForEvent('download'),click('download')]);
+            assert.equal(image.suggestedFilename(),'photo-modifie.' + format);
+            const bytes = require('node:fs').readFileSync(await image.path());
+            assert.ok(bytes.toString('hex', 0, signature.length / 2) === signature);
+        }
+        await page.selectOption('#photo-format','pdf');
         const [photo] = await Promise.all([page.waitForEvent('download',{timeout:60000}),click('download')]);
         assert.equal(photo.suggestedFilename(),'photo-modifie.pdf');
         const copy = await PDFDocument.load(require('node:fs').readFileSync(await photo.path()));

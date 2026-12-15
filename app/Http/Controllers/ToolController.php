@@ -2,24 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\SeoStructuredData;
+use App\Support\ToolCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class ToolController extends Controller
 {
-    public function pdfEditor(): Response
+    public function show(string $tool): Response
     {
-        return $this->pdfTool('tools.pdf-editor');
-    }
-
-    public function pdfConverter(): Response
-    {
-        return $this->pdfTool('tools.pdf-converter');
-    }
-
-    private function pdfTool(string $view): Response
-    {
-        $response = response()->view($view);
+        $view = match ($tool) {
+            'index', 'convert' => 'tools.index',
+            'pdf-editor', 'photo-editor' => 'tools.pdf-editor',
+            'pdf-converter' => 'tools.pdf-converter',
+            default => 'tools.file-processor',
+        };
+        $meta = ToolCatalog::PAGES[$tool];
+        $items = ToolCatalog::items($tool === 'convert' ? 'convert' : null);
+        $response = response()->view($view, [
+            'tool' => $tool, 'meta' => $meta, 'items' => $items,
+            'pkStructuredData' => SeoStructuredData::forTool($tool, $meta, $items),
+        ]);
 
         // Page autonome sans mesure d'audience, script tiers ni envoi de formulaire.
         if (!app(\Illuminate\Foundation\Vite::class)->isRunningHot()) {
@@ -35,33 +38,11 @@ class ToolController extends Controller
     }
 
     /**
-     * Compresseur d'images
-     */
-    public function imageCompressor()
-    {
-        return view('tools.image-compressor');
-    }
-
-    /**
      * Générateur de QR Code
      */
     public function qrGenerator()
     {
         return view('tools.qr-generator');
-    }
-
-    /**
-     * Traiter la compression d'image
-     */
-    public function compressImage(Request $request)
-    {
-        $request->validate([
-            'image' => 'required|image|mimes:jpeg,png,jpg,gif|max:10240',
-            'quality' => 'required|integer|min:10|max:100',
-        ]);
-
-        // Logique de compression (à implémenter)
-        return back()->with('info', 'Fonctionnalité de compression en cours de développement.');
     }
 
     /**
