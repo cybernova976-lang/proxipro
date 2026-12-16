@@ -11,6 +11,10 @@
                 <path d="M11 28H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12l7 7v2M18 4v8h8"/>
                 <rect x="11" y="13" width="19" height="17" rx="3" fill="currentColor" stroke="none"/><path d="m15 18 2.7 8 2.8-7 2.8 7 2.7-8" stroke="white"/>
                 @break
+            @case('word-image')
+                <path d="M8 26H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13l6 6v2M18 3v6h6M6 11l2 7 2-5 2 5 2-7"/>
+                <rect x="14" y="14" width="16" height="15" rx="2" fill="currentColor"/><path d="m16 26 4-5 3 3 2-2 3 4" stroke="white"/><circle cx="25" cy="18.5" r="1.5" fill="white" stroke="none"/>
+                @break
             @case('image-pdf')
                 <path d="M12 24H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v3M3 19l7-7 4 4"/><circle cx="16" cy="10" r="1.3"/><path d="M16 14h9l5 5v10H16zM24 14v6h6M20 24h6"/>
                 @break

@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { preparePdfTools } from './scripts/prepare-pdf-tools.mjs';
 
 export default defineConfig({
+    // Keep the Word parser's WASM and worker URLs relative to its own modules in dev.
+    optimizeDeps: { exclude: ['@silurus/ooxml', '@silurus/ooxml-legacy-office'] },
     define: { __PDF_ASSETS__: JSON.stringify(preparePdfTools()) },
     plugins: [
         laravel({
@@ -14,6 +16,7 @@ export default defineConfig({
                 'resources/js/pdf-word/index.js',
                 'resources/js/pdf-editor/index.js',
                 'resources/js/file-tools.js',
+                'resources/js/word-image.js',
             ],
             refresh: true,
         }),

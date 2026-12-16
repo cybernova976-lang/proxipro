@@ -5,9 +5,9 @@
         <div>
             @if($converting)
                 <h1>Convertir <span>un fichier</span></h1>
-                <p>Choisissez le format de sortie pour votre PDF ou votre image. Vous pouvez aussi réunir plusieurs photos en un seul document.</p>
+                <p>Choisissez un format de sortie pour votre document Word, votre PDF ou votre image. Vous pouvez aussi réunir plusieurs photos en un seul document.</p>
             @else
-                <h1>Vos outils <span>PDF et photo</span></h1>
+                <h1>Vos outils <span>PDF, Word</span> et photo</h1>
                 <p>Modifiez un PDF scanné, retouchez une photo ou changez le format et la taille de vos fichiers.</p>
             @endif
             <div class="benefits">
@@ -27,7 +27,7 @@
                 </label>
             @endunless
         </div>
-        <div class="catalog-grid">
+        <div @class(['catalog-grid', 'conversion-grid' => $converting])>
             @foreach($items as $key => $entry)
                 <a class="tool-card card" href="{{ route('tools.'.$key) }}" data-search="{{ $entry['title'].' '.$entry['description'] }}">
                     @include('tools.icon', ['icon' => $key, 'color' => $entry['color']])
@@ -51,7 +51,7 @@
             </details>
             <details>
                 <summary>Je veux une image pour une présentation ou un site web</summary>
-                <p>Utilisez le JPG pour une photo, le PNG pour du texte fin ou un logo transparent et le WebP pour le web. Vous pouvez <a href="{{ route('tools.pdf-image') }}">extraire une page de PDF</a> ou <a href="{{ route('tools.image-converter') }}">changer le format d’une image</a>.</p>
+                <p>Utilisez le JPG pour une photo, le PNG pour du texte fin ou un logo transparent et le WebP pour le web. Vous pouvez <a href="{{ route('tools.word-image') }}">convertir un document Word en image</a>, <a href="{{ route('tools.pdf-image') }}">extraire une page de PDF</a> ou <a href="{{ route('tools.image-converter') }}">changer le format d’une image</a>.</p>
             </details>
         </section>
     @else

@@ -16,7 +16,7 @@ final class ToolCatalog
             'path' => '/outils/convertir-fichier',
             'name' => 'Convertir un fichier',
             'title' => 'Convertir un fichier en ligne – PDF, Word, JPG, PNG et WebP | Prokejem',
-            'description' => 'Convertissez un PDF en Word ou en image, rassemblez plusieurs photos dans un PDF ou changez le format d’une image entre JPG, PNG et WebP.',
+            'description' => 'Convertissez un PDF en Word, un document Word ou PDF en image, plusieurs photos en PDF ou changez le format d’une image entre JPG, PNG et WebP.',
         ],
         'compress' => [
             'path' => '/outils/compresser-fichier',
@@ -47,6 +47,14 @@ final class ToolCatalog
             'description' => 'Transformez un PDF scanné ou une photo en document Word modifiable (.docx). Relisez le texte reconnu en français ou en anglais avant le téléchargement.',
             'group' => 'convert', 'color' => 'blue',
             'short' => 'Récupérer le texte d’un PDF ou d’une photo dans un document Word.',
+        ],
+        'word-image' => [
+            'path' => '/outils/word-en-image',
+            'name' => 'Word en image',
+            'title' => 'Convertir un document Word en image JPG ou PNG | Prokejem',
+            'description' => 'Transformez un fichier Word DOCX ou DOC en images JPG ou PNG. Prévisualisez chaque page et téléchargez une image ou toutes les pages en ZIP, sans inscription.',
+            'group' => 'convert', 'color' => 'blue',
+            'short' => 'Enregistrer une page Word en JPG ou PNG, ou toutes les pages dans un ZIP.',
         ],
         'pdf-compressor' => [
             'path' => '/outils/compresser-pdf',

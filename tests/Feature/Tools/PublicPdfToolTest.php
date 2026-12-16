@@ -80,13 +80,29 @@ class PublicPdfToolTest extends TestCase
         }
     }
 
+    public function test_word_pages_can_be_converted_to_images_in_the_browser_only(): void
+    {
+        $this->withoutVite();
+        $url = route('tools.word-image');
+        $this->assertSame(url('/outils/word-en-image'), $url);
+        $page = $this->get($url)->assertOk()->assertSee('Choisir un fichier Word')
+            ->assertSee('accept=".docx,.doc,', false)->assertSee('value="png"', false)
+            ->assertSee('value="jpg"', false)->assertSee('Haute définition')
+            ->assertSee('id="word-preview"', false)->assertSee('id="page-number"', false)
+            ->assertSee('Télécharger le ZIP')->assertSee('Aucun envoi au serveur')
+            ->assertDontSee('multipart/form-data')->assertDontSee('type="submit"', false);
+        $this->assertStringContainsString("connect-src 'self'", $page->headers->get('Content-Security-Policy'));
+        $this->get('/outils/pdf-en-word')->assertOk()->assertSee('href="'.$url.'"', false);
+        $this->post($url)->assertStatus(405);
+    }
+
     public function test_public_tools_have_distinct_crawlable_pages_and_local_processing(): void
     {
         $this->withoutVite();
         $sitemap = $this->get('/sitemap.xml')->assertOk()->getContent();
         $hub = $this->get('/outils')->assertOk();
         $conversion = $this->get('/outils/convertir-fichier')->assertOk();
-        $this->assertCount(8, ToolCatalog::items());
+        $this->assertCount(9, ToolCatalog::items());
         $titles = $descriptions = [];
         foreach (ToolCatalog::PAGES as $key => $meta) {
             $url = route('tools.'.$key);
@@ -113,7 +129,7 @@ class PublicPdfToolTest extends TestCase
             $this->assertSame($url, $content['url']);
             if (in_array($key, ['index','convert'], true)) {
                 $this->assertSame('CollectionPage', $content['@type']);
-                $this->assertCount($key === 'index' ? 8 : 4, $content['mainEntity']['itemListElement']);
+                $this->assertCount($key === 'index' ? 9 : 5, $content['mainEntity']['itemListElement']);
             } else {
                 $this->assertSame('WebApplication', $content['@type']);
                 $this->assertTrue($content['isAccessibleForFree']);

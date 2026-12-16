@@ -19,9 +19,12 @@
         "vite": "^7.0.7"
     },
     "dependencies": {
+        "@silurus/ooxml": "0.91.2",
+        "@silurus/ooxml-legacy-office": "0.91.2",
         "@tesseract.js-data/eng": "1.0.0",
         "@tesseract.js-data/fra": "1.0.0",
         "docx": "9.16.2",
+        "fflate": "0.8.4",
         "onnxruntime-web": "1.31.1",
         "pdf-lib": "1.17.1",
         "pdfjs-dist": "6.5.438",

@@ -36,8 +36,12 @@ export function preparePdfTools() {
         const name = lang + '.traineddata.gz';
         copy('@tesseract.js-data/' + lang + '/4.0.0_best_int/' + name, name);
     }
-    for (const lib of ['pdfjs-dist', 'tesseract.js', 'tesseract.js-core', 'docx']) {
+    for (const lib of ['pdfjs-dist', 'tesseract.js', 'tesseract.js-core', 'docx', 'fflate']) {
         copy(lib + (lib === 'tesseract.js' ? '/LICENSE.md' : '/LICENSE'), lib + '-LICENSE.txt');
+    }
+    for (const lib of ['ooxml', 'ooxml-legacy-office']) {
+        copy('@silurus/' + lib + '/LICENSE', lib + '-LICENSE.txt');
+        copy('@silurus/' + lib + '/THIRD_PARTY_NOTICES.md', lib + '-NOTICES.txt');
     }
     return '/pdf-tools/' + id;
 }

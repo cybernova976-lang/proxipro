@@ -82,16 +82,19 @@ async function check(browser, width) {
     };
     try {
         await go('');
-        assert.equal(await page.locator('.tool-card:visible').count(),8);
+        assert.equal(await page.locator('.tool-card:visible').count(),9);
         await page.fill('#tool-filter','comment modifier un fichier pdf scanne');
         assert.equal(await page.locator('.tool-card:visible').count(),1);
         await page.fill('#tool-filter','convertir un fichier');
-        assert.equal(await page.locator('.tool-card:visible').count(),4);
+        assert.equal(await page.locator('.tool-card:visible').count(),5);
+        await page.fill('#tool-filter','convertir Word en JPEG');
+        assert.equal(await page.locator('.tool-card:visible').count(),1);
+        assert.ok(await page.isVisible('.tool-card[href$="/word-en-image"]'));
         await page.fill('#tool-filter','compresser un fichier');
         assert.equal(await page.locator('.tool-card:visible').count(),2);
         await page.fill('#tool-filter','zzz');
         await page.click('#tool-empty button');
-        assert.equal(await page.locator('.tool-card:visible').count(),8);
+        assert.equal(await page.locator('.tool-card:visible').count(),9);
         const menu = touch ? '.mobile-menu' : '.tools-nav .tool-menu:last-child';
         await page.click(menu+' summary');
         assert.ok(await page.isVisible(menu+' a[href$="/compresser-fichier"]'));

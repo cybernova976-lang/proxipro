@@ -15,6 +15,7 @@ class ToolController extends Controller
             'index', 'convert' => 'tools.index',
             'pdf-editor', 'photo-editor' => 'tools.pdf-editor',
             'pdf-converter' => 'tools.pdf-converter',
+            'word-image' => 'tools.word-image',
             default => 'tools.file-processor',
         };
         $meta = ToolCatalog::PAGES[$tool];
