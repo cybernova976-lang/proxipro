@@ -82,7 +82,10 @@ async function check(browser, width) {
     };
     try {
         await go('');
-        assert.equal(await page.locator('.tool-card:visible').count(),9);
+        assert.equal(await page.locator('.tool-card:visible').count(),11);
+        await page.fill('#tool-filter','créer une facture');
+        assert.equal(await page.locator('.tool-card:visible').count(),1);
+        assert.ok(await page.isVisible('.tool-card[href$="/creer-facture"]'));
         await page.fill('#tool-filter','comment modifier un fichier pdf scanne');
         assert.equal(await page.locator('.tool-card:visible').count(),1);
         await page.fill('#tool-filter','convertir un fichier');
@@ -94,7 +97,7 @@ async function check(browser, width) {
         assert.equal(await page.locator('.tool-card:visible').count(),2);
         await page.fill('#tool-filter','zzz');
         await page.click('#tool-empty button');
-        assert.equal(await page.locator('.tool-card:visible').count(),9);
+        assert.equal(await page.locator('.tool-card:visible').count(),11);
         const menu = touch ? '.mobile-menu' : '.tools-nav .tool-menu:last-child';
         await page.click(menu+' summary');
         assert.ok(await page.isVisible(menu+' a[href$="/compresser-fichier"]'));

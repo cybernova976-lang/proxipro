@@ -132,6 +132,9 @@ class RegisterController extends Controller
         }
 
         if ($verificationEnabled) {
+            if ($request->session()->has(\App\Models\ToolDocument::RESUME)) {
+                $request->session()->put(\App\Models\ToolDocument::SIGNUP, $user->id);
+            }
             $request->session()->put(EmailVerificationCodeController::PENDING_USER_SESSION_KEY, $user->id);
 
             // Generate 6-digit verification code

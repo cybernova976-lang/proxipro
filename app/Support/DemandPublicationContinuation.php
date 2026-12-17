@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Ad;
+use App\Models\ToolDocument;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -25,6 +26,7 @@ class DemandPublicationContinuation
     public static function remember(Request $request): void
     {
         if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills'], true)) {
+            $request->session()->forget([ToolDocument::RESUME, ToolDocument::SIGNUP]);
             $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::PROFILE_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
 
@@ -96,6 +98,12 @@ class DemandPublicationContinuation
         $resumeSkills = $request->session()->pull(self::SKILLS_SESSION_KEY, false);
 
         // Destinations fixes : les paramètres ne peuvent pas fournir une URL de retour.
+        $documentId = $request->session()->pull(ToolDocument::RESUME);
+        $request->session()->forget(ToolDocument::SIGNUP);
+        if (is_string($documentId) && \Illuminate\Support\Str::isUuid($documentId)) {
+            return ToolDocument::resume($request, $documentId) ?? route('tools.index');
+        }
+
         if ($resumeProvider) {
             return route('service-provider.start');
         }

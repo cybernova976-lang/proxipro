@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Mail\EmailVerificationCode;
 use App\Mail\WelcomeMail;
 use App\Models\User;
+use App\Models\ToolDocument;
+use App\Support\DemandPublicationContinuation;
+use App\Support\UserLoginHistory;
 use App\Rules\EmailNotBlocked;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -75,7 +78,7 @@ class EmailVerificationCodeController extends Controller
         $user->email_verification_code = null;
         $user->email_verification_code_expires_at = null;
         $user->save();
-        $request->session()->forget(self::PENDING_USER_SESSION_KEY);
+        $pendingUserId = $request->session()->pull(self::PENDING_USER_SESSION_KEY);
 
         // Send welcome email now that the email is verified
         try {
@@ -84,6 +87,18 @@ class EmailVerificationCodeController extends Controller
             Log::warning('Welcome email failed: '.$e->getMessage(), [
                 'user_id' => $user->id,
             ]);
+        }
+
+        // Only continue a new signup started in this same session after its own
+        // email code was checked. Never turn an arbitrary verification into login.
+        if (! $request->user() && $user->is_active && $pendingUserId === $user->id
+            && $request->session()->pull(ToolDocument::SIGNUP) === $user->id
+            && $request->session()->has(ToolDocument::RESUME)) {
+            auth()->login($user);
+            $request->session()->regenerate();
+            UserLoginHistory::record($user, 'password');
+
+            return redirect()->to(DemandPublicationContinuation::destination($request));
         }
 
         return redirect()->route('login')

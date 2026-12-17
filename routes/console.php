@@ -6,6 +6,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::call(fn () => \App\Models\ToolDocument::whereNull('paid_at')
+    ->where(fn ($query) => $query->whereNull('user_id')->orWhere('is_free', false))
+    ->where('updated_at', '<', now()->subDays(\App\Models\ToolDocument::DAYS))->delete())
+    ->name('tool-documents:prune')->hourly()->withoutOverlapping();
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');

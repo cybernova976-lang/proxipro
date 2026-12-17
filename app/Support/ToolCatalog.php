@@ -9,8 +9,8 @@ final class ToolCatalog
         'index' => [
             'path' => '/outils',
             'name' => 'Prokejem Outils',
-            'title' => 'Modifier, convertir et compresser des fichiers | Prokejem Outils',
-            'description' => 'Modifiez un PDF scanné ou une photo, convertissez un fichier en Word, en PDF ou en image et réduisez sa taille. Gratuit et sans inscription.',
+            'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
+            'description' => 'Créez un devis ou une facture en ligne. Modifiez un PDF scanné ou une photo, convertissez un fichier en Word, en PDF ou en image et réduisez sa taille.',
         ],
         'convert' => [
             'path' => '/outils/convertir-fichier',
@@ -23,6 +23,22 @@ final class ToolCatalog
             'name' => 'Compresser un fichier',
             'title' => 'Compresser un fichier PDF ou une image en ligne | Prokejem',
             'description' => 'Réduisez la taille d’un PDF scanné ou d’une image JPG, PNG ou WebP avant un envoi. Comparez le poids de la copie à celui de votre fichier.',
+        ],
+        'create-quote' => [
+            'path' => '/outils/creer-devis',
+            'name' => 'Créer un devis',
+            'title' => 'Créer un devis en ligne et télécharger le PDF | Prokejem',
+            'description' => 'Saisissez vos prestations, remises et taux de TVA. Téléchargez votre premier devis PDF gratuitement, sans inscription. Puis 4,99 € par nouveau devis.',
+            'group' => 'create', 'color' => 'indigo',
+            'short' => 'Chiffrez vos prestations et téléchargez le devis en PDF.',
+        ],
+        'create-invoice' => [
+            'path' => '/outils/creer-facture',
+            'name' => 'Créer une facture',
+            'title' => 'Créer une facture en ligne et télécharger le PDF | Prokejem',
+            'description' => 'Créez une facture avec le calcul des montants HT, TVA et TTC. La première facture PDF est gratuite sans inscription. Puis 4,99 € par nouvelle facture.',
+            'group' => 'create', 'color' => 'teal',
+            'short' => 'Calculez les totaux et fixez les conditions de règlement.',
         ],
         'pdf-editor' => [
             'path' => '/outils/modifier-pdf',

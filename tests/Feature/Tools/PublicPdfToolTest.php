@@ -102,7 +102,7 @@ class PublicPdfToolTest extends TestCase
         $sitemap = $this->get('/sitemap.xml')->assertOk()->getContent();
         $hub = $this->get('/outils')->assertOk();
         $conversion = $this->get('/outils/convertir-fichier')->assertOk();
-        $this->assertCount(9, ToolCatalog::items());
+        $this->assertCount(11, ToolCatalog::items());
         $titles = $descriptions = [];
         foreach (ToolCatalog::PAGES as $key => $meta) {
             $url = route('tools.'.$key);
@@ -120,7 +120,8 @@ class PublicPdfToolTest extends TestCase
                 ->assertDontSee('noindex')->assertDontSee('multipart/form-data');
             $titles[] = $meta['title'];
             $descriptions[] = $meta['description'];
-            $this->assertStringContainsString("form-action 'none'", $page->headers->get('Content-Security-Policy'));
+            $commercial = ($meta['group'] ?? null) === 'create';
+            $this->assertStringContainsString($commercial ? "form-action 'self'" : "form-action 'none'", $page->headers->get('Content-Security-Policy'));
             $this->assertSame(1, substr_count($page->getContent(), '<h1>'));
             $this->assertSame(1, preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $page->getContent(), $match));
             [$crumbs, $content] = json_decode($match[1], true, flags: JSON_THROW_ON_ERROR)['@graph'];
@@ -129,11 +130,11 @@ class PublicPdfToolTest extends TestCase
             $this->assertSame($url, $content['url']);
             if (in_array($key, ['index','convert'], true)) {
                 $this->assertSame('CollectionPage', $content['@type']);
-                $this->assertCount($key === 'index' ? 9 : 5, $content['mainEntity']['itemListElement']);
+                $this->assertCount($key === 'index' ? 11 : 5, $content['mainEntity']['itemListElement']);
             } else {
                 $this->assertSame('WebApplication', $content['@type']);
                 $this->assertTrue($content['isAccessibleForFree']);
-                $page->assertSee('id="document-file"', false);
+                $page->assertSee($commercial ? 'id="commercial-form"' : 'id="document-file"', false);
             }
             $this->post($url)->assertStatus(405);
         }

@@ -425,10 +425,28 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/lost-items/{id}', [LostItemController::class, 'destroy'])->name('lost-items.destroy');
 });
 
-// Le document est traité sur l'appareil du visiteur. Aucun dépôt de fichier.
+// Les outils de conversion restent locaux. Seuls les formulaires commerciaux enregistrent des données.
 foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
-    Route::get($page['path'], [ToolController::class, 'show'])->defaults('tool', $key)->name('tools.'.$key);
+    $controller = ($page['group'] ?? null) === 'create'
+        ? [\App\Http\Controllers\ToolDocumentController::class, 'create']
+        : [ToolController::class, 'show'];
+    Route::get($page['path'], $controller)->defaults('tool', $key)->name('tools.'.$key);
 }
+Route::prefix('outils/documents')->name('tool-documents.')
+    ->controller(\App\Http\Controllers\ToolDocumentController::class)->group(function () {
+        Route::post('/preparer/{kind}', 'store')->whereIn('kind', ['quote', 'invoice'])
+            ->middleware('throttle:20,1,document.store:')->name('store');
+        Route::get('/{document}', 'show')->whereUuid('document')->name('show');
+        Route::get('/{document}/modifier', 'edit')->whereUuid('document')->name('edit');
+        Route::post('/{document}/continuer/{action}', 'continue')->whereUuid('document')
+            ->whereIn('action', ['login', 'register'])->name('continue');
+        Route::get('/{document}/pdf', 'download')->whereUuid('document')
+            ->middleware('throttle:15,1,document.pdf:')->name('download');
+        Route::post('/{document}/payer', 'pay')->whereUuid('document')
+            ->middleware(['auth', 'throttle:6,1,document.pay:'])->name('pay');
+        Route::get('/{document}/retour', 'success')->whereUuid('document')
+            ->middleware('throttle:12,1,document.return:')->name('success');
+    });
 Route::get('/tools/pdf-converter', fn () => redirect()->route('tools.pdf-converter', [], 301));
 Route::get('/tools/image-compressor', fn () => redirect()->route('tools.image-compressor', [], 301));
 

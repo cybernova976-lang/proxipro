@@ -38,6 +38,12 @@ class SeoStructuredData
         } else {
             $page += ['@type' => 'WebApplication', 'applicationCategory' => 'UtilitiesApplication',
                 'operatingSystem' => 'Web', 'isAccessibleForFree' => true];
+            if (($meta['group'] ?? null) === 'create') {
+                $page['offers'] = [
+                    ['@type' => 'Offer', 'name' => 'Premier PDF', 'price' => '0.00', 'priceCurrency' => 'EUR'],
+                    ['@type' => 'Offer', 'name' => 'Chaque PDF supplémentaire', 'price' => '4.99', 'priceCurrency' => 'EUR'],
+                ];
+            }
         }
 
         return ['@context' => 'https://schema.org', '@graph' => [self::breadcrumb($steps), $page]];

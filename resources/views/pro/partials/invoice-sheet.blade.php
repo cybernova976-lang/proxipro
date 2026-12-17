@@ -5,7 +5,7 @@
     $pkDefaultRate = (float) ($invoice->tax_rate ?? 0);
     $pkSeveralRates = \App\Support\DocumentTotals::hasSeveralRates($invoice->items, $pkDefaultRate);
     $pkVatLines = \App\Support\DocumentTotals::vatLines($invoice->items, $pkDefaultRate, (float) $invoice->tax_amount);
-    $pkDeductions = app(\App\Services\InvoiceAdjustments::class)->deductionLines($invoice);
+    $pkDeductions = ($toolExport ?? false) ? null : app(\App\Services\InvoiceAdjustments::class)->deductionLines($invoice);
     $pkTitle = mb_strtoupper($invoice->documentLabel());
     $pkNature = ['services' => 'Prestations de services', 'goods' => 'Vente de biens', 'mixed' => 'Biens et services'][$invoice->operation_type] ?? 'Prestation';
     $pkClientContact = implode(' · ', array_filter([$invoice->client_email, $invoice->client_phone]));

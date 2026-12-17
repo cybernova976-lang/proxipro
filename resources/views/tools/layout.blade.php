@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $meta['title'] }}</title>
     <meta name="description" content="{{ $meta['description'] }}">
-    <meta name="robots" content="index,follow,max-image-preview:large">
+    <meta name="robots" content="{{ ($privateDocument ?? false) ? 'noindex,nofollow' : 'index,follow,max-image-preview:large' }}">
     <link rel="canonical" href="{{ route('tools.'.$tool) }}">
     <meta property="og:url" content="{{ route('tools.'.$tool) }}">
     <meta property="og:type" content="website">
@@ -36,6 +36,13 @@
                 @foreach(\App\Support\ToolCatalog::items('edit') as $key => $entry)
                     <a href="{{ route('tools.'.$key) }}" @if($tool === $key) aria-current="page" @endif>{{ $key === 'pdf-editor' ? 'Modifier un PDF' : $entry['name'] }}</a>
                 @endforeach
+                <details class="tool-menu" @if(($meta['group'] ?? '') === 'create') data-active @endif>
+                    <summary>Créer</summary>
+                    <div>
+                        <a href="{{ route('tools.create-quote') }}">Créer un devis</a>
+                        <a href="{{ route('tools.create-invoice') }}">Créer une facture</a>
+                    </div>
+                </details>
                 @foreach(['convert' => 'Convertir', 'compress' => 'Compresser'] as $group => $label)
                     <details class="tool-menu" @if(($meta['group'] ?? $tool) === $group) data-active @endif>
                         <summary>{{ $label }}</summary>
@@ -54,8 +61,8 @@
                 </summary>
                 <div>
                     <a href="{{ route('tools.index') }}">Tous les outils</a>
-                    @foreach(['edit', 'convert', 'compress'] as $group)
-                        @if($group !== 'edit')
+                    @foreach(['create', 'edit', 'convert', 'compress'] as $group)
+                        @if(in_array($group, ['convert', 'compress'], true))
                             <a class="group-link" href="{{ route('tools.'.$group) }}">{{ \App\Support\ToolCatalog::PAGES[$group]['name'] }}</a>
                         @endif
                         @foreach(\App\Support\ToolCatalog::items($group) as $key => $entry)

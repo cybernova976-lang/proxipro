@@ -1,0 +1,113 @@
+// Run against an isolated Laravel database. Non-loopback targets only exercise GETs.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { PDFDocument } = require('pdf-lib');
+const base = new URL(process.argv[2] || 'http://127.0.0.1:8149');
+const local = ['127.0.0.1', 'localhost'].includes(base.hostname);
+const output = process.env.PK_TEST_SCREENSHOTS;
+const checkLayout = async page => {
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'horizontal overflow');
+};
+async function check(browser, width) {
+    const mobile = width < 600;
+    const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR' });
+    page.setDefaultTimeout(60000);
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    page.on('response', r => { if (r.status() >= 400 && r.url().includes('/outils/')) errors.push(r.status() + ' ' + r.url()); });
+    await page.route('**/*', route => {
+        const req = route.request();
+        if (new URL(req.url()).origin !== base.origin || (!local && req.method() !== 'GET')) return route.abort();
+        return route.continue();
+    });
+    const shot = async name => {
+        if (output) await page.screenshot({path: output + '/' + name + '-' + width + '.png', fullPage: true});
+    };
+    try {
+        for (const kind of ['devis', 'facture']) {
+            const path = '/outils/creer-' + kind;
+            await page.goto(base.origin + '/outils');
+            await page.fill('#tool-filter', 'créer ' + (kind === 'devis' ? 'un devis' : 'une facture'));
+            assert.equal(await page.locator('.tool-card:visible').count(), 1);
+            await page.click('.tool-card[href$="' + path + '"]');
+            await page.waitForSelector('#commercial-form');
+            await checkLayout(page);
+            const fill = (name, value) => page.fill('[name="' + name + '"]', value);
+            for (const [name, value] of Object.entries({
+                seller_name: 'Atelier Démo', seller_address: '1 rue Exemple, 97600 Mamoudzou',
+                client_name: 'Client de démonstration', client_address: '2 rue Exemple, 97600 Mamoudzou',
+                subject: 'Peinture du salon', 'items[0][description]': 'Préparation des murs',
+                'items[0][unit_price]': '100', 'items[0][quantity]': '2', 'items[0][discount_percent]': '10',
+            })) await fill(name, value);
+            await page.click('#add-line');
+            await page.click('#add-line');
+            await page.click('.remove-line >> nth=1');
+            await fill('items[1][description]', 'Finition');
+            await fill('items[1][unit_price]', '100');
+            await fill('items[1][tax_rate]', '5.5');
+            if (kind === 'facture') {
+                await page.selectOption('[name=client_type]', 'business');
+                assert.ok(await page.isVisible('#penalty'));
+                await fill('late_penalty_rate', '15');
+                await fill('items[1][tax_rate]', '0');
+                assert.ok(await page.isVisible('#exemption'));
+                await fill('items[1][tax_rate]', '5.5');
+                assert.equal(await page.isVisible('#exemption'), false);
+            }
+            assert.match(await page.textContent('#grand-total'), /321,50/);
+            await checkLayout(page);
+            await shot('form-' + kind);
+            if (!local) continue;
+            const submit = async () => {
+                assert.deepEqual(await page.locator('#commercial-form :invalid').evaluateAll(nodes => nodes.map(n => n.name)), []);
+                const button = page.locator('#commercial-form button[type=submit]');
+                await button.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+                if (mobile) await button.tap();
+                else await button.click();
+                await page.waitForURL(/\/outils\/documents\/[a-f0-9-]{36}$/);
+                await page.waitForSelector('.doc-status');
+                assert.match(await page.textContent('.doc-status'), /321,50/);
+                await checkLayout(page);
+            };
+            await submit();
+            const [download] = await Promise.all([page.waitForEvent('download'), page.click('.doc-status a.primary')]);
+            const pdf = await PDFDocument.load(await fs.readFile(await download.path()));
+            assert.ok(pdf.getPageCount() >= 1);
+            if (output) await download.saveAs(output + '/' + kind + '-' + width + '.pdf');
+            await page.click('.doc-next a[href$="' + path + '"]');
+            await page.waitForSelector('#commercial-form');
+            assert.ok(await page.isVisible('button:text("Voir l’aperçu")'));
+            for (const name of ['seller_name','seller_address','client_name','client_address','subject','items[0][description]']) {
+                await fill(name, 'Exemple');
+            }
+            await fill('items[0][unit_price]', '321.50');
+            await fill('items[0][tax_rate]', '0');
+            if (kind === 'facture') await fill('vat_exemption_reason', 'Exonération de test');
+            await submit();
+            assert.ok(await page.isVisible('.paper-mark'));
+            assert.equal(await page.locator('a[href$="/pdf"]').count(), 0);
+            await shot('preview-' + kind);
+            await page.click('.doc-status a[href$="/modifier"]');
+            assert.equal(await page.inputValue('[name=subject]'), 'Exemple');
+            await fill('subject', 'Version corrigée');
+            await submit();
+            await page.click('.doc-status button.primary');
+            await page.waitForURL(/\/register/);
+            assert.match(await page.textContent('body'), /document|devis|facture/i);
+        }
+        assert.deepEqual(errors, []);
+        console.log(width, local ? 'free PDF, locked preview, edit, signup' : 'public forms, totals and navigation', 'OK');
+    } catch (error) {
+        console.error(page.url(), errors, (await page.locator('body').innerText()).slice(0, 900));
+        await shot('error');
+        throw error;
+    } finally { await page.close(); }
+}
+
+(async () => {
+    const browser = await chromium.launch({channel: 'chrome', headless: true});
+    try {
+        for (const width of [1440, 375]) await check(browser, width);
+    } finally { await browser.close(); }
+})().catch(err => { console.error(err); process.exitCode = 1; });

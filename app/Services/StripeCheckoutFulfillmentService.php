@@ -19,6 +19,10 @@ class StripeCheckoutFulfillmentService
         $metadata = StripeSessionData::metadata($session);
         $type = (string) ($metadata['type'] ?? '');
 
+        if ($type === ToolDocumentCheckout::TYPE) {
+            return app(ToolDocumentCheckout::class)->fulfill($session);
+        }
+
         if ($type === 'service_order') {
             return $this->serviceOrders->markPaidFromCheckoutSession($session) ? 'processed' : 'ignored';
         }

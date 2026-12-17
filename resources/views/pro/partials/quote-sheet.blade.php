@@ -21,7 +21,7 @@
         <td class="pk-head-doc">
             <div class="pk-doc-title">DEVIS</div>
             <div class="pk-doc-number">N° {{ $quote->quote_number }}</div>
-            <span class="pk-badge {{ $quote->status === 'accepted' ? 'pk-badge-strong' : '' }}">{{ $quote->getStatusLabel() }}</span>
+            <span class="pk-badge {{ $quote->status === 'accepted' ? 'pk-badge-strong' : '' }}">{{ ($toolExport ?? false) ? 'À valider' : $quote->getStatusLabel() }}</span>
         </td>
     </tr>
 </table>

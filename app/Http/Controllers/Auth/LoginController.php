@@ -154,6 +154,7 @@ class LoginController extends Controller
                 $contactProfile = $request->session()->get(DemandPublicationContinuation::PROFILE_SESSION_KEY);
                 $resumeSituation = $request->session()->get(DemandPublicationContinuation::SITUATION_SESSION_KEY);
                 $resumeSkills = $request->session()->get(DemandPublicationContinuation::SKILLS_SESSION_KEY, false);
+                $resumeDocument = $request->session()->get(\App\Models\ToolDocument::RESUME);
                 try {
                     $this->guard()->logout();
                     $request->session()->invalidate();
@@ -173,7 +174,9 @@ class LoginController extends Controller
                     DemandPublicationContinuation::SITUATION_SESSION_KEY,
                     DemandPublicationContinuation::SKILLS_SESSION_KEY,
                 ]);
-                if ($resumeProvider) {
+                if ($resumeDocument) {
+                    $request->session()->put(\App\Models\ToolDocument::RESUME, $resumeDocument);
+                } elseif ($resumeProvider) {
                     $request->session()->put(DemandPublicationContinuation::PROVIDER_SESSION_KEY, true);
                 } elseif ($resumeDemand) {
                     $request->session()->put(DemandPublicationContinuation::SESSION_KEY, true);

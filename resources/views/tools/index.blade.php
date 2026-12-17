@@ -7,12 +7,12 @@
                 <h1>Convertir <span>un fichier</span></h1>
                 <p>Choisissez un format de sortie pour votre document Word, votre PDF ou votre image. Vous pouvez aussi réunir plusieurs photos en un seul document.</p>
             @else
-                <h1>Vos outils <span>PDF, Word</span> et photo</h1>
-                <p>Modifiez un PDF scanné, retouchez une photo ou changez le format et la taille de vos fichiers.</p>
+                <h1>Devis, factures et <span>outils PDF</span></h1>
+                <p>Créez un devis ou une facture, convertissez un fichier Word, modifiez ou compressez un PDF ou une photo.</p>
             @endif
             <div class="benefits">
                 <svg aria-hidden="true" width="18" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z"/><path d="m8 12 3 3 5-6"/></svg>
-                Gratuit · Sans inscription · Sur votre appareil
+                {{ $converting ? 'Gratuit · Sans inscription · Sur votre appareil' : 'Premier devis et première facture gratuits, sans inscription' }}
             </div>
         </div>
         @include('tools.illustration')
@@ -29,9 +29,11 @@
         </div>
         <div @class(['catalog-grid', 'conversion-grid' => $converting])>
             @foreach($items as $key => $entry)
-                <a class="tool-card card" href="{{ route('tools.'.$key) }}" data-search="{{ $entry['title'].' '.$entry['description'] }}">
+                <a class="tool-card card {{ $entry['group'] === 'create' ? 'commercial-card' : '' }}" href="{{ route('tools.'.$key) }}" data-search="{{ $entry['title'].' '.$entry['description'] }}">
                     @include('tools.icon', ['icon' => $key, 'color' => $entry['color']])
-                    <div><h3>{{ $entry['name'] }}</h3><p>{{ $entry['short'] }}</p></div>
+                    <div><h3>{{ $entry['name'] }}</h3><p>{{ $entry['short'] }}</p>
+                        @if($entry['group'] === 'create')<small>Premier PDF offert · puis 4,99 €</small>@endif
+                    </div>
                     <svg class="tool-arrow" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
                 </a>
             @endforeach
@@ -64,7 +66,7 @@
             </div>
         </section>
         <section class="more-tools">
-            <div><h2>Outils professionnels</h2><a href="{{ route('quote-tool.landing') }}">Créer un devis en ligne →</a></div>
+            <div><h2>Outils professionnels</h2><a href="{{ route('quote-tool.landing') }}">Découvrir l’espace pro →</a></div>
             <div><h2>Travaux et services</h2><a href="{{ route('demand.create') }}">Déposer une demande de service →</a></div>
         </section>
     @endif

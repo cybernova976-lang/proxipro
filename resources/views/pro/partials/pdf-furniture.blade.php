@@ -6,7 +6,8 @@
     // La règle du filigrane « version gratuite » n'est pas ici : elle est dans
     // App\Services\CommercialDocumentAllowance::carriesFreeWatermark().
     $pkIsDraft = $pkDocument->status === 'draft';
-    $pkFreeWatermark = app(\App\Services\CommercialDocumentAllowance::class)->carriesFreeWatermark($pkOwner, $pkDocument);
+    $pkFreeWatermark = ! ($toolExport ?? false)
+        && app(\App\Services\CommercialDocumentAllowance::class)->carriesFreeWatermark($pkOwner, $pkDocument);
     // Le pied tient sur une ligne d'identité : la raison sociale complète est dans l'en-tête.
     $pkFooterIdentity = array_filter([
         \Illuminate\Support\Str::limit((string) ($pkSeller['company_name'] ?? $pkSeller['name'] ?? ''), 48) ?: null,
