@@ -1,13 +1,11 @@
 @extends('admin.layouts.app')
+@section('adminParent', 'admin.contact-messages')
 
 @section('title', 'Message de contact #' . $contactMessage->id)
 
 @section('content')
 <div class="row mb-4">
     <div class="col">
-        <a href="{{ route('admin.contact-messages') }}" class="btn btn-outline-secondary btn-sm mb-3">
-            <i class="fas fa-arrow-left me-1"></i>Retour aux messages
-        </a>
         <h2 class="h4 fw-bold"><i class="fas fa-envelope-open me-2"></i>Message #{{ $contactMessage->id }}</h2>
     </div>
 </div>

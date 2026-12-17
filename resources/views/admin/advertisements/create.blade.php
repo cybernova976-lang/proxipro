@@ -1,4 +1,5 @@
 @extends('admin.layouts.app')
+@section('adminParent', 'admin.advertisements')
 
 @section('title', 'Créer une Publicité')
 

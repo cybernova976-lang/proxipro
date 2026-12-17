@@ -1,14 +1,9 @@
 @extends('admin.layouts.app')
+@section('adminParent', 'admin.reports')
 @section('title', 'Détail du signalement #' . $report->id)
 
 @section('content')
 <div class="container-fluid">
-    <div class="mb-4">
-        <a href="{{ route('admin.reports') }}" class="btn btn-outline-secondary btn-sm">
-            <i class="fas fa-arrow-left me-1"></i> Retour aux signalements
-        </a>
-    </div>
-
     <div class="row">
         {{-- Left: Report details --}}
         <div class="col-lg-8">

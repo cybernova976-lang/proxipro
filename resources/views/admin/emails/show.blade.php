@@ -1,10 +1,11 @@
 @extends('admin.layouts.app')
+@section('adminParent', 'admin.emails.index')
 
 @section('title', 'Vérifier un e-mail')
 
 @section('content')
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-    <div><a href="{{ route('admin.emails.index') }}" class="text-decoration-none small"><i class="fas fa-arrow-left me-1"></i>Retour à la file</a><h1 class="h3 fw-bold mt-2 mb-1">Vérifier avant l'envoi</h1><p class="text-muted mb-0">Destinataire : <strong>{{ $managedEmail->recipient_name }}</strong> · {{ $managedEmail->recipient_email }}</p></div>
+    <div><h1 class="h3 fw-bold mb-1">Vérifier avant l'envoi</h1><p class="text-muted mb-0">Destinataire : <strong>{{ $managedEmail->recipient_name }}</strong> · {{ $managedEmail->recipient_email }}</p></div>
     <span class="badge {{ $managedEmail->status === 'pending' ? 'bg-warning text-dark' : ($managedEmail->status === 'sent' ? 'bg-success' : 'bg-secondary') }} fs-6">{{ $managedEmail->status }}</span>
 </div>
 

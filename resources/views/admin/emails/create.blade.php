@@ -1,8 +1,8 @@
 @extends('admin.layouts.app')
+@section('adminParent', 'admin.emails.index')
 @section('title', 'Studio e-mail')
 @section('content')
-<a href="{{ route('admin.emails.index') }}">← E-mails</a>
-<h1 class="h3 fw-bold mt-3">Studio e-mail Prokejem</h1>
+<h1 class="h3 fw-bold">Studio e-mail Prokejem</h1>
 <p class="text-muted">Composez votre message, placez vos photos et choisissez vos destinataires.</p>
 @php $isService = $emailType === \App\Support\ManagedEmailAudience::SERVICE; @endphp
 <section class="card border-0 shadow-sm mb-4" aria-labelledby="email-nature"><div class="card-body">
@@ -69,7 +69,7 @@
 <button class="btn btn-primary w-100" type="submit">Préparer les e-mails pour validation</button>
 <p class="small text-muted mt-2 mb-0">Rien ne part à cette étape. Chaque destinataire reçoit un message individuel après votre validation dans la file d’envoi, message par message ou pour tout le lot.</p>
 </div></section></div>
-<div class="col-xl-6"><section class="card border-0 shadow-sm" style="position:sticky;top:16px"><div class="card-header bg-white d-flex justify-content-between align-items-center"><strong>Aperçu instantané</strong><button type="button" class="btn btn-sm btn-outline-secondary" id="mobilePreview">Vue mobile</button></div><div style="background:#f3f6fb;padding:12px;overflow:auto"><iframe id="preview" title="Aperçu du message" sandbox="allow-same-origin" style="display:block;width:100%;height:800px;border:0;margin:auto;background:white"></iframe></div></section></div>
+<div class="col-xl-6"><section class="card border-0 shadow-sm" style="position:sticky;top:var(--admin-bar-offset)"><div class="card-header bg-white d-flex justify-content-between align-items-center"><strong>Aperçu instantané</strong><button type="button" class="btn btn-sm btn-outline-secondary" id="mobilePreview">Vue mobile</button></div><div style="background:#f3f6fb;padding:12px;overflow:auto"><iframe id="preview" title="Aperçu du message" sandbox="allow-same-origin" style="display:block;width:100%;height:800px;border:0;margin:auto;background:white"></iframe></div></section></div>
 </div></form>
 <script defer src="{{ asset('js/admin-email-recipients.js') }}?v={{ filemtime(public_path('js/admin-email-recipients.js')) }}"></script>
 <script>

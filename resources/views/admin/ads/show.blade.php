@@ -1,4 +1,5 @@
 @extends('admin.layouts.app')
+@section('adminParent', 'admin.ads')
 
 @section('title', 'Détail Annonce - ' . $ad->title)
 
@@ -13,11 +14,6 @@
             </ol>
         </nav>
         <h2 class="h4 fw-bold">Détail de l'annonce</h2>
-    </div>
-    <div class="col-auto">
-        <a href="{{ route('admin.ads') }}" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left me-2"></i>Retour
-        </a>
     </div>
 </div>
 

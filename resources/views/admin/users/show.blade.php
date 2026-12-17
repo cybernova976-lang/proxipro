@@ -1,4 +1,5 @@
 @extends('admin.layouts.app')
+@section('adminParent', 'admin.users')
 
 @section('title', 'Profil Utilisateur - ' . $user->name)
 

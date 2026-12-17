@@ -14,6 +14,8 @@
     <style>
         :root {
             --sidebar-width: 250px;
+            --admin-bar-offset: 76px;
+            scroll-padding-top: var(--admin-bar-offset);
         }
         
         body {
@@ -26,7 +28,6 @@
             position: fixed;
             background: linear-gradient(180deg, #2c3e50, #1a252f);
             color: white;
-            transition: all 0.3s;
             /* Le menu est plus haut que l'écran d'un ordinateur portable :
                sans défilement, ses derniers liens restaient inaccessibles. */
             overflow-y: auto;
@@ -89,11 +90,65 @@
             border-left: 4px solid #3498db;
         }
 
-        .admin-feed-link {
+        .admin-topbar {
+            position: sticky;
+            top: 0;
+            z-index: 1025;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            margin-bottom: 24px;
+            background: #fff;
+            border: 1px solid var(--pk-panel-border);
+            border-radius: 14px;
+            box-shadow: var(--pk-panel-shadow);
+        }
+
+        .admin-topbar .btn {
             display: inline-flex;
             align-items: center;
-            gap: 0.45rem;
+            justify-content: center;
+            gap: 7px;
+            min-width: 44px;
+            min-height: 44px;
+            border-radius: 10px;
+            font-size: .9rem;
+            font-weight: 600;
             white-space: nowrap;
+        }
+
+        .admin-topbar .admin-menu-toggle { display: none; }
+        .admin-topbar .admin-back { color: #164e98; background: #edf4ff; }
+        .admin-topbar .admin-back:hover { background: #dceaff; }
+        .admin-feed-link { color: #41556d; }
+        .admin-feed-link:hover { background: #f0f4f9; }
+        .admin-identity {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            margin-left: auto;
+            padding-right: 8px;
+            color: #42556b;
+        }
+        .admin-identity__name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .admin-logout { margin: 0; }
+        .admin-logout .btn { border-color: #efcdd2; color: #a12335; }
+        .admin-logout .btn:hover { color: #fff; background: #a12335; }
+        .admin-menu-account { display: none; }
+
+        @media (max-width: 1099px) {
+            .admin-identity .badge { display: none; }
+        }
+
+        @media (max-width: 479px), (min-width: 769px) and (max-width: 999px) {
+            .admin-feed-link-label { display: none; }
         }
         
         .stat-card {
@@ -147,21 +202,26 @@
 
             .sidebar-close-btn {
                 display: block !important;
+                flex: 0 0 44px;
+                height: 44px;
+                margin: -7px -12px 0 0;
             }
 
-            .main-content .navbar {
-                margin-bottom: 12px !important;
+            .admin-topbar {
+                padding: 6px;
+                gap: 6px;
+                margin-bottom: 12px;
             }
-
-            .main-content .navbar-text {
-                max-width: 48vw;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .admin-feed-link-label {
-                display: none;
+            .admin-topbar .btn { padding-inline: 9px; }
+            .admin-topbar .admin-menu-toggle { display: inline-flex; }
+            .admin-identity { display: none; }
+            .admin-logout { margin-left: auto; }
+            .admin-menu-account {
+                display: block;
+                padding: 12px 20px 0;
+                overflow-wrap: anywhere;
+                color: #deebfc;
+                font-size: .9rem;
             }
 
             .main-content .container-fluid {
@@ -188,6 +248,11 @@
                 max-width: calc(100vw - 20px);
                 margin: 10px auto;
             }
+        }
+
+        @media (max-width: 359px) {
+            .admin-topbar .btn { padding-inline: 6px; font-size: .85rem; }
+            .admin-logout i { display: none; }
         }
 
         .sidebar-close-btn {
@@ -235,10 +300,11 @@
                     <small class="text-muted">{{ config('app.name', 'Prokejem') }}</small>
                 </div>
             </div>
-            <button type="button" class="sidebar-close-btn d-md-none" id="sidebarClose" aria-label="Fermer le menu">
+            <button type="button" class="sidebar-close-btn" id="sidebarClose" aria-label="Fermer le menu">
                 <i class="fas fa-times"></i>
             </button>
         </div>
+        <div class="admin-menu-account"><i class="fas fa-user-shield me-2" aria-hidden="true"></i>{{ auth()->user()->name }}</div>
         
         <ul class="sidebar-menu mt-4">
             @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.dashboard'))
@@ -429,16 +495,8 @@
             @endif
             <li class="mt-4">
                 <a href="{{ route('feed') }}">
-                    <i class="fas fa-arrow-left me-2"></i> Retour au feed
+                    <i class="fas fa-house me-2"></i> Retour au feed
                 </a>
-            </li>
-            <li>
-                <a href="{{ route('logout') }}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
-                    <i class="fas fa-sign-out-alt me-2"></i> Déconnexion
-                </a>
-                <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
-                    @csrf
-                </form>
             </li>
         </ul>
     </div>
@@ -448,29 +506,40 @@
 
     <!-- Main Content -->
     <div class="main-content">
-        <nav class="navbar navbar-light bg-white shadow-sm rounded mb-4">
-            <div class="container-fluid">
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-outline-primary d-md-none" id="sidebarToggle"
-                            aria-controls="adminSidebar" aria-expanded="false" aria-label="Ouvrir le menu d’administration">
-                        <i class="fas fa-bars" aria-hidden="true"></i>
-                    </button>
-
-                    <a href="{{ route('feed') }}" class="btn btn-outline-secondary admin-feed-link"
-                       id="adminFeedReturn" aria-label="Retourner à la page d’accueil feed">
-                        <i class="fas fa-arrow-left" aria-hidden="true"></i>
-                        <span class="admin-feed-link-label">Retour au feed</span>
-                    </a>
-                </div>
-                
-                <div class="d-flex align-items-center">
-                    <span class="navbar-text me-3">
-                        <i class="fas fa-user-shield me-2"></i>
-                        {{ Auth::user()->name }}
-                    </span>
-                    <span class="badge bg-success">Administrateur</span>
-                </div>
+        @php
+            // Accès direct ou nouvel onglet sans historique dans cette rubrique.
+            $adminHome = \App\Support\AdminAccess::home(auth()->user()) ?? 'feed';
+            $adminParent = $__env->yieldContent('adminParent');
+            $adminBackUrl = match (true) {
+                (bool) $adminParent => route($adminParent),
+                request()->query() !== [] => request()->url(),
+                request()->routeIs($adminHome) => route('feed'),
+                default => route($adminHome),
+            };
+        @endphp
+        <nav class="admin-topbar" aria-label="Navigation de l’administration">
+            <button type="button" class="btn btn-outline-primary admin-menu-toggle" id="sidebarToggle"
+                    aria-controls="adminSidebar" aria-expanded="false" aria-label="Ouvrir le menu d’administration">
+                <i class="fas fa-bars" aria-hidden="true"></i>
+            </button>
+            <a id="adminBack" href="{{ $adminBackUrl }}" class="btn admin-back" title="Revenir à la page précédente">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Retour
+            </a>
+            <a href="{{ route('feed') }}" class="btn admin-feed-link"
+               id="adminFeedReturn" aria-label="Retourner à la page d’accueil feed" title="Accueil du site">
+                <i class="fas fa-house" aria-hidden="true"></i>
+                <span class="admin-feed-link-label">Accueil du site</span>
+            </a>
+            <div class="admin-identity">
+                <span class="admin-identity__name">{{ auth()->user()->name }}</span>
+                <span class="badge bg-success">Administrateur</span>
             </div>
+            <form class="admin-logout" data-session-logout method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="btn btn-outline-danger">
+                    <i class="fas fa-right-from-bracket" aria-hidden="true"></i> Déconnexion
+                </button>
+            </form>
         </nav>
 
         @if(session('success'))
@@ -514,6 +583,26 @@
             document.body.appendChild(modal);
         });
 
+        // L'historique de cet onglet conserve les filtres, la pagination et le défilement.
+        // En entrée directe, le lien HTML pointe déjà vers la rubrique parente.
+        document.getElementById('adminBack').addEventListener('click', function (event) {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+
+            const nav = window.navigation;
+            const previous = nav?.currentEntry
+                ? nav.entries()[nav.currentEntry.index - 1]?.url
+                : (history.length > 1 ? document.referrer : '');
+            const target = previous && new URL(previous);
+            event.preventDefault();
+            if (target && target.origin === location.origin && target.href !== location.href
+                && !/^\/(login|logout|register)(\/|$)/.test(target.pathname)) {
+                history.back();
+            } else {
+                // Ne pas remettre la fiche dans l’historique quand on rejoint sa liste.
+                location.replace(this.href);
+            }
+        });
+
         // Toggle sidebar sur mobile
         const sidebar = document.querySelector('.sidebar');
         const overlay = document.getElementById('sidebarOverlay');
@@ -533,6 +622,10 @@
             toggleBtn?.setAttribute('aria-expanded', 'false');
             document.body.style.overflow = '';
         }
+
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) closeSidebar();
+        });
 
         if (toggleBtn) {
             toggleBtn.addEventListener('click', function() {

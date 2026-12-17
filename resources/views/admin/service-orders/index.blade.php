@@ -8,11 +8,6 @@
         <h2 class="h4 fw-bold mb-1">Commandes payées en ligne</h2>
         <p class="text-muted mb-0">Contrôlez les litiges, les libérations de fonds et les remboursements Stripe.</p>
     </div>
-    <div class="col-auto">
-        <a href="{{ route('admin.dashboard') }}" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left me-1"></i>Retour admin
-        </a>
-    </div>
 </div>
 
 <div class="row g-3 mb-4">

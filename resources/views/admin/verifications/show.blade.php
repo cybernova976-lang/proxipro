@@ -1,4 +1,5 @@
 @extends('admin.layouts.app')
+@section('adminParent', 'admin.verifications')
 
 @section('title', 'Détail vérification - ' . ($verification->user->name ?? 'Utilisateur'))
 
@@ -22,10 +23,7 @@
 
 <div class="row mb-4">
     <div class="col">
-        <a href="{{ route('admin.verifications') }}" class="text-decoration-none text-muted mb-2 d-inline-block">
-            <i class="fas fa-arrow-left me-1"></i> Retour aux vérifications
-        </a>
-        <h2 class="h4 fw-bold mt-2">
+        <h2 class="h4 fw-bold">
             <i class="fas fa-shield-alt me-2 text-primary"></i>Demande de vérification #{{ $verification->id }}
         </h2>
     </div>
