@@ -11,7 +11,9 @@
     @if($recentDocuments->isEmpty())
         <p class="pk-dash-docs__empty">
             Aucun devis ni facture pour l’instant.
-            <a href="{{ route('pro.quotes.create') }}">Préparer un premier devis</a>
+            @unless($access['readonly'] ?? false)
+                <a href="{{ route('pro.quotes.create') }}">Préparer un premier devis</a>
+            @endunless
         </p>
     @else
         <div class="wb-filters" hidden>

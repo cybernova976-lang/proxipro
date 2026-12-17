@@ -3,7 +3,7 @@
     @if(session(\App\Models\ToolDocument::RESUME) === 'dashboard')
         Vous accéderez directement à votre tableau de bord pro pour créer et suivre vos documents.
     @else
-        Votre document est sauvegardé. Vous le retrouverez dans votre espace pro après connexion, avant tout paiement.
+        Votre document est sauvegardé. Vous le retrouverez dans votre espace pro après connexion. Essai de 7 jours sans carte pour les nouveaux utilisateurs du générateur.
     @endif
 </p>
 @elseif($contactAd = \App\Support\DemandPublicationContinuation::pendingAd(request()))

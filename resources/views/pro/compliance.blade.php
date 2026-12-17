@@ -42,7 +42,7 @@
     <div class="col-lg-7">
         <div class="pro-card">
             <div class="pro-card-title"><i class="fas fa-id-card text-primary" aria-hidden="true"></i> Identité professionnelle sur vos documents</div>
-            <p class="small text-muted mb-2" data-identity-not-a-lock>Recommandé, pas obligatoire pour créer vos documents : chaque membre crée {{ \App\Services\CommercialDocumentAllowance::FREE['quote'] }} devis et {{ \App\Services\CommercialDocumentAllowance::FREE['invoice'] }} factures offerts, que ces étapes soient faites ou non. Si vous exercez une activité professionnelle, indiquer votre SIRET sur vos devis et factures fait partie de vos obligations.</p>
+            <p class="small text-muted mb-2" data-identity-not-a-lock>Recommandé, pas obligatoire pour créer vos documents : chaque membre peut essayer les devis et factures pendant 7 jours sans carte. Si vous exercez une activité professionnelle, indiquer votre SIRET sur vos devis et factures fait partie de vos obligations.</p>
             <p class="small text-muted">{{ $completedChecks }} / {{ count($checks) }} étapes complétées</p>
             <div class="progress mb-3" role="progressbar" aria-label="Identité professionnelle sur vos documents" aria-valuenow="{{ $completedChecks }}" aria-valuemin="0" aria-valuemax="{{ count($checks) }}" style="height: 6px;">
                 <div class="progress-bar {{ $identityComplete ? 'bg-success' : '' }}" style="width: {{ $completedChecks / count($checks) * 100 }}%; background-color: #6366f1;"></div>

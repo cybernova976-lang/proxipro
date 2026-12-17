@@ -11,66 +11,43 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
-/**
- * Décision du fondateur du 24/11/2026 : tout membre, particulier ou professionnel,
- * crée 2 devis et 2 factures gratuits, sans justificatif ni immatriculation. Au-delà,
- * la création est refusée avec un lien vers l'abonnement Premium, qui lève la limite.
- * Les compteurs sont mesurés sur les documents réellement enregistrés.
- */
 class FreeCommercialDocumentsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_a_private_member_without_any_proof_creates_two_quotes_and_the_third_is_refused(): void
+    public function test_one_shared_trial_allows_more_than_two_documents_and_expires_at_seven_days(): void
     {
+        $this->freezeSecond();
         $member = $this->privateMember();
-
         $this->actingAs($member)->get(route('pro.quotes'))->assertOk()
-            ->assertSee('Il vous reste 2 devis gratuits sur 2.')
-            ->assertSee(route('pro.quotes.create'), false);
+            ->assertSee('7 jours gratuits sans carte')->assertSee(route('pro.quotes.create'), false);
         $this->get(route('pro.quotes.create'))->assertOk()
             ->assertSee('Aucun SIRET n’est renseigné : aucun numéro d’immatriculation n’y figurera.');
-
-        $this->post(route('pro.quotes.store'), $this->quotePayload())->assertRedirect(route('pro.quotes'));
-        $this->get(route('pro.quotes'))->assertSee('Il vous reste 1 devis gratuit sur 2.');
-        $this->post(route('pro.quotes.store'), $this->quotePayload())->assertRedirect(route('pro.quotes'));
-        $this->assertSame(2, ProQuote::where('user_id', $member->id)->count());
-
-        // Le troisième est refusé, à la page comme à l'enregistrement, sans rien créer.
-        // L'abonnement n'est pas ouvert (réglage par défaut) : aucun renvoi vers Premium.
-        $this->get(route('pro.quotes.create'))->assertRedirect(route('pro.quotes'))
-            ->assertSessionHas('warning', 'Vous avez utilisé vos 2 devis gratuits. L’abonnement n’est pas encore ouvert.');
-        $this->post(route('pro.quotes.store'), $this->quotePayload())->assertRedirect(route('pro.quotes'))
-            ->assertSessionHas('warning');
-        $this->post(route('pro.quotes.duplicate', ProQuote::first()))->assertRedirect(route('pro.quotes'));
-        $this->assertSame(2, ProQuote::where('user_id', $member->id)->count());
-
-        $html = $this->get(route('pro.quotes'))->assertOk()
-            ->assertSee('Vous avez utilisé vos 2 devis gratuits. L’abonnement n’est pas encore ouvert.')
-            ->assertDontSee('Premium lève la limite')
-            ->getContent();
-        $this->assertStringNotContainsString('data-doc-allowance-premium', $html);
-        $this->assertStringNotContainsString('href="'.route('pro.quotes.create').'"', $html);
-    }
-
-    public function test_a_private_member_creates_two_invoices_and_the_third_is_refused(): void
-    {
-        $member = $this->privateMember();
-
-        $this->actingAs($member)->get(route('pro.invoices'))->assertOk()->assertSee('Il vous reste 2 factures gratuites sur 2.');
-        $this->get(route('pro.invoices.create'))->assertOk();
-        $this->post(route('pro.invoices.store'), $this->invoicePayload())->assertRedirect(route('pro.invoices'));
-        $this->get(route('pro.invoices'))->assertSee('Il vous reste 1 facture gratuite sur 2.');
-        $this->post(route('pro.invoices.store'), $this->invoicePayload())->assertRedirect(route('pro.invoices'));
-
-        $this->get(route('pro.invoices.create'))->assertRedirect(route('pro.invoices'))
-            ->assertSessionHas('warning', 'Vous avez utilisé vos 2 factures gratuites. L’abonnement n’est pas encore ouvert.');
-        $this->post(route('pro.invoices.store'), $this->invoicePayload())->assertRedirect(route('pro.invoices'));
-        $this->assertSame(2, ProInvoice::where('user_id', $member->id)->count());
-
-        $this->get(route('pro.invoices'))->assertOk()
-            ->assertSee('Vous avez utilisé vos 2 factures gratuites. L’abonnement n’est pas encore ouvert.')
-            ->assertDontSee('data-doc-allowance-premium', false);
+        $this->assertDatabaseCount('document_trials', 0);
+        $start = now();
+        foreach (range(1, 3) as $i) {
+            $this->post(route('pro.quotes.store'), $this->quotePayload())->assertRedirect(route('pro.quotes'));
+            $this->post(route('pro.invoices.store'), $this->invoicePayload())->assertRedirect(route('pro.invoices'));
+        }
+        $this->assertDatabaseCount('document_trials', 1);
+        $this->travelTo($start->copy()->addDays(7)->subSecond());
+        $this->flushSession()->actingAs($member);
+        $this->get(route('pro.invoices'))->assertOk()->assertSee('Essai en cours');
+        $this->post(route('tool-documents.trial'))->assertRedirect();
+        $this->travel(1)->second();
+        foreach (['quotes', 'invoices'] as $type) {
+            $route = 'pro.'.$type;
+            $this->get(route($route))->assertOk()->assertSee('Lecture seule')->assertDontSee('data-doc-allowance-premium', false);
+            $this->get(route($route.'.create'))->assertRedirect(route('pro.dashboard'))->assertSessionHas('warning');
+            $this->post(route($route.'.store'), $this->quotePayload())->assertRedirect(route('pro.dashboard'));
+        }
+        $quote = ProQuote::first();
+        $this->post(route('pro.quotes.duplicate', $quote))->assertRedirect(route('pro.dashboard'));
+        $this->get(route('pro.quotes.show', $quote))->assertOk()->assertSee('Lecture seule');
+        $this->get(route('pro.quotes.download', $quote))->assertForbidden();
+        $this->assertDatabaseCount('pro_quotes', 3);
+        $this->assertDatabaseCount('pro_invoices', 3);
+        $this->assertDatabaseCount('transactions', 0);
     }
 
     public function test_free_documents_are_issued_and_downloaded_without_inventing_a_registration_number(): void
@@ -125,12 +102,7 @@ class FreeCommercialDocumentsTest extends TestCase
             ->assertSee(route('pro.quotes.create'), false)->assertDontSee('devis gratuits sont utilisés');
     }
 
-    /**
-     * Changement de règle : un prestataire conforme créait jusqu'ici sans limite. Il garde ce
-     * droit seulement s'il est abonné ; sinon la règle des 2 offerts s'applique, y compris à un
-     * brouillon préparé avant la règle au-delà de ses 2 premiers documents.
-     */
-    public function test_a_compliant_professional_without_subscription_follows_the_two_plus_two_rule(): void
+    public function test_a_professional_with_prior_drafts_can_issue_during_the_trial(): void
     {
         $pro = User::factory()->completeForVerification()->create([
             'account_type' => 'professionnel', 'user_type' => 'professionnel', 'business_type' => 'entreprise',
@@ -140,16 +112,16 @@ class FreeCommercialDocumentsTest extends TestCase
         $this->assertTrue($pro->canIssueCommercialDocuments());
         $drafts = collect(range(1, 3))->map(fn () => $this->draftQuote($pro));
 
-        $this->actingAs($pro)->get(route('pro.quotes.create'))->assertRedirect(route('pro.quotes'));
-
-        // Ses 2 premiers devis restent émissibles ; le 3e attend l'abonnement.
+        $this->actingAs($pro)->get(route('pro.quotes.create'))->assertOk();
         $this->put(route('pro.quotes.status', $drafts[0]), ['status' => 'sent'])->assertRedirect(route('pro.quotes'));
         $this->assertSame('sent', $drafts[0]->fresh()->status);
         $this->assertStringContainsString('12345678900012', view('pro.quote-pdf', ['user' => $pro, 'quote' => $drafts[0]->fresh()])->render());
 
-        // Abonnement fermé : retour à la liste, sans promesse de Premium.
-        $this->put(route('pro.quotes.status', $drafts[2]), ['status' => 'sent'])->assertRedirect(route('pro.quotes'))
-            ->assertSessionHas('warning', 'Ce devis dépasse vos 2 devis gratuits : il reste en brouillon. L’abonnement n’est pas encore ouvert.');
+        $this->travel(8)->days();
+        $this->flushSession()->actingAs($pro);
+        $this->put(route('pro.quotes.status', $drafts[2]), ['status' => 'sent'])->assertRedirect(route('pro.dashboard'))
+            ->assertSessionHas('warning');
+        $this->get(route('pro.quotes.download', $drafts[0]))->assertOk();
         $this->assertSame('draft', $drafts[2]->fresh()->status);
         $this->assertStringStartsWith('BROUILLON-DEV-', $drafts[2]->fresh()->quote_number);
     }
@@ -164,11 +136,14 @@ class FreeCommercialDocumentsTest extends TestCase
         ProInvoice::create($this->invoiceRow($member, ['kind' => ProInvoice::KIND_DEPOSIT]));
         ProInvoice::create($this->invoiceRow($member));
         $this->assertSame(2, $allowance->used($member, CommercialDocumentAllowance::INVOICE));
+        $this->assertTrue($allowance->canCreate($member, CommercialDocumentAllowance::INVOICE));
+        \App\Services\DocumentAccess::begin($member);
+        $this->travel(8)->days();
         $this->assertFalse($allowance->canCreate($member, CommercialDocumentAllowance::INVOICE));
 
-        // Une facture d'acompte au-delà des offertes est refusée, sans rien créer.
+        // Une facture d'acompte après l’essai est refusée, sans rien créer.
         $quote = $this->draftQuote($member, ['status' => 'accepted', 'deposit_percentage' => 30]);
-        $this->actingAs($member)->post(route('pro.quotes.deposit-invoice', $quote))->assertRedirect(route('pro.invoices'))
+        $this->actingAs($member)->post(route('pro.quotes.deposit-invoice', $quote))->assertRedirect(route('pro.dashboard'))
             ->assertSessionHas('warning');
         $this->assertSame(3, ProInvoice::count());
     }

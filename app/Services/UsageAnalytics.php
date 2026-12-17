@@ -59,7 +59,7 @@ class UsageAnalytics
         string $appMode = 'browser',
         ?CarbonInterface $date = null
     ): void {
-        if (! in_array($eventName, self::EVENTS, true)) {
+        if (! in_array($eventName, self::EVENTS, true) && ! ToolUsage::allowed($eventName)) {
             return;
         }
 

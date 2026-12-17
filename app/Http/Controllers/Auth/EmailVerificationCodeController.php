@@ -98,7 +98,7 @@ class EmailVerificationCodeController extends Controller
             $request->session()->regenerate();
             UserLoginHistory::record($user, 'password');
 
-            return redirect()->to(DemandPublicationContinuation::destination($request));
+            return redirect()->to(DemandPublicationContinuation::destination($request, true));
         }
 
         return redirect()->route('login')

@@ -30,7 +30,7 @@
     const reason = () => field('vat_regime').selectedOptions[0].dataset.reason;
     const labels = {
         vat_regime: 'Régime de TVA', legal_form: 'Forme juridique', legal_detail: 'Précision du statut', siret: 'SIRET à 14 chiffres',
-        capital: 'Capital social', seller_name: 'Nom de l’émetteur', seller_address: 'Adresse de l’émetteur',
+        register_city: 'Ville du RCS', capital: 'Capital social', seller_name: 'Nom de l’émetteur', seller_address: 'Adresse de l’émetteur',
         client_name: 'Nom du client', client_address: 'Adresse du client', tva_number: 'N° de TVA de l’émetteur',
         client_vat_number: 'N° de TVA du client', client_registration_number: 'Immatriculation du client',
         subject: 'Objet du document', vat_exemption_reason: 'Mention d’exonération',
@@ -45,7 +45,11 @@
         const standard = regime === 'standard';
         const vatClient = ['reverse','eu'].includes(regime);
         const businessId = field('client_registration_number');
-        show('capital', identity.dataset.companies.split(',').includes(value('legal_form')));
+        const company = identity.dataset.companies.split(',').includes(value('legal_form'));
+        show('capital', company);
+        field('register_city').required = company;
+        identity.querySelector('[data-rcs]').textContent = company ? 'obligatoire' : 'si immatriculé';
+        show('foreign_register', business, false);
         show('legal_detail', value('legal_form') === 'other');
         show('vat_debits', standard, false);
         field('tva_number').required = standard || regime === 'eu';
@@ -55,8 +59,25 @@
             label.hidden = !business && !vatClient;
             label.querySelector('input').disabled = label.hidden;
         });
-        businessId.setCustomValidity(business && /^\d+$/.test(businessId.value.replace(/\s+/g, ''))
-            && ![9,14].includes(businessId.value.replace(/\s+/g, '').length) ? 'Vérifiez le SIREN ou le SIRET du client.' : '');
+        const clientId = value('client_registration_number').replace(/\s+/g,'');
+        const foreign = field('foreign_register').checked;
+        businessId.setCustomValidity(business && !foreign && !/^\d{9}(?:\d{5})?$/.test(clientId)
+            ? 'SIREN à 9 chiffres ou SIRET à 14 chiffres pour le client français.' : '');
+        if (invoice) {
+            const preparation = document.querySelector('[data-electronic]');
+            if (preparation) {
+                const note = (key, message) => { preparation.querySelector('[data-check="' + key + '"]').textContent = message; };
+                note('client', !business ? 'Client particulier, aucun SIREN à fournir.' : foreign
+                    ? 'Client étranger, vérifiez son immatriculation locale.' : businessId.validity.valid
+                        ? 'SIREN du client · ' + clientId.slice(0, 9) : 'Renseignez le SIREN ou le SIRET du client.');
+                note('nature', 'Nature · ' + field('operation_type').selectedOptions[0].textContent.trim());
+                note('delivery', value('operation_type') === 'services' ? 'Aucune livraison de biens déclarée.'
+                    : value('delivery_address') ? 'Adresse de livraison renseignée.' : 'Livraison à l’adresse du client. Indiquez toute autre adresse.');
+                note('debits', standard && field('vat_debits').checked ? 'Option sur les débits mentionnée sur le PDF.'
+                    : 'Option sur les débits non sélectionnée.');
+                preparation.querySelector('[data-local-note]').hidden = !['mayotte', 'guyane'].includes(value('territory'));
+            }
+        }
         field('client_type').setCustomValidity(vatClient && !business ? 'Ce régime nécessite un client professionnel.' : '');
         field('operation_type').setCustomValidity(regime === 'eu' && value('operation_type') !== 'goods' ? 'Sélectionnez une vente de biens.' : '');
         field('territory').setCustomValidity((regime === 'local' && suggest() !== 0) || (standard && suggest() === 0)

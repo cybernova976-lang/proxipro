@@ -9,6 +9,12 @@
 @endphp
 <div class="ce-identity" data-commercial-identity data-invoice="{{ (int) $isInvoice }}"
     data-penalty="{{ $identity::penaltyFloor() }}" data-today="{{ today()->toDateString() }}" data-companies="{{ implode(',', $identity::COMPANIES) }}">
+    @if($proEditor && !$source && \App\Services\DocumentAccess::for(auth()->user())['state'] === 'available')
+        <p class="alert alert-info">En enregistrant ce document, vous démarrez vos 7 jours gratuits sans carte bancaire. Sans abonnement, vos documents passeront ensuite en lecture seule.</p>
+    @endif
+    @if($isInvoice && $proEditor)
+        @include('commercial.electronic-preparation')
+    @endif
     <div class="ce-title">
         <span>01</span> Votre entreprise
         @auth
@@ -35,18 +41,18 @@
         </label>
         <div class="ce-found ce-wide" data-found role="status" hidden></div>
         <label data-for="capital">Capital social (€)<input type="number" step="0.01" min="0.01" max="999999999999" name="capital" value="{{ $get('capital') }}"></label>
+        <label>Ville du RCS <small data-rcs>si immatriculé</small><input name="register_city" maxlength="100" value="{{ $get('register_city') }}" placeholder="Ville du greffe"></label>
         <label data-for="legal_detail">Forme à préciser<input name="legal_detail" maxlength="70" value="{{ $get('legal_detail') }}"></label>
         <label>Nom complet ou raison sociale
             <input name="seller_name" autocomplete="section-seller organization" value="{{ $get('seller_name') }}" maxlength="160" placeholder="Votre entreprise ou votre nom" required>
         </label>
-        <label>Adresse complète
+        <label>Adresse complète du siège ou de l’entreprise
             <input name="seller_address" autocomplete="section-seller street-address" value="{{ $get('seller_address') }}" maxlength="400" placeholder="Rue, code postal, ville et pays" required>
         </label>
     </div>
     <details>
-        <summary>RCS, coordonnées et adresses de facturation distinctes</summary>
+        <summary>Coordonnées et adresses de facturation distinctes</summary>
         <div class="ce-grid">
-            <label>Ville du RCS si immatriculé<input name="register_city" maxlength="100" value="{{ $get('register_city') }}"></label>
             <label>E-mail<input type="email" name="seller_email" autocomplete="section-seller email" maxlength="254" value="{{ $get('seller_email') }}"></label>
             <label>Téléphone<input type="tel" name="seller_phone" maxlength="30" value="{{ $get('seller_phone') }}"></label>
             <label>Votre adresse de facturation<input name="seller_billing_address" maxlength="400" value="{{ $get('seller_billing_address') }}" placeholder="Si différente"></label>
@@ -79,6 +85,7 @@
                 </select>
             </label>
         @endif
+        <label class="ce-check" data-for="foreign_register"><input type="checkbox" name="foreign_register" value="1" @checked($get('foreign_register'))> Registre étranger pour le client professionnel</label>
         <label class="ce-check" data-for="vat_debits"><input type="checkbox" name="vat_debits" value="1" @checked($get('vat_debits'))> Option pour le paiement de la taxe d’après les débits</label>
         <small class="ce-wide" data-tax-hint></small>
         @unless($isInvoice)

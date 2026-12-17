@@ -74,3 +74,11 @@ main:has(.ce-layout) { width:min(94%,1320px); max-width:1320px; }
 .ce-form [name],.ce-layout [name] { scroll-margin-block:90px; }
 .ce-title { flex-wrap:wrap; }
 .ce-reuse { margin-left:auto; background:#eeedff; padding:7px 10px; font-size:12px; color:#39349f; border:0; border-radius:9px; font-weight:650; }
+.ce-electronic { background:#edf8f7; border:1px solid #ccebe5; border-radius:14px; padding:13px 17px; color:#14504d; margin:0 0 18px; font-size:14px; line-height:1.55; }
+.ce-identity .ce-electronic { margin:0 0 18px; }
+.ce-electronic summary, .ce-identity .ce-electronic summary { color:#086259; font-size:15px; font-weight:700; cursor:pointer; }
+.ce-electronic p { margin:7px 0; color:inherit; }
+.ce-electronic ul { padding-left:20px; margin:10px 0 6px; }
+.ce-electronic a { color:#09564d; text-decoration:underline; }
+.ce-electronic div { margin-top:10px; padding-top:10px; border-top:1px solid #c4e7e1; }
+.ce-electronic [hidden] { display:none !important; }

@@ -8,6 +8,9 @@
     $pkDeductions = ($toolExport ?? false) ? null : app(\App\Services\InvoiceAdjustments::class)->deductionLines($invoice);
     $pkTitle = mb_strtoupper($invoice->documentLabel());
     $pkNature = ['services' => 'Prestations de services', 'goods' => 'Vente de biens', 'mixed' => 'Biens et services'][$invoice->operation_type] ?? 'Prestation';
+    $pkClientId = preg_replace('/\s+/', '', (string) $invoice->client_registration_number);
+    $pkFrenchClient = isset($seller['commercial']) && empty($seller['commercial']['foreign_register'])
+        && preg_match('/^\d{9}(?:\d{5})?$/D', $pkClientId);
     $pkClientContact = implode(' · ', array_filter([$invoice->client_email, $invoice->client_phone]));
     // Mentions courtes : à gauche des totaux, pour tenir sur une page. Longues :
     // en pleine largeur sous les totaux, où elles peuvent changer de page.
@@ -65,7 +68,11 @@
                     @if($invoice->client_address) {{ $invoice->client_address }}<br> @endif
                     @if($invoice->delivery_address && $invoice->delivery_address !== $invoice->client_address) Adresse de livraison : {{ $invoice->delivery_address }}<br> @endif
                     @if(!empty($seller['commercial']['client_billing_address'])) Facturation : {{ $seller['commercial']['client_billing_address'] }}<br> @endif
-                    @if($invoice->client_registration_number) Immatriculation : {{ $invoice->client_registration_number }}<br> @endif
+                    @if($pkFrenchClient)
+                        SIREN : {{ substr($pkClientId, 0, 9) }}@if(strlen($pkClientId) === 14) · SIRET : {{ $pkClientId }}@endif<br>
+                    @elseif($invoice->client_registration_number)
+                        Immatriculation : {{ $invoice->client_registration_number }}<br>
+                    @endif
                     @if($invoice->client_vat_number) TVA : {{ $invoice->client_vat_number }}<br> @endif
                     {{ $pkClientContact }}
                 </div>

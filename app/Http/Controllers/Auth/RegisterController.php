@@ -204,7 +204,7 @@ class RegisterController extends Controller
             return $response;
         }
 
-        return redirect(\App\Support\DemandPublicationContinuation::destination($request));
+        return redirect(\App\Support\DemandPublicationContinuation::destination($request, true));
     }
 
     /**

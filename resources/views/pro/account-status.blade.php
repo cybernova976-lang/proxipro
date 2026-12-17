@@ -68,7 +68,7 @@
     </fieldset>
 
     <div class="pk-status-submit">
-        <p class="small text-muted mb-0">Après l’enregistrement, vous pourrez compléter l’identité professionnelle de vos documents (profil vérifié, adresse, conditions PRO). C’est recommandé ; vos devis et factures offerts restent disponibles en attendant.</p>
+        <p class="small text-muted mb-0">Après l’enregistrement, vous pourrez compléter l’identité professionnelle de vos documents (profil vérifié, adresse, conditions PRO). C’est recommandé ; vous pouvez essayer les devis et factures pendant 7 jours sans carte.</p>
         <button type="submit" class="btn btn-pro-primary">Enregistrer mon statut</button>
     </div>
 </form>

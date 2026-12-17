@@ -1,28 +1,43 @@
+@php($access = \App\Services\DocumentAccess::for($user))
 <section class="workbench" aria-label="Activité commerciale">
     <header class="wb-heading">
         <div>
             <p class="wb-date">{{ Str::ucfirst(now()->locale('fr')->isoFormat('dddd D MMMM YYYY')) }}</p>
             <h1>Bonjour, {{ $user->company_name ?: $user->name }}</h1>
         </div>
+        @unless($access['readonly'])
         <div class="wb-actions">
             <a href="{{ route('pro.quotes.create') }}"><span aria-hidden="true">＋</span> Nouveau devis</a>
             <a href="{{ route('pro.invoices.create') }}"><span aria-hidden="true">＋</span> Nouvelle facture</a>
         </div>
+        @endunless
     </header>
+    @if(!$resume || $resume->is_draft || $resume->canDownload() || $access['state'] !== 'available')
+        @include('pro.partials.document-trial')
+    @endif
     @if($resume)
         <div class="wb-resume">
             @if($resume->is_draft)
                 <div>
                     <p class="wb-date">Prokejem Outils · Brouillon privé</p>
-                    <h2>Reprendre {{ $resume->kind === 'quote' ? 'mon devis' : 'ma facture' }}</h2>
+                    <h2>{{ $access['readonly'] ? 'Consulter' : 'Reprendre' }} {{ $resume->kind === 'quote' ? 'mon devis' : 'ma facture' }}</h2>
                     <p>{{ Str::limit($resume->payload['subject'] ?? $resume->payload['client_name'] ?? 'Continuez votre saisie', 80) }}</p>
-                    <small>Votre saisie est conservée pendant {{ \App\Models\ToolDocument::DAYS }} jours. Aucun numéro n’a été utilisé.</small>
+                    <small>Votre saisie est conservée dans votre compte. Aucun numéro n’a été utilisé.</small>
                 </div>
+                @if($access['readonly'])
+                    <div>
+                        <strong>{{ $resume->payload['client_name'] ?? '' }}</strong>
+                        @foreach($resume->payload['items'] ?? [] as $line)
+                            <p>{{ $line['description'] ?? '' }} · {{ $line['quantity'] ?? '' }} × {{ $line['unit_price'] ?? '' }} €</p>
+                        @endforeach
+                    </div>
+                @else
                 <a class="wb-go" href="{{ route('tool-documents.edit', $resume) }}">Continuer la création →</a>
+                @endif
             @else
                 @include('tools.document-preview', [
                     'document' => $resume, 'data' => $resume->payload, 'invoice' => $resume->kind === 'invoice',
-                    'tool' => 'create-'.$resume->kind, 'price' => \App\Support\Money::eur(\App\Models\ToolDocument::PRICE / 100),
+                    'tool' => 'create-'.$resume->kind,
                 ])
             @endif
         </div>

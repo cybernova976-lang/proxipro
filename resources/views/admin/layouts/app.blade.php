@@ -422,6 +422,13 @@
                 </a>
             </li>
             @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.tools'))
+            <li>
+                <a href="{{ route('admin.tools') }}" class="{{ request()->routeIs('admin.tools') ? 'active' : '' }}">
+                    <i class="fas fa-chart-column me-2"></i> Prokejem Outils
+                </a>
+            </li>
+            @endif
             @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.campaigns'))
             <li>
                 <a href="{{ route('admin.campaigns') }}" class="{{ request()->routeIs('admin.campaigns') ? 'active' : '' }}">

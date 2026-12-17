@@ -85,7 +85,6 @@ class OfferComparison
             [
                 'title' => 'Gagner du temps sur vos devis et vos factures',
                 'rows' => [
-                    // Quota réel : App\Services\CommercialDocumentAllowance (décision du 24/11/2026).
                     self::row('Devis et factures de l’espace Pro, devis accepté en ligne par votre client',
                         self::freeDocuments(), self::freeDocuments(), 'Sans limite'),
                     self::row('Modèles de devis et relance des devis sans réponse', self::NOT_INCLUDED, self::NOT_INCLUDED, self::INCLUDED),
@@ -127,7 +126,7 @@ class OfferComparison
             'Les options à la carte se règlent par offre ou par demande, sans abonnement.',
             'Une mise en avant ne donne pas de place fixe et ne garantit ni demande, ni mission, ni revenu.',
             'Le nombre d’annonces actives dépend du statut du compte : Premium ne rend pas les publications illimitées.',
-            'Sans abonnement, chaque membre, particulier ou professionnel, crée '.self::freeDocuments().', sans justificatif ; Premium lève la limite.',
+            'Devis et factures : '.self::freeDocuments().'. Un abonnement Premium permet de continuer à créer des documents.',
             self::oneTimeNote(),
         ]));
     }
@@ -145,12 +144,9 @@ class OfferComparison
                 .'. Mêmes avantages, aucun prélèvement ensuite : l’accès s’arrête seul à la fin de la période.';
     }
 
-    /** « 2 devis et 2 factures offerts », lu dans App\Services\CommercialDocumentAllowance. */
     private static function freeDocuments(): string
     {
-        $free = \App\Services\CommercialDocumentAllowance::FREE;
-
-        return $free['quote'].' devis et '.$free['invoice'].' factures offerts';
+        return '7 jours d’essai sans carte puis lecture seule';
     }
 
     private static function row(string $label, string $free, string $unit, string $premium): array

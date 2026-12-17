@@ -11,6 +11,8 @@ use App\Models\ServiceOrder;
 use App\Models\ServiceProposal;
 use App\Models\User;
 use App\Services\CommercialDashboard;
+use App\Services\DocumentAccess;
+use App\Services\ToolUsage;
 use App\Services\ProviderSubscriptionService;
 use App\Support\CommercialIdentity;
 use App\Support\ProDocumentNumber;
@@ -50,12 +52,7 @@ class ProDashboardController extends Controller
         return $user;
     }
 
-    /**
-     * Devis et factures : ouverts à tout membre connecté, particulier ou
-     * professionnel, sans profil prestataire ni justificatif (décision du
-     * fondateur du 24/11/2026). Le quota offert est appliqué à la création et à
-     * l'émission (App\Services\CommercialDocumentAllowance).
-     */
+    /** L’essai des documents est accessible à tout membre. */
     private function documentMember(): User
     {
         return Auth::user();
@@ -66,7 +63,7 @@ class ProDashboardController extends Controller
         return app(\App\Services\CommercialDocumentAllowance::class);
     }
 
-    /** Refuse proprement la création au-delà des documents offerts, sans rien enregistrer. */
+    /** Vérifie l’accès aux documents avant la création. */
     private function ensureCanCreateDocument(User $user, string $type): void
     {
         if (! $this->allowance()->canCreate($user, $type)) {
@@ -77,11 +74,6 @@ class ProDashboardController extends Controller
         }
     }
 
-    /**
-     * Seul un document compris dans les offerts (ou un abonné Premium) reçoit un
-     * numéro définitif. Le SIRET n'est plus exigé : le document reprend ce que le
-     * membre a renseigné, sans rien inventer.
-     */
     private function ensureCanIssueCommercialDocuments($user, ProQuote|ProInvoice $document): void
     {
         if (! $this->allowance()->canIssue($user, $document)) {
@@ -155,6 +147,7 @@ class ProDashboardController extends Controller
             if ($quote->status === 'draft' && $quote->issued_at === null) {
                 $this->ensureCanIssueCommercialDocuments($user, $quote);
                 CommercialIdentity::beforeIssue($quote);
+                DocumentAccess::begin($user);
                 $quote->update([
                     'quote_number' => ProDocumentNumber::next($user->id, 'quote', (int) ($quote->seller_snapshot['commercial']['previous_number'] ?? 0)),
                     'seller_snapshot' => $quote->seller_snapshot ?: $user->commercialIdentitySnapshot(),
@@ -176,6 +169,7 @@ class ProDashboardController extends Controller
             if ($invoice->status === 'draft' && $invoice->finalized_at === null) {
                 $this->ensureCanIssueCommercialDocuments($user, $invoice);
                 CommercialIdentity::beforeIssue($invoice);
+                DocumentAccess::begin($user);
                 $invoice->update([
                     'invoice_number' => ProDocumentNumber::next($user->id, 'invoice', (int) ($invoice->seller_snapshot['commercial']['previous_number'] ?? 0)),
                     'seller_snapshot' => $invoice->seller_snapshot ?: $user->commercialIdentitySnapshot(),
@@ -673,6 +667,7 @@ class ProDashboardController extends Controller
         $tax = $totals['tax_amount'];
         $total = $totals['total'];
 
+        DocumentAccess::begin($user);
         $client = $this->resolveProClient($user, $validated);
 
         ProQuote::create([
@@ -711,6 +706,10 @@ class ProDashboardController extends Controller
     {
         $user = $this->documentMember();
         $quote = $user->proQuotes()->with('client')->findOrFail($id);
+
+        if (DocumentAccess::for($user)['readonly']) {
+            return view('pro.partials.readonly-document', compact('user', 'quote'));
+        }
 
         return view('pro.quote-show', compact('user', 'quote'));
     }
@@ -846,9 +845,9 @@ class ProDashboardController extends Controller
     {
         $user = $this->documentMember();
         $source = $user->proQuotes()->findOrFail($id);
-        // Une copie est un nouveau devis : elle compte dans les devis offerts.
         $this->ensureCanCreateDocument($user, \App\Services\CommercialDocumentAllowance::QUOTE);
 
+        DocumentAccess::begin($user);
         $copy = $source->replicate([
             'quote_number', 'status', 'issued_at', 'sent_at', 'accepted_at', 'refused_at', 'tool_document_id',
             'sent_to_email', 'reminder_enabled', 'reminder_sent_at', 'public_token', 'response_name', 'response_channel',
@@ -888,6 +887,7 @@ class ProDashboardController extends Controller
     {
         $user = $this->documentMember();
         $quote = $user->proQuotes()->with('client')->findOrFail($id);
+        abort_if($quote->status === 'draft' && DocumentAccess::for($user)['readonly'], 403);
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pro.quote-pdf', compact('user', 'quote'));
         $pdf->setPaper('a4');
@@ -1112,6 +1112,7 @@ class ProDashboardController extends Controller
 
         $this->requireVatExemptionReason($totals['items'], $taxRate, $validated['vat_exemption_reason'] ?? null);
 
+        DocumentAccess::begin($user);
         $client = $this->resolveProClient($user, $validated);
 
         ProInvoice::create([
@@ -1157,6 +1158,10 @@ class ProDashboardController extends Controller
         $user = $this->documentMember();
         $invoice = $user->proInvoices()->with('client', 'quote')->findOrFail($id);
 
+        if (DocumentAccess::for($user)['readonly']) {
+            return view('pro.partials.readonly-document', compact('user', 'invoice'));
+        }
+
         return view('pro.invoice-show', compact('user', 'invoice'));
     }
 
@@ -1164,6 +1169,7 @@ class ProDashboardController extends Controller
     {
         $user = $this->documentMember();
         $invoice = $user->proInvoices()->with('client', 'quote')->findOrFail($id);
+        abort_if($invoice->status === 'draft' && DocumentAccess::for($user)['readonly'], 403);
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pro.invoice-pdf', compact('user', 'invoice'));
         $pdf->setPaper('a4');
@@ -1584,6 +1590,8 @@ class ProDashboardController extends Controller
         $oneTimeOffers = $oneTime['offers'];
         $oneTimeExtendsFrom = $oneTime['extends_from'];
 
+        ToolUsage::subscription(request(), 'plans');
+
         return view('pro.subscription', compact('user', 'subscription', 'subscriptions', 'proSubscriptionsEnabled', 'oneTimeOffers', 'oneTimeExtendsFrom'));
     }
 
@@ -1907,6 +1915,7 @@ class ProDashboardController extends Controller
                 'pro_subscription'
             );
 
+            ToolUsage::subscription($request, 'checkout');
             // For standard form submissions (e.g. subscription page), redirect directly to Stripe
             if (! $request->expectsJson() && ! $request->ajax()) {
                 return redirect()->away($session->url);
@@ -1919,6 +1928,7 @@ class ProDashboardController extends Controller
             ]);
 
         } catch (\Throwable $e) {
+            ToolUsage::subscription($request, 'checkout_error');
             \Log::error('Stripe Checkout creation error (pro onboarding): '.$e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
                 'user_id' => $user->id,
@@ -2055,6 +2065,7 @@ class ProDashboardController extends Controller
      */
     public function onboardingPaymentCancel()
     {
+        ToolUsage::subscription(request(), 'cancel');
         $user = Auth::user();
 
         // L'onboarding renvoie un membre qui n'est pas prestataire vers l'accueil, et un

@@ -6,10 +6,11 @@ use App\Models\ProInvoice;
 use App\Models\ProQuote;
 use App\Models\ToolDocument;
 use App\Models\User;
+use App\Services\DocumentAccess;
 use App\Services\ToolDocumentCheckout;
+use App\Services\ToolUsage;
 use App\Support\CommercialIdentity;
 use App\Support\DocumentTotals;
-use App\Support\Money;
 use App\Support\SeoStructuredData;
 use App\Support\ToolCatalog;
 use App\Support\ToolDocumentInput;
@@ -28,7 +29,8 @@ class ToolDocumentController extends Controller
         $meta = ToolCatalog::PAGES[$tool];
         $response = response()->view('tools.commercial-'.$view, $context + [
             'tool' => $tool, 'meta' => $meta, 'kind' => $kind, 'invoice' => $kind === 'invoice',
-            'price' => Money::eur(ToolDocument::PRICE / 100), 'privateDocument' => $private,
+            'access' => auth()->check() ? DocumentAccess::for(auth()->user()) : null,
+            'privateDocument' => $private,
             'pkStructuredData' => $private ? [] : SeoStructuredData::forTool($tool, $meta, []),
         ], $status);
 
@@ -36,7 +38,7 @@ class ToolDocumentController extends Controller
         $response->headers->set('Referrer-Policy', 'no-referrer');
         $response->headers->set('Content-Security-Policy', implode('; ', [
             "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data:", "object-src 'none'", "form-action 'self' https://checkout.stripe.com",
+            "img-src 'self' data:", "object-src 'none'", "form-action 'self'",
             "base-uri 'none'", "frame-ancestors 'none'",
         ]));
         if ($private) {
@@ -58,7 +60,7 @@ class ToolDocumentController extends Controller
                 $office = collect($company['matching_etablissements'] ?? [])->push($company['siege'] ?? [])
                     ->first(fn ($item) => ($item['siret'] ?? null) === $siret);
                 if ($office && ($office['etat_administratif'] ?? null) === 'A') {
-                    $result = ['name' => $company['nom_complet'] ?? '', 'address' => $office['adresse'] ?? ''];
+                    $result = ['name' => $company['nom_complet'] ?? '', 'address' => $company['siege']['adresse'] ?? $office['adresse'] ?? ''];
                 }
             }
         } catch (\Illuminate\Http\Client\ConnectionException) {
@@ -73,7 +75,7 @@ class ToolDocumentController extends Controller
         $kind = $tool === 'create-invoice' ? 'invoice' : 'quote';
         $user = $request->user();
         $browser = ToolDocument::browser($request);
-        $free = ToolDocument::firstAvailable($kind, $browser, $user?->id);
+        $free = $user || ToolDocument::firstAvailable($kind, $browser, null);
         $history = ToolDocument::where('user_id', $user?->id)->where('kind', $kind)->latest('id');
         $recent = $user ? (clone $history)->simplePaginate(8, ['*'], 'historique') : null;
         $today = today();
@@ -102,6 +104,8 @@ class ToolDocumentController extends Controller
             ['description', 'quantity', 'unit_price', 'discount_percent', 'tax_rate']), array_slice($rows, 0, 50))) ?: [[]];
         $document = ToolDocument::draft($kind, $browser, $request->user()?->id, $data);
 
+        ToolUsage::document($request, $kind, 'draft');
+
         return $this->continue($request, $document, $action);
     }
 
@@ -111,8 +115,10 @@ class ToolDocumentController extends Controller
         $userId = $request->user()?->id;
         $input = $request->post();
         $input['date'] = today()->toDateString();
+        ToolUsage::document($request, $kind, 'submit');
         $validator = ToolDocumentInput::validator($input, $kind === 'invoice');
         if ($validator->fails()) {
+            ToolUsage::document($request, $kind, 'invalid');
             // Do not flash a whole document into a cookie-backed session.
             $data = array_filter($input, 'is_scalar');
             $rows = is_array($input['items'] ?? null) ? $input['items'] : [];
@@ -121,12 +127,19 @@ class ToolDocumentController extends Controller
 
             return $this->page('form', $kind, [
                 'data' => $data, 'problems' => $validator->errors(),
-                'free' => ToolDocument::firstAvailable($kind, $browser, $userId),
+                'free' => $userId || ToolDocument::firstAvailable($kind, $browser, null),
             ], true, 422);
         }
 
+        if ($request->user()) {
+            DocumentAccess::begin($request->user(), 'create-'.$kind);
+        }
         $document = ToolDocument::prepare($kind, $browser, $userId, ToolDocumentInput::snapshot($validator->validated()),
             is_string($input['draft_id'] ?? null) ? $input['draft_id'] : null);
+
+        if ($document->wasRecentlyCreated || $document->wasChanged(['is_draft', 'is_free'])) {
+            ToolUsage::document($request, $kind, $document->is_free ? 'free' : 'preview');
+        }
 
         return redirect()->route('tool-documents.show', $document, 303);
     }
@@ -136,6 +149,10 @@ class ToolDocumentController extends Controller
         abort_unless($document->belongsToVisitor($request), 404);
 
         if ($document->is_draft) {
+            if ($document->user_id && DocumentAccess::for($request->user())['readonly']) {
+                return redirect()->to($document->dashboardUrl());
+            }
+
             return redirect()->route('tool-documents.edit', $document);
         }
 
@@ -147,9 +164,10 @@ class ToolDocumentController extends Controller
         abort_unless($document->belongsToVisitor($request), 404);
         abort_if($document->canDownload(), 403);
 
+        ToolUsage::document($request, $document->kind, 'edit');
         $data = $document->payload + CommercialIdentity::defaults($request->user());
         $data['date'] = today()->toDateString();
-        $free = $document->is_draft && ToolDocument::firstAvailable($document->kind, ToolDocument::browser($request), $request->user()?->id);
+        $free = (bool) $request->user();
 
         if ($document->is_draft) {
             $data['draft_id'] = $document->id;
@@ -165,37 +183,41 @@ class ToolDocumentController extends Controller
             return redirect()->to(ToolDocument::resume($request, $document->id));
         }
 
+        ToolUsage::beginAuth($request, 'create-'.$document->kind, $action);
         $request->session()->forget(ToolDocument::SIGNUP);
         $request->session()->put(ToolDocument::RESUME, $document->id);
 
         return redirect()->route($action);
     }
 
-    public function pay(Request $request, ToolDocument $document, ToolDocumentCheckout $checkout): Response
+    public function trial(Request $request): Response
     {
-        abort_unless($document->belongsToVisitor($request), 404);
-        abort_if($document->is_draft, 403);
-        if (! $document->user_id) {
-            $destination = ToolDocument::resume($request, $document->id);
-            abort_unless($destination, 404);
-            if ($destination !== $document->dashboardUrl()) {
-                return redirect()->to($destination);
+        $data = $request->validate(['document' => 'nullable|uuid']);
+        $document = isset($data['document'])
+            ? ToolDocument::where('user_id', $request->user()->id)->findOrFail($data['document']) : null;
+        $started = DocumentAccess::begin($request->user(), $document ? 'create-'.$document->kind : 'landing');
+
+        return redirect()->to($document?->dashboardUrl() ?? route('pro.dashboard'))
+            ->with('success', $started ? 'Votre essai de 7 jours est activé. Aucun prélèvement automatique.' : 'Votre accès est déjà actif.');
+    }
+
+    public function activate(Request $request, ToolDocument $document): Response
+    {
+        abort_unless($document->user_id && $document->belongsToVisitor($request) && ! $document->is_draft, 404);
+        if (! $document->canDownload()) {
+            $data = $document->payload;
+            if (($data['date'] ?? '') !== today()->toDateString()
+                || ToolDocumentInput::validator($data, $document->kind === 'invoice')->fails()) {
+                return redirect()->route('tool-documents.edit', $document)->with('warning', 'Vérifiez les dates et les mentions avant l’émission.');
+            }
+            DocumentAccess::begin($request->user(), 'create-'.$document->kind);
+            $document = ToolDocument::prepare($document->kind, $document->browser_hash, $request->user()->id, $data);
+            if ($document->wasChanged('is_free')) {
+                ToolUsage::document($request, $document->kind, 'free');
             }
         }
-        if (! $document->canDownload() && isset($document->payload['automatic_number'])
-            && ($document->payload['date'] ?? '') !== today()->toDateString()) {
-            return redirect()->route('tool-documents.edit', $document)->with('warning', 'Vérifiez les dates avant le paiement.');
-        }
-        try {
-            $url = $checkout->start($document, $request->user()->id);
 
-            return $url ? redirect()->away($url, 303) : redirect()->route('tool-documents.show', $document);
-        } catch (Throwable $e) {
-            report($e);
-
-            return redirect()->route('tool-documents.show', $document)
-                ->with('error', 'Impossible d’ouvrir le paiement pour le moment. Votre document est conservé. Réessayez dans quelques instants.');
-        }
+        return redirect()->to($document->dashboardUrl());
     }
 
     public function success(Request $request, ToolDocument $document, ToolDocumentCheckout $checkout): Response
@@ -237,6 +259,10 @@ class ToolDocumentController extends Controller
 
             return $record;
         }, 3);
+
+        if ($record->wasRecentlyCreated) {
+            ToolUsage::document($request, $document->kind, 'tracked');
+        }
 
         return redirect()->route($document->kind === 'invoice' ? 'pro.invoices.show' : 'pro.quotes.show', $record);
     }
@@ -280,6 +306,7 @@ class ToolDocumentController extends Controller
             $document->kind => $record, 'user' => new User(), 'toolExport' => true, 'statusLabel' => 'À régler',
         ])->setPaper('a4');
         $response = $pdf->download(($invoice ? 'facture-' : 'devis-').str($data['number'])->slug().'.pdf');
+        ToolUsage::document($request, $document->kind, 'download');
         $response->headers->set('Cache-Control', 'private, no-store');
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
 

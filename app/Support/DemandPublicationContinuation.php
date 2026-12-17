@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Ad;
 use App\Models\ToolDocument;
 use App\Models\User;
+use App\Services\ToolUsage;
 use Illuminate\Http\Request;
 
 class DemandPublicationContinuation
@@ -30,6 +31,10 @@ class DemandPublicationContinuation
             $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::PROFILE_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
 
+        $page = $request->query('continue') === 'documents' ? 'landing' : $request->query('from_tool');
+        if (! $request->user() && is_string($page)) {
+            ToolUsage::beginAuth($request, $page, $request->route()->getName());
+        }
         if ($request->query('continue') === 'documents') {
             $request->session()->put(ToolDocument::RESUME, 'dashboard');
         } elseif ($request->query('continue') === 'demand') {
@@ -90,7 +95,7 @@ class DemandPublicationContinuation
         return app(ServiceSituationCatalog::class)->find($key) !== null ? $key : null;
     }
 
-    public static function destination(Request $request): string
+    public static function destination(Request $request, bool $signup = false): string
     {
         $resumeProvider = $request->session()->pull(self::PROVIDER_SESSION_KEY, false);
         $resumeDemand = $request->session()->pull(self::SESSION_KEY, false);
@@ -102,11 +107,11 @@ class DemandPublicationContinuation
         // Destinations fixes : les paramètres ne peuvent pas fournir une URL de retour.
         $documentId = $request->session()->pull(ToolDocument::RESUME);
         $request->session()->forget(ToolDocument::SIGNUP);
-        if ($documentId === 'dashboard') {
-            return route('pro.dashboard');
-        }
-        if (is_string($documentId) && \Illuminate\Support\Str::isUuid($documentId)) {
-            return ToolDocument::resume($request, $documentId) ?? route('pro.dashboard');
+        $document = is_string($documentId) && \Illuminate\Support\Str::isUuid($documentId);
+        $destination = $document ? ToolDocument::resume($request, $documentId) : null;
+        ToolUsage::finishAuth($request, $signup, $destination !== null);
+        if ($documentId === 'dashboard' || $document) {
+            return $destination ?? route('pro.dashboard');
         }
 
         if ($resumeProvider) {

@@ -1,0 +1,58 @@
+/* Preserve the report layout even when the external Bootstrap sheet is unavailable. */
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+*,*::before,*::after{box-sizing:border-box}
+.ot-report{--ink:#17254a;--sub:#576585;--line:#dfe6f3;--accent:#4d42cd;--mint:#008674;max-width:1450px;margin:0 auto;color:var(--ink);font:inherit;font-size:14px;line-height:1.55;font-variant-numeric:tabular-nums}
+.ot-report h1,.ot-report h2,.ot-report p{margin:0;color:inherit;line-height:1.4}
+.ot-report h1{font-size:clamp(24px,3vw,34px);font-weight:770;letter-spacing:-.03em}
+.ot-report h2{font-size:18px;font-weight:720;letter-spacing:-.01em}
+.ot-report p,.ot-report small,.ot-heading span{color:var(--sub)}
+.ot-report p{margin:6px 0 15px}
+.ot-kicker{color:var(--accent);font-weight:780;font-size:12px;letter-spacing:.08em}
+.ot-report a{text-decoration:none;color:var(--accent)}
+.ot-heading,.ot-filters,.ot-filters form,.ot-filters nav,.ot-line,.ot-device>div,.ot-axis{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ot-heading,.ot-filters{flex-wrap:wrap;margin-bottom:22px}
+.ot-filters form,.ot-filters nav{gap:4px;max-width:100%}
+.ot-filters nav{padding:4px;background:#e9edfa;border-radius:12px;flex-wrap:wrap}
+.ot-filters nav a{padding:8px 12px;color:var(--sub);font-weight:650}
+.ot-filters nav a[aria-current]{background:white;box-shadow:0 2px 6px #26366514;color:var(--accent);border-radius:8px}
+.ot-report .ot-export,.ot-filters button,.ot-filters select{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:white;color:var(--ink);font:inherit;cursor:pointer;min-width:0}
+.ot-report .ot-export,.ot-filters button{background:var(--accent);color:white;border-color:var(--accent);font-weight:650}
+.ot-report .ot-export:hover,.ot-filters button:hover{background:#3325bb}
+.ot-cards,.ot-overview,.ot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px}
+.ot-cards>div,.ot-report section{border:1px solid var(--line);border-radius:16px;background:#fff;padding:22px;box-shadow:0 3px 12px #25377e06;min-width:0}
+.ot-cards span{font-weight:650}
+.ot-cards strong{display:block;font-size:clamp(21px,2.1vw,30px);letter-spacing:-.03em;line-height:1.3;margin:10px 0 4px;overflow-wrap:anywhere}
+.ot-cards small{display:block;font-size:13px}
+.ot-cards>div:first-child{background:linear-gradient(130deg,#4136b7,#6254ec);color:white;border:0}
+.ot-cards>div:first-child small{color:#ebecff}
+.ot-cards>div:last-child strong{color:var(--mint)}
+.ot-overview{grid-template-columns:2fr 1fr}
+.ot-overview i{display:inline-block;width:10px;height:10px;border-radius:4px;background:#aba5ff;margin-right:6px}
+.ot-overview i+i{margin-left:15px;background:var(--mint)}
+.ot-chart{display:flex;gap:2px;height:155px;position:relative;background:repeating-linear-gradient(to top,#e8edfb 0 1px,transparent 1px 25%);border-bottom:1px solid var(--line)}
+.ot-day{flex:1;display:flex;align-items:flex-end;justify-content:center;min-width:0}
+.ot-day:before,.ot-day:after{content:'';display:block;width:45%;max-width:28px;height:var(--v);background:#aba5ff;border-radius:4px 4px 0 0}
+.ot-day:after{height:var(--n);background:var(--mint)}
+.ot-day span{position:absolute;top:-2px;left:8px;display:none;background:var(--ink);border-radius:7px;box-shadow:0 2px 8px #10162e15;color:#fff;padding:6px 10px;font-size:12px;pointer-events:none}
+.ot-day:hover span,.ot-day:focus span{display:block}
+.ot-day:hover,.ot-day:focus-visible{background:#3446840c}
+.ot-axis{font-size:12px;color:var(--sub);margin-top:5px}
+.ot-device{margin-top:22px}
+.ot-device progress{width:100%;height:10px;accent-color:var(--accent);border:0}
+.ot-device progress::-webkit-progress-bar{background:#ebeff8;border-radius:20px}
+.ot-device progress::-webkit-progress-value{background:var(--mint);border-radius:20px}
+.ot-empty{display:grid;place-items:center;min-height:145px;background:#f7f9ff;border-radius:12px;color:var(--sub);padding:18px;text-align:center}
+.ot-scroll{overflow:auto}
+.ot-pages table{width:100%;white-space:nowrap;border-collapse:collapse;font:inherit}
+.ot-pages th,.ot-pages td{padding:12px;border-bottom:1px solid #ecf0f7;text-align:right}
+.ot-pages th:first-child,.ot-pages td:first-child{text-align:left;font-weight:650}
+.ot-pages th{color:var(--sub);background:#f6f8fe;font-size:13px}
+.ot-pages tr:hover,.ot-active{background:#f1f3ff}
+.ot-report h2.ot-subtitle{margin:28px 0 14px;font-size:21px}
+.ot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ot-line{border-bottom:1px solid #ecf0f7;padding:10px 0}
+.ot-line:last-child{border:0;padding-bottom:0}
+.ot-note{background:#eef1fa;border-radius:14px;padding:18px;font-size:13px}
+.ot-note p:last-child{margin-bottom:0}
+@media(max-width:1180px){.ot-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:780px){.ot-overview,.ot-grid{grid-template-columns:minmax(0,1fr)}.ot-cards,.ot-overview,.ot-grid{gap:10px}.ot-report section,.ot-cards>div{padding:14px}.ot-filters nav{display:grid;grid-template-columns:1.55fr .85fr 1fr 1fr;gap:2px}.ot-filters nav a{font-size:12px;text-align:center;padding:8px 0}.ot-filters form,.ot-filters nav{width:100%}.ot-filters select{flex:1}.ot-cards small{font-size:12px}}

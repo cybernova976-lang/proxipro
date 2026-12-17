@@ -79,6 +79,10 @@ Route::get('/services/{category}/{trade}/{city}', [\App\Http\Controllers\Service
     ->where(['category' => '[a-z0-9-]+', 'trade' => '[a-z0-9-]+', 'city' => '[a-z0-9-]+'])
     ->name('services.city');
 
+Route::post('/usage/outils', \App\Http\Controllers\ToolUsageController::class)
+    ->middleware([\App\Http\Middleware\BackgroundSignal::class, 'throttle:120,1,tool-usage:'])
+    ->name('tool-usage.store');
+
 Route::post('/usage/events', UsageAnalyticsController::class)
     ->middleware([\App\Http\Middleware\BackgroundSignal::class, 'throttle:120,1,usage.store:'])
     ->name('usage.store');
@@ -432,7 +436,7 @@ foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
         : [ToolController::class, 'show'];
     Route::get($page['path'], $controller)->defaults('tool', $key)->name('tools.'.$key);
 }
-Route::prefix('outils/documents')->name('tool-documents.')
+Route::prefix('outils/documents')->name('tool-documents.')->middleware(\App\Http\Middleware\DocumentWriteAccess::class)
     ->controller(\App\Http\Controllers\ToolDocumentController::class)->group(function () {
         Route::get('/entreprise/{siret}', 'company')->where('siret', '[0-9]{14}')
             ->middleware('throttle:10,1,document.siret:')->name('company');
@@ -447,8 +451,9 @@ Route::prefix('outils/documents')->name('tool-documents.')
             ->whereIn('action', ['login', 'register'])->name('continue');
         Route::get('/{document}/pdf', 'download')->whereUuid('document')
             ->middleware('throttle:15,1,document.pdf:')->name('download');
-        Route::post('/{document}/payer', 'pay')->whereUuid('document')
-            ->middleware(['auth', 'throttle:6,1,document.pay:'])->name('pay');
+        Route::post('/essai', 'trial')->middleware(['auth','throttle:10,1,document.trial:'])->name('trial');
+        Route::post('/{document}/emettre', 'activate')->whereUuid('document')
+            ->middleware(['auth','throttle:15,1,document.issue:'])->name('activate');
         Route::get('/{document}/retour', 'success')->whereUuid('document')
             ->middleware('throttle:12,1,document.return:')->name('success');
     });
@@ -623,7 +628,7 @@ Route::middleware('auth')->group(function () {
 // ==========================================
 // Routes Espace Pro (Dashboard Professionnel)
 // ==========================================
-Route::middleware(['auth'])->prefix('pro')->name('pro.')->group(function () {
+Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->prefix('pro')->name('pro.')->group(function () {
     $ctrl = \App\Http\Controllers\ProDashboardController::class;
 
     // Onboarding page (full-page wizard)
@@ -807,6 +812,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     // Statistiques
     Route::get('/stats', [AdminController::class, 'stats'])->name('admin.stats');
     Route::get('/usage', UsageDashboardController::class)->name('admin.usage');
+    Route::get('/outils', \App\Http\Controllers\Admin\ToolUsageReportController::class)->name('admin.tools');
     Route::get('/campagnes', \App\Http\Controllers\Admin\CampaignReportController::class)->name('admin.campaigns');
 
     // Paramètres

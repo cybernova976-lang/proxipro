@@ -3,20 +3,16 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Devis et factures en ligne, 2 de chaque offerts — {{ config('app.name', 'Prokejem') }}</title>
-    <meta name="description" content="Dans l’espace Pro de Prokejem, chaque membre, particulier ou professionnel, crée 2 devis et 2 factures offerts, sans justificatif. Les envoyer par e-mail et faire accepter un devis en ligne. Sans crédits à acheter.">
+    <title>Devis et factures en ligne, essai gratuit de 7 jours — {{ config('app.name', 'Prokejem') }}</title>
+    <meta name="description" content="Créez un devis et une facture sans inscription. Essayez la gestion de vos documents dans l’espace pro pendant 7 jours sans carte bancaire.">
     <link rel="canonical" href="{{ route('quote-tool.landing') }}">
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     @include('partials.pwa-head')
+    @include('tools.measure', ['tool' => 'landing'])
     <link rel="stylesheet" href="{{ asset('css/quote-landing.css') }}?v={{ filemtime(public_path('css/quote-landing.css')) }}">
 </head>
 <body class="pk-docs">
 @php
-    // Ce que l'espace Pro fait réellement, avec les documents offerts puis avec Premium.
-    // Quota : App\Services\CommercialDocumentAllowance (décision du fondateur du 24/11/2026).
-    $pkFreeQuotes = \App\Services\CommercialDocumentAllowance::FREE['quote'];
-    $pkFreeInvoices = \App\Services\CommercialDocumentAllowance::FREE['invoice'];
-    // Premium n'est promis que s'il peut être souscrit ; le quota s'applique dans les deux cas.
     $pkSubscriptionsOpen = $proSubscriptionsEnabled ?? \App\Support\PlatformFeatures::proSubscriptionsEnabled();
     // Version gratuite : les PDF portent un filigrane, que Premium retire (décision du 25/11/2026).
     $pkWatermarkNote = 'Leurs PDF portent le filigrane « Prokejem · version gratuite »'
@@ -30,7 +26,7 @@
         ['Suivi des paiements', 'Une facture envoyée et échue passe « En retard » toute seule. Vos montants en attente et encaissés sont calculés pour vous.'],
     ];
     $pkPremium = [
-        'Devis et factures sans limite, au-delà des '.$pkFreeQuotes.' devis et '.$pkFreeInvoices.' factures offerts',
+        'Création de devis et de factures après les 7 jours d’essai',
         'Vos devis et vos factures sans le filigrane de la version gratuite',
         'Modèles de devis réutilisables',
         'Relance automatique des devis sans réponse',
@@ -57,7 +53,7 @@
                 <p class="pk-docs__lead">Commencez dans Prokejem Outils, sans créer de compte.</p>
                 <a class="pk-docs__button" href="{{ route('tools.create-invoice') }}">Ouvrir le générateur de facture →</a>
                 <a class="pk-docs__button pk-docs__alt" href="{{ route('tools.create-quote') }}">Préparer un devis</a>
-                <p class="pk-docs__note">Un premier PDF offert par type de document, puis 4,99 € par nouveau PDF. Sans abonnement.</p>
+                <p class="pk-docs__note">Votre premier devis et votre première facture sont offerts, sans inscription.</p>
             </div>
             <div class="pk-docs__sample" aria-hidden="true">
                 <strong>FACTURE</strong><small>Exemple</small>
@@ -66,13 +62,16 @@
                 <span>Total TTC <b>240,00 €</b></span>
             </div>
         </div>
+        <h2>Préparez vos données pour la facturation électronique</h2>
+        <p>Le générateur vous guide sur le SIREN du client, la nature de la vente, l’adresse de livraison et l’option de TVA sur les débits. Vous obtenez un PDF. Pour les opérations concernées par la réforme, la transmission électronique passe par une plateforme agréée, à utiliser séparément.</p>
         <h2>Pour suivre vos clients dans l’espace pro</h2>
-        <p class="pk-docs__lead">{{ $pkFreeQuotes }} devis et {{ $pkFreeInvoices }} factures offerts, sans justificatif : particulier ou professionnel, il suffit d’un compte Prokejem.
+        <p class="pk-docs__lead">Essayez la création de devis et factures pendant 7 jours sans carte bancaire.
             @if($pkSubscriptionsOpen)
-                Si l’outil vous plaît, l’abonnement Premium lève la limite.
+                À la fin de l’essai, choisissez un abonnement Prokejem ou gardez vos documents en lecture seule.
             @else
-                Au-delà, l’abonnement Premium lèvera la limite : il n’est pas encore ouvert.
+                Sans abonnement, vos documents restent en lecture seule après l’essai.
             @endif
+            Aucun paiement automatique.
         </p>
         @guest
             <a class="pk-docs__button" href="{{ route('register', ['continue' => 'documents']) }}">Créer mon compte</a>
@@ -83,7 +82,7 @@
     </section>
 
     <section aria-labelledby="pk-docs-included">
-        <h2 id="pk-docs-included">Ce que comprennent vos documents offerts</h2>
+        <h2 id="pk-docs-included">Ce que comprend l’essai</h2>
         <ul class="pk-docs__grid">
             @foreach($pkIncluded as [$pkTitle, $pkText])
                 <li class="pk-docs__card">
@@ -109,7 +108,7 @@
 
     <section class="pk-docs__terms" aria-labelledby="pk-docs-terms">
         <h2 id="pk-docs-terms">Avant de commencer</h2>
-        <p>Aucun justificatif n’est demandé pour vos {{ $pkFreeQuotes }} devis et {{ $pkFreeInvoices }} factures offerts. Le formulaire reprend les informations de votre compte. Vérifiez le SIRET de votre établissement et complétez vos coordonnées avant de valider.</p>
+        <p>Aucun justificatif n’est demandé pour activer l’essai. Le formulaire reprend les informations de votre compte. Vérifiez le SIRET de votre établissement et complétez vos coordonnées avant de valider.</p>
         <p>Le formulaire demande les mentions utiles à une facture (conditions de paiement, pénalités de retard pour un client professionnel, mention d’exonération de TVA). Vous restez responsable du contenu de vos documents : faites-les relire par votre comptable en cas de doute.</p>
         <p><a href="{{ route('legal.pro-terms') }}">Consulter les conditions de l’espace Pro</a></p>
     </section>

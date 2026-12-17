@@ -72,9 +72,9 @@ class LocationOrderAndProPromoTest extends TestCase
             ->assertSee('Découvrir l’Espace Pro');
 
         // La page vers laquelle elle mène explique l'offre réellement appliquée, et mène aux devis.
-        $this->assertSame(['quote' => 2, 'invoice' => 2], \App\Services\CommercialDocumentAllowance::FREE);
+        $this->assertSame(7, \App\Services\DocumentAccess::DAYS);
         $this->get(route('quote-tool.landing'))->assertOk()
-            ->assertSee('sans crédits à acheter')->assertSee('2 devis et 2 factures offerts')
+            ->assertSee('sans crédits à acheter')->assertSee('7 jours sans carte bancaire')
             ->assertSee(route('pro.quotes'), false);
 
         // Un prestataire a déjà son Espace Pro : pas de promotion, même côté « Je cherche un service ».

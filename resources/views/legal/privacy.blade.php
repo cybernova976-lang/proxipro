@@ -20,7 +20,8 @@
             <li>vérification : documents d’identité ou professionnels transmis et état de leur contrôle ;</li>
             <li>transactions : références de commande, montants, statut du paiement et identifiants fournis par Stripe — la plateforme ne conserve pas les numéros complets de carte ;</li>
             <li>données techniques et de sécurité : adresse IP, journaux, appareil, session et cookies strictement nécessaires ;</li>
-            <li>mesure d’audience : compteurs agrégés de pages vues, sessions quotidiennes, type d’appareil et utilisation de l’application installée, sans contenu privé ni identifiant de compte dans la table statistique ;</li>
+            <li>essai des devis et factures : date d’activation rattachée au compte pour limiter l’essai à sept jours. Si la mesure est autorisée, le nom de l’outil d’origine permet de compter les essais et les premiers abonnements associés. La désactivation de la mesure dans les réglages des cookies du compte efface cette origine.</li>
+            <li>mesure d’audience : compteurs agrégés de pages vues, sessions quotidiennes, étapes d’utilisation de Prokejem Outils (création, inscription, connexion, accès au paiement et téléchargement), type d’appareil et utilisation de l’application installée, sans contenu privé ni identifiant de compte dans la table statistique ;</li>
             <li>localisation saisie ou, avec votre autorisation, position utilisée pour une recherche de proximité.</li>
         </ul>
 

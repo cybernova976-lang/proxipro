@@ -23,10 +23,8 @@ class QuoteToolRetiredTest extends TestCase
             ->assertSee('Vos devis et vos factures, sans crédits à acheter.')
             ->assertSee('Devis accepté en ligne')->assertSee('Avoirs')
             ->assertSee('css/quote-landing.css', false)
-            // Décision du 24/11/2026 : 2 devis et 2 factures offerts à tout membre, sans
-            // justificatif. L'inscription n'est plus celle d'un prestataire.
-            ->assertSee('2 devis et 2 factures offerts, sans justificatif')
-            ->assertSee('Devis et factures sans limite')
+            ->assertSee('7 jours sans carte bancaire')
+            ->assertSee('Création de devis et de factures après les 7 jours')
             ->assertSee('href="'.route('register', ['continue' => 'documents']).'"', false)
             ->assertDontSee(route('register', ['continue' => 'provider']), false)
             ->assertDontSee('réservés aux comptes professionnels')
@@ -34,9 +32,9 @@ class QuoteToolRetiredTest extends TestCase
             ->assertSee(route('public.provider-offers'), false)
             ->assertDontSee('<form', false);
 
-        // Ni essai gratuit, ni packs, ni promesse de conformité, ni identifiant de suivi.
+        // Aucun tarif à l’unité ni promesse de conformité automatique.
         $response->assertSee(route('tools.create-invoice'), false)->assertSee(route('tools.create-quote'), false)
-            ->assertSee(route('login', ['continue' => 'documents']), false)->assertSee('4,99 € par nouveau PDF');
+            ->assertSee(route('login', ['continue' => 'documents']), false)->assertDontSee('4,99')->assertSee('facturation électronique');
         foreach (['14,99', '29,99', 'crédits pour', 'devis gratuit', 'gratuitement', 'conformes', 'toutes les mentions obligatoires', 'illimit'] as $text) {
             $response->assertDontSee($text);
         }

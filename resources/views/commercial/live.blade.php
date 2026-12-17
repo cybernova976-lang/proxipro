@@ -16,7 +16,7 @@
         @guest
             <div class="ce-account">
                 <strong>Retrouver ma saisie plus tard</strong>
-                <small>Le brouillon reste privé dans votre espace pro pendant 7 jours.</small>
+                <small>Le brouillon reste privé dans votre espace pro.</small>
                 <button type="submit" form="commercial-form" formnovalidate formaction="{{ route('tool-documents.draft', [$kind, 'register']) }}">Créer mon compte</button>
                 <button type="submit" form="commercial-form" formnovalidate formaction="{{ route('tool-documents.draft', [$kind, 'login']) }}">Déjà inscrit ? Me connecter</button>
             </div>

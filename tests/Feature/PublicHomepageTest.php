@@ -107,7 +107,7 @@ class PublicHomepageTest extends TestCase
             ->assertSee('Quelques réponses, tout simplement.')
             ->assertSee('Combien coûte un profil prestataire ?')
             ->assertSee('Y a-t-il des prestataires dans ma ville ?')
-            ->assertSee('Tout membre connecté, particulier ou professionnel, peut créer 2 devis et 2 factures sans frais ni justificatif')
+            ->assertSee('Chaque membre peut essayer les devis et factures pendant 7 jours sans carte.')
             ->assertSee('obtenu gratuitement après l’examen de votre pièce d’identité')
             ->assertDontSee('vérification d’identité payante')
             ->assertDontSee('réservés aux professionnels qui remplissent');

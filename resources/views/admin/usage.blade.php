@@ -8,6 +8,7 @@
         <h1 class="h3 fw-bold mb-1"><i class="fas fa-chart-line text-primary me-2"></i>Utilisation réelle</h1>
         <p class="text-muted mb-0">Fréquentation de Prokejem et actions utiles, du {{ $start->format('d/m/Y') }} au {{ $end->format('d/m/Y') }}.</p>
     </div>
+    <a class="btn btn-outline-primary" href="{{ route('admin.tools', ['period' => $period]) }}">Statistiques de Prokejem Outils →</a>
     <div class="btn-group" role="group" aria-label="Période analysée">
         @foreach([7 => '7 jours', 30 => '30 jours', 90 => '90 jours'] as $days => $label)
             <a href="{{ route('admin.usage', ['period' => $days]) }}"

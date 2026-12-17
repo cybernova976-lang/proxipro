@@ -25,7 +25,7 @@ class ToolController extends Controller
             'pkStructuredData' => SeoStructuredData::forTool($tool, $meta, $items),
         ]);
 
-        // Page autonome sans mesure d'audience, script tiers ni envoi de formulaire.
+        // Le traitement du fichier reste local. Seuls des compteurs internes sont activés.
         if (!app(\Illuminate\Foundation\Vite::class)->isRunningHot()) {
             $response->headers->set('Content-Security-Policy', implode('; ', [
                 "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'",

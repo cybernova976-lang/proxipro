@@ -14,7 +14,8 @@ class ToolDocument extends Model
 {
     use HasUuids;
 
-    public const PRICE = 499;
+    // Reconciliation of payments initiated before subscriptions replaced PDF checkout.
+    public const LEGACY_PRICE = 499;
     public const COOKIE = 'pk_document_browser';
     public const RESUME = 'publication.tool_document';
     public const SIGNUP = 'publication.document_signup';
@@ -121,6 +122,11 @@ class ToolDocument extends Model
             ]);
             if ($document->wasRecentlyCreated) {
                 $document->unlockFirst($browser);
+            } elseif ($userId && ! $document->canDownload()) {
+                $document = self::whereKey($document->id)->lockForUpdate()->firstOrFail();
+                if (! $document->canDownload()) {
+                    $document->unlockFirst($browser);
+                }
             }
 
             return $document;
@@ -129,7 +135,9 @@ class ToolDocument extends Model
 
     private function unlockFirst(string $browser): void
     {
-        $this->is_free = self::claim($this->kind, $browser, $this->user_id);
+        $first = self::claim($this->kind, $browser, $this->user_id);
+        // Member submissions pass through DocumentWriteAccess and DocumentAccess::begin.
+        $this->is_free = $this->user_id !== null || $first;
         if ($this->is_free) {
             $this->issueNumber();
         }

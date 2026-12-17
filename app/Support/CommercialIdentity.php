@@ -89,9 +89,10 @@ final class CommercialIdentity
             'legal_form' => ['required', Rule::in(array_keys(self::FORMS))],
             'legal_detail' => 'nullable|required_if:legal_form,other|string|max:70',
             'capital' => 'nullable|required_if:legal_form,'.implode(',', self::COMPANIES).'|numeric|decimal:0,2|min:0.01|max:999999999999',
-            'register_city' => 'nullable|string|max:100', 'siret' => ['required', 'regex:/^\d{14}$/'],
+            'register_city' => 'nullable|required_if:legal_form,'.implode(',', self::COMPANIES).'|string|max:100', 'siret' => ['required', 'regex:/^\d{14}$/'],
             'seller_billing_address' => 'nullable|string|max:400', 'client_billing_address' => 'nullable|string|max:400',
             'client_type' => 'required|in:individual,business',
+            'foreign_register' => 'nullable|boolean',
             'client_registration_number' => 'nullable|required_if:client_type,business|string|max:64',
             'client_vat_number' => 'nullable|required_if:vat_regime,reverse,eu|string|max:64',
             'territory' => ['required', Rule::in(array_keys(self::TERRITORIES))],
@@ -110,6 +111,7 @@ final class CommercialIdentity
             'legal_form.required' => 'Sélectionnez votre forme juridique.',
             'legal_detail.required_if' => 'Précisez la forme juridique.',
             'capital.required_if' => 'Indiquez le capital social de la société.',
+            'register_city.required_if' => 'Indiquez la ville du greffe d’immatriculation au RCS.',
             'siret.required' => 'Renseignez le SIRET de votre établissement.',
             'siret.regex' => 'Le SIRET doit contenir 14 chiffres.',
             'client_registration_number.required_if' => 'Précisez le SIREN, le SIRET ou le registre étranger de votre client professionnel.',
@@ -147,8 +149,8 @@ final class CommercialIdentity
             $errors['vat_exemption_reason'] = 'Précisez la raison de l’exonération pour les lignes à 0 % de TVA.';
         }
         $registration = preg_replace('/\s+/', '', (string) ($data['client_registration_number'] ?? ''));
-        if ($business && ctype_digit($registration) && ! in_array(strlen($registration), [9, 14], true)) {
-            $errors['client_registration_number'] = 'Un SIREN contient 9 chiffres, un SIRET 14.';
+        if ($business && empty($data['foreign_register']) && ! preg_match('/^\d{9}(?:\d{5})?$/D', $registration)) {
+            $errors['client_registration_number'] = 'Le SIREN français contient 9 chiffres, le SIRET 14. Cochez « Registre étranger » si nécessaire.';
         }
         if ($invoice && $business) {
             if ((float) ($data['late_penalty_rate'] ?? 0) < self::penaltyFloor()) {

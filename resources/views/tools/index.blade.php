@@ -32,7 +32,7 @@
                 <a class="tool-card card {{ $entry['group'] === 'create' ? 'commercial-card' : '' }}" href="{{ route('tools.'.$key) }}" data-search="{{ $entry['title'].' '.$entry['description'] }}">
                     @include('tools.icon', ['icon' => $key, 'color' => $entry['color']])
                     <div><h3>{{ $entry['name'] }}</h3><p>{{ $entry['short'] }}</p>
-                        @if($entry['group'] === 'create')<small>Premier PDF offert · puis 4,99 €</small>@endif
+                        @if($entry['group'] === 'create')<small>Premier PDF offert · 7 jours d’essai sans carte</small>@endif
                     </div>
                     <svg class="tool-arrow" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
                 </a>

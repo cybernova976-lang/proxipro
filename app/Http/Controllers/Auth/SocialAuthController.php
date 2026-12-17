@@ -189,7 +189,7 @@ class SocialAuthController extends Controller
      */
     private function continueAfterLogin(User $user, string $message, bool $welcome)
     {
-        $destination = \App\Support\DemandPublicationContinuation::destination(request());
+        $destination = \App\Support\DemandPublicationContinuation::destination(request(), $welcome);
 
         if ($user->needsInitialTermsAcceptance()) {
             session()->put('url.intended', $destination);

@@ -6,7 +6,7 @@
 <details class="pk-ident" data-guest-auth>
     <summary class="pk-ident__toggle">S'identifier</summary>
     <div class="pk-ident__menu">
-        <a href="{{ route('login') }}" class="pk-ident__btn">Connexion</a>
-        <a href="{{ route('register') }}" class="pk-ident__btn pk-ident__btn--soft">Inscription</a>
+        <a href="{{ route('login', $toolAuthParams ?? []) }}" class="pk-ident__btn">Connexion</a>
+        <a href="{{ route('register', $toolAuthParams ?? []) }}" class="pk-ident__btn pk-ident__btn--soft">Inscription</a>
     </div>
 </details>

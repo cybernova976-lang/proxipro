@@ -1,0 +1,17 @@
+.dt-panel{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:22px 26px;margin:16px 0 22px;background:#eef3ff;border:1px solid #d6e0fa;border-radius:20px;color:#142747;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.dt-panel.dt-available{display:grid;grid-template-columns:1.23fr 1fr;background:linear-gradient(122deg,#f6f9ff,#e7edff 65%,#e0f6f2);padding:clamp(18px,3vw,34px);gap:clamp(22px,3vw,42px)}
+.dt-panel .dt-badge{display:inline-block;background:#e4e6ff;color:#4232b2;font-weight:650;border-radius:20px;font-size:13px;padding:5px 12px}
+.dt-panel h2{color:#15284c;font-size:19px;font-weight:750;margin:0 0 6px;line-height:1.17}
+.dt-available h2{font-size:clamp(24px,2.1vw,34px);letter-spacing:-.03em;margin:15px 0 10px}
+.dt-panel p,.dt-panel small{color:#435978;display:block;margin:0;line-height:1.55}
+.dt-panel small{font-size:13px}
+.dt-panel form{margin:18px 0 10px}
+.dt-panel .dt-button{display:inline-flex;justify-content:center;align-items:center;flex-shrink:0;max-width:100%;padding:13px 20px;border:0;background:#493be1;border-radius:12px;color:#fff;text-decoration:none;font:inherit;font-weight:700;text-align:center;cursor:pointer;box-shadow:0 4px 12px #2825ac1a}
+.dt-panel .dt-button:hover,.dt-panel .dt-button:focus-visible{background:#3325bb;color:white}
+.dt-steps{background:#ffffffed;border:1px solid white;padding:20px 22px;border-radius:16px;box-shadow:0 6px 26px #26397209;font-size:14px}
+.dt-steps>strong{font-size:17px}
+.dt-steps div{padding:10px 0 0 24px;position:relative}
+.dt-steps div:before{content:'';position:absolute;top:17px;left:2px;width:10px;height:10px;background:#5547e9;box-shadow:0 0 0 4px #ebeaff;border-radius:50%}
+.dt-steps footer{background:#e5f7f3;color:#056557;font-weight:650;display:flex;justify-content:space-between;align-items:center;margin-top:16px;border-radius:10px;padding:8px 14px}
+.dt-steps footer strong{font-size:20px}
+@media(max-width:850px){.dt-panel,.dt-panel.dt-available{display:grid;grid-template-columns:minmax(0,1fr);padding:18px;gap:16px}.dt-panel .dt-button{width:100%}.dt-steps{padding:16px}}

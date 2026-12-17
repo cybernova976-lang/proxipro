@@ -41,7 +41,6 @@ class SeoStructuredData
             if (($meta['group'] ?? null) === 'create') {
                 $page['offers'] = [
                     ['@type' => 'Offer', 'name' => 'Premier PDF', 'price' => '0.00', 'priceCurrency' => 'EUR'],
-                    ['@type' => 'Offer', 'name' => 'Chaque PDF supplémentaire', 'price' => '4.99', 'priceCurrency' => 'EUR'],
                 ];
             }
         }

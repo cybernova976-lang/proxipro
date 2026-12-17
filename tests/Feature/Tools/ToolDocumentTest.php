@@ -32,7 +32,7 @@ class ToolDocumentTest extends TestCase
     {
         return [
             'reference' => $number, 'date' => today()->toDateString(), 'valid_until' => today()->addMonth()->toDateString(),
-            'siret' => '12345678901234', 'legal_form' => 'SAS', 'capital' => 10000,
+            'siret' => '12345678901234', 'legal_form' => 'SAS', 'capital' => 10000, 'register_city' => 'Mamoudzou',
             'territory' => 'france', 'vat_regime' => 'standard', 'tva_number' => 'FR00123456789',
             'seller_name' => 'Atelier démo', 'seller_address' => 'Rue du test',
             'client_name' => 'Exemple privé', 'client_address' => '2 rue du test',
@@ -72,10 +72,10 @@ class ToolDocumentTest extends TestCase
             $locked = $this->make($kind, 'N-02');
             $this->assertFalse($locked->canDownload());
             $this->get(route('tool-documents.show', $locked))->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
-                ->assertSee('APERÇU')->assertSee('4,99 €')->assertDontSee(route('tool-documents.download', $locked));
+                ->assertSee('APERÇU')->assertDontSee('4,99')->assertSee('7 jours gratuits sans carte')->assertDontSee(route('tool-documents.download', $locked));
             $this->get(route('tool-documents.edit', $locked))->assertOk()->assertSee('Exemple privé');
             $this->get(route('tool-documents.download', $locked).'?paid=1')->assertForbidden();
-            $this->post(route('tool-documents.pay', $locked))->assertRedirect(route('login'));
+            $this->post('/outils/documents/'.$locked->id.'/payer')->assertNotFound();
         }
         $this->assertDatabaseCount('tool_documents', 4);
         $this->assertDatabaseCount('pro_quotes', 0);
@@ -102,6 +102,7 @@ class ToolDocumentTest extends TestCase
     public function test_email_code_after_registration_returns_to_the_same_locked_document(): void
     {
         Setting::set('email_verification_enabled', '1');
+        $this->postJson(route('tool-usage.store'), ['page' => 'create-quote', 'event' => 'view', 'mode' => 'browser'])->assertNoContent();
         $this->make('quote', 'DEV-01');
         $locked = $this->make('quote', 'DEV-02');
         $this->post(route('tool-documents.continue', [$locked, 'register']))->assertRedirect(route('register'));
@@ -120,29 +121,61 @@ class ToolDocumentTest extends TestCase
         $this->assertGuest();
         $this->post(route('verification.code.verify'), ['email' => $email, 'code' => '123456'])
             ->assertRedirect($locked->dashboardUrl());
-        $this->get($locked->dashboardUrl())->assertOk()->assertSee('Payer 4,99 €')->assertSee('Exemple privé');
+        $this->get($locked->dashboardUrl())->assertOk()->assertDontSee('4,99')->assertSee('Démarrer mes 7 jours et créer le PDF')->assertSee('Exemple privé');
         $this->assertAuthenticatedAs($user);
         $this->assertSame($user->id, $locked->refresh()->user_id);
-        $this->assertSame($locked->id, $this->make('quote', 'DEV-02')->id);
-        $this->get(route('tool-documents.show', $locked))->assertOk()->assertSee('Payer 4,99 €')->assertSee('Exemple privé');
+        $this->get(route('tool-documents.show', $locked))->assertOk()->assertDontSee('4,99')->assertSee('Démarrer mes 7 jours et créer le PDF')->assertSee('Exemple privé');
         $this->get(route('tool-documents.download', $locked))->assertForbidden();
+        $this->assertDatabaseCount('document_trials', 0);
+        $this->post(route('tool-documents.activate', $locked))->assertRedirect($locked->dashboardUrl());
+        $this->assertTrue($locked->refresh()->canDownload());
+        $this->get(route('tool-documents.download', $locked))->assertOk();
+        $this->assertSame($locked->id, $this->make('quote', 'DEV-02')->id);
         $this->withCookie(ToolDocument::COOKIE, str_repeat('b', 64));
-        $this->assertFalse($this->make('quote', 'DEV-03')->is_free);
+        $this->assertTrue($this->make('quote', 'DEV-03')->is_free);
+        $this->assertDatabaseCount('document_trials', 1);
+        $this->assertDatabaseCount('transactions', 0);
+        foreach (['view', 'register_start', 'register', 'resume', 'download', 'preview'] as $event) {
+            $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_'.$event, 'route_name' => 'tools.create-quote', 'count' => 1]);
+        }
+        $this->assertDatabaseHas('document_trials', ['user_id' => $user->id, 'source' => 'create-quote']);
         $this->assertTrue($this->make('invoice', 'FAC-01')->is_free);
     }
 
-    public function test_existing_account_continues_to_payment_after_login(): void
+    public function test_existing_account_returns_to_preview_after_login(): void
     {
         $user = User::factory()->create(['password' => Hash::make('paiement-test-2026'), 'is_active' => true]);
+        $this->postJson(route('tool-usage.store'), ['page' => 'create-invoice', 'event' => 'view', 'mode' => 'browser'])->assertNoContent();
         $this->make('invoice', 'FAC-01');
         $locked = $this->make('invoice', 'FAC-02');
         $this->post(route('tool-documents.continue', [$locked, 'login']))->assertRedirect(route('login'));
         $this->get(route('login'))->assertOk();
         $this->post(route('login'), ['email' => $user->email, 'password' => 'paiement-test-2026'])
             ->assertRedirect($locked->dashboardUrl());
-        $this->get($locked->dashboardUrl())->assertOk()->assertSee('Payer 4,99 €')->assertSee('Exemple privé');
+        $this->get($locked->dashboardUrl())->assertOk()->assertDontSee('4,99')->assertSee('Démarrer mes 7 jours et créer le PDF')->assertSee('Exemple privé');
         $this->assertSame($user->id, $locked->refresh()->user_id);
         $this->get(route('tools.create-invoice'))->assertOk()->assertSee('FAC-02');
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_login', 'count' => 1]);
+        $this->assertDatabaseMissing('usage_daily_metrics', ['event_name' => 'tool_register']);
+        $this->post(route('tool-documents.trial'), ['document' => $locked->id])->assertRedirect($locked->dashboardUrl());
+        $this->get($locked->dashboardUrl())->assertSee('Valider et créer le PDF');
+        $this->post(route('tool-documents.activate', $locked))->assertRedirect($locked->dashboardUrl());
+        $this->assertTrue($locked->refresh()->canDownload());
+        $this->travel(7)->days();
+        $this->flushSession()->actingAs($user);
+        $this->get(route('tools.create-invoice'))->assertOk()->assertSee('Lecture seule')->assertDontSee('id="commercial-form"', false);
+        $this->postJson(route('tool-documents.store', 'quote'), $this->fields('expired'))->assertForbidden();
+        $this->postJson(route('tool-documents.trial'))->assertForbidden();
+        $this->get(route('tool-documents.download', $locked))->assertOk();
+        $this->get($locked->dashboardUrl())->assertOk()->assertSee('Lecture seule')->assertDontSee('Marquer comme envoyé');
+        $this->assertDatabaseCount('tool_documents', 2);
+        $this->assertDatabaseCount('document_trials', 1);
+        $user->proSubscriptions()->create(['plan' => 'monthly', 'amount' => 9.99, 'status' => 'active',
+            'starts_at' => now()->subMinute(), 'ends_at' => now()->addMonth()]);
+        $this->assertTrue($this->make('quote', 'after')->canDownload());
+        $this->travel(2)->months();
+        $this->flushSession()->actingAs($user->fresh());
+        $this->postJson(route('tool-documents.store', 'quote'), $this->fields('expired-again'))->assertForbidden();
     }
 
     public function test_header_sign_in_keeps_unfinished_lines_private_and_does_not_spend_a_credit(): void
@@ -161,7 +194,7 @@ class ToolDocumentTest extends TestCase
         $this->get($draft->dashboardUrl())->assertOk()->assertSee('Mon chantier')->assertSee('Continuer la création');
         $this->get(route('tool-documents.edit', $draft))->assertOk()->assertSee('Ligne à compléter');
         $this->get(route('tool-documents.download', $draft))->assertForbidden();
-        $this->post(route('tool-documents.pay', $draft))->assertForbidden();
+        $this->post(route('tool-documents.activate', $draft))->assertNotFound();
         $this->post(route('tool-documents.track', $draft))->assertForbidden();
         $this->assertDatabaseCount('pro_document_sequences', 0);
         $this->assertDatabaseCount('tool_document_claims', 0);
@@ -193,19 +226,19 @@ class ToolDocumentTest extends TestCase
             $this->assertSame('sent', $register->sole()->status);
             $this->assertSame(0, app(\App\Services\CommercialDocumentAllowance::class)->used($owner, $kind));
             $locked = $this->make($kind, 'Test bis');
-            $this->assertArrayNotHasKey('number', $locked->payload);
-            $this->post(route('tool-documents.track', $locked))->assertForbidden();
+            $this->assertStringEndsWith('-0044', $locked->payload['number']);
+            $this->assertTrue($locked->canDownload());
             $prefix = 'pro.'.$kind.'s.';
             $this->post(route($prefix.'store'), $fields)->assertSessionHasNoErrors();
             $draft = $register->where('status', 'draft')->sole();
             $this->get(route($prefix.'edit', $draft))->assertOk()->assertSee('12345678901234');
             $this->put(route($prefix.'status', $draft), ['status' => 'sent'])->assertSessionHasNoErrors();
-            $this->assertStringEndsWith('-0044', $draft->fresh()->{$kind.'_number'});
+            $this->assertStringEndsWith('-0045', $draft->fresh()->{$kind.'_number'});
             $this->assertSame('SAS', $draft->fresh()->seller_snapshot['commercial']['legal_form']);
             $this->get(route($prefix.'download', $draft))->assertOk();
-            $this->assertEquals(44, \App\Support\ProDocumentNumber::last($owner->id, $kind));
+            $this->assertEquals(45, \App\Support\ProDocumentNumber::last($owner->id, $kind));
         }
-        $this->get(route('pro.dashboard'))->assertOk()->assertSee('À encaisser')->assertSee('Test bis');
+        $this->get(route('pro.dashboard'))->assertOk()->assertSee('À encaisser')->assertSee($locked->payload['number'])->assertSee($locked->dashboardUrl(), false);
     }
 
     public function test_local_vat_identity_and_payment_requirements_on_both_editors(): void
@@ -221,7 +254,7 @@ class ToolDocumentTest extends TestCase
         $url = route('tool-documents.store', 'invoice');
         $this->post($url, $fields)->assertStatus(422)->assertSee('0 %');
         $this->post(route('pro.invoices.store'), $fields)->assertSessionHasErrors('vat_regime');
-        foreach (['siret', 'capital', 'client_registration_number', 'late_penalty_rate'] as $key) {
+        foreach (['siret', 'capital', 'register_city', 'client_registration_number', 'late_penalty_rate'] as $key) {
             $this->post($url, [$key => null] + $fields)->assertStatus(422);
             $this->post(route('pro.invoices.store'), [$key => null] + $fields)->assertSessionHasErrors($key);
         }
@@ -288,9 +321,10 @@ class ToolDocumentTest extends TestCase
     public function test_signed_webhook_unlocks_the_pdf_even_if_the_buyer_closes_the_checkout_tab(): void
     {
         $user = User::factory()->create();
-        $this->actingAs($user);
         $this->make('quote', 'DEV-01');
         $doc = $this->make('quote', 'DEV-02');
+        $this->actingAs($user);
+        $doc->user_id = $user->id;
         $doc->forceFill(['stripe_session_id' => 'cs_test_webhook'])->save();
         config(['services.stripe.webhook_secret' => 'whsec_local_fixture']);
         $body = json_encode([
@@ -315,20 +349,11 @@ class ToolDocumentTest extends TestCase
         $this->assertDatabaseCount('transactions', 1);
     }
 
-    public function test_checkout_is_bound_to_one_document_and_only_the_correct_verified_payment_unlocks_it(): void
+    public function test_legacy_checkout_is_bound_to_one_document_and_only_the_correct_verified_payment_unlocks_it(): void
     {
         $checkout = new class extends ToolDocumentCheckout {
-            public int $calls = 0;
             public object $session;
-            protected function createSession(array $params, string $key): object
-            {
-                $this->calls++;
 
-                return $this->session = (object) ($params + [
-                    'id' => 'cs_test_document', 'payment_status' => 'unpaid', 'status' => 'open',
-                    'url' => 'https://checkout.stripe.com/test', 'currency' => 'eur', 'amount_total' => 499,
-                ]);
-            }
             protected function retrieveSession(string $id): object
             {
                 return $this->session;
@@ -336,20 +361,19 @@ class ToolDocumentTest extends TestCase
         };
         $this->app->instance(ToolDocumentCheckout::class, $checkout);
         $user = User::factory()->create();
-        $this->actingAs($user);
         $this->make('invoice', 'FAC-01');
         $locked = $this->make('invoice', 'FAC-02');
-        $pay = route('tool-documents.pay', $locked);
+        $this->actingAs($user);
+        $locked->forceFill(['user_id' => $user->id, 'stripe_session_id' => 'cs_test_document'])->save();
+        $this->make('invoice', 'MEMBER-01');
         $return = route('tool-documents.success', $locked);
         $show = route('tool-documents.show', $locked);
-        $this->post($pay, ['amount' => 1])->assertRedirect('https://checkout.stripe.com/test');
-        $session = $checkout->session;
-        $price = $session->line_items[0]['price_data'];
-        $this->assertSame(499, $price['unit_amount']);
-        $this->assertSame('eur', $price['currency']);
-        $this->get($show.'?annule=1')->assertSee('Paiement annulé');
-        $this->post($pay)->assertRedirect($session->url);
-        $this->assertSame(1, $checkout->calls);
+        $session = $checkout->session = (object) [
+            'id' => $locked->stripe_session_id, 'mode' => 'payment', 'status' => 'open',
+            'payment_status' => 'unpaid', 'client_reference_id' => $locked->id,
+            'currency' => 'eur', 'amount_total' => 499,
+            'metadata' => ['type' => ToolDocumentCheckout::TYPE, 'document_id' => $locked->id, 'user_id' => (string) $user->id],
+        ];
         $this->get($return.'?session_id='.$session->id)->assertRedirect($show);
         $this->assertFalse($locked->refresh()->canDownload());
         $session->status = 'complete';
@@ -367,12 +391,10 @@ class ToolDocumentTest extends TestCase
         $this->assertStringEndsWith('-0002', $locked->fresh()->payload['number']);
         $this->assertEquals(2, \App\Support\ProDocumentNumber::last($user->id, 'invoice'));
         $this->assertSame(1, Transaction::where('stripe_session_id', $session->id)->count());
-        $this->post($pay)->assertRedirect($show);
         $this->get(route('tool-documents.download', $locked))->assertOk()->assertHeader('content-type', 'application/pdf');
-        $this->assertFalse($this->make('invoice', 'FAC-03')->canDownload());
+        $this->assertTrue($this->make('invoice', 'FAC-03')->canDownload());
         $this->actingAs(User::factory()->create());
         $this->get(route('tool-documents.download', $locked))->assertNotFound();
-        $this->post($pay)->assertNotFound();
         $this->get($return.'?session_id='.$session->id)->assertNotFound();
     }
 }

@@ -110,7 +110,7 @@ class ProSpaceRedesignFeatureTest extends TestCase
         foreach (['opportunities', 'ads', 'share-kit', 'clients', 'agenda', 'analytics', 'report', 'profile', 'status', 'documents'] as $closed) {
             $this->assertStringNotContainsString('data-pro-nav="'.$closed.'"', $menu);
         }
-        $this->assertStringContainsString('2 devis et 2 factures offerts', $html);
+        $this->assertStringContainsString('7 jours d’essai sans carte bancaire', $html);
         $this->assertStringContainsString('pk-join__step--done" data-join-step="1"', $html);
         $this->assertStringContainsString('pk-join__step--current" data-join-step="2"', $html);
         $this->assertSame(1, substr_count($this->between($html, 'id="proMain"', '</main>'), 'btn-pro-primary'));

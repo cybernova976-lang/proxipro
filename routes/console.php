@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::call(fn () => \App\Models\ToolDocument::whereNull('paid_at')
-    ->where(fn ($query) => $query->whereNull('user_id')->orWhere('is_free', false))
+    ->whereNull('user_id')
     ->where('updated_at', '<', now()->subDays(\App\Models\ToolDocument::DAYS))->delete())
     ->name('tool-documents:prune')->hourly()->withoutOverlapping();
 

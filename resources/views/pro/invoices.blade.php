@@ -21,10 +21,12 @@
         <div class="pro-empty">
             <div class="pro-empty-icon" aria-hidden="true"><i class="fas fa-file-invoice"></i></div>
             <h5>Aucune facture</h5>
+            @if($allowance['can_create'])
             <p>Créez votre première facture pour suivre vos paiements.</p>
             <a href="{{ route('pro.invoices.create') }}" class="btn btn-pro-outline mt-2">
                 <i class="fas fa-plus me-1"></i> Nouvelle facture
             </a>
+            @endif
         </div>
     </div>
 @else
@@ -58,6 +60,9 @@
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end">
                                     <li><a class="dropdown-item" href="{{ route('pro.invoices.show', $invoice->id) }}"><i class="fas fa-eye me-2"></i>Voir</a></li>
+                                    @if($allowance['readonly'])
+                                        @unless($invoice->status === 'draft')<li><a class="dropdown-item" href="{{ route('pro.invoices.download', $invoice->id) }}">Télécharger PDF</a></li>@endunless
+                                    @else
                                     <li><a class="dropdown-item" href="{{ route('pro.invoices.download', $invoice->id) }}"><i class="fas fa-download me-2"></i>Télécharger PDF</a></li>
                                     @if($invoice->isEditable())<li><a class="dropdown-item" href="{{ route('pro.invoices.edit', $invoice->id) }}"><i class="fas fa-edit me-2"></i>Modifier</a></li>@endif
                                     @if(in_array($invoice->status, ['draft', 'sent', 'overdue']))
@@ -87,6 +92,7 @@
                                             <button class="dropdown-item text-danger"><i class="fas fa-trash me-2"></i>Supprimer</button>
                                         </form>
                                     </li>
+                                    @endif
                                     @endif
                                 </ul>
                             </div>

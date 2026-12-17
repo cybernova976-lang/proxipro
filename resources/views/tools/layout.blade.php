@@ -24,6 +24,7 @@
         <link rel="stylesheet" href="{{ asset('css/header-guest.css') }}?v={{ filemtime(public_path('css/header-guest.css')) }}">
         <script defer src="{{ asset('js/guest-identify.js') }}"></script>
     @endguest
+    @include('tools.measure')
     @stack('head')
 </head>
 <body>
@@ -87,7 +88,7 @@
                     </details>
                     @isset($document)<form id="continue-document" method="post" hidden>@csrf</form>@endisset
                 @else
-                    @include('partials.guest-identify')
+                    @include('partials.guest-identify', ['toolAuthParams' => ['from_tool' => $tool]])
                 @endif
             @endauth
         </nav>

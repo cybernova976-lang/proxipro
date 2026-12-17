@@ -48,16 +48,19 @@ async function check(browser, width) {
         for (const kind of ['devis', 'facture']) {
             const path = '/outils/creer-' + kind;
             await page.goto(base.origin + '/outils');
+            assert.doesNotMatch(await page.content(), /4[.,]99\s*€/);
             await page.fill('#tool-filter', 'créer ' + (kind === 'devis' ? 'un devis' : 'une facture'));
             assert.equal(await page.locator('.tool-card:visible').count(), 1);
             await page.click('.tool-card[href$="' + path + '"]');
             await page.waitForSelector('.ce-panel');
+            assert.doesNotMatch(await page.content(), /4[.,]99\s*€/);
             await checkLayout(page);
             const fill = (name, value) => page.fill('[name="' + name + '"]', value);
             const issuer = async () => {
                 await page.selectOption('[name=legal_form]', 'SAS');
                 await fill('siret', '12345678901234');
                 await fill('capital', '10000');
+                await fill('register_city', 'Mamoudzou');
                 await fill('tva_number', 'FR00123456789');
             };
             await issuer();
@@ -79,7 +82,10 @@ async function check(browser, width) {
             await fill('items[1][tax_rate]', '5.5');
             if (kind === 'facture') {
                 await page.selectOption('[name=client_type]', 'business');
-                await fill('client_registration_number', '987654321');
+                await fill('client_registration_number', '98765432100012');
+                await page.click('[data-electronic] summary');
+                assert.match(await page.textContent('[data-check="client"]'), /987654321$/);
+                await page.click('[data-electronic] summary');
                 assert.ok(await page.isVisible('#penalty'));
                 await fill('late_penalty_rate', '15');
                 await fill('items[1][tax_rate]', '0');
@@ -122,6 +128,7 @@ async function check(browser, width) {
             await submit();
             assert.ok(await page.isVisible('.paper-mark'));
             assert.equal(await page.locator('a[href$="/pdf"]').count(), 0);
+            assert.doesNotMatch(await page.textContent('.doc-status'), /4,99/);
             await shot('preview-' + kind);
             await page.click('.doc-status a[href$="/modifier"]');
             assert.equal(await page.inputValue('[name=subject]'), 'Exemple');

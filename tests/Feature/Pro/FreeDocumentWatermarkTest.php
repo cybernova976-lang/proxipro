@@ -438,12 +438,12 @@ class FreeDocumentWatermarkTest extends TestCase
     public function test_the_public_page_and_the_terms_announce_the_watermark(): void
     {
         $this->get(route('quote-tool.landing'))->assertOk()
-            ->assertSee('2 devis et 2 factures offerts, sans justificatif')
+            ->assertSee('7 jours sans carte bancaire')
             ->assertSee('Leurs PDF portent le filigrane « Prokejem · version gratuite ».')
             ->assertDontSee('Premium le retire')
             ->assertSee('Vos devis et vos factures sans le filigrane de la version gratuite');
         $this->get(route('legal.pro-terms'))->assertOk()
-            ->assertSee('sans fournir de justificatif.')
+            ->assertSee('essai unique de 7 jours sans carte bancaire')
             ->assertSee('porte le filigrane « Prokejem · version gratuite » et une mention en pied de page');
 
         $this->openSubscriptions();

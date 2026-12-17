@@ -16,7 +16,7 @@ class ProInvoiceAdjustmentsController extends Controller
     /** Émet un avoir, total ou partiel, sur une facture émise. */
     public function storeCreditNote(Request $request, int $id, InvoiceAdjustments $adjustments)
     {
-        // Un avoir corrige une facture déjà émise : il n'est ni compté ni bloqué.
+        // La même règle d’accès en écriture s’applique aux avoirs et aux factures.
         $user = $request->user();
         $invoice = $user->proInvoices()->findOrFail($id);
 
@@ -36,6 +36,7 @@ class ProInvoiceAdjustmentsController extends Controller
                 $user, $invoice, $validated['reason'],
                 $validated['scope'] === 'partial' ? (float) $validated['amount_ht'] : null
             );
+            \App\Services\DocumentAccess::begin($user);
         } catch (DomainException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
@@ -49,7 +50,7 @@ class ProInvoiceAdjustmentsController extends Controller
     {
         $user = $request->user();
         $quote = $user->proQuotes()->findOrFail($id);
-        // Une facture d'acompte est une facture : elle compte dans les factures offertes.
+        // L’acompte suit la même période d’essai que la facture.
         if (! $allowance->canCreate($user, CommercialDocumentAllowance::INVOICE)) {
             return redirect()->route('pro.invoices')
                 ->with('warning', $allowance->limitReachedMessage(CommercialDocumentAllowance::INVOICE));
@@ -57,6 +58,7 @@ class ProInvoiceAdjustmentsController extends Controller
 
         try {
             $invoice = $adjustments->draftDepositInvoice($user, $quote);
+            \App\Services\DocumentAccess::begin($user);
         } catch (DomainException $exception) {
             return back()->with('error', $exception->getMessage());
         }

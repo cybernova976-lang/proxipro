@@ -26,6 +26,7 @@
     <style>
     @yield('styles')
     </style>
+    <link rel="stylesheet" href="{{ asset('css/document-trial.css') }}?v={{ filemtime(public_path('css/document-trial.css')) }}">
     @stack('head')
     <link rel="stylesheet" href="{{ asset('css/mobile-fixes.css') }}?v={{ @filemtime(public_path('css/mobile-fixes.css')) ?: 1 }}">
     @include('partials.content-panel-styles')

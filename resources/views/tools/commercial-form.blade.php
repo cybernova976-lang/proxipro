@@ -1,6 +1,7 @@
 @extends('tools.layout')
 
 @push('head')
+    <link rel="stylesheet" href="{{ asset('css/document-trial.css') }}?v={{ filemtime(public_path('css/document-trial.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/commercial-documents.css') }}?v={{ filemtime(public_path('css/commercial-documents.css')) }}">
     <script defer src="{{ asset('js/commercial-documents.js') }}?v={{ filemtime(public_path('js/commercial-documents.js')) }}"></script>
     @include('commercial.assets')
@@ -15,30 +16,42 @@
 <div class="commercial">
     <div class="doc-heading">
         <h1>{{ $meta['name'] }}</h1>
-        @if($free)
+        @if(!$access && $free)
             <span class="doc-tag">{{ $invoice ? 'Première facture offerte' : 'Premier devis offert' }}</span>
         @endif
     </div>
     <p class="doc-intro">
-        @if($free)
-            Téléchargez le premier PDF gratuitement, sans inscription. Puis {{ $price }} par {{ $invoice ? 'nouvelle facture' : 'nouveau devis' }}.
-        @else
-            L’aperçu est gratuit. Le téléchargement de ce nouveau PDF coûte {{ $price }}{{ auth()->guest() ? ' après inscription' : '' }}, sans abonnement.
+        @if(!$access)
+            @if($free)Remplissez le formulaire et téléchargez votre premier PDF sans inscription.@else
+                Préparez votre aperçu puis retrouvez-le dans votre espace pro.
+            @endif
+            Profitez ensuite de 7 jours gratuits sans carte bancaire.
+        @elseif($access['state'] === 'available')
+            La création du PDF démarre vos 7 jours gratuits sans carte. Sans abonnement, vos documents passeront ensuite en lecture seule.
+        @elseif(!$access['readonly'])
+            Remplissez le formulaire et vérifiez votre document avant émission.
         @endif
     </p>
+    @if($access && $access['state'] !== 'available')
+        @include('pro.partials.document-trial')
+    @endif
+    @if($invoice)
+        @include('commercial.electronic-preparation')
+    @endif
     @if(isset($recent) && $recent->isNotEmpty())
-        <details class="doc-history" @if(request()->has('historique')) open @endif>
+        <details class="doc-history" @if(request()->has('historique') || ($access['readonly'] ?? false)) open @endif>
             <summary>{{ $invoice ? 'Mes factures' : 'Mes devis' }}</summary>
             @foreach($recent as $entry)
                 <a href="{{ $entry->dashboardUrl() }}">
                     <span>{{ $entry->payload['number'] ?? $entry->payload['reference'] ?? 'Brouillon' }} · {{ $entry->payload['client_name'] ?? 'À compléter' }}</span>
-                    <span>{{ $entry->canDownload() ? 'Télécharger' : 'Reprendre' }} →</span>
+                    <span>{{ $entry->canDownload() ? 'Télécharger' : (($access['readonly'] ?? false) ? 'Consulter' : 'Reprendre') }} →</span>
                 </a>
             @endforeach
             @if($recent->previousPageUrl())<a href="{{ $recent->previousPageUrl() }}">← Plus récents</a>@endif
             @if($recent->nextPageUrl())<a href="{{ $recent->nextPageUrl() }}">Plus anciens →</a>@endif
         </details>
     @endif
+    @unless($access['readonly'] ?? false)
     @if($errorsList->any())
         <div class="doc-problems" role="alert" tabindex="-1">
             <strong>Vérifiez les champs suivants</strong>
@@ -85,7 +98,7 @@
                 <label>Adresse complète
                     <input name="client_address" autocomplete="section-client street-address" value="{{ $value('client_address') }}" maxlength="255" placeholder="Rue, code postal, ville et pays" required>
                 </label>
-                <label data-business>Immatriculation du client<input name="client_registration_number" maxlength="64" placeholder="SIREN ou registre étranger" value="{{ $value('client_registration_number') }}"></label>
+                <label data-business>SIREN ou SIRET du client<input name="client_registration_number" maxlength="64" placeholder="SIREN ou registre étranger" value="{{ $value('client_registration_number') }}"></label>
                 <label data-business>N° de TVA du client<input name="client_vat_number" maxlength="64" value="{{ $value('client_vat_number') }}"></label>
                 <label>E-mail du client (facultatif)<input name="client_email" type="email" autocomplete="section-client email" maxlength="254" value="{{ $value('client_email') }}"></label>
             </div>
@@ -149,7 +162,7 @@
                 <div class="doc-grid doc-terms">
                     @if($invoice)
                         <label>Bon de commande<input name="purchase_order_number" maxlength="100" value="{{ $value('purchase_order_number') }}"></label>
-                        <label>Adresse de livraison<input name="delivery_address" maxlength="255" value="{{ $value('delivery_address') }}"></label>
+                        <label>Adresse de livraison si différente<input name="delivery_address" maxlength="255" value="{{ $value('delivery_address') }}"></label>
                     @else
                         <label>Acompte (%)<input type="number" name="deposit_percentage" min="0" max="100" step="0.01" value="{{ $value('deposit_percentage') }}"></label>
                         <label>Lieu d’exécution<input name="execution_location" maxlength="255" value="{{ $value('execution_location') }}"></label>
@@ -167,14 +180,15 @@
                 <p>Total TTC <output id="grand-total">—</output></p>
             </div>
             <div>
-                <button class="primary" type="submit">{{ $free ? ($invoice ? 'Créer ma facture gratuite' : 'Créer mon devis gratuit') : 'Voir l’aperçu' }}</button>
-                <small>{{ $free ? 'Vérifiez vos informations avant de créer le PDF offert.' : 'Vous pourrez corriger le document avant de payer.' }}</small>
+                <button class="primary" type="submit">{{ $access ? ($invoice ? 'Créer ma facture' : 'Créer mon devis') : ($free ? ($invoice ? 'Créer ma facture gratuite' : 'Créer mon devis gratuit') : 'Voir l’aperçu') }}</button>
+                <small>{{ $free ? 'Vérifiez vos informations avant de créer le PDF.' : 'Vous pourrez corriger le document avant de le valider.' }}</small>
             </div>
         </section>
     </form>
     @include('commercial.live', ['isInvoice' => $invoice, 'proEditor' => false])
     </div>
-    <p class="doc-footnote">Vérifiez la numérotation, la TVA et les mentions propres à votre activité. Les données saisies sont enregistrées sous forme chiffrée sur Prokejem à la validation ou à la demande de connexion. Les documents sans compte et les aperçus non réglés sont conservés {{ \App\Models\ToolDocument::DAYS }} jours.</p>
+    <p class="doc-footnote">Vérifiez la numérotation, la TVA et les mentions propres à votre activité. Les données saisies sont enregistrées sous forme chiffrée sur Prokejem à la validation ou à la demande de connexion. Les documents sans compte sont conservés {{ \App\Models\ToolDocument::DAYS }} jours.</p>
     <a class="doc-switch" href="{{ route($invoice ? 'tools.create-quote' : 'tools.create-invoice') }}">{{ $invoice ? 'Créer un devis' : 'Créer une facture' }} →</a>
+    @endunless
 </div>
 @endsection

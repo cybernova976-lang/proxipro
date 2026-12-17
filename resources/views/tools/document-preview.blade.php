@@ -30,7 +30,7 @@
             <p>{{ $data['subject'] }}<br>{{ $data['client_name'] }}</p>
             <strong>Total TTC · {{ $money($data['total']) }}</strong>
             @if($ready)
-                <p>{{ $document->is_free ? 'Ce PDF vous est offert.' : 'Paiement confirmé.' }} Vous pouvez le télécharger à nouveau sans frais.</p>
+                <p>Vous pouvez le télécharger à nouveau sans frais.</p>
                 <a class="primary" href="{{ route('tool-documents.download', $document) }}">Télécharger {{ $invoice ? 'ma facture' : 'mon devis' }} en PDF</a>
                 @guest
                     <small>Conservez cette adresse pour retrouver le PDF pendant {{ \App\Models\ToolDocument::DAYS }} jours dans ce navigateur.</small>
@@ -44,7 +44,7 @@
                         @php($tracked = ($invoice ? auth()->user()->proInvoices() : auth()->user()->proQuotes())->where('tool_document_id', $document->id)->value('id'))
                         @if($tracked)
                             <a class="secondary" href="{{ route($invoice ? 'pro.invoices.show' : 'pro.quotes.show', $tracked) }}">Ouvrir le suivi dans mon espace pro</a>
-                        @else
+                        @elseif(!($access['readonly'] ?? false))
                             <form method="post" action="{{ route('tool-documents.track', $document) }}">
                                 @csrf
                                 <button class="secondary" type="submit">Marquer comme envoyé et suivre {{ $invoice ? 'le règlement' : 'la réponse' }}</button>
@@ -60,27 +60,37 @@
                     <p role="status">Paiement annulé. Votre aperçu est toujours disponible.</p>
                 @endif
                 @guest
-                    <p>Vous avez déjà utilisé votre PDF gratuit. Inscrivez-vous ou connectez-vous pour retrouver cet aperçu, puis réglez <strong>{{ $price }}</strong> pour télécharger ce PDF. Sans abonnement.</p>
+                    <p>Votre aperçu est prêt. Retrouvez-le dans votre espace pro et profitez de 7 jours gratuits sans carte bancaire si vous n’avez pas encore utilisé votre essai.</p>
                     <form method="post" action="{{ route('tool-documents.continue', [$document, 'register']) }}">
                         @csrf
                         <button class="primary" type="submit">M’inscrire et continuer</button>
                         <button class="secondary" type="submit" formaction="{{ route('tool-documents.continue', [$document, 'login']) }}">J’ai déjà un compte</button>
                     </form>
                 @else
-                    <p>Paiement unique de <strong>{{ $price }}</strong> pour télécharger ce PDF. Vous pourrez le récupérer à nouveau depuis votre compte sans repayer.</p>
-                    <form method="post" action="{{ route('tool-documents.pay', $document) }}">
-                        @csrf
-                        <button class="primary" type="submit">Payer {{ $price }} et obtenir le PDF</button>
-                    </form>
+                    @if(in_array($access['state'], ['trial', 'premium']))
+                        <form method="post" action="{{ route('tool-documents.activate', $document) }}">
+                            @csrf
+                            <button class="primary" type="submit">Valider et créer le PDF</button>
+                        </form>
+                    @endif
                 @endguest
-                <a href="{{ route('tool-documents.edit', $document) }}">Modifier avant le paiement</a>
-                <small>Aperçu conservé {{ \App\Models\ToolDocument::DAYS }} jours. Vérifiez le contenu avant de régler.</small>
+                @unless($access['readonly'] ?? false)
+                    <a href="{{ route('tool-documents.edit', $document) }}">Modifier avant validation</a>
+                @endunless
+                @guest<small>Aperçu conservé {{ \App\Models\ToolDocument::DAYS }} jours sans compte.</small>@endguest
             @endif
         </div>
     </article>
+    @if(!$ready && ($access['state'] ?? '') === 'available')
+        @include('pro.partials.document-trial', ['issue' => $document])
+    @elseif(($access['readonly'] ?? false) && !request()->routeIs('pro.dashboard'))
+        @include('pro.partials.document-trial')
+    @endif
     <div class="doc-next">
         @auth<a href="{{ route('pro.dashboard') }}">Mon tableau de bord</a>@endauth
+        @unless($access['readonly'] ?? false)
         <a href="{{ route('tools.'.$tool) }}">{{ $invoice ? 'Créer une autre facture' : 'Créer un autre devis' }} →</a>
         <a href="{{ route($invoice ? 'tools.create-quote' : 'tools.create-invoice') }}">{{ $invoice ? 'Créer un devis' : 'Créer une facture' }} →</a>
+        @endunless
     </div>
 </div>

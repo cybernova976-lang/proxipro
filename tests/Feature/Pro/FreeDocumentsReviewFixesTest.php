@@ -41,52 +41,59 @@ class FreeDocumentsReviewFixesTest extends TestCase
         $member = $this->privateMember();
         $drafts = collect(range(1, 3))->map(fn () => ProQuote::create($this->quoteRow($member)));
         collect(range(1, 3))->each(fn () => ProInvoice::create($this->invoiceRow($member)));
+        \App\Services\DocumentAccess::begin($member);
+        $this->travel(8)->days();
 
         $html = $this->actingAs($member)->get(route('pro.quotes'))->assertOk()
-            ->assertSee('Vos 2 devis gratuits sont utilisés : Premium lève la limite.')
+            ->assertSee('Essai terminé · Lecture seule')
             ->assertDontSee('L’abonnement n’est pas encore ouvert.')
             ->getContent();
         $this->assertMatchesRegularExpression('#href="'.preg_quote(route('pro.subscription'), '#').'"[^>]*data-doc-allowance-premium#', $html);
 
-        $this->get(route('pro.quotes.create'))->assertRedirect(route('pro.quotes'))
-            ->assertSessionHas('warning', 'Vous avez utilisé vos 2 devis gratuits. Passez à Premium pour créer des devis sans limite.');
+        $this->get(route('pro.dashboard'))->assertOk()->assertSee('Choisir mon abonnement')->assertSee(route('pro.subscription'), false);
+        $this->get(route('tools.create-invoice'))->assertOk()->assertSee('Choisir mon abonnement')->assertSee(route('pro.subscription'), false);
+        $this->get(route('pro.subscription'))->assertOk()->assertSee('Votre essai de 7 jours est terminé.')->assertDontSee('4,99 €');
+        $this->get(route('pro.quotes.create'))->assertRedirect(route('pro.subscription'))
+            ->assertSessionHas('warning');
         $this->put(route('pro.quotes.status', $drafts[2]), ['status' => 'sent'])->assertRedirect(route('pro.subscription'))
-            ->assertSessionHas('warning', 'Ce devis dépasse vos 2 devis gratuits : il reste en brouillon. Passez à Premium pour l’émettre.');
+            ->assertSessionHas('warning');
         $this->assertSame('draft', $drafts[2]->fresh()->status);
 
         $third = ProInvoice::latest('id')->first();
         $this->get(route('pro.invoices.show', $third))->assertOk()
-            ->assertSee('data-invoice-over-allowance', false)
-            ->assertSee('Passer à Premium');
+            ->assertSee('Lecture seule')
+            ->assertSee('Choisir mon abonnement');
 
         $this->get(route('quote-tool.landing'))->assertOk()
-            ->assertSee('Si l’outil vous plaît, l’abonnement Premium lève la limite.')
+            ->assertSee('À la fin de l’essai, choisissez un abonnement Prokejem')
             ->assertSee('Ce que Premium ajoute')
             ->assertDontSee('data-pk-premium-closed', false);
     }
 
-    public function test_without_an_open_subscription_the_quota_applies_with_a_neutral_message(): void
+    public function test_without_an_open_subscription_the_read_only_rule_applies_with_a_neutral_message(): void
     {
         $this->assertFalse(PlatformFeatures::proSubscriptionsEnabled());
         $member = $this->privateMember();
         collect(range(1, 3))->each(fn () => ProInvoice::create($this->invoiceRow($member)));
+        \App\Services\DocumentAccess::begin($member);
+        $this->travel(8)->days();
         $third = ProInvoice::latest('id')->first();
 
         $html = $this->actingAs($member)->get(route('pro.invoices.show', $third))->assertOk()
-            ->assertSee('Cette facture dépasse vos 2 factures gratuites : elle reste en brouillon. L’abonnement n’est pas encore ouvert.')
+            ->assertSee('L’abonnement n’est pas encore ouvert.')
             ->getContent();
-        $start = strpos($html, 'data-invoice-over-allowance');
+        $start = strpos($html, 'Votre essai de 7 jours est terminé');
         $banner = substr($html, $start, strpos($html, '</div>', $start) - $start);
-        $this->assertStringNotContainsString('Passer à Premium', $banner);
+        $this->assertStringNotContainsString('Choisir mon abonnement', $banner);
         $this->assertStringNotContainsString(route('pro.subscription'), $banner);
 
         // L'émission reste refusée : la facture garde son numéro de brouillon.
-        $this->put(route('pro.invoices.status', $third), ['status' => 'sent'])->assertRedirect(route('pro.invoices'))
-            ->assertSessionHas('warning', 'Cette facture dépasse vos 2 factures gratuites : elle reste en brouillon. L’abonnement n’est pas encore ouvert.');
+        $this->put(route('pro.invoices.status', $third), ['status' => 'sent'])->assertRedirect(route('pro.dashboard'))
+            ->assertSessionHas('warning');
         $this->assertSame('draft', $third->fresh()->status);
 
         $this->get(route('quote-tool.landing'))->assertOk()
-            ->assertSee('Au-delà, l’abonnement Premium lèvera la limite : il n’est pas encore ouvert.')
+            ->assertSee('Sans abonnement, vos documents restent en lecture seule après l’essai.')
             ->assertSee('Ce que Premium ajoutera')
             ->assertSee('data-pk-premium-closed', false)
             ->assertDontSee('Si l’outil vous plaît');
@@ -139,7 +146,7 @@ class FreeDocumentsReviewFixesTest extends TestCase
     public function test_the_pro_terms_describe_the_free_documents_offer(): void
     {
         $this->get(route('legal.pro-terms'))->assertOk()
-            ->assertSee('Tout membre connecté, particulier ou professionnel, peut créer, émettre et télécharger 2 devis et 2 factures sans frais, sans fournir de justificatif.')
+            ->assertSee('les devis et factures bénéficient d’un essai unique de 7 jours sans carte bancaire.')
             ->assertSee('nécessitent un Premium actif (abonnement ou accès à paiement unique)')
             ->assertSee('il n’est pas partie aux devis et factures')
             ->assertDontSee('réservée à un compte professionnel')

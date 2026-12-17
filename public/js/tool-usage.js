@@ -1,0 +1,60 @@
+(() => {
+    'use strict';
+    const {endpoint, token, page, public: isPublic} = document.currentScript.dataset;
+    const mode = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'pwa' : 'browser';
+    function enabled() {
+        try {
+            return navigator.doNotTrack !== '1' && window.doNotTrack !== '1'
+                && !navigator.globalPrivacyControl && localStorage.getItem('prokejem_usage_disabled') !== '1';
+        } catch { return false; }
+    }
+    function send(event) {
+        if (!enabled()) return;
+        // Never send form values, URLs, filenames, errors or file contents.
+        fetch(endpoint, {method: 'POST', credentials: 'same-origin', referrerPolicy: 'no-referrer',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token},
+            body: JSON.stringify({page, event, mode}), keepalive: true}).catch(() => {});
+    }
+    if (!enabled()) return;
+    if (isPublic === '1') send('view');
+    const form = document.getElementById('commercial-form');
+    if (form) {
+        let started = false, blocked = false;
+        form.addEventListener('input', event => {
+            if (started || !event.isTrusted) return;
+            started = true;
+            send('start');
+        });
+        form.addEventListener('invalid', () => {
+            if (blocked) return;
+            blocked = true;
+            send('blocked');
+            setTimeout(() => { blocked = false; }, 250);
+        }, true);
+        document.querySelector('[data-electronic]')?.addEventListener('toggle', e => {
+            if (e.target.open) send('electronic');
+        });
+    }
+    document.getElementById('tool-filter')?.addEventListener('input', () => send('search'), {once:true});
+    document.addEventListener('click', event => {
+        if (event.target.closest('.tool-card, .pk-docs__start a')) send('open');
+        if (event.target.closest('#process-file, #convert, #create-zip, #apply')) send('process');
+        if (event.target.closest('#file-save, #save-zip, #save, #download')) send('export');
+    }, true);
+    const input = document.getElementById('document-file');
+    if (!input) return;
+    input.addEventListener('change', () => send('file'));
+    document.addEventListener('drop', e => {
+        if (e.dataTransfer?.types.includes('Files')) send('file');
+    }, true);
+    // Observe only fixed UI state transitions. Never read text or the selected file.
+    for (const [selector, event] of [['#notice','file_error'],['#result','ready'],['#file-result','ready'],
+        ['#download','ready'],['#word-preview','ready']]) {
+        const node = document.querySelector(selector);
+        if (!node) continue;
+        const attribute = selector === '#download' ? 'disabled' : selector === '#word-preview' ? 'src' : 'hidden';
+        new MutationObserver(() => {
+            if (attribute === 'src' ? node.hasAttribute('src') : !node.hasAttribute(attribute)) send(event);
+        }).observe(node, {attributes:true, attributeFilter:[attribute]});
+    }
+})();

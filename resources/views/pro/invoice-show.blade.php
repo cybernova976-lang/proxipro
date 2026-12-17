@@ -41,17 +41,6 @@
     </div>
 </div>
 
-@if($invoice->status === 'draft' && ! app(\App\Services\CommercialDocumentAllowance::class)->canIssue($user, $invoice))
-<div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2" style="border-radius: 12px;" data-invoice-over-allowance>
-    @if($proSubscriptionsEnabled ?? false)
-        <span><i class="fas fa-crown me-2" aria-hidden="true"></i>Cette facture dépasse vos {{ \App\Services\CommercialDocumentAllowance::FREE['invoice'] }} factures gratuites : elle reste en brouillon tant que vous n’êtes pas abonné à Premium.</span>
-        <a href="{{ route('pro.subscription') }}" class="btn btn-sm btn-warning">Passer à Premium</a>
-    @else
-        <span><i class="fas fa-info-circle me-2" aria-hidden="true"></i>Cette facture dépasse vos {{ \App\Services\CommercialDocumentAllowance::FREE['invoice'] }} factures gratuites : elle reste en brouillon. {{ \App\Services\CommercialDocumentAllowance::SUBSCRIPTIONS_CLOSED }}</span>
-    @endif
-</div>
-@endif
-
 <div class="pk-sheet-frame">
     <article class="pk-sheet" aria-label="Aperçu du document">
         @include('pro.partials.invoice-sheet')

@@ -164,7 +164,7 @@
     };
 
     const maybeShowPrompt = () => {
-        if (!prompt || Notification.permission === 'denied') return;
+        if (!prompt || Notification.permission === 'denied' || document.querySelector('.dt-available, .dt-expired')) return;
         const dismissedUntil = storage.get();
         if (dismissedUntil > Date.now()) return;
         promptTimer = window.setTimeout(() => { prompt.hidden = false; }, 1200);

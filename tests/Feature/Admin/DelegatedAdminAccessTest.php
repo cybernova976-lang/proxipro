@@ -26,7 +26,7 @@ class DelegatedAdminAccessTest extends TestCase
 
         $analyst->refresh();
         $this->actingAs($analyst)->get(route('admin.dashboard'))->assertRedirect(route('admin.stats'));
-        foreach (['admin.stats', 'admin.usage', 'admin.campaigns'] as $name) {
+        foreach (['admin.stats', 'admin.usage', 'admin.tools', 'admin.campaigns'] as $name) {
             $this->get(route($name))->assertOk()->assertDontSee($member->email)
                 ->assertDontSee(route('admin.users'), false)->assertDontSee(route('admin.settings'), false);
         }
@@ -49,7 +49,7 @@ class DelegatedAdminAccessTest extends TestCase
         // Keep this role read-only as new administration routes are introduced.
         foreach (Route::getRoutes() as $route) {
             if (in_array('admin', $route->gatherMiddleware(), true) && AdminAccess::allows($analyst, $route->getName())) {
-                $this->assertContains($route->getName(), ['admin.stats', 'admin.usage', 'admin.campaigns']);
+                $this->assertContains($route->getName(), ['admin.stats', 'admin.usage', 'admin.tools', 'admin.campaigns']);
                 $this->assertSame(['GET', 'HEAD'], $route->methods());
             }
         }

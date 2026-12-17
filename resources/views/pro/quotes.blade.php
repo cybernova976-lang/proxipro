@@ -9,7 +9,9 @@
     @include('pro.partials.document-allowance', ['createUrl' => route('pro.quotes.create'), 'createLabel' => 'Nouveau devis'])
 </div>
 
-@include('pro.partials.quote-templates')
+@unless($allowance['readonly'])
+    @include('pro.partials.quote-templates')
+@endunless
 
 @include('pro.partials.kpi-strip', ['label' => 'Vos devis en chiffres', 'items' => [
     ['label' => 'Total devis', 'value' => $quotes->total(), 'tone' => 'info'],
@@ -23,10 +25,12 @@
         <div class="pro-empty">
             <div class="pro-empty-icon" aria-hidden="true"><i class="fas fa-file-lines"></i></div>
             <h5>Aucun devis</h5>
+            @if($allowance['can_create'])
             <p>Créez votre premier devis en quelques clics.</p>
             <a href="{{ route('pro.quotes.create') }}" class="btn btn-pro-outline mt-2">
                 <i class="fas fa-plus me-1"></i> Nouveau devis
             </a>
+            @endif
         </div>
     </div>
 @else
@@ -62,6 +66,9 @@
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end" style="z-index: 1050;">
                                     <li><a class="dropdown-item" href="{{ route('pro.quotes.show', $quote->id) }}"><i class="fas fa-eye me-2"></i>Voir</a></li>
+                                    @if($allowance['readonly'])
+                                        @unless($quote->status === 'draft')<li><a class="dropdown-item" href="{{ route('pro.quotes.download', $quote->id) }}">Télécharger PDF</a></li>@endunless
+                                    @else
                                     @if($quote->isEditable())<li><a class="dropdown-item" href="{{ route('pro.quotes.edit', $quote->id) }}"><i class="fas fa-edit me-2"></i>Modifier</a></li>@endif
                                     <li><a class="dropdown-item" href="{{ route('pro.quotes.download', $quote->id) }}"><i class="fas fa-download me-2"></i>Télécharger PDF</a></li>
                                     <li>
@@ -105,6 +112,7 @@
                                             <button class="dropdown-item text-danger"><i class="fas fa-trash-alt me-2"></i>Supprimer</button>
                                         </form>
                                     </li>
+                                    @endif
                                     @endif
                                 </ul>
                             </div>
