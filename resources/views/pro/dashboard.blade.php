@@ -1,24 +1,21 @@
 @extends('pro.layout')
 @section('title', 'Tableau de bord - Espace Pro')
-@section('topbar_title', $isPro ? 'Accueil' : 'Devenir prestataire')
+@section('topbar_title', 'Tableau de bord')
 
 @push('head')
     <link rel="stylesheet" href="{{ asset('css/pro-dashboard.css') }}?v={{ filemtime(public_path('css/pro-dashboard.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/commercial-documents.css') }}?v={{ filemtime(public_path('css/commercial-documents.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/commercial-dashboard.css') }}?v={{ filemtime(public_path('css/commercial-dashboard.css')) }}">
+    <script defer src="{{ asset('js/commercial-dashboard.js') }}?v={{ filemtime(public_path('js/commercial-dashboard.js')) }}"></script>
 @endpush
 
 @section('content')
+@include('pro.dashboard.commercial')
 @if($isPro)
-    {{-- Poste de pilotage : que faire maintenant et les derniers documents à gauche, les chiffres à droite. --}}
     <div class="pk-dash">
-        <header class="pk-dash__head">
-            <p class="pk-dash__eyebrow">{{ Str::ucfirst(now()->locale('fr')->isoFormat('dddd D MMMM YYYY')) }}</p>
-            <h1>Bonjour, {{ $user->company_name ?: $user->name }}</h1>
-        </header>
-
         <div class="pk-dash__grid">
             <div class="pk-dash__main">
                 @include('pro.dashboard.next-steps')
-                @include('pro.dashboard.documents')
             </div>
 
             <aside class="pk-dash__aside" aria-label="Vos chiffres">

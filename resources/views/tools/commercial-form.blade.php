@@ -3,6 +3,7 @@
 @push('head')
     <link rel="stylesheet" href="{{ asset('css/commercial-documents.css') }}?v={{ filemtime(public_path('css/commercial-documents.css')) }}">
     <script defer src="{{ asset('js/commercial-documents.js') }}?v={{ filemtime(public_path('js/commercial-documents.js')) }}"></script>
+    @include('commercial.assets')
 @endpush
 
 @section('content')
@@ -29,8 +30,8 @@
         <details class="doc-history" @if(request()->has('historique')) open @endif>
             <summary>{{ $invoice ? 'Mes factures' : 'Mes devis' }}</summary>
             @foreach($recent as $entry)
-                <a href="{{ route('tool-documents.show', $entry) }}">
-                    <span>{{ $entry->payload['number'] }} · {{ $entry->payload['client_name'] }}</span>
+                <a href="{{ $entry->dashboardUrl() }}">
+                    <span>{{ $entry->payload['number'] ?? $entry->payload['reference'] ?? 'Brouillon' }} · {{ $entry->payload['client_name'] ?? 'À compléter' }}</span>
                     <span>{{ $entry->canDownload() ? 'Télécharger' : 'Reprendre' }} →</span>
                 </a>
             @endforeach
@@ -44,15 +45,18 @@
             <ul>@foreach($errorsList->unique() as $problem)<li>{{ $problem }}</li>@endforeach</ul>
         </div>
     @endif
+    @if(session('warning'))<p class="doc-problems" role="alert">{{ session('warning') }}</p>@endif
+    <div class="ce-layout">
     <form id="commercial-form" action="{{ route('tool-documents.store', $kind) }}" method="post" class="card">
         @csrf
+        @if($value('draft_id'))<input type="hidden" name="draft_id" value="{{ $value('draft_id') }}">@endif
         <section>
             <div class="doc-grid doc-dates">
-                <label>Numéro
-                    <input name="number" value="{{ $value('number') }}" maxlength="48" required>
+                <label>Votre référence
+                    <input name="reference" value="{{ $value('reference') }}" maxlength="48" placeholder="Facultatif">
                 </label>
                 <label>Date d’émission
-                    <input type="date" name="date" value="{{ $value('date') }}" required>
+                    <input type="date" name="date" readonly value="{{ $value('date') }}" required>
                 </label>
                 @if($invoice)
                     <label>Date de l’opération
@@ -67,38 +71,25 @@
                     </label>
                 @endif
             </div>
-            @if($invoice)<small>Adaptez le numéro proposé à la suite de vos factures.</small>@endif
         </section>
 
-        <section class="doc-grid doc-people">
-            @foreach(['seller' => 'Vos coordonnées', 'client' => 'Votre client'] as $side => $title)
-                @php($seller = $side === 'seller')
-                <div>
-                    <h2>{{ $title }}</h2>
-                    <label>Nom ou raison sociale
-                        <input name="{{ $side }}_name" autocomplete="section-{{ $side }} organization" value="{{ $value($side.'_name') }}" maxlength="160" placeholder="{{ $seller ? 'Votre entreprise ou votre nom' : 'Nom du client' }}" required>
-                    </label>
-                    <label>Adresse complète
-                        <textarea name="{{ $side }}_address" autocomplete="section-{{ $side }} street-address" maxlength="400" rows="2" placeholder="Rue, code postal, ville et pays" required>{{ $value($side.'_address') }}</textarea>
-                    </label>
-                    <details @if($errorsList->any()) open @endif>
-                        <summary>{{ $seller ? 'SIRET, TVA et contact' : 'Immatriculation, TVA et e-mail' }}</summary>
-                        <label>E-mail
-                            <input name="{{ $side }}_email" type="email" autocomplete="section-{{ $side }} email" maxlength="254" value="{{ $value($side.'_email') }}">
-                        </label>
-                        @if($seller)
-                            <label>Téléphone<input type="tel" name="seller_phone" maxlength="30" value="{{ $value('seller_phone') }}"></label>
-                            <label>SIRET<input name="siret" inputmode="numeric" pattern="[0-9]{14}" maxlength="14" placeholder="14 chiffres" value="{{ $value('siret') }}"></label>
-                            <label>N° de TVA<input name="tva_number" maxlength="40" value="{{ $value('tva_number') }}"></label>
-                        @else
-                            <label>Immatriculation<input name="client_registration_number" maxlength="64" value="{{ $value('client_registration_number') }}"></label>
-                            <label>N° de TVA<input name="client_vat_number" maxlength="40" value="{{ $value('client_vat_number') }}"></label>
-                        @endif
-                    </details>
-                </div>
-            @endforeach
+        <section>
+            @include('commercial.identity', ['isInvoice' => $invoice, 'proEditor' => false])
         </section>
-
+        <section>
+            <h2>Votre client</h2>
+            <div class="doc-grid doc-people">
+                <label>Nom ou raison sociale
+                    <input name="client_name" autocomplete="section-client organization" value="{{ $value('client_name') }}" maxlength="160" placeholder="Nom du client" required>
+                </label>
+                <label>Adresse complète
+                    <input name="client_address" autocomplete="section-client street-address" value="{{ $value('client_address') }}" maxlength="255" placeholder="Rue, code postal, ville et pays" required>
+                </label>
+                <label data-business>Immatriculation du client<input name="client_registration_number" maxlength="64" placeholder="SIREN ou registre étranger" value="{{ $value('client_registration_number') }}"></label>
+                <label data-business>N° de TVA du client<input name="client_vat_number" maxlength="64" value="{{ $value('client_vat_number') }}"></label>
+                <label>E-mail du client (facultatif)<input name="client_email" type="email" autocomplete="section-client email" maxlength="254" value="{{ $value('client_email') }}"></label>
+            </div>
+        </section>
         <section>
             <h2>Produits et prestations</h2>
             <div class="doc-grid doc-subject">
@@ -141,12 +132,6 @@
             @if($invoice)
                 <h2>Règlement</h2>
                 <div class="doc-grid doc-terms">
-                    <label>Type de client
-                        <select name="client_type">
-                            <option value="individual">Particulier</option>
-                            <option value="business" @selected($value('client_type') === 'business')>Professionnel</option>
-                        </select>
-                    </label>
                     <label>Moyen de paiement
                         <select name="payment_method">
                             @foreach(['virement'=>'Virement', 'cheque'=>'Chèque', 'especes'=>'Espèces', 'carte'=>'Carte bancaire', 'other'=>'Autre'] as $code => $text)
@@ -156,7 +141,7 @@
                     </label>
                     <label>Conditions de paiement<input name="payment_terms" maxlength="1000" required value="{{ $value('payment_terms') }}"></label>
                     <label>Escompte<input name="early_payment_discount" maxlength="255" required value="{{ $value('early_payment_discount') }}"></label>
-                    <label id="penalty">Pénalités de retard annuelles (%)<input type="number" name="late_penalty_rate" min="0" max="100" step="0.01" value="{{ $value('late_penalty_rate') }}"></label>
+                    <label id="penalty">Pénalités de retard annuelles (%)<input type="number" name="late_penalty_rate" min="0.01" max="100" step="0.01" value="{{ $value('late_penalty_rate', 12) }}"></label>
                 </div>
             @endif
             <details @if($errorsList->any()) open @endif>
@@ -164,7 +149,7 @@
                 <div class="doc-grid doc-terms">
                     @if($invoice)
                         <label>Bon de commande<input name="purchase_order_number" maxlength="100" value="{{ $value('purchase_order_number') }}"></label>
-                        <label>Adresse de livraison<input name="delivery_address" maxlength="400" value="{{ $value('delivery_address') }}"></label>
+                        <label>Adresse de livraison<input name="delivery_address" maxlength="255" value="{{ $value('delivery_address') }}"></label>
                     @else
                         <label>Acompte (%)<input type="number" name="deposit_percentage" min="0" max="100" step="0.01" value="{{ $value('deposit_percentage') }}"></label>
                         <label>Lieu d’exécution<input name="execution_location" maxlength="255" value="{{ $value('execution_location') }}"></label>
@@ -187,7 +172,9 @@
             </div>
         </section>
     </form>
-    <p class="doc-footnote">Vérifiez la numérotation, la TVA et les mentions propres à votre activité. Les données saisies sont enregistrées sous forme chiffrée sur Prokejem à la validation. Les documents sans compte et les aperçus non réglés sont conservés {{ \App\Models\ToolDocument::DAYS }} jours.</p>
+    @include('commercial.live', ['isInvoice' => $invoice, 'proEditor' => false])
+    </div>
+    <p class="doc-footnote">Vérifiez la numérotation, la TVA et les mentions propres à votre activité. Les données saisies sont enregistrées sous forme chiffrée sur Prokejem à la validation ou à la demande de connexion. Les documents sans compte et les aperçus non réglés sont conservés {{ \App\Models\ToolDocument::DAYS }} jours.</p>
     <a class="doc-switch" href="{{ route($invoice ? 'tools.create-quote' : 'tools.create-invoice') }}">{{ $invoice ? 'Créer un devis' : 'Créer une facture' }} →</a>
 </div>
 @endsection

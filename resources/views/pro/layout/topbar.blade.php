@@ -11,7 +11,7 @@
     <div class="pro-topbar-left">
         @if($proNavGroups !== [])
             <button type="button" class="pro-sidebar-toggle" id="sidebarToggle" aria-label="Ouvrir le menu de l'espace professionnel" aria-controls="proSidebar" aria-expanded="false">
-                <i class="fas fa-bars" aria-hidden="true"></i>
+                @include('pro.layout.symbol', ['symbol' => 'menu'])
             </button>
         @endif
         <a href="{{ route('pro.dashboard') }}" class="pro-topbar-brand">
@@ -28,11 +28,11 @@
 
     <div class="pro-topbar-right">
         <a href="{{ route('feed') }}" class="pro-topbar-action pro-topbar-return" aria-label="Retour à l’accueil de Prokejem" title="Retour à l’accueil de Prokejem">
-            <i class="fas fa-arrow-left" aria-hidden="true"></i>
+            @include('pro.layout.symbol', ['symbol' => 'back'])
             <span class="pro-topbar-action-label">Retour à l’accueil</span>
         </a>
         <a href="{{ route('messages.index') }}" class="pro-topbar-action" aria-label="Messages{{ $proUnreadMessages > 0 ? ' ('.$proUnreadMessages.' non lus)' : '' }}">
-            <i class="fas fa-envelope" aria-hidden="true"></i>
+            @include('pro.layout.symbol', ['symbol' => 'messages'])
             <span class="pro-topbar-action-label">Messages</span>
             @if($proUnreadMessages > 0)
                 <span class="badge-count" aria-hidden="true">{{ $proUnreadMessages }}</span>
@@ -41,7 +41,7 @@
         {{-- Cloche : mène à la page des notifications, avec le nombre de non lues. --}}
         <a href="{{ route('notifications.index') }}" class="pro-topbar-action pro-topbar-bell" data-pro-notifications
            aria-label="Notifications{{ $proUnreadNotifications > 0 ? ' ('.$proUnreadNotifications.' non lues)' : '' }}">
-            <i class="fas fa-bell" aria-hidden="true"></i>
+            @include('pro.layout.symbol', ['symbol' => 'bell'])
             @if($proUnreadNotifications > 0)
                 <span class="badge-count" aria-hidden="true">{{ $proUnreadNotifications > 99 ? '99+' : $proUnreadNotifications }}</span>
             @endif

@@ -11,20 +11,12 @@ final class ToolDocumentInput
     public static function validator(array $input, bool $invoice): Rules
     {
         $percent = 'numeric|decimal:0,2|min:0|max:100';
-        $rules = [
-            'number' => ['required', 'string', 'max:48', 'regex:~^[\pL\pN][\pL\pN ._/-]*$~u'],
+        $rules = CommercialIdentity::rules() + [
+            'reference' => 'nullable|string|max:48',
             'date' => 'required|date_format:Y-m-d',
-            'seller_name' => 'required|string|max:160',
-            'seller_address' => 'required|string|max:400',
-            'seller_email' => 'nullable|email:rfc|max:254',
-            'seller_phone' => 'nullable|string|max:30',
-            'siret' => ['nullable', 'regex:/^\d{14}$/'],
-            'tva_number' => 'nullable|string|max:40',
             'client_name' => 'required|string|max:160',
-            'client_address' => 'required|string|max:400',
+            'client_address' => 'required|string|max:255',
             'client_email' => 'nullable|email:rfc|max:254',
-            'client_registration_number' => 'nullable|string|max:64',
-            'client_vat_number' => 'nullable|string|max:40',
             'subject' => 'required|string|max:255',
             'operation_type' => 'required|in:services,goods,mixed',
             'items' => 'required|array|list|min:1|max:50',
@@ -37,7 +29,6 @@ final class ToolDocumentInput
             'notes' => 'nullable|string|max:2000',
         ];
         $rules += $invoice ? [
-            'client_type' => 'required|in:individual,business',
             'service_date' => 'required|date_format:Y-m-d',
             'due_date' => 'required|date_format:Y-m-d|after_or_equal:date',
             'payment_terms' => 'required|string|max:1000',
@@ -45,8 +36,7 @@ final class ToolDocumentInput
             'payment_method' => 'required|in:virement,cheque,especes,carte,other',
             'late_penalty_rate' => 'nullable|required_if:client_type,business|'.$percent,
             'purchase_order_number' => 'nullable|string|max:100',
-            'delivery_address' => 'nullable|string|max:400',
-            'vat_exemption_reason' => 'nullable|string|max:255',
+            'delivery_address' => 'nullable|string|max:255',
         ] : [
             'valid_until' => 'required|date_format:Y-m-d|after_or_equal:date',
             'deposit_percentage' => 'nullable|'.$percent,
@@ -54,9 +44,7 @@ final class ToolDocumentInput
             'conditions' => 'nullable|string|max:2000',
         ];
 
-        $validator = Validator::make($input, $rules, [
-            'number.regex' => 'Utilisez des lettres, chiffres, espaces, points, tirets ou barres pour le numéro.',
-            'siret.regex' => 'Le SIRET doit contenir 14 chiffres.',
+        $validator = Validator::make($input, $rules, CommercialIdentity::messages() + [
             'items.max' => 'Le document peut contenir jusqu’à 50 lignes.',
             'required' => 'Complétez le champ « :attribute ».',
             'after_or_equal' => 'La date de fin doit être égale ou postérieure à la date du document.',
@@ -70,20 +58,21 @@ final class ToolDocumentInput
             'items.*.description' => 'Désignation', 'subject' => 'Objet',
         ]);
 
-        if ($invoice) {
-            $validator->after(function (Rules $validator) use ($input) {
-                if ($validator->errors()->isEmpty() && blank($input['vat_exemption_reason'] ?? null)
-                    && DocumentTotals::hasZeroRate($input['items'], 0)) {
-                    $validator->errors()->add('vat_exemption_reason', 'Précisez la raison de l’exonération pour les lignes à 0 % de TVA.');
+        $validator->after(function (Rules $validator) use ($input, $invoice) {
+            if ($validator->errors()->isEmpty()) {
+                foreach (CommercialIdentity::problems($input, $invoice) as $field => $message) {
+                    $validator->errors()->add($field, $message);
                 }
-            });
-        }
+            }
+        });
 
         return $validator;
     }
 
     public static function snapshot(array $data): array
     {
+        $data['automatic_number'] = true;
+        $data['vat_exemption_reason'] = CommercialIdentity::REASONS[$data['vat_regime']] ?? ($data['vat_exemption_reason'] ?? null);
         $data['tax_rate'] = (float) $data['items'][0]['tax_rate'];
         $totals = DocumentTotals::compute($data['items'], $data['tax_rate']);
 

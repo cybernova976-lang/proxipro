@@ -47,7 +47,7 @@
 .paper-total { margin-top:10px; }
 .paper-mark { position:absolute; inset:0; display:grid; place-items:center; color:#4035b849; font-weight:800; letter-spacing:3px; font-size:38px; transform:rotate(-30deg); pointer-events:none; }
 .doc-status,.doc-status form { display:grid; gap:14px; min-width:0; }
-.doc-status h1 { font-size:clamp(26px,3.8vw,35px); }
+.doc-status .doc-result-title { margin:0; font-size:clamp(26px,3.8vw,35px); }
 .doc-next { margin:22px 0; }
 @media(max-width:900px) {
     .doc-line { grid-template-columns:repeat(4,minmax(0,1fr)); padding:12px; border-radius:12px; background:#f4f6fd; }

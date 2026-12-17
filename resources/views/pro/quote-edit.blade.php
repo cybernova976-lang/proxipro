@@ -42,6 +42,10 @@
 </style>
 @endsection
 
+@push('head')
+    @include('commercial.assets')
+@endpush
+
 @section('content')
 <div class="pro-content-header">
     <div>
@@ -69,12 +73,17 @@
 @endif
 
 <link rel="stylesheet" href="{{ asset('css/pro-premium.css') }}?v={{ @filemtime(public_path('css/pro-premium.css')) }}">
-<form method="POST" action="{{ route('pro.quotes.update', $quote->id) }}">
+@php
+    $editorSource = $quote ?? null;
+    $editorDefaults = \App\Support\CommercialIdentity::defaults($user);
+@endphp
+<form class="ce-form" method="POST" action="{{ route('pro.quotes.update', $quote->id) }}">
     @csrf
     @method('PUT')
     
     <div class="row g-4">
         <div class="col-lg-8">
+            @include('commercial.identity', ['proEditor' => true, 'source' => $editorSource, 'isInvoice' => false])
             {{-- Client info --}}
             <div class="pro-card">
                 <div class="pro-card-title"><i class="fas fa-user text-primary"></i> Informations client</div>
@@ -114,7 +123,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Adresse</label>
-                        <input type="text" name="client_address" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ old('client_address', $quote->client_address) }}">
+                        <input type="text" name="client_address" required maxlength="255" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ old('client_address', $quote->client_address) }}">
                     </div>
                     @include('pro.partials.quote-edit-fields', ['part' => 'client'])
                 </div>
@@ -149,6 +158,7 @@
         </div>
 
         <div class="col-lg-4">
+            @include('commercial.live', ['proEditor' => true, 'isInvoice' => false])
             {{-- Settings --}}
             <div class="pro-card" style="position: sticky; top: calc(var(--header-height) + 1.5rem);">
                 <div class="pro-card-title"><i class="fas fa-cog text-secondary"></i> Paramètres</div>

@@ -44,7 +44,7 @@
         </div>
         <div class="col-md-6">
             <label class="form-label fw-semibold" for="deliveryAddress">Adresse de livraison</label>
-            <input type="text" name="delivery_address" id="deliveryAddress" class="form-control pk-doc-input" maxlength="500" value="{{ old('delivery_address', $invoice->delivery_address) }}">
+            <input type="text" name="delivery_address" id="deliveryAddress" class="form-control pk-doc-input" maxlength="255" value="{{ old('delivery_address', $invoice->delivery_address) }}">
         </div>
     </div>
 @elseif($part === 'payment')

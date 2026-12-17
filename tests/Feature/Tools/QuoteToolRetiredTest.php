@@ -27,7 +27,7 @@ class QuoteToolRetiredTest extends TestCase
             // justificatif. L'inscription n'est plus celle d'un prestataire.
             ->assertSee('2 devis et 2 factures offerts, sans justificatif')
             ->assertSee('Devis et factures sans limite')
-            ->assertSee('href="'.route('register').'"', false)
+            ->assertSee('href="'.route('register', ['continue' => 'documents']).'"', false)
             ->assertDontSee(route('register', ['continue' => 'provider']), false)
             ->assertDontSee('réservés aux comptes professionnels')
             ->assertDontSee('la checklist de conformité de l’espace Pro doit être terminée')
@@ -35,7 +35,9 @@ class QuoteToolRetiredTest extends TestCase
             ->assertDontSee('<form', false);
 
         // Ni essai gratuit, ni packs, ni promesse de conformité, ni identifiant de suivi.
-        foreach (['4,99', '14,99', '29,99', 'crédits pour', 'devis gratuit', 'gratuitement', 'conformes', 'toutes les mentions obligatoires', 'illimit'] as $text) {
+        $response->assertSee(route('tools.create-invoice'), false)->assertSee(route('tools.create-quote'), false)
+            ->assertSee(route('login', ['continue' => 'documents']), false)->assertSee('4,99 € par nouveau PDF');
+        foreach (['14,99', '29,99', 'crédits pour', 'devis gratuit', 'gratuitement', 'conformes', 'toutes les mentions obligatoires', 'illimit'] as $text) {
             $response->assertDontSee($text);
         }
         $response->assertCookieMissing('qt_fp');

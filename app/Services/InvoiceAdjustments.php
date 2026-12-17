@@ -95,7 +95,7 @@ class InvoiceAdjustments
                 'total' => $total,
                 'vat_exemption_reason' => $invoice->vat_exemption_reason,
                 'status' => ProInvoice::STATUS_ISSUED,
-                'seller_snapshot' => $user->commercialIdentitySnapshot(),
+                'seller_snapshot' => $invoice->seller_snapshot ?: $user->commercialIdentitySnapshot(),
                 'finalized_at' => now(),
                 // Un avoir suit la règle du filigrane « version gratuite » : émis sous Premium, il reste propre.
             ] + app(CommercialDocumentAllowance::class)->issueStamp($user));
@@ -151,7 +151,7 @@ class InvoiceAdjustments
         $totals = DocumentTotals::compute($this->linesByRate($label, $bases, $rate), $rate);
         $subtotal = $totals['subtotal'];
         $tax = $totals['tax_amount'];
-        $business = filled($quote->client_company);
+        $business = ($quote->seller_snapshot['commercial']['client_type'] ?? null) === 'business' || filled($quote->client_company);
 
         return ProInvoice::create([
             'user_id' => $user->id,
@@ -178,11 +178,13 @@ class InvoiceAdjustments
             'tax_amount' => $tax,
             'total' => round($subtotal + $tax, 2),
             'status' => 'draft',
+            'seller_snapshot' => $quote->seller_snapshot ? \Illuminate\Support\Arr::except($quote->seller_snapshot, ['commercial.previous_number']) : null,
+            'due_date' => today(),
             // Mêmes valeurs de départ que l'écran de création : elles se relisent avant l'émission.
             'payment_terms' => 'Acompte payable à la commande.',
             'early_payment_discount' => 'Néant',
             'late_penalty_rate' => $business ? 12 : null,
-            'vat_exemption_reason' => DocumentTotals::hasZeroRate($totals['items'], $rate) ? 'TVA non applicable, art. 293 B du CGI' : null,
+            'vat_exemption_reason' => DocumentTotals::hasZeroRate($totals['items'], $rate) ? ($quote->seller_snapshot['commercial']['vat_exemption_reason'] ?? 'TVA non applicable, art. 293 B du CGI') : null,
         ]);
     }
 

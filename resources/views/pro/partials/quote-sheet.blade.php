@@ -31,7 +31,7 @@
     <tr>
         <td class="pk-band-meta">
             <table class="pk-kv">
-                <tr><td class="k">Date :</td><td class="v">{{ $quote->created_at->format('d/m/Y') }}</td></tr>
+                <tr><td class="k">Date :</td><td class="v">{{ ($quote->issued_at ?? $quote->created_at)->format('d/m/Y') }}</td></tr>
                 @if($quote->valid_until)
                 <tr><td class="k">Valable jusqu’au :</td><td class="v">{{ $quote->valid_until->format('d/m/Y') }}</td></tr>
                 @endif
@@ -52,6 +52,7 @@
                 <div class="pk-client-info">
                     @if($quote->client_company) <strong>{{ $quote->client_company }}</strong><br> @endif
                     @if($quote->client_address) {{ $quote->client_address }}<br> @endif
+                    @if(!empty($seller['commercial']['client_billing_address'])) Facturation : {{ $seller['commercial']['client_billing_address'] }}<br> @endif
                     @if($quote->client_registration_number) Immatriculation : {{ $quote->client_registration_number }}<br> @endif
                     @if($quote->client_vat_number) TVA : {{ $quote->client_vat_number }}<br> @endif
                     {{ implode(' · ', array_filter([$quote->client_email, $quote->client_phone])) }}

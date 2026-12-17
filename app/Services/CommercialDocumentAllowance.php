@@ -109,7 +109,7 @@ class CommercialDocumentAllowance
      */
     public function carriesFreeWatermark(User $owner, ProQuote|ProInvoice|null $document = null): bool
     {
-        if ($document !== null && ($document->status === 'draft' || $document->issued_with_premium)) {
+        if ($document !== null && ($document->status === 'draft' || $document->issued_with_premium || $document->tool_document_id)) {
             return false;
         }
 
@@ -165,7 +165,7 @@ class CommercialDocumentAllowance
     private function countedDocuments(User $user, string $type): HasMany|Builder
     {
         return $type === self::QUOTE
-            ? $user->proQuotes()
-            : $user->proInvoices()->where('kind', '!=', ProInvoice::KIND_CREDIT_NOTE);
+            ? $user->proQuotes()->whereNull('tool_document_id')
+            : $user->proInvoices()->whereNull('tool_document_id')->where('kind', '!=', ProInvoice::KIND_CREDIT_NOTE);
     }
 }

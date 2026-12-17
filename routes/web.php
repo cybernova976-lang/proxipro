@@ -434,6 +434,11 @@ foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
 }
 Route::prefix('outils/documents')->name('tool-documents.')
     ->controller(\App\Http\Controllers\ToolDocumentController::class)->group(function () {
+        Route::get('/entreprise/{siret}', 'company')->where('siret', '[0-9]{14}')
+            ->middleware('throttle:10,1,document.siret:')->name('company');
+        Route::post('/brouillon/{kind}/{action}', 'draft')->whereIn('kind', ['quote', 'invoice'])
+            ->whereIn('action', ['login', 'register'])->middleware('throttle:10,1,document.draft:')->name('draft');
+        Route::post('/{document}/suivre', 'track')->whereUuid('document')->middleware('auth')->name('track');
         Route::post('/preparer/{kind}', 'store')->whereIn('kind', ['quote', 'invoice'])
             ->middleware('throttle:20,1,document.store:')->name('store');
         Route::get('/{document}', 'show')->whereUuid('document')->name('show');

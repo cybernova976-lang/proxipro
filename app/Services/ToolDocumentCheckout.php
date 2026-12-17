@@ -38,6 +38,9 @@ class ToolDocumentCheckout
     {
         return DB::transaction(function () use ($document, $userId) {
             $locked = ToolDocument::where('user_id', $userId)->lockForUpdate()->findOrFail($document->id);
+            if ($locked->is_draft) {
+                throw new DomainException('Brouillon incomplet.');
+            }
             if ($locked->canDownload()) {
                 return null;
             }
@@ -107,7 +110,7 @@ class ToolDocumentCheckout
 
         return DB::transaction(function () use ($meta, $session, $sessionId) {
             $doc = ToolDocument::where('stripe_session_id', $sessionId)->lockForUpdate()->first();
-            if (! $doc || ! $doc->user_id || $doc->is_free || $doc->id !== ($meta['document_id'] ?? null)
+            if (! $doc || $doc->is_draft || ! $doc->user_id || $doc->is_free || $doc->id !== ($meta['document_id'] ?? null)
                 || $doc->id !== Checkout::value($session, 'client_reference_id')
                 || (string) $doc->user_id !== (string) ($meta['user_id'] ?? '')) {
                 return 'ignored';
@@ -119,6 +122,7 @@ class ToolDocumentCheckout
                     'description' => $doc->kind === 'quote' ? 'Devis PDF' : 'Facture PDF',
                     'stripe_session_id' => $sessionId, 'metadata' => ['document_id' => $doc->id],
                 ]);
+                $doc->issueNumber();
                 $doc->paid_at = now();
                 $doc->save();
             }

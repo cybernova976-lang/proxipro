@@ -8,6 +8,31 @@
     if (! empty($pkSeller['name']) && $pkSeller['name'] !== $pkSellerName) {
         $pkSellerLines[] = $pkSeller['name'];
     }
+    $identity = $pkSeller['commercial'] ?? [];
+    if ($identity) {
+        $form = $identity['legal_form'];
+        if (in_array($form, ['micro', 'EI'], true)) {
+            $pkSellerName .= ' EI';
+        } else {
+            $legal = match ($form) {
+                'other' => $identity['legal_detail'],
+                'association' => 'Association',
+                default => $form,
+            };
+            if (in_array($form, \App\Support\CommercialIdentity::COMPANIES, true)) {
+                $legal .= ' au capital de '.\App\Support\Money::eur($identity['capital']);
+            }
+            $pkSellerLines[] = $legal;
+        }
+        $pkSellerLines[] = 'SIREN : '.substr($pkSeller['siret'], 0, 9)
+            .(! empty($identity['register_city']) ? ' · RCS '.$identity['register_city'] : '');
+        if (! empty($identity['seller_billing_address'])) {
+            $pkSellerLines[] = 'Facturation : '.$identity['seller_billing_address'];
+        }
+        if (! empty($identity['reference'])) {
+            $pkSellerLines[] = 'Réf. : '.$identity['reference'];
+        }
+    }
     if (! empty($pkSeller['address'])) {
         $pkSellerLines[] = $pkSeller['address'];
     }
@@ -29,6 +54,13 @@
     ]);
     if ($pkRegistration !== []) {
         $pkSellerLines[] = implode(' · ', $pkRegistration);
+    }
+    if (!empty($identity['vat_debits'])) {
+        $pkSellerLines[] = 'Option pour le paiement de la taxe d’après les débits';
+    }
+    if (isset($quote) && !isset($invoice) && !empty($identity['vat_exemption_reason'])
+        && \App\Support\DocumentTotals::hasZeroRate($quote->items, (float) $quote->tax_rate)) {
+        $pkSellerLines[] = $identity['vat_exemption_reason'];
     }
     $pkDocumentLogo = \App\Support\DocumentLogo::dataUri($pkLogoOwner);
 @endphp

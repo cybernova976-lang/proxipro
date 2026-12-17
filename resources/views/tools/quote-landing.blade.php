@@ -42,9 +42,9 @@
     <nav class="pk-docs__wrap pk-docs__nav" aria-label="Navigation principale">
         <a class="pk-docs__brand" href="{{ route('homepage') }}"><x-brand-mark variant="wordmark" :size="36" :decorative="false" /></a>
         @guest
-            <a class="pk-docs__link" href="{{ route('login') }}">Connexion</a>
+            <a class="pk-docs__link" href="{{ route('login', ['continue' => 'documents']) }}">Connexion</a>
         @else
-            <a class="pk-docs__link" href="{{ route('feed') }}">Mon accueil</a>
+            <a class="pk-docs__link" href="{{ route('pro.dashboard') }}">Mon tableau de bord</a>
         @endguest
     </nav>
 </header>
@@ -52,6 +52,21 @@
     <section class="pk-docs__hero" aria-labelledby="pk-docs-title">
         <span class="pk-docs__eyebrow">Espace Pro</span>
         <h1 id="pk-docs-title">Vos devis et vos factures, sans crédits à acheter.</h1>
+        <div class="pk-docs__start">
+            <div>
+                <p class="pk-docs__lead">Commencez dans Prokejem Outils, sans créer de compte.</p>
+                <a class="pk-docs__button" href="{{ route('tools.create-invoice') }}">Ouvrir le générateur de facture →</a>
+                <a class="pk-docs__button pk-docs__alt" href="{{ route('tools.create-quote') }}">Préparer un devis</a>
+                <p class="pk-docs__note">Un premier PDF offert par type de document, puis 4,99 € par nouveau PDF. Sans abonnement.</p>
+            </div>
+            <div class="pk-docs__sample" aria-hidden="true">
+                <strong>FACTURE</strong><small>Exemple</small>
+                <span>Prestation <b>200,00 €</b></span>
+                <span>TVA (20 %) <b>40,00 €</b></span>
+                <span>Total TTC <b>240,00 €</b></span>
+            </div>
+        </div>
+        <h2>Pour suivre vos clients dans l’espace pro</h2>
         <p class="pk-docs__lead">{{ $pkFreeQuotes }} devis et {{ $pkFreeInvoices }} factures offerts, sans justificatif : particulier ou professionnel, il suffit d’un compte Prokejem.
             @if($pkSubscriptionsOpen)
                 Si l’outil vous plaît, l’abonnement Premium lève la limite.
@@ -60,11 +75,11 @@
             @endif
         </p>
         @guest
-            <a class="pk-docs__button" href="{{ route('register') }}">Créer mon compte</a>
+            <a class="pk-docs__button" href="{{ route('register', ['continue' => 'documents']) }}">Créer mon compte</a>
         @else
             <a class="pk-docs__button" href="{{ route('pro.quotes') }}">Créer mes devis et factures</a>
         @endguest
-        <p class="pk-docs__note">Ni SIRET, ni pièce justificative pour vos documents offerts. {{ $pkWatermarkNote }} <a href="{{ route('public.provider-offers') }}">Voir les offres et tarifs</a>.</p>
+        <p class="pk-docs__note">Complétez votre identité et vérifiez les mentions avant émission. {{ $pkWatermarkNote }} <a href="{{ route('public.provider-offers') }}">Voir les offres et tarifs</a>.</p>
     </section>
 
     <section aria-labelledby="pk-docs-included">
@@ -94,7 +109,7 @@
 
     <section class="pk-docs__terms" aria-labelledby="pk-docs-terms">
         <h2 id="pk-docs-terms">Avant de commencer</h2>
-        <p>Aucun justificatif n’est demandé pour vos {{ $pkFreeQuotes }} devis et {{ $pkFreeInvoices }} factures offerts. Chaque document reprend les informations de votre compte telles que vous les avez renseignées : votre nom ou votre raison sociale, vos coordonnées, et votre SIRET seulement si vous l’avez indiqué. Aucun numéro n’est ajouté à votre place.</p>
+        <p>Aucun justificatif n’est demandé pour vos {{ $pkFreeQuotes }} devis et {{ $pkFreeInvoices }} factures offerts. Le formulaire reprend les informations de votre compte. Vérifiez le SIRET de votre établissement et complétez vos coordonnées avant de valider.</p>
         <p>Le formulaire demande les mentions utiles à une facture (conditions de paiement, pénalités de retard pour un client professionnel, mention d’exonération de TVA). Vous restez responsable du contenu de vos documents : faites-les relire par votre comptable en cas de doute.</p>
         <p><a href="{{ route('legal.pro-terms') }}">Consulter les conditions de l’espace Pro</a></p>
     </section>

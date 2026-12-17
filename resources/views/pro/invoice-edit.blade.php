@@ -23,6 +23,10 @@
 </style>
 @endsection
 
+@push('head')
+    @include('commercial.assets')
+@endpush
+
 @section('content')
 <div class="pro-content-header">
     <div>
@@ -50,12 +54,17 @@
 @endif
 
 <link rel="stylesheet" href="{{ asset('css/pro-premium.css') }}?v={{ @filemtime(public_path('css/pro-premium.css')) }}">
-<form method="POST" action="{{ route('pro.invoices.update', $invoice->id) }}">
+@php
+    $editorSource = $invoice;
+    $editorDefaults = \App\Support\CommercialIdentity::defaults($user);
+@endphp
+<form class="ce-form" method="POST" action="{{ route('pro.invoices.update', $invoice->id) }}">
     @csrf
     @method('PUT')
     
     <div class="row g-4">
         <div class="col-lg-8">
+            @include('commercial.identity', ['proEditor' => true, 'source' => $editorSource, 'isInvoice' => true])
             <div class="pro-card">
                 <div class="pro-card-title"><i class="fas fa-user text-primary"></i> Client</div>
                 @if($clients->isNotEmpty())
@@ -83,7 +92,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Adresse</label>
-                        <input type="text" name="client_address" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ old('client_address', $invoice->client_address) }}">
+                        <input type="text" name="client_address" required maxlength="255" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ old('client_address', $invoice->client_address) }}">
                     </div>
                     @include('pro.partials.invoice-edit-fields', ['part' => 'client'])
                 </div>
@@ -123,6 +132,7 @@
         </div>
 
         <div class="col-lg-4">
+            @include('commercial.live', ['proEditor' => true, 'isInvoice' => true])
             <div class="pro-card" style="position: sticky; top: calc(var(--header-height) + 1.5rem);">
                 <div class="pro-card-title"><i class="fas fa-cog text-secondary"></i> Paramètres</div>
                 <div class="mb-3">
@@ -130,13 +140,8 @@
                     <input type="number" name="tax_rate" id="taxRate" class="form-control" value="{{ old('tax_rate', $invoice->tax_rate ?? 20) }}" min="0" max="100" step="0.1" style="border-radius: 10px;" oninput="recalculate()">
                 </div>
                 <div class="mb-3">
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="checkbox" id="show_due_date" {{ old('due_date', $invoice->due_date) ? 'checked' : '' }}>
-                        <label class="form-check-label fw-semibold" for="show_due_date">Indiquer une &eacute;ch&eacute;ance</label>
-                    </div>
-                    <div id="due_date_wrapper" style="display: {{ old('due_date', $invoice->due_date) ? 'block' : 'none' }};">
-                        <input type="date" name="due_date" id="due_date" class="form-control" value="{{ old('due_date', $invoice->due_date ? $invoice->due_date->format('Y-m-d') : now()->addDays(30)->format('Y-m-d')) }}" style="border-radius: 10px;">
-                    </div>
+                    <label class="form-label fw-semibold" for="due_date">Date d’échéance</label>
+                    <input type="date" name="due_date" id="due_date" class="form-control" value="{{ old('due_date', $invoice->due_date ? $invoice->due_date->format('Y-m-d') : now()->addDays(30)->format('Y-m-d')) }}" style="border-radius: 10px;">
                 </div>
 
                 <div style="background: #f8fafc; border-radius: 12px; padding: 1.25rem;" class="mt-4">
@@ -169,15 +174,6 @@ function fillClientInfo(select) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    var cb = document.getElementById('show_due_date');
-    var wrap = document.getElementById('due_date_wrapper');
-    var inp = document.getElementById('due_date');
-    if (cb && wrap) {
-        cb.addEventListener('change', function() {
-            wrap.style.display = this.checked ? 'block' : 'none';
-            if (!this.checked && inp) inp.value = '';
-        });
-    }
 });
 </script>
 @endsection

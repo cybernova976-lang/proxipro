@@ -1,6 +1,10 @@
 @if(session()->has(\App\Models\ToolDocument::RESUME))
 <p class="mb-6 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
-    Votre document est sauvegardé. Vous le retrouverez ici après connexion, avant tout paiement.
+    @if(session(\App\Models\ToolDocument::RESUME) === 'dashboard')
+        Vous accéderez directement à votre tableau de bord pro pour créer et suivre vos documents.
+    @else
+        Votre document est sauvegardé. Vous le retrouverez dans votre espace pro après connexion, avant tout paiement.
+    @endif
 </p>
 @elseif($contactAd = \App\Support\DemandPublicationContinuation::pendingAd(request()))
 <div class="mb-6 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">

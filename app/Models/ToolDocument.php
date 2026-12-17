@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Support\ProDocumentNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** Immutable PDF input. It never enters the Pro tables or their issue and export routes. */
+/** Private draft or immutable PDF input. Only unlocked documents can enter the Pro register. */
 class ToolDocument extends Model
 {
     use HasUuids;
@@ -21,7 +22,7 @@ class ToolDocument extends Model
 
     protected $fillable = ['kind', 'user_id', 'browser_hash', 'fingerprint', 'payload'];
     protected $hidden = ['payload', 'browser_hash', 'fingerprint', 'stripe_session_id'];
-    protected $casts = ['payload' => 'encrypted:array', 'is_free' => 'boolean', 'paid_at' => 'datetime'];
+    protected $casts = ['is_draft' => 'boolean', 'payload' => 'encrypted:array', 'is_free' => 'boolean', 'paid_at' => 'datetime'];
 
     public static function browser(Request $request): string
     {
@@ -67,25 +68,77 @@ class ToolDocument extends Model
         return hash_hmac('sha256', json_encode([$identity, $kind, $data], JSON_THROW_ON_ERROR), config('app.key'));
     }
 
-    public static function prepare(string $kind, string $browser, ?int $userId, array $data): self
+    public static function draft(string $kind, string $browser, ?int $userId, array $fields): self
+    {
+        $draft = new self(['kind' => $kind, 'user_id' => $userId, 'browser_hash' => $browser,
+            'payload' => $fields, 'fingerprint' => Str::random(64)]);
+        $draft->is_draft = true;
+        $draft->save();
+
+        return $draft;
+    }
+
+    /** Called inside the creation transaction or under the Stripe fulfilment lock. */
+    public function issueNumber(): void
+    {
+        $data = $this->payload;
+        if ($this->is_draft || ! isset($data['automatic_number']) || isset($data['number'])) {
+            return;
+        }
+
+        $previous = (int) ($data['previous_number'] ?? 0);
+        $data['number'] = $this->user_id
+            ? ProDocumentNumber::next($this->user_id, $this->kind, $previous)
+            : sprintf('%s-%d-G%s-%04d', $this->kind === 'quote' ? 'DEV' : 'FAC', now()->year,
+                strtoupper(substr(hash('sha256', $this->id), 0, 12)), $previous + 1);
+        $data['date'] = today()->toDateString();
+        $this->payload = $data;
+    }
+
+    public function dashboardUrl(): string
+    {
+        return route('pro.dashboard', ['document' => $this->id]);
+    }
+
+    public static function prepare(string $kind, string $browser, ?int $userId, array $data, ?string $draftId = null): self
     {
         $fingerprint = self::fingerprint($kind, $browser, $userId, $data);
-        return DB::transaction(function () use ($kind, $browser, $userId, $data, $fingerprint) {
+        return DB::transaction(function () use ($kind, $browser, $userId, $data, $fingerprint, $draftId) {
+            // Complete the private draft in place. A second submit finds the same fingerprint.
+            if ($draftId && $userId && Str::isUuid($draftId)) {
+                $draft = self::where('user_id', $userId)->where('kind', $kind)->where('is_draft', true)
+                    ->lockForUpdate()->find($draftId);
+                if ($draft && ! self::where('fingerprint', $fingerprint)->exists()) {
+                    $draft->fill(['fingerprint' => $fingerprint, 'payload' => $data, 'browser_hash' => $browser]);
+                    $draft->is_draft = false;
+                    $draft->unlockFirst($browser);
+
+                    return $draft;
+                }
+            }
             $document = self::firstOrCreate(['fingerprint' => $fingerprint], [
                 'kind' => $kind, 'browser_hash' => $browser, 'user_id' => $userId, 'payload' => $data,
             ]);
             if ($document->wasRecentlyCreated) {
-                $document->is_free = self::claim($kind, $browser, $userId);
-                $document->save();
+                $document->unlockFirst($browser);
             }
 
             return $document;
         }, 3);
     }
 
+    private function unlockFirst(string $browser): void
+    {
+        $this->is_free = self::claim($this->kind, $browser, $this->user_id);
+        if ($this->is_free) {
+            $this->issueNumber();
+        }
+        $this->save();
+    }
+
     public function canDownload(): bool
     {
-        return $this->is_free || $this->paid_at !== null;
+        return ! $this->is_draft && ($this->is_free || $this->paid_at !== null);
     }
 
     public function belongsToVisitor(Request $request): bool
@@ -106,19 +159,27 @@ class ToolDocument extends Model
             }
             if ($document->user_id === null) {
                 $document->user_id = $request->user()->id;
+                if ($document->is_draft || $document->canDownload()) {
+                    $document->save();
+                    if ($document->is_free) {
+                        self::claim($document->kind, $document->browser_hash, $document->user_id);
+                    }
+
+                    return $document->dashboardUrl();
+                }
                 // A resubmission after login must find the same document, even after payment.
                 $document->fingerprint = self::fingerprint($document->kind, $document->browser_hash,
                     $document->user_id, $document->payload);
                 $existing = self::where('user_id', $document->user_id)
                     ->where('fingerprint', $document->fingerprint)->first();
                 if ($existing) {
-                    return route('tool-documents.show', $existing);
+                    return $existing->dashboardUrl();
                 }
                 $document->save();
                 self::claim($document->kind, $document->browser_hash, $document->user_id);
             }
 
-            return route('tool-documents.show', $document);
+            return $document->dashboardUrl();
         });
     }
 }

@@ -42,6 +42,10 @@
 </style>
 @endsection
 
+@push('head')
+    @include('commercial.assets')
+@endpush
+
 @section('content')
 <div class="pro-content-header">
     <div>
@@ -66,11 +70,16 @@
     @include('pro.partials.quote-templates')
 @endif
 
-<form method="POST" action="{{ route('pro.quotes.store') }}">
+@php
+    $editorSource = $quote ?? null;
+    $editorDefaults = \App\Support\CommercialIdentity::defaults($user);
+@endphp
+<form class="ce-form" method="POST" action="{{ route('pro.quotes.store') }}">
     @csrf
     
     <div class="row g-4">
         <div class="col-lg-8">
+            @include('commercial.identity', ['proEditor' => true, 'source' => $editorSource, 'isInvoice' => false])
             {{-- Client info --}}
             <div class="pro-card">
                 <div class="pro-card-title"><i class="fas fa-user text-primary"></i> Informations client</div>
@@ -110,7 +119,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Adresse</label>
-                        <input type="text" name="client_address" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ old('client_address') }}">
+                        <input type="text" name="client_address" required maxlength="255" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ old('client_address') }}">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Entreprise du client</label>
@@ -169,16 +178,17 @@
         </div>
 
         <div class="col-lg-4">
+            @include('commercial.live', ['proEditor' => true, 'isInvoice' => false])
             {{-- Settings --}}
             <div class="pro-card" style="position: sticky; top: calc(var(--header-height) + 1.5rem);">
                 <div class="pro-card-title"><i class="fas fa-cog text-secondary"></i> Paramètres</div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Taux TVA (%)</label>
-                    <input type="number" name="tax_rate" id="taxRate" class="form-control" value="{{ old('tax_rate', $user->defaultVatRate()) }}" min="0" max="100" step="0.1" style="border-radius: 10px;" onchange="recalculate()">
+                    <input type="number" name="tax_rate" id="taxRate" class="form-control" value="{{ old('tax_rate', $editorDefaults['default_rate']) }}" min="0" max="100" step="0.1" style="border-radius: 10px;" onchange="recalculate()">
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Validité jusqu'au</label>
-                    <input type="date" name="valid_until" class="form-control" value="{{ now()->addDays(30)->format('Y-m-d') }}" style="border-radius: 10px;">
+                    <input type="date" name="valid_until" class="form-control" value="{{ old('valid_until', now()->addDays(30)->format('Y-m-d')) }}" style="border-radius: 10px;">
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Établissement du devis</label>
@@ -198,7 +208,7 @@
                         <span id="subtotal" class="fw-semibold">0,00€</span>
                     </div>
                     <div class="total-line">
-                        <span>TVA (<span id="taxLabel">{{ old('tax_rate', $user->defaultVatRate()) }}</span>%)</span>
+                        <span>TVA (<span id="taxLabel">{{ old('tax_rate', ($user->isProfessionnel() || $editorDefaults['vat_regime'] === 'local' ? $editorDefaults['default_rate'] : $user->defaultVatRate())) }}</span>%)</span>
                         <span id="taxAmount" class="fw-semibold">0,00€</span>
                     </div>
                     <div class="total-line total-final">

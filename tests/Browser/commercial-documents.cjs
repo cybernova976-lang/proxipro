@@ -12,7 +12,7 @@ const checkLayout = async page => {
 async function check(browser, width) {
     const mobile = width < 600;
     const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR' });
-    page.setDefaultTimeout(60000);
+    page.setDefaultTimeout(18000);
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
     page.on('response', r => { if (r.status() >= 400 && r.url().includes('/outils/')) errors.push(r.status() + ' ' + r.url()); });
@@ -34,6 +34,17 @@ async function check(browser, width) {
             await page.waitForSelector('#commercial-form');
             await checkLayout(page);
             const fill = (name, value) => page.fill('[name="' + name + '"]', value);
+            const issuer = async () => {
+                await page.selectOption('[name=legal_form]', 'SAS');
+                await fill('siret', '12345678901234');
+                await fill('capital', '10000');
+                await fill('tva_number', 'FR00123456789');
+            };
+            await issuer();
+            await page.selectOption('[name=territory]', 'mayotte');
+            assert.equal(await page.inputValue('[name="items[0][tax_rate]"]'), '0');
+            assert.match(await page.textContent('[data-tax-hint]'), /294/);
+            await page.selectOption('[name=territory]', 'france');
             for (const [name, value] of Object.entries({
                 seller_name: 'Atelier Démo', seller_address: '1 rue Exemple, 97600 Mamoudzou',
                 client_name: 'Client de démonstration', client_address: '2 rue Exemple, 97600 Mamoudzou',
@@ -48,6 +59,7 @@ async function check(browser, width) {
             await fill('items[1][tax_rate]', '5.5');
             if (kind === 'facture') {
                 await page.selectOption('[name=client_type]', 'business');
+                await fill('client_registration_number', '987654321');
                 assert.ok(await page.isVisible('#penalty'));
                 await fill('late_penalty_rate', '15');
                 await fill('items[1][tax_rate]', '0');
@@ -56,6 +68,8 @@ async function check(browser, width) {
                 assert.equal(await page.isVisible('#exemption'), false);
             }
             assert.match(await page.textContent('#grand-total'), /321,50/);
+            assert.match(await page.textContent('[data-output="amount"]'), /321,50/);
+            assert.equal(await page.locator('[data-issues] button').count(), 0);
             await checkLayout(page);
             await shot('form-' + kind);
             if (!local) continue;
@@ -78,12 +92,13 @@ async function check(browser, width) {
             await page.click('.doc-next a[href$="' + path + '"]');
             await page.waitForSelector('#commercial-form');
             assert.ok(await page.isVisible('button:text("Voir l’aperçu")'));
+            await issuer();
             for (const name of ['seller_name','seller_address','client_name','client_address','subject','items[0][description]']) {
                 await fill(name, 'Exemple');
             }
             await fill('items[0][unit_price]', '321.50');
             await fill('items[0][tax_rate]', '0');
-            if (kind === 'facture') await fill('vat_exemption_reason', 'Exonération de test');
+            await fill('vat_exemption_reason', 'Exonération de test');
             await submit();
             assert.ok(await page.isVisible('.paper-mark'));
             assert.equal(await page.locator('a[href$="/pdf"]').count(), 0);

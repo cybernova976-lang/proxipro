@@ -6,7 +6,13 @@ use Illuminate\Support\Facades\DB;
 
 class ProDocumentNumber
 {
-    public static function next(int $userId, string $documentType): string
+    public static function last(int $userId, string $kind): int
+    {
+        return (int) DB::table('pro_document_sequences')->where('user_id', $userId)
+            ->where('document_type', $kind)->where('year', now()->year)->value('last_number');
+    }
+
+    public static function next(int $userId, string $documentType, int $previous = 0): string
     {
         $type = match ($documentType) {
             'quote' => 'DEV',
@@ -17,12 +23,13 @@ class ProDocumentNumber
         };
         $year = (int) now()->format('Y');
 
-        $number = DB::transaction(function () use ($userId, $documentType, $year): int {
+        $number = DB::transaction(function () use ($userId, $documentType, $year, $previous): int {
             DB::table('pro_document_sequences')->insertOrIgnore([
                 'user_id' => $userId,
                 'document_type' => $documentType,
                 'year' => $year,
-                'last_number' => 0,
+                // Only the winning insert may initialise the sequence.
+                'last_number' => $previous,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);

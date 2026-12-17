@@ -10,7 +10,7 @@
 <div class="pk-join">
     <header class="pk-join__head">
         <p class="pk-dash__eyebrow">Espace Pro</p>
-        <h1>Proposez vos services sur Prokejem</h1>
+        <h2 class="pk-dash__title">Proposez vos services sur Prokejem</h2>
         <p>Recevez les demandes des clients qui cherchent votre métier, répondez-leur et suivez vos missions au même endroit.</p>
     </header>
 

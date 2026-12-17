@@ -35,8 +35,9 @@
         form.querySelector('#subtotal').value = money(subtotal);
         form.querySelector('#tax-amount').value = money(tax);
         form.querySelector('#grand-total').value = money(subtotal + tax);
-        conditional('exemption', groups.get(0) > 0);
+        conditional('exemption', groups.get(0) > 0 || form.elements.vat_regime?.value === 'exempt');
         conditional('penalty', form.elements.client_type?.value === 'business');
+        form.dispatchEvent(new Event('commercial:totals'));
     }
 
     function renumber() {

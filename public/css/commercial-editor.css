@@ -1,0 +1,76 @@
+.ce-layout { display:grid; grid-template-columns:minmax(0,1fr) clamp(270px,24vw,326px); gap:22px; align-items:start; }
+main:has(.ce-layout) { width:min(94%,1320px); max-width:1320px; }
+.ce-layout .card,.ce-grid > *,.ce-form > .row > div { min-width:0; }
+.ce-layout [hidden],.ce-form [hidden] { display:none!important; }
+.ce-form .ce-identity,.ce-panel { background:white; border:1px solid #dfe5f2; border-radius:18px; padding:clamp(16px,2vw,24px); margin-bottom:20px; }
+.ce-title { display:flex; align-items:center; gap:9px; font-size:19px; font-weight:740; color:#152345; letter-spacing:-.02em; margin:0 0 15px; }
+.ce-title span { font-size:13px; font-weight:700; color:#493ed1; background:#efedff; padding:7px; border-radius:9px; }
+.ce-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; align-items:start; }
+.ce-grid label,.ce-identity details label { display:block; font-size:14px; color:#1e3051; font-weight:610; line-height:1.4; }
+.ce-identity .ce-wide { grid-column:1/-1; }
+.ce-form .ce-identity :is(input,select) { display:block; width:100%; min-width:0; margin-top:5px; background:white; border:1px solid #c5d1e4; border-radius:10px; padding:10px; font:400 16px/1.35 "Segoe UI",system-ui,sans-serif; color:#172849; min-height:45px; }
+.ce-identity :is(input,select):focus { border-color:#4b43c9; outline:3px solid #5046e51a; }
+.ce-identity .ce-grid .ce-check { display:flex; align-items:center; gap:9px; font-size:13px; font-weight:500; align-self:center; padding-top:14px; }
+.ce-identity .ce-check input[type=checkbox] { width:17px; height:17px; min-height:0; margin:0; flex:none; padding:0; }
+.ce-identity details { margin:7px 0 0; }
+.ce-identity details + .ce-title { margin-top:19px; border-top:1px solid #e4e9f4; padding-top:21px; }
+.ce-identity summary { color:#3e3a9c; font-size:14px; padding:9px 0; cursor:pointer; font-weight:650; }
+.ce-identity small,.ce-panel small { font-size:12px; font-weight:450; line-height:1.45; color:#536580; margin:5px 0 0; display:block; }
+.ce-lookup { display:flex; align-items:stretch; gap:5px; }
+.ce-lookup button,.ce-found button { padding:6px 9px; border-radius:10px; background:#efedff; border:0; margin-top:5px; font-size:12px; color:#39349f; font-weight:680; }
+.ce-found { font-size:14px; padding:12px; background:#f6f7fe; border-radius:10px; }
+.ce-found button { display:block; }
+.ce-layout .ce-panel { position:sticky; top:16px; max-height:calc(100vh - 32px); overflow:auto; }
+.ce-panel { padding:14px; display:grid; gap:13px; box-shadow:0 6px 24px #17244808; }
+.ce-preview { font-size:14px; padding:17px; background:linear-gradient(145deg,#191f48,#363395); color:white; border-radius:13px; overflow-wrap:anywhere; }
+.ce-top,.ce-preview-lines div { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.ce-top { flex-wrap:wrap; }
+.ce-top:first-child { margin-bottom:19px; }
+.ce-top small,.ce-preview p { color:#dedffc; margin:0; font-size:12px; }
+.ce-top strong { font-size:19px; letter-spacing:-.02em; font-weight:720; color:white; }
+.ce-top:last-child strong { color:#90f4d7; }
+.ce-preview-lines { border-block:1px solid #ffffff3d; padding:9px 0; margin:14px 0; font-size:12px; }
+.ce-preview-lines span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.ce-preview-lines div { padding:3px 0; white-space:nowrap; }
+.ce-audit,.ce-account { padding:0 4px; }
+.ce-panel .ce-audit summary { cursor:pointer; font-size:15px; font-weight:710; color:#24325b; padding:6px 0; margin:0; }
+.ce-ok .ce-audit summary { color:#087a66; }
+.ce-audit [data-issues] { max-height:210px; overflow:auto; }
+.ce-audit button,.ce-account button,.ce-board { display:block; width:100%; border:0; border-radius:8px; font-size:13px; background:none; padding:7px; color:#3d3ca4; font-weight:550; }
+.ce-audit button { text-align:left; }
+.ce-audit button::before { content:'○'; margin-right:7px; }
+.ce-audit button:hover,.ce-account button:hover { background:#eeeefe; }
+.ce-account { padding-top:14px; border-top:1px solid #e4eaf3; font-size:14px; }
+.ce-account button:first-of-type,.ce-board { text-align:center; font-weight:700; background:#efefff; margin-top:10px; padding:10px; }
+.pk-ident__menu button.pk-ident__btn { width:100%; cursor:pointer; font:inherit; }
+.ce-layout .doc-line { grid-template-columns:repeat(4,minmax(0,1fr)); padding:12px; border-radius:12px; background:#f4f6fd; }
+.ce-layout .doc-line label:first-child { grid-column:1/-1; margin-right:40px; }
+.ce-layout .remove-line { position:absolute; top:31px; right:6px; width:44px; }
+.ce-layout .line-total { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; }
+.ce-layout .line-total output { min-height:26px; margin:0; }
+@media(max-width:980px) {
+    .ce-layout { display:flex; flex-direction:column; align-items:stretch; gap:14px; }
+    .ce-layout .ce-panel { position:static; max-height:none; order:-1; display:grid; grid-template-columns:1fr 1fr; }
+    .ce-account { grid-column:1/-1; }
+}
+@media(max-width:730px) {
+    .ce-layout .ce-panel,.ce-grid { grid-template-columns:minmax(0,1fr); }
+    .ce-layout .doc-line { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .ce-layout .ce-panel { margin:0; padding:9px; gap:5px; }
+    .ce-layout .ce-preview { display:flex; justify-content:space-between; padding:12px; }
+    .ce-layout .ce-preview :is(.ce-preview-lines,p,b,small),.ce-layout .ce-account :is(strong,small) { display:none; }
+    .ce-layout .ce-top:first-child { margin:0; }
+    .ce-layout .ce-account { display:flex; align-items:center; margin:0; padding:6px 0 0; }
+    .ce-layout .ce-account button { font-size:12px; padding:8px 2px; margin:0; }
+    .ce-audit [data-issues] { max-height:140px; }
+    .ce-grid .ce-lookup { flex-wrap:wrap; }
+    .ce-grid .ce-lookup input { flex:1 1 125px; }
+}
+.ce-profile { margin:0 0 14px; padding:10px 14px; color:#4c5f7c; border-radius:12px; background:white; border:1px solid #dfe5f2; font-size:14px; }
+.ce-profile summary { font-weight:600; color:#423dac; cursor:pointer; }
+.ce-profile p { margin:8px 0; }
+.ce-layout .doc-people { gap:16px; }
+.ce-layout .doc-people label { margin:0; }
+.ce-form [name],.ce-layout [name] { scroll-margin-block:90px; }
+.ce-title { flex-wrap:wrap; }
+.ce-reuse { margin-left:auto; background:#eeedff; padding:7px 10px; font-size:12px; color:#39349f; border:0; border-radius:9px; font-weight:650; }

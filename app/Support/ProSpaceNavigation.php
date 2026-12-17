@@ -35,7 +35,7 @@ class ProSpaceNavigation
         if (! $user->isProfessionnel() && ! $user->isServiceProvider()) {
             return [
                 ['label' => null, 'items' => [
-                    self::item($request, 'home', 'Devenir prestataire', 'fas fa-house', route('pro.dashboard'), ['pro.dashboard']),
+                    self::item($request, 'home', 'Tableau de bord', 'fas fa-house', route('pro.dashboard'), ['pro.dashboard']),
                 ]],
                 ['label' => 'Mes documents', 'items' => [$quotesItem, $invoicesItem]],
                 ['label' => 'Mon compte', 'items' => [

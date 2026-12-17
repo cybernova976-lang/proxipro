@@ -23,6 +23,10 @@
 </style>
 @endsection
 
+@push('head')
+    @include('commercial.assets')
+@endpush
+
 @section('content')
 <div class="pro-content-header">
     <div>
@@ -45,7 +49,11 @@
 
 @include('pro.partials.seller-identity-note', ['documentLabel' => 'cette facture'])
 
-<form method="POST" action="{{ route('pro.invoices.store') }}">
+@php
+    $editorSource = $quote ?? null;
+    $editorDefaults = \App\Support\CommercialIdentity::defaults($user);
+@endphp
+<form class="ce-form" method="POST" action="{{ route('pro.invoices.store') }}">
     @csrf
     @if($quote)
         <input type="hidden" name="quote_id" value="{{ $quote->id }}">
@@ -54,6 +62,7 @@
     
     <div class="row g-4">
         <div class="col-lg-8">
+            @include('commercial.identity', ['proEditor' => true, 'source' => $editorSource, 'isInvoice' => true])
             <div class="pro-card">
                 <div class="pro-card-title"><i class="fas fa-user text-primary"></i> Client</div>
                 @if($clients->isNotEmpty() && !$quote)
@@ -79,7 +88,7 @@
                         <label class="form-label fw-semibold">Type de client *</label>
                         <select name="client_type" class="form-select" required style="border-radius: 10px;">
                             <option value="individual" @selected(old('client_type') === 'individual')>Particulier</option>
-                            <option value="business" @selected(old('client_type', $quote?->client_company ? 'business' : '') === 'business')>Professionnel / entreprise</option>
+                            <option value="business" @selected(old('client_type', $quote?->seller_snapshot['commercial']['client_type'] ?? ($quote?->client_company ? 'business' : '')) === 'business')>Professionnel / entreprise</option>
                         </select>
                     </div>
                     <div class="col-md-6">
@@ -100,7 +109,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Adresse</label>
-                        <input type="text" name="client_address" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ $quote ? $quote->client_address : old('client_address') }}">
+                        <input type="text" name="client_address" required maxlength="255" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ $quote ? $quote->client_address : old('client_address') }}">
                     </div>
                 </div>
             </div>
@@ -130,7 +139,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Adresse de livraison</label>
-                        <input type="text" name="delivery_address" class="form-control" value="{{ old('delivery_address') }}" style="border-radius: 10px;">
+                        <input type="text" name="delivery_address" maxlength="255" class="form-control" value="{{ old('delivery_address') }}" style="border-radius: 10px;">
                     </div>
                 </div>
             </div>
@@ -170,7 +179,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Mention d’exonération de TVA</label>
-                        <input type="text" name="vat_exemption_reason" class="form-control" value="{{ old('vat_exemption_reason', 'TVA non applicable, art. 293 B du CGI') }}" style="border-radius: 10px;">
+                        <input type="text" name="vat_exemption_reason" class="form-control" value="{{ old('vat_exemption_reason', $editorSource?->seller_snapshot['commercial']['vat_exemption_reason'] ?? $editorDefaults['vat_exemption_reason']) }}" style="border-radius: 10px;">
                         <small class="text-muted">Requise uniquement si le taux de TVA est 0 %.</small>
                     </div>
                 </div>
@@ -178,20 +187,16 @@
         </div>
 
         <div class="col-lg-4">
+            @include('commercial.live', ['proEditor' => true, 'isInvoice' => true])
             <div class="pro-card" style="position: sticky; top: calc(var(--header-height) + 1.5rem);">
                 <div class="pro-card-title"><i class="fas fa-cog text-secondary"></i> Paramètres</div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">TVA (%)</label>
-                    <input type="number" name="tax_rate" id="taxRate" class="form-control" value="{{ old('tax_rate', $quote ? (float) $quote->tax_rate : $user->defaultVatRate()) }}" min="0" max="100" step="0.1" style="border-radius: 10px;" oninput="recalculate()">
+                    <input type="number" name="tax_rate" id="taxRate" class="form-control" value="{{ old('tax_rate', $quote ? (float) $quote->tax_rate : $editorDefaults['default_rate']) }}" min="0" max="100" step="0.1" style="border-radius: 10px;" oninput="recalculate()">
                 </div>
                 <div class="mb-3">
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="checkbox" id="show_due_date" {{ old('due_date') ? 'checked' : '' }}>
-                        <label class="form-check-label fw-semibold" for="show_due_date">Indiquer une &eacute;ch&eacute;ance</label>
-                    </div>
-                    <div id="due_date_wrapper" style="display: {{ old('due_date') ? 'block' : 'none' }};">
-                        <input type="date" name="due_date" id="due_date" class="form-control" value="{{ old('due_date', now()->addDays(30)->format('Y-m-d')) }}" style="border-radius: 10px;">
-                    </div>
+                    <label class="form-label fw-semibold" for="due_date">Date d’échéance</label>
+                    <input type="date" name="due_date" id="due_date" class="form-control" value="{{ old('due_date', now()->addDays(30)->format('Y-m-d')) }}" style="border-radius: 10px;">
                 </div>
 
                 <div style="background: #f8fafc; border-radius: 12px; padding: 1.25rem;" class="mt-4">
@@ -203,7 +208,7 @@
                 @include('pro.partials.free-watermark-notice', ['documentLabel' => 'cette facture'])
 
                 <div class="d-grid gap-2 mt-4">
-                    <button type="submit" class="btn btn-pro-primary"><i class="fas fa-file-invoice me-1"></i> Créer la facture</button>
+                    <button type="submit" class="btn btn-pro-primary"><i class="fas fa-file-invoice me-1"></i> Créer la facture en brouillon</button>
                     <a href="{{ route('pro.invoices') }}" class="btn btn-light" style="border-radius: 10px;">Annuler</a>
                 </div>
             </div>
@@ -226,15 +231,6 @@ function fillClientInfo(select) {
 
 document.addEventListener('DOMContentLoaded', function() {
     recalculate();
-    var cb = document.getElementById('show_due_date');
-    var wrap = document.getElementById('due_date_wrapper');
-    var inp = document.getElementById('due_date');
-    if (cb && wrap) {
-        cb.addEventListener('change', function() {
-            wrap.style.display = this.checked ? 'block' : 'none';
-            if (!this.checked && inp) inp.value = '';
-        });
-    }
 });
 </script>
 @endsection

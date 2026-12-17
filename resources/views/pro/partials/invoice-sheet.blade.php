@@ -64,6 +64,7 @@
                     @if($invoice->client_company) <strong>{{ $invoice->client_company }}</strong><br> @endif
                     @if($invoice->client_address) {{ $invoice->client_address }}<br> @endif
                     @if($invoice->delivery_address && $invoice->delivery_address !== $invoice->client_address) Adresse de livraison : {{ $invoice->delivery_address }}<br> @endif
+                    @if(!empty($seller['commercial']['client_billing_address'])) Facturation : {{ $seller['commercial']['client_billing_address'] }}<br> @endif
                     @if($invoice->client_registration_number) Immatriculation : {{ $invoice->client_registration_number }}<br> @endif
                     @if($invoice->client_vat_number) TVA : {{ $invoice->client_vat_number }}<br> @endif
                     {{ $pkClientContact }}

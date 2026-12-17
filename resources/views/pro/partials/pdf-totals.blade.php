@@ -17,6 +17,12 @@
         <td class="a">{{ \App\Support\Money::eur($pkVat['tax']) }}</td>
     </tr>
     @endforeach
+    @if($pkSeveralRates)
+    <tr>
+        <td class="l">Total TVA</td>
+        <td class="a">{{ \App\Support\Money::eur(array_sum(array_column($pkVatLines, 'tax'))) }}</td>
+    </tr>
+    @endif
     <tr class="{{ $pkDeductions ? 'pk-total-strong' : 'pk-total-grand' }}">
         <td>{{ $pkTotalLabel }}</td>
         <td class="pk-num">{{ \App\Support\Money::eur($pkTotal) }}</td>

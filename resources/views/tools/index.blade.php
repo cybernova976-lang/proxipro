@@ -40,6 +40,15 @@
         </div>
         <p id="tool-empty" role="status" hidden>Aucun outil trouvé. <button type="button" class="text-button">Afficher tous les outils</button></p>
     </section>
+    @unless($converting)
+        <p class="hub-documents">
+            @auth
+                <a href="{{ route('pro.dashboard') }}">Retrouver mes devis et mes factures dans mon espace pro →</a>
+            @else
+                <a href="{{ route('quote-tool.landing') }}">Découvrir les générateurs et le suivi des règlements →</a>
+            @endauth
+        </p>
+    @endunless
     @if($converting)
         <section class="faq">
             <h2>Quel format choisir ?</h2>

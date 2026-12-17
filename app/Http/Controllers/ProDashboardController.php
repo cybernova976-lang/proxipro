@@ -10,7 +10,10 @@ use App\Models\ProQuote;
 use App\Models\ServiceOrder;
 use App\Models\ServiceProposal;
 use App\Models\User;
+use App\Services\CommercialDashboard;
 use App\Services\ProviderSubscriptionService;
+use App\Support\CommercialIdentity;
+use App\Support\ProDocumentNumber;
 use App\Support\MarketplaceCategoryRegistry;
 use App\Support\PlatformFeatures;
 use App\Support\ProviderSubscriptionPlans;
@@ -146,42 +149,46 @@ class ProDashboardController extends Controller
 
     private function issueQuote(ProQuote $quote, $user): void
     {
-        if ($quote->status === 'draft' && $quote->issued_at === null) {
-            $this->ensureCanIssueCommercialDocuments($user, $quote);
-        }
-
-        if ($quote->status === 'draft' && $quote->issued_at === null) {
-            $quote->update([
-                'quote_number' => ProQuote::generateNumber($user->id),
-                'seller_snapshot' => $user->commercialIdentitySnapshot(),
-                'issued_at' => now(),
-                // Émis sous Premium : le PDF reste sans filigrane « version gratuite » pour toujours.
-            ] + $this->allowance()->issueStamp($user));
-        } elseif ($quote->status === 'draft') {
-            // Reprise après un envoi échoué : le numéro est gardé, la marque Premium suit le moment réel de l'envoi.
-            $quote->update($this->allowance()->issueStamp($user));
-        }
+        DB::transaction(function () use ($quote, $user) {
+            $locked = $user->proQuotes()->lockForUpdate()->findOrFail($quote->id);
+            $quote->setRawAttributes($locked->getAttributes(), true);
+            if ($quote->status === 'draft' && $quote->issued_at === null) {
+                $this->ensureCanIssueCommercialDocuments($user, $quote);
+                CommercialIdentity::beforeIssue($quote);
+                $quote->update([
+                    'quote_number' => ProDocumentNumber::next($user->id, 'quote', (int) ($quote->seller_snapshot['commercial']['previous_number'] ?? 0)),
+                    'seller_snapshot' => $quote->seller_snapshot ?: $user->commercialIdentitySnapshot(),
+                    'issued_at' => now(),
+                    // Émis sous Premium : le PDF reste sans filigrane « version gratuite » pour toujours.
+                ] + $this->allowance()->issueStamp($user));
+            } elseif ($quote->status === 'draft') {
+                // Reprise après un envoi échoué : le numéro est gardé, la marque Premium suit le moment réel de l'envoi.
+                $quote->update($this->allowance()->issueStamp($user));
+            }
+        }, 3);
     }
 
     private function finalizeInvoice(ProInvoice $invoice, $user): void
     {
-        if ($invoice->status === 'draft' && $invoice->finalized_at === null) {
-            $this->ensureCanIssueCommercialDocuments($user, $invoice);
-        }
-
-        if ($invoice->status === 'draft' && $invoice->finalized_at === null) {
-            $invoice->update([
-                'invoice_number' => ProInvoice::generateNumber($user->id),
-                'seller_snapshot' => $user->commercialIdentitySnapshot(),
-                'finalized_at' => now(),
-                // Acomptes déjà facturés sur le même devis : déduits une fois pour toutes.
-                'deposit_deducted' => app(\App\Services\InvoiceAdjustments::class)->deductibleDeposits($invoice),
-                // Émise sous Premium : le PDF reste sans filigrane « version gratuite » pour toujours.
-            ] + $this->allowance()->issueStamp($user));
-        } elseif ($invoice->status === 'draft') {
-            // Reprise après un envoi échoué : le numéro est gardé, la marque Premium suit le moment réel de l'envoi.
-            $invoice->update($this->allowance()->issueStamp($user));
-        }
+        DB::transaction(function () use ($invoice, $user) {
+            $locked = $user->proInvoices()->lockForUpdate()->findOrFail($invoice->id);
+            $invoice->setRawAttributes($locked->getAttributes(), true);
+            if ($invoice->status === 'draft' && $invoice->finalized_at === null) {
+                $this->ensureCanIssueCommercialDocuments($user, $invoice);
+                CommercialIdentity::beforeIssue($invoice);
+                $invoice->update([
+                    'invoice_number' => ProDocumentNumber::next($user->id, 'invoice', (int) ($invoice->seller_snapshot['commercial']['previous_number'] ?? 0)),
+                    'seller_snapshot' => $invoice->seller_snapshot ?: $user->commercialIdentitySnapshot(),
+                    'finalized_at' => now(),
+                    // Acomptes déjà facturés sur le même devis : déduits une fois pour toutes.
+                    'deposit_deducted' => app(\App\Services\InvoiceAdjustments::class)->deductibleDeposits($invoice),
+                    // Émise sous Premium : le PDF reste sans filigrane « version gratuite » pour toujours.
+                ] + $this->allowance()->issueStamp($user));
+            } elseif ($invoice->status === 'draft') {
+                // Reprise après un envoi échoué : le numéro est gardé, la marque Premium suit le moment réel de l'envoi.
+                $invoice->update($this->allowance()->issueStamp($user));
+            }
+        }, 3);
     }
 
     // =========================================
@@ -193,10 +200,10 @@ class ProDashboardController extends Controller
         $user = Auth::user();
         $isPro = $user->isProfessionnel() || $user->isServiceProvider();
 
-        // Accessible à tous : un membre qui ne propose pas encore de services
-        // voit le parcours pour devenir prestataire, avec ses étapes réelles.
+        $board = app(CommercialDashboard::class)->for($user, request()->query('document'));
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex, nofollow', 'Referrer-Policy' => 'no-referrer'];
         if (! $isPro) {
-            return view('pro.dashboard', [
+            return response()->view('pro.dashboard', $board + [
                 'user' => $user,
                 'isPro' => false,
                 'joinSteps' => [
@@ -207,7 +214,7 @@ class ProDashboardController extends Controller
                     ['done' => false, 'label' => 'Choisir votre métier et votre statut',
                         'detail' => 'Particulier, auto-entrepreneur ou société : vous pourrez changer plus tard.'],
                 ],
-            ]);
+            ], 200, $headers);
         }
 
         $isProfessional = $user->isProfessionnel();
@@ -245,30 +252,14 @@ class ProDashboardController extends Controller
             'has_services' => $providerCategories->isNotEmpty(),
         ]);
 
-        // Devis et factures récents dans une seule liste, du plus récent au plus ancien.
-        // Ouverts à tous depuis le 24/11/2026 : la liste ne dépend plus du statut.
-        $recentDocuments = $user->proQuotes()->latest()->take(5)->get()->map(fn (ProQuote $quote) => [
-            'type' => 'Devis', 'number' => $quote->quote_number, 'client' => $quote->client_name,
-            'total' => (float) $quote->total, 'status' => $quote->getStatusLabel(), 'tone' => $quote->getStatusColor(),
-            'url' => route('pro.quotes.show', $quote->id), 'date' => $quote->created_at,
-        ])->concat($user->proInvoices()->latest()->take(5)->get()->map(fn (ProInvoice $invoice) => [
-            // Un avoir est affiché comme tel, en négatif : ce n'est pas une recette.
-            'type' => $invoice->isCreditNote() ? 'Avoir' : ($invoice->isDeposit() ? 'Acompte' : 'Facture'),
-            'number' => $invoice->invoice_number, 'client' => $invoice->client_name,
-            'total' => $invoice->isCreditNote() ? -abs((float) $invoice->total) : (float) $invoice->total,
-            'status' => $invoice->getStatusLabel(), 'tone' => $invoice->getStatusColor(),
-            'url' => route('pro.invoices.show', $invoice->id), 'date' => $invoice->created_at,
-        ]))->sortByDesc('date')->take(5)->values();
-
-        return view('pro.dashboard', [
+        return response()->view('pro.dashboard', $board + [
             'user' => $user,
             'isPro' => true,
             'isProfessional' => $isProfessional,
             'stats' => $stats,
             'nextSteps' => $nextSteps,
-            'recentDocuments' => $recentDocuments,
             'subscription' => $user->proSubscription,
-        ]);
+        ], 200, $headers);
     }
 
     /**
@@ -652,7 +643,7 @@ class ProDashboardController extends Controller
             'client_name' => 'required|string|max:255',
             'client_email' => 'nullable|email|max:255',
             'client_phone' => 'nullable|string|max:20',
-            'client_address' => 'nullable|string|max:500',
+            'client_address' => 'nullable|string|max:255',
             'client_company' => 'nullable|string|max:255',
             'client_registration_number' => 'nullable|string|max:64',
             'client_vat_number' => 'nullable|string|max:64',
@@ -672,6 +663,7 @@ class ProDashboardController extends Controller
             'notes' => 'nullable|string|max:2000',
             'conditions' => 'nullable|string|max:2000',
         ]);
+        $identity = CommercialIdentity::proDraft($request, $validated, false);
 
         // Totaux : remise et TVA par ligne (App\Support\DocumentTotals).
         $taxRate = (float) ($validated['tax_rate'] ?? $user->defaultVatRate());
@@ -685,6 +677,7 @@ class ProDashboardController extends Controller
 
         ProQuote::create([
             'user_id' => $user->id,
+            'seller_snapshot' => $identity,
             'pro_client_id' => $client?->id,
             'quote_number' => 'BROUILLON-DEV-'.strtoupper(Str::random(10)),
             'client_name' => $validated['client_name'],
@@ -772,8 +765,13 @@ class ProDashboardController extends Controller
 
     public function updateQuote(Request $request, $id)
     {
+        return DB::transaction(fn () => $this->updateQuoteUnderLock($request, $id), 3);
+    }
+
+    private function updateQuoteUnderLock(Request $request, $id)
+    {
         $user = $this->documentMember();
-        $quote = $user->proQuotes()->findOrFail($id);
+        $quote = $user->proQuotes()->lockForUpdate()->findOrFail($id);
         if (! $quote->isEditable()) {
             return redirect()->route('pro.quotes.show', $quote)->with('error', 'Un devis émis ne peut plus être modifié.');
         }
@@ -783,7 +781,7 @@ class ProDashboardController extends Controller
             'client_name' => 'required|string|max:255',
             'client_email' => 'nullable|email|max:255',
             'client_phone' => 'nullable|string|max:20',
-            'client_address' => 'nullable|string|max:500',
+            'client_address' => 'nullable|string|max:255',
             'client_company' => 'sometimes|nullable|string|max:255',
             'client_registration_number' => 'sometimes|nullable|string|max:64',
             'client_vat_number' => 'sometimes|nullable|string|max:64',
@@ -803,6 +801,7 @@ class ProDashboardController extends Controller
             'notes' => 'nullable|string|max:2000',
             'conditions' => 'nullable|string|max:2000',
         ]);
+        $identity = CommercialIdentity::proDraft($request, $validated, false, $quote->seller_snapshot);
 
         // Totaux : remise et TVA par ligne (App\Support\DocumentTotals).
         $taxRate = (float) ($validated['tax_rate'] ?? $user->defaultVatRate());
@@ -822,6 +821,7 @@ class ProDashboardController extends Controller
         }
 
         $quote->update($extra + [
+            'seller_snapshot' => $identity,
             'pro_client_id' => $this->resolveProClient($user, $validated)?->id,
             'client_name' => $validated['client_name'],
             'client_email' => $validated['client_email'] ?? null,
@@ -850,7 +850,7 @@ class ProDashboardController extends Controller
         $this->ensureCanCreateDocument($user, \App\Services\CommercialDocumentAllowance::QUOTE);
 
         $copy = $source->replicate([
-            'quote_number', 'status', 'issued_at', 'sent_at', 'accepted_at', 'refused_at', 'seller_snapshot',
+            'quote_number', 'status', 'issued_at', 'sent_at', 'accepted_at', 'refused_at', 'tool_document_id',
             'sent_to_email', 'reminder_enabled', 'reminder_sent_at', 'public_token', 'response_name', 'response_channel',
             // La copie sera émise à son tour : elle ne reprend pas l'émission sous Premium de l'original.
             'issued_with_premium',
@@ -869,8 +869,13 @@ class ProDashboardController extends Controller
 
     public function deleteQuote($id)
     {
+        return DB::transaction(fn () => $this->deleteQuoteUnderLock($id), 3);
+    }
+
+    private function deleteQuoteUnderLock($id)
+    {
         $user = $this->documentMember();
-        $quote = $user->proQuotes()->findOrFail($id);
+        $quote = $user->proQuotes()->lockForUpdate()->findOrFail($id);
         if (! $quote->isEditable()) {
             return back()->with('error', 'Seul un brouillon peut être supprimé. Les devis émis sont conservés pour garantir la traçabilité.');
         }
@@ -1062,7 +1067,7 @@ class ProDashboardController extends Controller
             'client_name' => 'required|string|max:255',
             'client_email' => 'nullable|email|max:255',
             'client_phone' => 'nullable|string|max:20',
-            'client_address' => 'nullable|string|max:500',
+            'client_address' => 'nullable|string|max:255',
             'client_company' => 'nullable|string|max:255',
             'client_registration_number' => 'nullable|string|max:64',
             'client_vat_number' => 'nullable|string|max:64',
@@ -1071,7 +1076,7 @@ class ProDashboardController extends Controller
             'operation_type' => 'required|in:services,goods,mixed',
             'service_date' => 'required|date',
             'purchase_order_number' => 'nullable|string|max:100',
-            'delivery_address' => 'nullable|string|max:500',
+            'delivery_address' => 'nullable|string|max:255',
             'items' => 'required|array|min:1',
             'items.*.description' => 'required|string|max:500',
             'items.*.quantity' => 'required|numeric|min:0.01',
@@ -1083,10 +1088,14 @@ class ProDashboardController extends Controller
             'notes' => 'nullable|string|max:2000',
             'payment_method' => 'nullable|string|max:50',
             'payment_terms' => 'required|string|max:1000',
-            'vat_exemption_reason' => 'nullable|required_if:tax_rate,0|string|max:255',
+            'vat_exemption_reason' => 'nullable|string|max:255',
             'early_payment_discount' => 'required|string|max:255',
             'late_penalty_rate' => 'nullable|required_if:client_type,business|numeric|min:0|max:100',
         ]);
+        $identity = CommercialIdentity::proDraft($request, $validated, true);
+        if ($identity && isset($identity['commercial']['vat_exemption_reason'])) {
+            $validated['vat_exemption_reason'] = $identity['commercial']['vat_exemption_reason'];
+        }
 
         if (! empty($validated['quote_id']) && $user->proInvoices()->where('quote_id', $validated['quote_id'])
             ->where('kind', ProInvoice::KIND_INVOICE)->where('status', '!=', 'cancelled')->exists()) {
@@ -1107,6 +1116,7 @@ class ProDashboardController extends Controller
 
         ProInvoice::create([
             'user_id' => $user->id,
+            'seller_snapshot' => $identity,
             'pro_client_id' => $client?->id,
             'quote_id' => $validated['quote_id'] ?? null,
             'invoice_number' => 'BROUILLON-FAC-'.strtoupper(Str::random(10)),
@@ -1218,8 +1228,13 @@ class ProDashboardController extends Controller
 
     public function destroyInvoice($id)
     {
+        return DB::transaction(fn () => $this->destroyInvoiceUnderLock($id), 3);
+    }
+
+    private function destroyInvoiceUnderLock($id)
+    {
         $user = $this->documentMember();
-        $invoice = $user->proInvoices()->findOrFail($id);
+        $invoice = $user->proInvoices()->lockForUpdate()->findOrFail($id);
         if (! $invoice->isEditable()) {
             return back()->with('error', 'Seul un brouillon peut être supprimé. Les factures émises sont conservées pour garantir la traçabilité.');
         }
@@ -1230,8 +1245,13 @@ class ProDashboardController extends Controller
 
     public function updateInvoiceStatus(Request $request, $id)
     {
+        return DB::transaction(fn () => $this->changeInvoiceStatus($request, $id), 3);
+    }
+
+    private function changeInvoiceStatus(Request $request, $id)
+    {
         $user = $this->documentMember();
-        $invoice = $user->proInvoices()->findOrFail($id);
+        $invoice = $user->proInvoices()->lockForUpdate()->findOrFail($id);
 
         $request->validate([
             'status' => 'required|in:sent,paid,overdue,cancelled',
@@ -1294,8 +1314,13 @@ class ProDashboardController extends Controller
 
     public function updateInvoice(Request $request, $id)
     {
+        return DB::transaction(fn () => $this->updateInvoiceUnderLock($request, $id), 3);
+    }
+
+    private function updateInvoiceUnderLock(Request $request, $id)
+    {
         $user = $this->documentMember();
-        $invoice = $user->proInvoices()->findOrFail($id);
+        $invoice = $user->proInvoices()->lockForUpdate()->findOrFail($id);
         if (! $invoice->isEditable()) {
             return redirect()->route('pro.invoices.show', $invoice)->with('error', 'Une facture émise ne peut plus être modifiée.');
         }
@@ -1305,7 +1330,7 @@ class ProDashboardController extends Controller
             'client_name' => 'required|string|max:255',
             'client_email' => 'nullable|email|max:255',
             'client_phone' => 'nullable|string|max:20',
-            'client_address' => 'nullable|string|max:500',
+            'client_address' => 'nullable|string|max:255',
             'client_company' => 'sometimes|nullable|string|max:255',
             'client_registration_number' => 'sometimes|nullable|string|max:64',
             'client_vat_number' => 'sometimes|nullable|string|max:64',
@@ -1327,10 +1352,14 @@ class ProDashboardController extends Controller
             'payment_method' => 'nullable|string|max:50',
             'payment_terms' => 'sometimes|required|string|max:1000',
             // Mêmes exigences qu'à la création pour les mentions de facture.
-            'vat_exemption_reason' => 'sometimes|nullable|required_if:tax_rate,0|string|max:255',
+            'vat_exemption_reason' => 'sometimes|nullable|string|max:255',
             'early_payment_discount' => 'sometimes|required|string|max:255',
             'late_penalty_rate' => 'sometimes|nullable|required_if:client_type,business|numeric|min:0|max:100',
         ]);
+        $identity = CommercialIdentity::proDraft($request, $validated, true, $invoice->seller_snapshot);
+        if ($identity && isset($identity['commercial']['vat_exemption_reason'])) {
+            $validated['vat_exemption_reason'] = $identity['commercial']['vat_exemption_reason'];
+        }
 
         // Totaux : remise et TVA par ligne (App\Support\DocumentTotals).
         $taxRate = (float) ($validated['tax_rate'] ?? $user->defaultVatRate());
@@ -1351,6 +1380,7 @@ class ProDashboardController extends Controller
             array_key_exists('vat_exemption_reason', $extra) ? $extra['vat_exemption_reason'] : $invoice->vat_exemption_reason);
 
         $invoice->update($extra + [
+            'seller_snapshot' => $identity,
             'pro_client_id' => $this->resolveProClient($user, $validated)?->id,
             'client_name' => $validated['client_name'],
             'client_email' => $validated['client_email'] ?? null,

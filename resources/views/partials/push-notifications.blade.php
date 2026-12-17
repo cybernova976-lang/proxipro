@@ -51,7 +51,8 @@
     }
 </style>
 
-@if(! request()->routeIs('messages.*'))
+@if(! request()->routeIs('messages.*', 'pro.quotes.create', 'pro.invoices.create', 'pro.quotes.edit', 'pro.invoices.edit')
+    && !(request()->routeIs('pro.dashboard') && request()->has('document')))
 <aside id="pushNotificationPrompt" class="push-notification-prompt" aria-labelledby="pushNotificationPromptTitle" hidden>
     <h2 id="pushNotificationPromptTitle" class="push-notification-prompt-title">Ne manquez aucune réponse</h2>
     <p class="push-notification-prompt-text">

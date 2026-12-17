@@ -72,9 +72,23 @@
                 </div>
             </details>
             @auth
-                <a class="secondary" href="{{ route('feed') }}">Mon espace</a>
+                <a class="secondary" href="{{ route(($meta['group'] ?? '') === 'create' ? 'pro.dashboard' : 'feed') }}">Mon espace{{ ($meta['group'] ?? '') === 'create' ? ' pro' : '' }}</a>
             @else
-                @include('partials.guest-identify')
+                @if(isset($kind) && in_array($kind, ['quote','invoice'], true))
+                    <details class="pk-ident" data-guest-auth>
+                        <summary class="pk-ident__toggle">S'identifier</summary>
+                        <div class="pk-ident__menu">
+                            @foreach(['login' => 'Connexion', 'register' => 'Inscription'] as $action => $text)
+                                <button form="{{ isset($document) ? 'continue-document' : 'commercial-form' }}" type="submit"
+                                    class="pk-ident__btn" formnovalidate
+                                    formaction="{{ isset($document) ? route('tool-documents.continue', [$document, $action]) : route('tool-documents.draft', [$kind, $action]) }}">{{ $text }}</button>
+                            @endforeach
+                        </div>
+                    </details>
+                    @isset($document)<form id="continue-document" method="post" hidden>@csrf</form>@endisset
+                @else
+                    @include('partials.guest-identify')
+                @endif
             @endauth
         </nav>
     </header>

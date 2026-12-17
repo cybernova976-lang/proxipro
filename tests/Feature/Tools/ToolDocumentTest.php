@@ -31,7 +31,9 @@ class ToolDocumentTest extends TestCase
     private function fields(string $number): array
     {
         return [
-            'number' => $number, 'date' => '2026-12-17', 'valid_until' => '2027-01-17',
+            'reference' => $number, 'date' => today()->toDateString(), 'valid_until' => today()->addMonth()->toDateString(),
+            'siret' => '12345678901234', 'legal_form' => 'SAS', 'capital' => 10000,
+            'territory' => 'france', 'vat_regime' => 'standard', 'tva_number' => 'FR00123456789',
             'seller_name' => 'Atelier démo', 'seller_address' => 'Rue du test',
             'client_name' => 'Exemple privé', 'client_address' => '2 rue du test',
             'subject' => 'Agencement', 'operation_type' => 'services',
@@ -39,7 +41,7 @@ class ToolDocumentTest extends TestCase
                 ['description' => 'Pose', 'quantity' => 2, 'unit_price' => 100, 'discount_percent' => 10, 'tax_rate' => 20],
                 ['description' => 'Matériel', 'quantity' => 1, 'unit_price' => 100, 'tax_rate' => '5.50'],
             ],
-            'service_date' => '2026-12-17', 'due_date' => '2026-12-24', 'payment_method' => 'virement',
+            'service_date' => '2026-12-17', 'due_date' => today()->addWeek()->toDateString(), 'payment_method' => 'virement',
             'client_type' => 'individual', 'early_payment_discount' => 'Aucun', 'payment_terms' => 'À réception',
             'is_free' => 1, 'paid_at' => now()->toDateString(), 'total' => 1, 'user_id' => 12,
         ];
@@ -117,7 +119,8 @@ class ToolDocumentTest extends TestCase
         $this->post(route('verification.code.verify'), ['email' => $email, 'code' => '000000']);
         $this->assertGuest();
         $this->post(route('verification.code.verify'), ['email' => $email, 'code' => '123456'])
-            ->assertRedirect(route('tool-documents.show', $locked));
+            ->assertRedirect($locked->dashboardUrl());
+        $this->get($locked->dashboardUrl())->assertOk()->assertSee('Payer 4,99 €')->assertSee('Exemple privé');
         $this->assertAuthenticatedAs($user);
         $this->assertSame($user->id, $locked->refresh()->user_id);
         $this->assertSame($locked->id, $this->make('quote', 'DEV-02')->id);
@@ -136,9 +139,147 @@ class ToolDocumentTest extends TestCase
         $this->post(route('tool-documents.continue', [$locked, 'login']))->assertRedirect(route('login'));
         $this->get(route('login'))->assertOk();
         $this->post(route('login'), ['email' => $user->email, 'password' => 'paiement-test-2026'])
-            ->assertRedirect(route('tool-documents.show', $locked));
+            ->assertRedirect($locked->dashboardUrl());
+        $this->get($locked->dashboardUrl())->assertOk()->assertSee('Payer 4,99 €')->assertSee('Exemple privé');
         $this->assertSame($user->id, $locked->refresh()->user_id);
         $this->get(route('tools.create-invoice'))->assertOk()->assertSee('FAC-02');
+    }
+
+    public function test_header_sign_in_keeps_unfinished_lines_private_and_does_not_spend_a_credit(): void
+    {
+        $owner = User::factory()->create(['password' => Hash::make('only-for-this-test-1234'), 'is_active' => true]);
+        $this->post(route('tool-documents.draft', ['invoice', 'login']), [
+            'subject' => 'Mon chantier', 'items' => [['description' => 'Ligne à compléter']],
+            'is_free' => 1, 'user_id' => 123, 'number' => 'INJECT', 'total' => 6000,
+        ])->assertRedirect(route('login'));
+        $draft = ToolDocument::sole();
+        $this->assertTrue($draft->is_draft);
+        $this->assertArrayNotHasKey('total', $draft->payload);
+        $this->get(route('login'));
+        $this->post(route('login'), ['email' => $owner->email, 'password' => 'only-for-this-test-1234'])
+            ->assertRedirect($draft->dashboardUrl());
+        $this->get($draft->dashboardUrl())->assertOk()->assertSee('Mon chantier')->assertSee('Continuer la création');
+        $this->get(route('tool-documents.edit', $draft))->assertOk()->assertSee('Ligne à compléter');
+        $this->get(route('tool-documents.download', $draft))->assertForbidden();
+        $this->post(route('tool-documents.pay', $draft))->assertForbidden();
+        $this->post(route('tool-documents.track', $draft))->assertForbidden();
+        $this->assertDatabaseCount('pro_document_sequences', 0);
+        $this->assertDatabaseCount('tool_document_claims', 0);
+        $this->post(route('tool-documents.store', 'invoice'), ['draft_id' => $draft->id] + $this->fields('A'))
+            ->assertRedirect(route('tool-documents.show', $draft));
+        $this->assertTrue($draft->refresh()->is_free);
+        $this->assertFalse($draft->is_draft);
+        $this->assertSame($draft->id, $this->make('invoice', 'A')->id);
+        $this->assertDatabaseCount('tool_documents', 1);
+        $this->actingAs(User::factory()->create());
+        $this->get($draft->dashboardUrl())->assertNotFound();
+        $this->get(route('tool-documents.edit', $draft))->assertNotFound();
+    }
+
+    public function test_tools_and_pro_share_a_sequence_and_a_single_register_without_spending_pro_allowance(): void
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner);
+        foreach (['invoice', 'quote'] as $kind) {
+            $fields = $this->fields('Test') + ['previous_number' => 42, 'tax_rate' => 20];
+            $fields['number'] = 'FAUX';
+            $this->post(route('tool-documents.store', $kind), $fields)->assertStatus(303);
+            $tool = ToolDocument::where('kind', $kind)->sole();
+            $this->assertStringEndsWith('-0043', $tool->payload['number']);
+            $this->get($tool->dashboardUrl())->assertOk()->assertSee('Marquer comme envoyé');
+            $this->post(route('tool-documents.track', $tool))->assertRedirect();
+            $this->post(route('tool-documents.track', $tool))->assertRedirect();
+            $register = $kind === 'quote' ? $owner->proQuotes() : $owner->proInvoices();
+            $this->assertSame('sent', $register->sole()->status);
+            $this->assertSame(0, app(\App\Services\CommercialDocumentAllowance::class)->used($owner, $kind));
+            $locked = $this->make($kind, 'Test bis');
+            $this->assertArrayNotHasKey('number', $locked->payload);
+            $this->post(route('tool-documents.track', $locked))->assertForbidden();
+            $prefix = 'pro.'.$kind.'s.';
+            $this->post(route($prefix.'store'), $fields)->assertSessionHasNoErrors();
+            $draft = $register->where('status', 'draft')->sole();
+            $this->get(route($prefix.'edit', $draft))->assertOk()->assertSee('12345678901234');
+            $this->put(route($prefix.'status', $draft), ['status' => 'sent'])->assertSessionHasNoErrors();
+            $this->assertStringEndsWith('-0044', $draft->fresh()->{$kind.'_number'});
+            $this->assertSame('SAS', $draft->fresh()->seller_snapshot['commercial']['legal_form']);
+            $this->get(route($prefix.'download', $draft))->assertOk();
+            $this->assertEquals(44, \App\Support\ProDocumentNumber::last($owner->id, $kind));
+        }
+        $this->get(route('pro.dashboard'))->assertOk()->assertSee('À encaisser')->assertSee('Test bis');
+    }
+
+    public function test_local_vat_identity_and_payment_requirements_on_both_editors(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $fields = $this->fields('Mayotte');
+        $fields['territory'] = 'mayotte';
+        $fields['vat_regime'] = 'local';
+        $fields['client_type'] = 'business';
+        $fields['client_registration_number'] = '123456789';
+        $fields['late_penalty_rate'] = 12;
+        $fields['tax_rate'] = 20;
+        $url = route('tool-documents.store', 'invoice');
+        $this->post($url, $fields)->assertStatus(422)->assertSee('0 %');
+        $this->post(route('pro.invoices.store'), $fields)->assertSessionHasErrors('vat_regime');
+        foreach (['siret', 'capital', 'client_registration_number', 'late_penalty_rate'] as $key) {
+            $this->post($url, [$key => null] + $fields)->assertStatus(422);
+            $this->post(route('pro.invoices.store'), [$key => null] + $fields)->assertSessionHasErrors($key);
+        }
+        $fields['items'][0]['tax_rate'] = $fields['items'][1]['tax_rate'] = $fields['tax_rate'] = 0;
+        $fields['seller_billing_address'] = 'Bureau central';
+        $fields['client_billing_address'] = 'Service comptabilité';
+        $this->post($url, $fields)->assertStatus(303);
+        $doc = ToolDocument::sole();
+        $this->assertStringContainsString('294', $doc->payload['vat_exemption_reason']);
+        $this->assertEquals(0, $doc->payload['tax_amount']);
+        $this->post(route('tool-documents.track', $doc))->assertRedirect();
+        $invoice = \App\Models\ProInvoice::sole();
+        $view = view('pro.invoice-pdf', ['invoice' => $invoice, 'user' => auth()->user()])->render();
+        foreach (['294', 'SIREN', 'Bureau central', 'Service comptabilité', 'trois fois', '40 €'] as $term) {
+            $this->assertStringContainsString($term, $view);
+        }
+    }
+
+    public function test_search_returns_only_the_requested_active_establishment(): void
+    {
+        \Illuminate\Support\Facades\Http::fake(['recherche-entreprises.api.gouv.fr/*' => \Illuminate\Support\Facades\Http::response([
+            'results' => [['siren' => '123456789', 'nom_complet' => 'Atelier Test', 'etat_administratif' => 'A',
+                'siege' => ['siret' => '12345678901234', 'adresse' => 'Rue Test', 'etat_administratif' => 'A']]],
+        ])]);
+        $this->getJson(route('tool-documents.company', '12345678901234'))->assertExactJson(['company' => [
+            'name' => 'Atelier Test', 'address' => 'Rue Test',
+        ]]);
+        $this->getJson(route('tool-documents.company', '12345678909999'))->assertExactJson(['company' => null]);
+    }
+
+    public function test_discovery_login_reaches_the_dashboard_and_consumes_the_continuation(): void
+    {
+        $owner = User::factory()->create(['password' => Hash::make('only-for-this-test-1234'), 'is_active' => true]);
+        $this->get(route('login', ['continue' => 'documents']))->assertOk()->assertSee('tableau de bord pro');
+        $this->post(route('login'), ['email' => $owner->email, 'password' => 'only-for-this-test-1234'])
+            ->assertRedirect(route('pro.dashboard'))->assertSessionMissing(ToolDocument::RESUME);
+        $this->get(route('pro.dashboard'))->assertOk()->assertSee('Nouveau devis')->assertSee('Nouvelle facture');
+    }
+
+    public function test_paid_and_pending_totals_use_net_amounts_and_exclude_other_accounts_and_pdf_purchases(): void
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner);
+        foreach (['paid', 'sent', 'overdue'] as $index => $status) {
+            $owner->proInvoices()->create([
+                'invoice_number' => 'TEST-'.$index, 'client_name' => 'Client '.$index, 'subject' => 'Travaux',
+                'items' => [], 'total' => 100 + $index * 50, 'status' => $status,
+                'paid_at' => $status === 'paid' ? today() : null, 'credited_total' => 10, 'deposit_deducted' => 5,
+                'due_date' => $status === 'overdue' ? today()->subDay() : today(),
+            ]);
+        }
+        $this->make('invoice', 'Test hors suivi');
+        $this->get(route('pro.dashboard'))->assertOk()
+            ->assertViewHas('trend', fn ($trend) => $trend->count() === 6 && $trend->last()['amount'] === 85.0)
+            ->assertViewHas('outstanding', fn ($stats) => (float) $stats->amount === 320.0)
+            ->assertViewHas('overdue', fn ($stats) => $stats->qty == 1 && (float) $stats->amount === 185.0);
+        $this->actingAs(User::factory()->create())->get(route('pro.dashboard'))->assertOk()
+            ->assertViewHas('outstanding', fn ($stats) => (float) $stats->amount === 0.0)->assertDontSee('Test hors suivi');
     }
 
     // Earlier payment suites alias Stripe\Checkout\Session. The signed payload needs the real SDK class.
@@ -223,6 +364,8 @@ class ToolDocumentTest extends TestCase
         $this->get($return.'?session_id='.$session->id)->assertRedirect($show);
         $this->assertTrue($locked->refresh()->canDownload());
         $this->assertSame('processed', $fulfillment->fulfill($session));
+        $this->assertStringEndsWith('-0002', $locked->fresh()->payload['number']);
+        $this->assertEquals(2, \App\Support\ProDocumentNumber::last($user->id, 'invoice'));
         $this->assertSame(1, Transaction::where('stripe_session_id', $session->id)->count());
         $this->post($pay)->assertRedirect($show);
         $this->get(route('tool-documents.download', $locked))->assertOk()->assertHeader('content-type', 'application/pdf');
