@@ -56,7 +56,7 @@ class DemandPublicationContinuation
 
     private static function accessibleProfile(int $id): bool
     {
-        return User::query()->whereKey($id)->where('is_active', true)
+        return User::withoutInvisibleAdmins()->whereKey($id)->where('is_active', true)
             ->where('profile_public', true)->whereNotIn('id', Ad::hiddenAuthorIds())->exists();
     }
 
@@ -69,7 +69,7 @@ class DemandPublicationContinuation
 
     private static function accessibleAd(int $id): ?Ad
     {
-        return Ad::marketplaceActive()
+        return Ad::marketplaceActive()->excludingHiddenAuthors()
             ->where('visibility', 'public')
             ->whereHas('user', fn ($query) => $query->where('is_active', true))
             ->select(['id', 'title'])

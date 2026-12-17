@@ -51,6 +51,12 @@ class SavedSearch extends Model
         return $this->belongsTo(User::class, 'provider_id');
     }
 
+    public function scopeWithVisibleProvider($query)
+    {
+        return $query->where(fn ($alerts) => $alerts->whereNull('provider_id')
+            ->orWhereNotIn('provider_id', User::withTrashed()->invisibleAdmins()->select('id')));
+    }
+
     /** Où mène « Ouvrir » : le profil du prestataire suivi, sinon les annonces de l'alerte. */
     public function openUrl(): string
     {

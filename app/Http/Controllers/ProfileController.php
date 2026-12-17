@@ -285,7 +285,7 @@ class ProfileController extends Controller
 
         // Rediriger vers le profil public si c'est la page d'origine
         $referer = $request->headers->get('referer', '');
-        if (str_contains($referer, '/user/')) {
+        if (! $user->isInvisibleAdmin() && str_contains($referer, '/user/')) {
             return redirect()->route('profile.public', $user->id)
                 ->with('success', 'Profil mis à jour avec succès !');
         }
@@ -480,7 +480,7 @@ class ProfileController extends Controller
 
         $canViewPrivateProfile = Auth::check()
             && (Auth::id() === $user->id || Auth::user()->hasAdminPrivilege('manage_users'));
-        abort_if(! $user->profile_public && ! $canViewPrivateProfile, 404);
+        abort_if($user->isInvisibleAdmin() || (! $user->profile_public && ! $canViewPrivateProfile), 404);
         abort_if(! $canViewPrivateProfile && (! $user->is_active || in_array($user->id, Ad::hiddenAuthorIds())), 404);
 
         // Compter la vue du profil. Le service ecarte l'auteur du profil, les
@@ -514,7 +514,7 @@ class ProfileController extends Controller
 
         $verifiedReviews = $user->verifiedReviewsReceived();
         $reviews = (clone $verifiedReviews)
-            ->with(['reviewer', 'serviceOrder.ad'])
+            ->with(['reviewer' => fn ($users) => $users->withoutInvisibleAdmins(), 'serviceOrder.ad' => fn ($ads) => $ads->excludingHiddenAuthors()])
             ->orderBy('created_at', 'desc')
             ->take(10)
             ->get();
@@ -554,7 +554,7 @@ class ProfileController extends Controller
         ]);
 
         $user = User::query()->findOrFail($id);
-        abort_unless((bool) $user->profile_public, 404);
+        abort_unless($user->hasPublicProfile(), 404);
 
         $sessionKey = 'shared_profile_'.$user->id;
         $alreadyShared = $request->session()->has($sessionKey);

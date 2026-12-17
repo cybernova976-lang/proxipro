@@ -427,6 +427,7 @@ class ProDashboardController extends Controller
 
         return Ad::query()
             ->marketplaceActive()
+            ->excludingHiddenAuthors()
             ->where('service_type', 'demande')
             ->where('user_id', '!=', $user->id)
             ->where(function ($query) use ($providerCategories, $wholeCategories) {
@@ -467,7 +468,7 @@ class ProDashboardController extends Controller
     public function profile()
     {
         $user = $this->ensurePro();
-        $reviews = $user->reviewsReceived()->with('reviewer')->latest()->paginate(10);
+        $reviews = $user->reviewsReceived()->with(['reviewer' => fn ($query) => $query->withoutInvisibleAdmins()])->latest()->paginate(10);
         $services = $user->services()->where('is_active', true)->get();
 
         return view('pro.profile', compact('user', 'reviews', 'services'));
@@ -949,7 +950,7 @@ class ProDashboardController extends Controller
             'message' => 'nullable|string|max:2000',
         ]);
 
-        $recipient = User::findOrFail($request->recipient_id);
+        $recipient = User::withoutInvisibleAdmins()->findOrFail($request->recipient_id);
         abort_if($recipient->id === $user->id, 422, 'Vous ne pouvez pas vous envoyer un devis à vous-même.');
 
         $this->issueQuote($quote, $user);

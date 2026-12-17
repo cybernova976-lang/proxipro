@@ -18,6 +18,12 @@
     <header class="account-heading"><div><span class="account-eyebrow">Votre activité</span><h1>{{ $pageTitle }}</h1><p>{{ $pageIntro }}</p></div><a href="{{ $publicationPublish['url'] }}" class="btn btn-outline-primary">{{ $publicationPublish['label'] }}</a></header>
     @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
     @if(session('info'))<div class="alert alert-info" role="status">{{ session('info') }}</div>@endif
+    @if(auth()->user()?->isInvisibleAdmin())
+        <div class="alert alert-info">
+            <strong>Mode invisible activé.</strong> Vous pouvez gérer vos annonces ici. Même en ligne, elles restent masquées aux autres membres.
+            <a class="alert-link" href="{{ route('settings.index') }}#privacy">Gérer ma visibilité</a>
+        </div>
+    @endif
     @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
     @if($publicationCanOffer)
         <nav class="publication-filters publication-types" aria-label="Type d’annonce">

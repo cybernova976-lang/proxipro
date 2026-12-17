@@ -48,9 +48,13 @@
             </section>
             <section id="privacy" class="account-section" aria-labelledby="privacy-title">
                 <h2 id="privacy-title">Ma confidentialité</h2><p>Choisissez les informations visibles sur votre profil.</p>
+                @if($user->isAdmin())
+                    @include('settings.partials.admin-visibility')
+                    <hr>
+                @endif
                 <form action="{{ route('settings.privacy') }}" method="POST">
                     @csrf
-                    <label class="account-choice" for="profile_public"><span><strong>Rendre mon profil public</strong><small>Permettre aux autres membres de consulter mon profil.</small></span><input type="checkbox" id="profile_public" name="profile_public" value="1" @checked($user->profile_public)></label>
+                    <label class="account-choice" for="profile_public"><span><strong>Rendre mon profil public</strong><small>{{ $user->isInvisibleAdmin() ? 'Ce choix s’appliquera à la désactivation du mode invisible.' : 'Permettre aux autres membres de consulter mon profil.' }}</small></span><input type="checkbox" id="profile_public" name="profile_public" value="1" @checked($user->profile_public)></label>
                     <label class="account-choice" for="show_email"><span><strong>Afficher mon adresse email</strong><small>Sur mon profil public.</small></span><input type="checkbox" id="show_email" name="show_email" value="1" @checked($user->show_email)></label>
                     <label class="account-choice" for="show_phone"><span><strong>Afficher mon téléphone</strong><small>Sur mon profil et mes annonces.</small></span><input type="checkbox" id="show_phone" name="show_phone" value="1" @checked($user->show_phone)></label>
                     <button type="submit" class="btn btn-primary">Enregistrer ma confidentialité</button>

@@ -163,12 +163,13 @@ class Ad extends Model
             ->whereRaw('NOT '.$sql, $bindings);
     }
 
-    /** Retire les annonces des comptes internes ou de test (config feed.hidden_author_ids). */
+    /** Exclusion publique uniquement. Les annonces restent gérables par leur propriétaire. */
     public function scopeExcludingHiddenAuthors($query)
     {
-        $ids = self::hiddenAuthorIds();
+        $column = $query->qualifyColumn('user_id');
 
-        return $ids === [] ? $query : $query->whereNotIn($query->getModel()->getTable().'.user_id', $ids);
+        return $query->whereNotIn($column, User::withTrashed()->invisibleAdmins()->select('id'))
+            ->whereNotIn($column, self::hiddenAuthorIds());
     }
 
     /** @return list<int> */
@@ -310,6 +311,15 @@ class Ad extends Model
         return $this->hasMany(Comment::class);
     }
 
+    public function publicCommentThreads()
+    {
+        return $this->comments()->whereNull('parent_id')
+            ->whereHas('user', fn ($users) => $users->withoutInvisibleAdmins())
+            ->with(['user', 'replies' => fn ($replies) => $replies
+                ->whereHas('user', fn ($users) => $users->withoutInvisibleAdmins())->with('user')])
+            ->latest()->get();
+    }
+
     public function serviceOrders()
     {
         return $this->hasMany(ServiceOrder::class);
@@ -385,6 +395,7 @@ class Ad extends Model
     public static function popularServicesByRegion($region, $limit = 5)
     {
         return self::where('location', 'LIKE', "%{$region}%")
+            ->excludingHiddenAuthors()
             ->inEnabledCategories()
             ->where('status', 'active')
             ->select('category', DB::raw('COUNT(*) as count'))
@@ -420,7 +431,7 @@ class Ad extends Model
      */
     public function scopeSidebar($query)
     {
-        return $query->inEnabledCategories()
+        return $query->inEnabledCategories()->excludingHiddenAuthors()
             ->where('status', 'active')
             ->where(function ($q) {
                 $q->where(function ($q2) {

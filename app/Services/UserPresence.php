@@ -15,6 +15,9 @@ class UserPresence
     public function heartbeat(User $user, string $sessionId, string $tabId, int $sequence, bool $active): void
     {
         $key = ['user_id' => $user->id, 'session_key' => hash('sha256', $sessionId), 'tab_id' => $tabId];
+        if ($user->isInvisibleAdmin()) {
+            return;
+        }
         if (! $user->is_active) {
             $this->forgetSession($user->id, $sessionId);
 
@@ -39,15 +42,17 @@ class UserPresence
     {
         $conversations = $conversations->filter(fn ($conversation) => in_array($viewerId, [(int) $conversation->user1_id, (int) $conversation->user2_id], true));
         $otherIds = $conversations->map(fn ($conversation) => $conversation->user1_id == $viewerId ? $conversation->user2_id : $conversation->user1_id)->unique();
-        $activeIds = User::whereIn('id', $otherIds)->where('is_active', true)->pluck('id');
+        $active = User::whereIn('id', $otherIds)->where('is_active', true)
+            ->get(['id', 'role', 'admin_profile_visible'])->keyBy('id');
+        $activeIds = $active->keys();
         $leases = DB::table('user_presence_leases')->whereIn('user_id', $activeIds)->where('expires_at', '>', now())
             ->selectRaw('user_id, MAX(expires_at) AS expires_at')->groupBy('user_id')->pluck('expires_at', 'user_id');
 
-        return $conversations->mapWithKeys(function ($conversation) use ($viewerId, $activeIds, $leases) {
+        return $conversations->mapWithKeys(function ($conversation) use ($viewerId, $active, $leases) {
             $otherId = $conversation->user1_id == $viewerId ? $conversation->user2_id : $conversation->user1_id;
-            if ($conversation->is_blocked) {
+            if ($conversation->is_blocked || $active->get($otherId)?->isInvisibleAdmin()) {
                 $state = 'hidden';
-            } elseif (! $activeIds->contains($otherId)) {
+            } elseif (! $active->has($otherId)) {
                 $state = 'unavailable';
             } else {
                 $state = $leases->has($otherId) ? 'online' : 'offline';

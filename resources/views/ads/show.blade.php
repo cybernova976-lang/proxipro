@@ -4,6 +4,7 @@
 @section('meta_description', Str::limit(Str::squish(strip_tags(html_entity_decode($ad->description ?: $ad->title, ENT_QUOTES | ENT_HTML5, 'UTF-8'))), 160))
 @php
     $canShareAd = $ad->visibility === 'public' && $ad->status === 'active' && $ad->user?->is_active
+        && ! $ad->user->isInvisibleAdmin()
         && (! $ad->expires_at || $ad->expires_at->isFuture()) && !in_array($ad->user_id, \App\Models\Ad::hiddenAuthorIds());
     $pkOgPhoto = $canShareAd
         ? collect($ad->photos ?? [])->first(fn ($p) => is_string($p) && preg_match('/\.(jpe?g|png|webp)$/i', $p))
@@ -14,7 +15,7 @@
 @endif
 
 @push('meta')
-    @if($ad->visibility !== 'public' || !$ad->user?->is_active || $ad->status !== 'active' || ($ad->expires_at && !$ad->expires_at->isFuture()))
+    @if(!$canShareAd)
         <meta name="robots" content="noindex,nofollow">
     @endif
     @include('partials.structured-data', ['pkStructuredData' => \App\Support\SeoStructuredData::forAd($ad, $publicationDomain ?? null)])
@@ -549,7 +550,7 @@
         <div class="similar-ads">
             <h3><i class="fas fa-lightbulb me-2 text-warning"></i>Annonces similaires</h3>
             <div class="row g-3">
-                @php $similarAds = \App\Models\Ad::where('category', $ad->category)->where('id', '!=', $ad->id)->where('status', 'active')->limit(4)->get(); @endphp
+                @php $similarAds = \App\Models\Ad::marketplaceActive()->excludingHiddenAuthors()->where('visibility', 'public')->where('category', $ad->category)->where('id', '!=', $ad->id)->limit(4)->get(); @endphp
                 @forelse($similarAds as $similar)
                 <div class="col-6 col-lg-3">
                     <a href="{{ route('ads.show', $similar) }}" class="text-decoration-none">
@@ -572,11 +573,15 @@
                 <h3 style="color: #2d3748; margin-bottom: 20px;">
                     <i class="fas fa-comments me-2 text-primary"></i>
                     Commentaires 
-                    <span class="badge bg-primary" id="comments-count">{{ $ad->comments()->count() }}</span>
+                    @php($comments = $ad->publicCommentThreads())
+                    <span class="badge bg-primary" id="comments-count">{{ $comments->count() + $comments->sum(fn ($comment) => $comment->replies->count()) }}</span>
                 </h3>
 
                 <!-- Formulaire d'ajout de commentaire -->
                 @auth
+                @if(Auth::user()->isInvisibleAdmin())
+                <p class="text-muted"><a href="{{ route('settings.index') }}#privacy">Désactivez le mode invisible</a> pour publier un commentaire.</p>
+                @else
                 <form id="comment-form" class="mb-4">
                     @csrf
                     <div class="d-flex gap-3">
@@ -602,6 +607,7 @@
                         </div>
                     </div>
                 </form>
+                @endif
                 @else
                 <div class="alert alert-info mb-4" style="border-radius: 12px;">
                     <i class="fas fa-sign-in-alt me-2"></i>
@@ -611,9 +617,6 @@
 
                 <!-- Liste des commentaires -->
                 <div id="comments-list">
-                    @php 
-                        $comments = $ad->comments()->whereNull('parent_id')->with(['user', 'replies.user'])->orderBy('created_at', 'desc')->get();
-                    @endphp
                     
                     @forelse($comments as $comment)
                     <div class="comment-item mb-3" data-comment-id="{{ $comment->id }}" style="padding: 15px; background: #f7fafc; border-radius: 12px;">

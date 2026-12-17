@@ -577,6 +577,7 @@ class AdController extends Controller
     {
         $canInspectDisabledAd = Auth::check()
             && (Auth::id() === $ad->user_id || Auth::user()?->hasAdminPrivilege('manage_ads'));
+        abort_if(! $canInspectDisabledAd && $ad->user?->isInvisibleAdmin(), 404);
         $isPublicationActive = $ad->status === 'active'
             && (! $ad->expires_at || $ad->expires_at->isFuture());
 
@@ -1030,7 +1031,7 @@ class AdController extends Controller
     public function notifyMatchingProfessionals(Ad $ad): void
     {
         $category = $ad->category;
-        if (! $category) {
+        if (! $category || $ad->user?->isInvisibleAdmin()) {
             $this->recordNotifiedProviders($ad, 0);
 
             return;
@@ -1083,7 +1084,7 @@ class AdController extends Controller
             return;
         }
 
-        $candidates = User::whereIn('id', $allUserIds)->get();
+        $candidates = User::withoutInvisibleAdmins()->whereIn('id', $allUserIds)->get();
         $professionals = $this->professionalsInDemandTerritory($ad, $candidates);
         $notifiedCount = 0;
 

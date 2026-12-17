@@ -199,7 +199,7 @@ class AdminUserProfile
         }
 
         $rows[] = ['label' => 'Confidentialité', 'value' => implode(' · ', [
-            $user->profile_public === false ? 'Profil privé' : 'Profil public',
+            $user->isInvisibleAdmin() ? 'Mode invisible' : ($user->profile_public === false ? 'Profil privé' : 'Profil public'),
             $user->show_email ? 'e-mail affiché' : 'e-mail masqué',
             $user->show_phone ? 'téléphone affiché' : 'téléphone masqué',
         ])];

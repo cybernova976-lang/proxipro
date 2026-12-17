@@ -74,7 +74,7 @@ class SeoStructuredData
      */
     public static function forProfile(User $user): ?array
     {
-        if (! $user->profile_public || ! $user->is_active || ! $user->hasIndexableProfile()) {
+        if (! $user->hasPublicProfile() || ! $user->is_active || ! $user->hasIndexableProfile()) {
             return null;
         }
 
@@ -122,6 +122,7 @@ class SeoStructuredData
         return $ad->visibility === 'public'
             && $ad->status === 'active'
             && (bool) $ad->user?->is_active
+            && ! $ad->user->isInvisibleAdmin()
             && (! $ad->expires_at || $ad->expires_at->isFuture());
     }
 
@@ -143,7 +144,7 @@ class SeoStructuredData
             'provider' => $owner ? self::filled([
                 '@type' => 'Person',
                 'name' => (string) $owner->name,
-                'url' => $owner->profile_public ? route('profile.public', $owner->id) : null,
+                'url' => $owner->hasPublicProfile() ? route('profile.public', $owner->id) : null,
             ]) : null,
             'offers' => self::offerNode($ad, $url),
         ]);

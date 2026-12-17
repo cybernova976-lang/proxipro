@@ -14,6 +14,7 @@ class SavedAdController extends Controller
     public function toggle(Ad $ad)
     {
         $user = Auth::user();
+        abort_if($ad->user?->isInvisibleAdmin(), 404);
         $saved = $user->toggleSaveAd($ad);
         
         if (request()->ajax() || request()->wantsJson()) {
@@ -21,7 +22,7 @@ class SavedAdController extends Controller
                 'success' => true,
                 'saved' => $saved,
                 'message' => $saved ? 'Annonce sauvegardée !' : 'Annonce retirée des favoris',
-                'count' => $user->savedAds()->count()
+                'count' => $user->savedAds()->excludingHiddenAuthors()->count()
             ]);
         }
         
@@ -46,6 +47,7 @@ class SavedAdController extends Controller
     public function index()
     {
         $savedAds = Auth::user()->savedAds()
+            ->excludingHiddenAuthors()
             ->with('user')
             ->orderBy('saved_ads.created_at', 'desc')
             ->paginate(12);
@@ -59,7 +61,7 @@ class SavedAdController extends Controller
     public function check(Ad $ad)
     {
         return response()->json([
-            'saved' => Auth::user()->hasSavedAd($ad)
+            'saved' => ! $ad->user?->isInvisibleAdmin() && Auth::user()->hasSavedAd($ad)
         ]);
     }
 }

@@ -10,7 +10,7 @@
         <a href="{{ route('pro.profile.edit') }}" class="btn btn-pro-primary">
             <i class="fas fa-edit me-1"></i> Modifier
         </a>
-        <button class="btn btn-pro-outline" id="shareProfileBtn" @disabled(!$user->profile_public) title="{{ $user->profile_public ? 'Partager mon profil public' : 'Activez la visibilité publique du profil pour le partager' }}">
+        <button class="btn btn-pro-outline" id="shareProfileBtn" @disabled(!$user->hasPublicProfile()) title="{{ $user->hasPublicProfile() ? 'Partager mon profil public' : 'Activez la visibilité publique du profil pour le partager' }}">
             <i class="fas fa-share-alt me-1"></i> Partager
         </button>
     </div>
@@ -159,7 +159,7 @@
     @endif
 </div>
 
-@if($user->profile_public)
+@if($user->hasPublicProfile())
     @include('profile.partials.share-modal', [
         'triggerId' => 'shareProfileBtn',
         'modalId' => 'proProfileShareModal',

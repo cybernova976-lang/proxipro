@@ -22,6 +22,7 @@ class SavedSearchController extends Controller
         $user = Auth::user();
         $savedSearches = $user
             ->savedSearches()
+            ->withVisibleProvider()
             ->withCount('matches')
             ->latest()
             ->paginate(12);
@@ -57,7 +58,7 @@ class SavedSearchController extends Controller
                 'ok' => $result['ok'],
                 'message' => $result['message'],
                 'active' => (bool) $alert?->is_active,
-                'count' => Auth::user()->savedSearches()->where('is_active', true)->count(),
+                'count' => Auth::user()->savedSearches()->withVisibleProvider()->where('is_active', true)->count(),
                 'stop_url' => $alert ? route('saved-searches.destroy', $alert) : null,
             ], $result['ok'] ? 200 : 422);
         }

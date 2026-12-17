@@ -56,7 +56,7 @@ Route::middleware('throttle:30,1,api.geocode:')->get('/geocode', function (Reque
 
 // Incrémenter le compteur de partages - Rate limited & auth-aware
 Route::middleware('throttle:20,1,api.ads.share:')->post('/ads/{id}/share', function ($id) {
-    $ad = Ad::find($id);
+    $ad = Ad::excludingHiddenAuthors()->find($id);
     
     if (!$ad) {
         return response()->json(['error' => 'Annonce non trouvée'], 404);

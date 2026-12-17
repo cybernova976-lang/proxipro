@@ -170,7 +170,11 @@
                         <a href="{{ route('profile.edit') }}" class="btn btn-primary">
                             <i class="fas fa-edit me-2"></i><span translate="no">Modifier mon profil</span>
                         </a>
-                        @if($user->profile_public)
+                        @if($user->isInvisibleAdmin())
+                            <a href="{{ route('settings.index') }}#privacy" class="btn btn-outline-primary">
+                                <i class="fas fa-eye-slash me-2"></i>Mode invisible activé
+                            </a>
+                        @elseif($user->profile_public)
                             <button type="button" class="btn btn-outline-primary" id="ownProfileShareBtn">
                                 <i class="fas fa-share-nodes me-2"></i>Partager mon profil
                             </button>
@@ -305,13 +309,13 @@
                         </div>
                     </div>
                     <div class="own-profile-readiness-grid">
-                        <a href="{{ $profileVerified ? route('profile.public', $user) : route('verification.index') }}" class="own-profile-readiness-item {{ $profileVerified ? 'is-ready' : 'is-action' }}">
+                        <a href="{{ $profileVerified && ! $user->isInvisibleAdmin() ? route('profile.public', $user) : route('verification.index') }}" class="own-profile-readiness-item {{ $profileVerified ? 'is-ready' : 'is-action' }}">
                             <i class="fas {{ $profileVerified ? 'fa-check-circle' : 'fa-clock' }}"></i>
                             <span><strong>{{ $profileVerified ? 'Profil vérifié' : 'Profil à vérifier' }}</strong><small>{{ $profileVerified ? 'Votre identité a été validée' : 'Finalisez la vérification d’identité' }}</small></span>
                         </a>
-                        <a href="{{ route('settings.index') }}" class="own-profile-readiness-item {{ $user->profile_public ? 'is-ready' : 'is-action' }}">
-                            <i class="fas {{ $user->profile_public ? 'fa-globe' : 'fa-lock' }}"></i>
-                            <span><strong>{{ $user->profile_public ? 'Profil public' : 'Profil privé' }}</strong><small>{{ $user->profile_public ? 'Visible et partageable' : 'Activez sa visibilité publique' }}</small></span>
+                        <a href="{{ route('settings.index') }}#privacy" class="own-profile-readiness-item {{ $user->hasPublicProfile() ? 'is-ready' : 'is-action' }}">
+                            <i class="fas {{ $user->hasPublicProfile() ? 'fa-globe' : 'fa-lock' }}"></i>
+                            <span><strong>{{ $user->hasPublicProfile() ? 'Profil public' : 'Profil privé' }}</strong><small>{{ $user->isInvisibleAdmin() ? 'Mode invisible activé' : ($user->profile_public ? 'Visible et partageable' : 'Activez sa visibilité publique') }}</small></span>
                         </a>
                         <a href="{{ route('profile.edit') }}" class="own-profile-readiness-item {{ $profileCompleteForVerification ? 'is-ready' : 'is-action' }}">
                             <i class="fas {{ $profileCompleteForVerification ? 'fa-list-check' : 'fa-user-pen' }}"></i>
@@ -674,7 +678,7 @@
 </style>
 @endpush
 
-@if($user->profile_public)
+@if($user->hasPublicProfile())
     @include('profile.partials.share-modal', [
         'triggerId' => 'ownProfileShareBtn',
         'modalId' => 'ownProfileShareModal',

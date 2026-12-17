@@ -68,7 +68,7 @@ class SavedSearchService
      */
     public function canFollowProvider(User $user, User $provider): bool
     {
-        if ((int) $user->id === (int) $provider->id || in_array((int) $provider->id, Ad::hiddenAuthorIds(), true)) {
+        if ($provider->isInvisibleAdmin() || (int) $user->id === (int) $provider->id || in_array((int) $provider->id, Ad::hiddenAuthorIds(), true)) {
             return false;
         }
 
@@ -252,7 +252,7 @@ class SavedSearchService
 
         // Les annonces des comptes internes ou de test ne sont pas publiques
         // (config feed.hidden_author_ids) : elles ne déclenchent aucune alerte.
-        if (in_array((int) $ad->user_id, Ad::hiddenAuthorIds(), true)) {
+        if ($ad->user?->isInvisibleAdmin() || in_array((int) $ad->user_id, Ad::hiddenAuthorIds(), true)) {
             return false;
         }
 

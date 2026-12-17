@@ -77,7 +77,7 @@ class SeoController extends Controller
                     'priority' => '0.7',
                 ]));
 
-            User::query()
+            User::withoutInvisibleAdmins()
                 ->where('is_active', true)
                 ->where('profile_public', true)
                 ->where(fn ($query) => $query

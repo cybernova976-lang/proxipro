@@ -383,6 +383,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/settings/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications');
     Route::post('/settings/cloche', [SettingsController::class, 'updateBell'])->name('settings.bell');
     Route::post('/settings/privacy', [SettingsController::class, 'updatePrivacy'])->name('settings.privacy');
+    Route::post('/settings/admin-visibility', [SettingsController::class, 'updateAdminVisibility'])->name('settings.admin-visibility');
     Route::post('/settings/delete-account', [SettingsController::class, 'deleteAccount'])->name('settings.delete-account');
 
     // Facturation : abonnements du membre, moyen de paiement, résiliation.
@@ -528,7 +529,7 @@ Route::middleware(['auth', 'throttle:20,1,users.search:'])->get('/api/users/sear
         return response()->json([]);
     }
 
-    $users = \App\Models\User::where('id', '!=', auth()->id())
+    $users = \App\Models\User::withoutInvisibleAdmins()->where('id', '!=', auth()->id())
         ->where(function ($query) use ($q) {
             $query->where('name', 'LIKE', '%'.$q.'%')
                 ->orWhere('profession', 'LIKE', '%'.$q.'%');

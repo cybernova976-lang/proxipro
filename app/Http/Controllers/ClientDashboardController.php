@@ -29,8 +29,8 @@ class ClientDashboardController extends Controller
         $summary = $activity->summary($user);
         $territory = $territories->forUser($user, (array) ($request->attributes->get('user_geo') ?? []));
         $unreadMessages = $user->unreadMessagesCount();
-        $favoritesCount = $user->savedAds()->count();
-        $activeAlertCount = $user->savedSearches()->where('is_active', true)->count();
+        $favoritesCount = $user->savedAds()->excludingHiddenAuthors()->count();
+        $activeAlertCount = $user->savedSearches()->withVisibleProvider()->where('is_active', true)->count();
 
         return view('client-dashboard.index', [
             'user' => $user,
@@ -48,7 +48,7 @@ class ClientDashboardController extends Controller
             'territory' => $territory,
             'territoryAlert' => $territory && ! $alerts->hasActiveTerritoryOfferAlert($user, $territory)
                 ? $alerts->territoryOfferAlertFields($territory) : null,
-            'savedSearches' => $user->savedSearches()->orderByDesc('is_active')->latest()->orderByDesc('id')->limit(3)->get(),
+            'savedSearches' => $user->savedSearches()->withVisibleProvider()->orderByDesc('is_active')->latest()->orderByDesc('id')->limit(3)->get(),
             'activeAlertCount' => $activeAlertCount,
         ]);
     }

@@ -189,6 +189,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'admin_profile_visible',
     ];
 
     /**
@@ -214,6 +215,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'email_notifications' => 'boolean',
             'profile_public' => 'boolean',
+            'admin_profile_visible' => 'boolean',
             'profile_shares' => 'integer',
             'show_email' => 'boolean',
             'show_phone' => 'boolean',
@@ -702,6 +704,26 @@ class User extends Authenticatable
     {
         return $this->hasAdminPrivilege('manage_users') && ! $member->isPrincipalAdmin()
             && (! $member->isAdmin() || $this->isPrincipalAdmin());
+    }
+
+    public function isInvisibleAdmin(): bool
+    {
+        return $this->isAdmin() && ! $this->admin_profile_visible;
+    }
+
+    public function hasPublicProfile(): bool
+    {
+        return $this->profile_public && ! $this->isInvisibleAdmin();
+    }
+
+    public function scopeInvisibleAdmins($query)
+    {
+        return $query->where('users.role', 'admin')->where('users.admin_profile_visible', false);
+    }
+
+    public function scopeWithoutInvisibleAdmins($query)
+    {
+        return $query->whereNot(fn ($users) => $users->invisibleAdmins());
     }
 
     public function isAdmin()

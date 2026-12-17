@@ -35,7 +35,7 @@ class HomePageController extends Controller
             $latestAds = PublicHomepageSelection::showcaseAds();
             $featuredPros = PublicHomepageSelection::featuredProviders()->get();
 
-            $publicMember = fn ($query) => $query->where('is_active', true)
+            $publicMember = fn ($query) => $query->withoutInvisibleAdmins()->where('is_active', true)
                 ->where('profile_public', true)->whereNotIn('id', Ad::hiddenAuthorIds());
             $verifiedReviews = Review::query()
                 ->whereNotNull('service_order_id')

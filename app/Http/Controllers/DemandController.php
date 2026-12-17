@@ -392,7 +392,7 @@ class DemandController extends Controller
         $allProIds = $serviceUserIds->merge($profileProIds)->merge($adProIds)->unique();
 
         if ($allProIds->isNotEmpty()) {
-            $professionals = User::whereIn('id', $allProIds)
+            $professionals = User::withoutInvisibleAdmins()->whereIn('id', $allProIds)
                 ->with(['services'])
                 ->withCount(['ads as active_ads_count' => function ($q) {
                     $q->where('status', 'active');
@@ -434,7 +434,7 @@ class DemandController extends Controller
                     ->take(10);
 
                 if ($extraIds->isNotEmpty()) {
-                    $additionalPros = User::whereIn('id', $extraIds)
+                    $additionalPros = User::withoutInvisibleAdmins()->whereIn('id', $extraIds)
                         ->with(['services'])
                         ->get();
                 }
@@ -484,7 +484,7 @@ class DemandController extends Controller
 
         $allProIds = $serviceUserIds->merge($profileProIds)->unique();
 
-        $professionals = User::whereIn('id', $allProIds)
+        $professionals = User::withoutInvisibleAdmins()->whereIn('id', $allProIds)
             ->with(['services'])
             ->get()
             ->map(function ($pro) {

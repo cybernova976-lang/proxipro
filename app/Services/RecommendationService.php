@@ -17,7 +17,7 @@ class RecommendationService
         $interestCategories = $this->extractInterestCategories($user);
         $savedAdIds = $user->savedAds()->pluck('ads.id')->all();
 
-        $query = Ad::query()
+        $query = Ad::excludingHiddenAuthors()
             ->where('status', 'active')
             ->with('user')
             ->where('user_id', '!=', $user->id)

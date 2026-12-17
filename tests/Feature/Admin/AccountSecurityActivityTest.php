@@ -147,13 +147,39 @@ class AccountSecurityActivityTest extends TestCase
         $url = route('admin.security-activity');
         $this->get($url)->assertOk()->assertViewHas('summary', fn ($s) => $s['logins'] === 27 && $s['members'] === 2)
             ->assertSee('26 connexions')->assertViewHas('loginHistory', fn ($history) => $history[$member->id]->count() === 26);
-        $this->get($url.'?account='.$member->id.'&action=login&page=2')
+        $this->get($url.'?account='.$member->id.'&action=login')
             ->assertOk()->assertDontSee($other->email)
-            ->assertViewHas('events', fn ($rows) => $rows->total() === 27 && $rows->count() === 2)
+            ->assertViewHas('eventCount', 27)
+            ->assertViewHas('events', fn ($rows) => $rows->total() === 1 && $rows->first()->count() === 27)
+            ->assertSee('25 connexions précédentes')->assertSee('26 événements précédents')
             ->assertViewHas('summary', fn ($s) => $s['logins'] === 26 && $s['attempts'] === 1)
             ->assertViewHas('recoveries', fn ($rows) => $rows->first()->requests === 1);
         $this->get($url.'?account='.$member->id.'&action=login&method=password')
-            ->assertOk()->assertViewHas('events', fn ($rows) => $rows->total() === 1 && $rows->first()->outcome === 'invalid');
+            ->assertOk()->assertViewHas('events', fn ($rows) => $rows->total() === 1 && $rows->first()->sole()->outcome === 'invalid');
+    }
+
+    public function test_journal_paginates_people_and_keeps_unidentified_attempts_separate_from_accounts(): void
+    {
+        $this->freezeTime();
+        $address = 'avant@example.test';
+        AccountSecurityActivity::record('login', 'password', 'invalid', email: $address);
+        AccountSecurityActivity::record('login', 'password', 'limited', email: strtoupper($address));
+        $member = User::factory()->create(['email' => $address]);
+        AccountSecurityActivity::record('login', 'google', 'success', $member->id);
+        foreach (User::factory()->count(24)->create() as $other) {
+            AccountSecurityActivity::record('login', 'password', 'success', $other->id);
+        }
+        AccountSecurityActivity::record('logout', 'session', 'success', $member->id);
+        $url = route('admin.security-activity');
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->get($url)->assertOk()->assertSee('1 événement précédent')
+            ->assertViewHas('eventCount', 28)
+            ->assertViewHas('events', fn ($groups) => $groups->total() === 26 && $groups->count() === 25
+                && $groups->first()->pluck('action')->all() === ['logout', 'login']);
+        $this->get($url.'?page=2')->assertOk()
+            ->assertViewHas('events', fn ($groups) => $groups->count() === 1
+                && $groups->first()->pluck('outcome')->all() === ['limited', 'invalid']
+                && $groups->first()->pluck('user_id')->all() === [null, null]);
     }
 
     public function test_login_cards_show_every_success_with_its_own_local_time_and_method_in_recent_first_order(): void
@@ -220,7 +246,8 @@ class AccountSecurityActivityTest extends TestCase
         ]);
         $this->get($url.'?account='.$member->id.'&action=recovery')
             ->assertOk()->assertDontSee($other->email)->assertDontSee('Tentatives sans compte identifié')
-            ->assertViewHas('events', fn ($events) => $events->total() === 5);
+            ->assertViewHas('eventCount', 5)
+            ->assertViewHas('events', fn ($events) => $events->first()->count() === 5);
     }
 
     public function test_login_presence_and_recovery_profiles_can_be_paged_independently(): void

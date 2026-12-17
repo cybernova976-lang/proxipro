@@ -20,7 +20,7 @@ class ProShareKitController extends Controller
     {
         $user = $this->provider();
 
-        if (! $user->profile_public) {
+        if (! $user->hasPublicProfile()) {
             return view('pro.share-kit', ['user' => $user, 'kit' => null]);
         }
 
@@ -37,7 +37,7 @@ class ProShareKitController extends Controller
     {
         $user = $this->provider();
 
-        if (! $user->profile_public) {
+        if (! $user->hasPublicProfile()) {
             return redirect()->route('pro.share-kit');
         }
 

@@ -60,7 +60,7 @@ final class PublicHomepageSelection
 
     public static function featuredProviders(): Builder
     {
-        $query = User::query()
+        $query = User::withoutInvisibleAdmins()
             ->where('is_active', true)
             ->where('profile_public', true)
             ->where(fn (Builder $query) => $query

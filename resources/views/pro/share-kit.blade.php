@@ -15,9 +15,15 @@
 
 @if(! $kit)
     <div class="pro-card pk-kit-locked" data-share-kit-locked>
+        @if($user->isInvisibleAdmin())
+        <h2 class="pk-kit-title">Mode invisible activé</h2>
+        <p>Pour partager votre profil, désactivez le mode invisible et vérifiez que votre profil est public.</p>
+        <a href="{{ route('settings.index') }}#privacy" class="btn btn-pro-primary">Gérer ma visibilité</a>
+        @else
         <h2 class="pk-kit-title">Votre profil n’est pas encore public</h2>
         <p>Tant qu’il est privé, personne ne peut l’ouvrir : ni lien ni QR code à partager. Rendez-le public, puis revenez ici.</p>
         <a href="{{ route('settings.index') }}" class="btn btn-pro-primary">Rendre mon profil public</a>
+        @endif
     </div>
 @else
     <div class="pk-kit" data-share-kit>

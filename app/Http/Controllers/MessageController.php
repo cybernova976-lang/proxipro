@@ -51,7 +51,7 @@ class MessageController extends Controller
         $contacts = Conversation::where('user1_id', $userId)->where('is_blocked', false)->whereHas('messages')->select('user2_id')
             ->union(Conversation::where('user2_id', $userId)->where('is_blocked', false)->whereHas('messages')->select('user1_id'));
 
-        return User::whereIn('id', $contacts)->where('id', '!=', $userId)->where('is_active', true);
+        return User::withoutInvisibleAdmins()->whereIn('id', $contacts)->where('id', '!=', $userId)->where('is_active', true);
     }
 
     private function notifyRecipient(Message $message, Conversation $conversation, User $sender): void
@@ -166,7 +166,7 @@ class MessageController extends Controller
         ]);
 
         $currentUser = Auth::user();
-        $otherUser = User::findOrFail($request->recipient_id);
+        $otherUser = User::withoutInvisibleAdmins()->findOrFail($request->recipient_id);
         $content = trim($request->message);
         if ($content === '') {
             throw \Illuminate\Validation\ValidationException::withMessages(['message' => 'Écrivez un message avant de l’envoyer.']);

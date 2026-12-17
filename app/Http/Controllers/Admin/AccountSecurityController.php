@@ -10,6 +10,7 @@ use App\Support\AdminAccess;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -57,7 +58,7 @@ final class AccountSecurityController extends Controller
             'account' => ['nullable', 'integer', 'min:1'],
         ]);
         $now = now('UTC');
-        $onlineProfiles = User::where('is_active', true)->whereIn('id', DB::table('user_presence_leases')
+        $onlineProfiles = User::withoutInvisibleAdmins()->where('is_active', true)->whereIn('id', DB::table('user_presence_leases')
             ->select('user_id')->where('expires_at', '>', $now))
             ->orderBy('name')->orderBy('id')
             ->paginate(12, ['id', 'name', 'email', 'avatar', 'deleted_at'], 'presence_page')
@@ -103,28 +104,66 @@ final class AccountSecurityController extends Controller
             'attempts' => $logins->where('outcome', '!=', 'success')->count(),
         ];
         $recoveries = $this->recoveriesByAccount(clone $window);
-        $events = $window->leftJoin('users', 'users.id', '=', 'account_security_events.user_id')
-            ->select('account_security_events.*', 'users.name', 'users.email', 'users.deleted_at')
+        $window
             ->when($filters['action'] ?? null, fn ($query, $action) => $action === 'recovery'
                 ? $query->whereIn('action', AccountSecurityActivity::RECOVERY_ACTIONS)
                 : $query->where('action', $action))
             ->when($filters['method'] ?? null, fn ($query, $method) => $query->where('method', $method))
-            ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id')
-            ->paginate(25)->withQueryString()->fragment('journal-title');
+            ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id');
+        [$events, $eventCount] = $this->journalByPerson($window);
 
-        foreach ($events as $event) {
-            if ($event->attempted_email !== null) {
-                try {
-                    $event->attempted_email = Crypt::decryptString($event->attempted_email);
-                } catch (DecryptException $error) {
-                    $event->attempted_email = null;
-                    report($error);
-                }
+        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    /** Paginate people, not individual events. Only load full rows for the current page. */
+    private function journalByPerson(Builder $window): array
+    {
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $perPage = 25;
+        $offset = ($page - 1) * $perPage;
+        $positions = $selected = $addresses = [];
+        $count = 0;
+        foreach ((clone $window)->select('id', 'user_id', 'attempted_email')->cursor() as $row) {
+            $count++;
+            // Randomised ciphertext cannot be grouped in SQL. Never attach an old
+            // unidentified attempt to an account that now owns the address.
+            $address = null;
+            if ($row->user_id !== null) {
+                $key = 'user:'.$row->user_id;
+            } else {
+                $address = $this->attemptedEmail($row->attempted_email);
+                $key = $address ? 'email:'.hash('sha256', mb_strtolower(trim($address))) : 'event:'.$row->id;
+            }
+            $index = $positions[$key] ??= count($positions);
+            if ($index >= $offset && $index < $offset + $perPage) {
+                $selected[$row->id] = $index;
+                $addresses[$row->id] = $row->user_id === null ? $address : $this->attemptedEmail($row->attempted_email);
             }
         }
 
-        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'account', 'filters', 'now'))
-            ->header('Cache-Control', 'private, no-store');
+        $groups = $window->whereIntegerInRaw('account_security_events.id', array_keys($selected))
+            ->leftJoin('users', 'users.id', '=', 'account_security_events.user_id')
+            ->get(['account_security_events.*', 'users.name', 'users.email', 'users.deleted_at'])
+            ->each(function ($event) use ($addresses) {
+                $event->attempted_email = $addresses[$event->id];
+            })->groupBy(fn ($event) => $selected[$event->id])->values();
+        $paginator = new LengthAwarePaginator($groups, count($positions), $perPage, $page, [
+            'path' => LengthAwarePaginator::resolveCurrentPath(),
+        ]);
+
+        return [$paginator->withQueryString()->fragment('journal-title'), $count];
+    }
+
+    private function attemptedEmail(?string $encrypted): ?string
+    {
+        try {
+            return $encrypted === null ? null : Crypt::decryptString($encrypted);
+        } catch (DecryptException $error) {
+            report($error);
+
+            return null;
+        }
     }
 
     private function recoveriesByAccount(Builder $window): \Illuminate\Contracts\Pagination\LengthAwarePaginator

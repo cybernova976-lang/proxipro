@@ -20,7 +20,7 @@ class HomeProviderDiscoveryService
     {
         $city = trim((string) $city) ?: null;
         $country = trim((string) $country) ?: null;
-        $base = User::query()->where('is_active', true)->where('profile_public', true)
+        $base = User::withoutInvisibleAdmins()->where('is_active', true)->where('profile_public', true)
             ->where('id', '!=', $viewer->id)
             ->where(fn (Builder $query) => $query->where('user_type', 'professionnel')
                 ->orWhere('account_type', 'professionnel')->orWhere('is_service_provider', true));

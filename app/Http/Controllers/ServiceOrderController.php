@@ -48,6 +48,7 @@ class ServiceOrderController extends Controller
 
     public function store(Request $request, Ad $ad)
     {
+        abort_if($ad->user?->isInvisibleAdmin(), 404);
         $user = Auth::user();
 
         abort_if($ad->user_id === $user->id, 403);

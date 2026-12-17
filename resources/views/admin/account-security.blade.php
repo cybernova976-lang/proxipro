@@ -12,6 +12,9 @@
         <h1 class="h3 fw-bold mb-0">Activité et sécurité</h1>
         <a class="btn btn-outline-primary" href="{{ request()->fullUrl() }}"><i class="fas fa-rotate-right me-1" aria-hidden="true"></i> Actualiser</a>
     </header>
+    <section class="security-panel security-visibility mb-4" aria-label="Visibilité de mon profil administrateur">
+        @include('settings.partials.admin-visibility', ['user' => auth()->user()])
+    </section>
     <section class="security-panel mb-4" aria-labelledby="presence-title" data-presence-url="{{ request()->fullUrl() }}">
         <h2 class="h5 fw-bold" id="presence-title">Membres en ligne <span class="security-online-total" data-online-count @if(!$onlineProfiles->total()) hidden @endif>{{ $onlineProfiles->total() }}</span></h2>
         <p class="text-muted small">Relevé à <span data-checked-at>{{ $now->copy()->timezone('Indian/Mayotte')->format('H:i:s') }}</span> · heure de Mayotte</p>
@@ -130,43 +133,21 @@
             </div>
             <button type="submit" class="btn btn-primary">Filtrer</button>
         </form>
-        <p class="text-muted small">{{ $events->total() }} {{ $events->total() > 1 ? 'événements' : 'événement' }} · du plus récent au plus ancien · heure de Mayotte</p>
+        <p class="text-muted small">{{ $eventCount }} {{ $eventCount > 1 ? 'événements' : 'événement' }} · dernier événement par personne · heure de Mayotte</p>
         <ol class="security-events">
-            @forelse($events as $event)
+            @forelse($events as $group)
                 <li>
-                    <div class="security-event-time">
-                        <time datetime="{{ \Carbon\Carbon::parse($event->occurred_at, 'UTC')->toIso8601String() }}">{{ \Carbon\Carbon::parse($event->occurred_at, 'UTC')->timezone('Indian/Mayotte')->format('d/m/Y · H:i:s') }}</time>
-                    </div>
-                    <div class="security-event-user">
-                        @if($event->user_id && $event->name)
-                            @if(!$account)
-                                <a href="{{ route('admin.security-activity', ['account' => $event->user_id]) }}#journal-title" title="Consulter le journal de ce compte">{{ $event->name }}</a>
-                            @else
-                                <strong>{{ $event->name }}</strong>
-                            @endif
-                            @if(!$event->attempted_email)<small>{{ $event->email }}</small>@endif
-                        @elseif(!$event->attempted_email)
-                            <span>Compte non identifié</span>
-                        @endif
-                        @if($event->attempted_email)
-                            <button type="submit" form="security-quick-lookup" class="security-lookup-address"
-                                    name="lookup_email" value="{{ $event->attempted_email }}"
-                                    aria-label="Rechercher le compte associé à {{ $event->attempted_email }}"
-                                    title="Rechercher le compte associé à cette adresse">
-                                <bdi>{{ $event->attempted_email }}</bdi>
-                                <i class="fas fa-search" aria-hidden="true"></i>
-                            </button>
-                            <small>{{ $event->user_id ? 'E-mail utilisé' : 'Compte non identifié lors de la tentative' }}</small>
-                        @elseif(!$event->user_id && $event->action === 'login' && in_array($event->outcome, ['invalid', 'limited'], true))
-                            <small>E-mail indisponible</small>
-                        @endif
-                        @if($event->deleted_at)<small>Compte supprimé</small>@endif
-                    </div>
-                    <div>
-                        <b>{{ \App\Support\AccountSecurityActivity::ACTIONS[$event->action] }}</b>
-                        <small>{{ \App\Support\AccountSecurityActivity::METHODS[$event->method] ?? 'Autre' }}</small>
-                    </div>
-                    <span @class(['security-outcome', 'is-ok' => in_array($event->outcome, ['sent', 'success'], true)])>{{ \App\Support\AccountSecurityActivity::OUTCOMES[$event->outcome] ?? $event->outcome }}</span>
+                    @include('admin.security.event', ['event' => $group->first()])
+                    @if($group->count() > 1)
+                        <details class="security-history">
+                            <summary>{{ $group->count() - 1 }} {{ $group->count() > 2 ? 'événements précédents' : 'événement précédent' }}</summary>
+                            <div class="security-history-rows">
+                                @foreach($group->skip(1) as $previous)
+                                    @include('admin.security.event', ['event' => $previous, 'earlier' => true])
+                                @endforeach
+                            </div>
+                        </details>
+                    @endif
                 </li>
             @empty
                 <li class="text-muted">Aucun événement pour cette sélection.</li>

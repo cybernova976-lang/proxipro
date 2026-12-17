@@ -71,6 +71,7 @@ class ServiceProposalController extends Controller
 
     public function store(Request $request, Ad $ad)
     {
+        abort_if($ad->user?->isInvisibleAdmin(), 404);
         $provider = Auth::user();
 
         abort_unless(

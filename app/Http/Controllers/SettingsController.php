@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ProviderSubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -118,6 +119,30 @@ class SettingsController extends Controller
         ]);
 
         return back()->with('success', 'Paramètres de confidentialité mis à jour !');
+    }
+
+    public function updateAdminVisibility(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->isAdmin(), 403);
+        $request->validate(['visible' => ['required', 'boolean']]);
+        $visible = $request->boolean('visible');
+
+        DB::transaction(function () use ($user, $visible) {
+            $user->forceFill(['admin_profile_visible' => $visible])->save();
+            if (! $visible) {
+                DB::table('user_presence_leases')->where('user_id', $user->id)->delete();
+            }
+        });
+        foreach ([
+            'homepage.public_category_counts', 'feed:activity:v1',
+            'feed:active-category-counts:v2:all', 'feed:active-category-counts:v2:offre',
+            'feed:active-category-counts:v2:demande',
+        ] as $key) {
+            Cache::forget($key);
+        }
+
+        return back()->with('success', $visible ? 'Mode invisible désactivé.' : 'Mode invisible activé.');
     }
 
     /**

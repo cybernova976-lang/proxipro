@@ -141,7 +141,7 @@ class ServicePageDirectory
      */
     private function providerQuery(?array $trades): Builder
     {
-        $query = User::query()
+        $query = User::withoutInvisibleAdmins()
             ->where('users.is_active', true)
             ->where('users.profile_public', true)
             ->where(fn (Builder $query) => $query

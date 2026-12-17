@@ -20,6 +20,8 @@ class CommentController extends Controller
         ]);
 
         $currentUser = Auth::user();
+        abort_if($ad->user?->isInvisibleAdmin(), 404);
+        abort_if($currentUser->isInvisibleAdmin(), 403, 'Désactivez le mode invisible pour publier un commentaire.');
 
         // Vérifier la restriction de réponse de l'annonce
         if ($ad->user_id !== $currentUser->id) {
@@ -127,11 +129,8 @@ class CommentController extends Controller
      */
     public function index(Ad $ad)
     {
-        $comments = $ad->comments()
-            ->whereNull('parent_id')
-            ->with(['user', 'replies.user'])
-            ->orderBy('created_at', 'desc')
-            ->get();
+        abort_if($ad->user?->isInvisibleAdmin(), 404);
+        $comments = $ad->publicCommentThreads();
 
         return response()->json([
             'success' => true,
@@ -161,7 +160,7 @@ class CommentController extends Controller
                     }),
                 ];
             }),
-            'total' => $ad->comments()->count(),
+            'total' => $comments->count() + $comments->sum(fn ($comment) => $comment->replies->count()),
         ]);
     }
 }

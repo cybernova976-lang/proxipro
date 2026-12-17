@@ -135,7 +135,7 @@ class FeedController extends Controller
         $categoryFilteredAds = null;
         if (! $pkLightClient && $request->has('category')) {
             $cat = $request->category;
-            $categoryQuery = Ad::marketplaceActive()->with('user');
+            $categoryQuery = Ad::marketplaceActive()->excludingHiddenAuthors()->with('user');
 
             // Si c'est une catégorie principale, on inclut toutes ses sous-catégories
             if (isset($missionCategories[$cat])) {
@@ -160,7 +160,7 @@ class FeedController extends Controller
         // Handle specific subcategory filter (from pill buttons) using 'search' param as category override
         if (! $pkLightClient && $request->has('search')) {
             $buildSearchAdsQuery = function (bool $nearby) use ($request, $userLat, $userLng, $userRadius, $geoCity, $geoCountry) {
-                $query = Ad::marketplaceActive()->with('user')
+                $query = Ad::marketplaceActive()->excludingHiddenAuthors()->with('user')
                     ->where(function ($q) use ($request) {
                         $q->where('category', $request->search)
                             ->orWhere('title', 'LIKE', '%'.$request->search.'%');
@@ -191,7 +191,7 @@ class FeedController extends Controller
         $sort = $request->get('sort', 'recent');
 
         // Top Pros - Classement par avis VÉRIFIÉS (uniquement des utilisateurs ayant publié une annonce ou effectué un paiement)
-        $topPros = $pkLightClient ? collect() : \App\Models\User::where(function ($q) {
+        $topPros = $pkLightClient ? collect() : User::withoutInvisibleAdmins()->where(function ($q) {
             $q->where('user_type', 'professionnel')
                 ->orWhere(function ($q2) {
                     $q2->where('user_type', 'particulier')
@@ -210,7 +210,7 @@ class FeedController extends Controller
 
         // Premium Pros - Utilisateurs avec annonces boostées ou abonnement actif
         // Inclut professionnels ET particuliers prestataires
-        $usersWithBoostedAds = $pkLightClient ? collect() : \App\Models\User::where(function ($q) {
+        $usersWithBoostedAds = $pkLightClient ? collect() : User::withoutInvisibleAdmins()->where(function ($q) {
             $q->where('user_type', 'professionnel')
                 ->orWhere(function ($q2) {
                     $q2->where('user_type', 'particulier')
@@ -231,7 +231,7 @@ class FeedController extends Controller
         $boostedUserIds = $usersWithBoostedAds->pluck('id')->toArray();
 
         $remainingPremiumSlots = max(0, 20 - count($boostedUserIds));
-        $subscribedPros = ($pkLightClient || $remainingPremiumSlots === 0) ? collect() : \App\Models\User::where(function ($q) {
+        $subscribedPros = ($pkLightClient || $remainingPremiumSlots === 0) ? collect() : User::withoutInvisibleAdmins()->where(function ($q) {
             $q->where('user_type', 'professionnel')
                 ->orWhere(function ($q2) {
                     $q2->where('user_type', 'particulier')
@@ -247,7 +247,7 @@ class FeedController extends Controller
             ->get();
 
         // Ajouter aussi les particuliers prestataires récents (même sans abonnement premium)
-        $newProviders = $pkLightClient ? collect() : \App\Models\User::where('user_type', 'particulier')
+        $newProviders = $pkLightClient ? collect() : User::withoutInvisibleAdmins()->where('user_type', 'particulier')
             ->where('is_service_provider', true)
             ->whereNotIn('id', $boostedUserIds)
             ->whereNotIn('id', $subscribedPros->pluck('id')->toArray())
@@ -525,7 +525,7 @@ class FeedController extends Controller
         // Alertes du lecteur, lues une seule fois : territoire déjà couvert,
         // prestataires suivis (cloche des offres) et lien « Mes alertes ».
         $pkUserAlerts = $user?->exists
-            ? $user->savedSearches()->get(['id', 'provider_id', 'territory_code', 'service_type', 'is_active'])
+            ? $user->savedSearches()->withVisibleProvider()->get(['id', 'provider_id', 'territory_code', 'service_type', 'is_active'])
             : collect();
         $pkHasAlerts = $pkUserAlerts->isNotEmpty();
         // Nombre affiché sur « Mes alertes » : les alertes actives, comptées, jamais estimées.
@@ -606,7 +606,7 @@ class FeedController extends Controller
         $pkActivity = $pkLightClient ? [] : Cache::remember('feed:activity:v1', 600, function () {
             $lines = [];
 
-            $weekRequests = Ad::marketplaceActive()
+            $weekRequests = Ad::marketplaceActive()->excludingHiddenAuthors()
                 ->where('service_type', 'demande')
                 ->where('created_at', '>=', now()->subWeek())
                 ->count();
@@ -618,7 +618,7 @@ class FeedController extends Controller
                 ];
             }
 
-            $newProviders = \App\Models\User::where('created_at', '>=', now()->subDays(30))
+            $newProviders = User::withoutInvisibleAdmins()->where('created_at', '>=', now()->subDays(30))
                 ->where(function ($query) {
                     $query->where('user_type', 'professionnel')
                         ->orWhere('is_service_provider', true);
@@ -632,7 +632,7 @@ class FeedController extends Controller
                 ];
             }
 
-            $activeAds = Ad::marketplaceActive()->count();
+            $activeAds = Ad::marketplaceActive()->excludingHiddenAuthors()->count();
             if ($activeAds > 0) {
                 $lines[] = [
                     'icon' => 'fas fa-clipboard-list',
@@ -930,7 +930,7 @@ class FeedController extends Controller
         ?string $geoCity = null,
         ?string $geoCountry = null
     ) {
-        $query = Ad::marketplaceActive()->with('user');
+        $query = Ad::marketplaceActive()->excludingHiddenAuthors()->with('user');
 
         $this->applyHomeShowcaseVisibility($query, $user);
 
@@ -1135,7 +1135,7 @@ class FeedController extends Controller
         ?string $geoCity = null,
         ?string $geoCountry = null
     ) {
-        $query = Ad::marketplaceActive()
+        $query = Ad::marketplaceActive()->excludingHiddenAuthors()
             ->where('service_type', $serviceType)
             ->with('user');
 
@@ -1234,7 +1234,7 @@ class FeedController extends Controller
             return collect();
         }
 
-        $query = Ad::marketplaceActive()
+        $query = Ad::marketplaceActive()->excludingHiddenAuthors()
             ->where('service_type', 'demande')
             ->where('user_id', '!=', $user->id)
             ->where('created_at', '<=', now()->subHours(2))
@@ -1304,7 +1304,7 @@ class FeedController extends Controller
 
     private function matchingProviderRequestsQuery($user)
     {
-        $query = Ad::marketplaceActive()->where('service_type', 'demande')
+        $query = Ad::marketplaceActive()->excludingHiddenAuthors()->where('service_type', 'demande')
             ->where('user_id', '!=', $user->id)
             ->whereIn('category', $this->viewerServiceCategories($user))
             ->whereDoesntHave('serviceProposals', fn ($proposals) => $proposals->where('status', ServiceProposal::STATUS_ACCEPTED))
@@ -1321,7 +1321,7 @@ class FeedController extends Controller
     private function buildHighlightedProfessionalProfiles($currentUser, int $limit = 6)
     {
         $baseQuery = function () use ($currentUser) {
-            return \App\Models\User::query()
+            return User::withoutInvisibleAdmins()
                 ->where(function ($q) {
                     $this->scopeProfessionalUsers($q);
                 })
@@ -1407,7 +1407,7 @@ class FeedController extends Controller
     private function buildFeaturedProfessionals($currentUser, int $limit = 8)
     {
         $baseProsFilter = function ($query) use ($currentUser) {
-            $query->where(function ($q) {
+            $query->withoutInvisibleAdmins()->where(function ($q) {
                 $q->where('user_type', 'professionnel')
                     ->orWhere(function ($q2) {
                         $q2->where('user_type', 'particulier')
@@ -1683,7 +1683,7 @@ class FeedController extends Controller
                 'icon' => $data['fa_icon'],
                 'color' => $colorMap[$data['color']] ?? 'primary',
                 'subcategories' => $data['subcategories'],
-                'count' => Ad::where('main_category', $name)->count(),
+                'count' => Ad::excludingHiddenAuthors()->where('main_category', $name)->count(),
             ];
         }
 
@@ -1702,7 +1702,7 @@ class FeedController extends Controller
         $categories = $this->getCategoriesWithSubcategories();
 
         // Annonces à afficher dans le feed
-        $feedQuery = Ad::marketplaceActive()
+        $feedQuery = Ad::marketplaceActive()->excludingHiddenAuthors()
             ->with('user');
 
         // Filtrer par catégorie si spécifiée
@@ -1721,7 +1721,7 @@ class FeedController extends Controller
             ->paginate(15);
 
         // Annonces épinglées (boostées) pour la section spéciale
-        $pinnedAds = Ad::where('is_pinned', true)
+        $pinnedAds = Ad::excludingHiddenAuthors()->where('is_pinned', true)
             ->inEnabledCategories()
             ->where('status', 'active')
             ->take(5)
@@ -1735,7 +1735,7 @@ class FeedController extends Controller
         ];
 
         // Prestataires suggérés (utilisateurs avec le plus d'annonces actives)
-        $suggestedPrestataires = \App\Models\User::select('users.*')
+        $suggestedPrestataires = User::withoutInvisibleAdmins()->select('users.*')
             ->selectRaw('COUNT(ads.id) as ads_count')
             ->join('ads', 'users.id', '=', 'ads.user_id')
             ->where('ads.status', 'active')
@@ -1788,6 +1788,7 @@ class FeedController extends Controller
         $loadCounts = function () use ($serviceType) {
             return Ad::query()
                 ->marketplaceActive()
+                ->excludingHiddenAuthors()
                 ->when($serviceType, fn ($query) => $query->where('service_type', $serviceType))
                 ->select('category', DB::raw('COUNT(*) as aggregate'))
                 ->groupBy('category')
@@ -2094,7 +2095,7 @@ class FeedController extends Controller
         // exclus ici comme dans le rail du feed qui renvoie vers cet annuaire.
         $hiddenAuthorIds = Ad::hiddenAuthorIds();
         $baseQuery = function () use ($hiddenAuthorIds) {
-            $query = \App\Models\User::where(function ($q) {
+            $query = User::withoutInvisibleAdmins()->where(function ($q) {
                 $q->where('user_type', 'professionnel')
                     ->orWhere(function ($q2) {
                         $q2->where('user_type', 'particulier')
@@ -2228,7 +2229,7 @@ class FeedController extends Controller
             $categoriesToSearch = [$category];
         }
 
-        $query = User::query()
+        $query = User::withoutInvisibleAdmins()
             ->where('is_active', true)
             ->where('profile_public', true)
             ->where(function ($query) {
