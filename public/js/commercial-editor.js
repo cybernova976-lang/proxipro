@@ -158,7 +158,8 @@
             if (!field('tax_rate') || input.value !== '') input.value = rate;
         });
         field('vat_exemption_reason').value = reason();
-        field('tax_rate')?.dispatchEvent(new Event('input', {bubbles:true}));
+        // The public totals listen to line inputs, Pro also has a document rate.
+        (field('tax_rate') || taxFields()[0])?.dispatchEvent(new Event('input', {bubbles:true}));
         if (typeof window.recalculate === 'function') window.recalculate();
     }
 
@@ -212,6 +213,15 @@
     new MutationObserver(review).observe(form.querySelector('#doc-lines, [data-pk-lines-rows]'), {childList:true});
     window.addEventListener('pageshow', review);
     if (matchMedia('(max-width:730px)').matches) panel.querySelector('details').open = false;
-    panel.hidden = false;
+    // Respect manual per-line rates on an existing document. Replay only changes
+    // made while this deferred script was still on the network.
+    function changedBeforeLoad(name) {
+        const select = field(name);
+        const initial = [...select.options].find(option => option.defaultSelected) || select.options[0];
+        return select.value !== initial.value;
+    }
+    if (changedBeforeLoad('vat_regime')) changeTax({target:field('vat_regime')});
+    else if (changedBeforeLoad('territory')) changeTax({target:field('territory')});
     review();
+    panel.hidden = false;
 })();

@@ -25,13 +25,33 @@ async function check(browser, width) {
         if (output) await page.screenshot({path: output + '/' + name + '-' + width + '.png', fullPage: true});
     };
     try {
+        // A fast visitor can select the territory before deferred JavaScript arrives.
+        let release;
+        const loading = new Promise(resolve => { release = resolve; });
+        await page.route('**/js/commercial-editor.js*', async route => {
+            await loading;
+            return route.fallback();
+        }, {times: 1});
+        try {
+            await page.goto(base.origin + '/outils/creer-facture', {waitUntil:'commit'});
+            await page.selectOption('[name=territory]', 'mayotte');
+            await page.fill('[name="items[0][unit_price]"]', '100');
+        } finally { release(); }
+        await page.waitForSelector('.ce-panel');
+        assert.equal(await page.inputValue('[name="items[0][tax_rate]"]'), '0', 'early territory selection');
+        assert.match(await page.textContent('#grand-total'), /100,00/);
+        await page.selectOption('[name=territory]', 'reunion');
+        assert.match(await page.textContent('#grand-total'), /108,50/);
+        await page.selectOption('[name=territory]', 'france');
+        assert.match(await page.textContent('#grand-total'), /120,00/);
+        assert.match(await page.textContent('[data-output="amount"]'), /120,00/);
         for (const kind of ['devis', 'facture']) {
             const path = '/outils/creer-' + kind;
             await page.goto(base.origin + '/outils');
             await page.fill('#tool-filter', 'créer ' + (kind === 'devis' ? 'un devis' : 'une facture'));
             assert.equal(await page.locator('.tool-card:visible').count(), 1);
             await page.click('.tool-card[href$="' + path + '"]');
-            await page.waitForSelector('#commercial-form');
+            await page.waitForSelector('.ce-panel');
             await checkLayout(page);
             const fill = (name, value) => page.fill('[name="' + name + '"]', value);
             const issuer = async () => {
@@ -90,7 +110,7 @@ async function check(browser, width) {
             assert.ok(pdf.getPageCount() >= 1);
             if (output) await download.saveAs(output + '/' + kind + '-' + width + '.pdf');
             await page.click('.doc-next a[href$="' + path + '"]');
-            await page.waitForSelector('#commercial-form');
+            await page.waitForSelector('.ce-panel');
             assert.ok(await page.isVisible('button:text("Voir l’aperçu")'));
             await issuer();
             for (const name of ['seller_name','seller_address','client_name','client_address','subject','items[0][description]']) {
