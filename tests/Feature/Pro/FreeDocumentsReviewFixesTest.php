@@ -147,7 +147,8 @@ class FreeDocumentsReviewFixesTest extends TestCase
     {
         $this->get(route('legal.pro-terms'))->assertOk()
             ->assertSee('les devis et factures bénéficient d’un essai unique de 7 jours sans carte bancaire.')
-            ->assertSee('nécessitent un Premium actif (abonnement ou accès à paiement unique)')
+            ->assertSee('Aucun abonnement ni prélèvement automatique à la fin de l’essai.')
+            ->assertSee('vos documents passent alors en lecture seule et les PDF déjà émis restent téléchargeables.')
             ->assertSee('il n’est pas partie aux devis et factures')
             ->assertDontSee('réservée à un compte professionnel')
             ->assertDontSee('brouillons non contractuels');
