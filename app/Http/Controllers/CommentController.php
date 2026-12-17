@@ -76,7 +76,7 @@ class CommentController extends Controller
                         'id' => $comment->user->id,
                         'name' => $comment->user->name,
                         'avatar' => $comment->user->avatar ? storage_url($comment->user->avatar) : null,
-                        'initial' => strtoupper(substr($comment->user->name, 0, 1)),
+                        'initial' => mb_strtoupper(mb_substr($comment->user->name, 0, 1)),
                     ],
                 ],
                 'message' => 'Commentaire ajouté avec succès !',
@@ -143,7 +143,7 @@ class CommentController extends Controller
                         'id' => $comment->user->id,
                         'name' => $comment->user->name,
                         'avatar' => $comment->user->avatar ? storage_url($comment->user->avatar) : null,
-                        'initial' => strtoupper(substr($comment->user->name, 0, 1)),
+                        'initial' => mb_strtoupper(mb_substr($comment->user->name, 0, 1)),
                     ],
                     'replies' => $comment->replies->map(function ($reply) {
                         return [
@@ -154,7 +154,7 @@ class CommentController extends Controller
                                 'id' => $reply->user->id,
                                 'name' => $reply->user->name,
                                 'avatar' => $reply->user->avatar ? storage_url($reply->user->avatar) : null,
-                                'initial' => strtoupper(substr($reply->user->name, 0, 1)),
+                                'initial' => mb_strtoupper(mb_substr($reply->user->name, 0, 1)),
                             ],
                         ];
                     }),

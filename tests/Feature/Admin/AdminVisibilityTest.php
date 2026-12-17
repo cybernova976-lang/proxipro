@@ -121,7 +121,7 @@ class AdminVisibilityTest extends TestCase
     public function test_existing_public_discussions_and_saved_alerts_stop_exposing_an_invisible_admin(): void
     {
         $admin = $this->provider();
-        $member = User::factory()->create();
+        $member = User::factory()->create(['name' => 'Élodie Martin']);
         $ad = $this->ad($member, 'Discussion publique');
         $parent = Comment::create(['ad_id' => $ad->id, 'user_id' => $member->id, 'content' => 'Texte public']);
         foreach ([null, $parent->id] as $parentId) {
@@ -129,6 +129,7 @@ class AdminVisibilityTest extends TestCase
         }
         app(SavedSearchService::class)->saveProviderAlert($member, $admin);
         $this->getJson(route('comments.index', $ad))->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('comments.0.user.initial', 'É')
             ->assertDontSee('Texte interne')->assertSee('Texte public');
         $this->get(route('ads.show', $ad))->assertOk()->assertDontSee($admin->name)->assertDontSee('Texte interne');
         $this->actingAs($member)->get(route('saved-searches.index'))->assertOk()->assertDontSee($admin->name);

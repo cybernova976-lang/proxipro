@@ -12,6 +12,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Tests\TestCase;
 
 class ToolDocumentTest extends TestCase
@@ -139,6 +141,9 @@ class ToolDocumentTest extends TestCase
         $this->get(route('tools.create-invoice'))->assertOk()->assertSee('FAC-02');
     }
 
+    // Earlier payment suites alias Stripe\Checkout\Session. The signed payload needs the real SDK class.
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_signed_webhook_unlocks_the_pdf_even_if_the_buyer_closes_the_checkout_tab(): void
     {
         $user = User::factory()->create();
