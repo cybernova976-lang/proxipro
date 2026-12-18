@@ -28,8 +28,8 @@ class SeoController extends Controller
             ['loc' => route('legal.mentions'), 'lastmod' => null, 'priority' => '0.3'],
         ]);
 
-        foreach (array_keys(ToolCatalog::PAGES) as $tool) {
-            $urls->push(['loc' => route('tools.'.$tool), 'lastmod' => null, 'priority' => '0.8']);
+        foreach (ToolCatalog::PAGES as $tool => $page) {
+            $urls->push(['loc' => route('tools.'.$tool), 'lastmod' => $page['updated'] ?? null, 'priority' => '0.8']);
         }
 
         MarketplaceGuideCatalog::all()->each(fn (array $guide) => $urls->push([

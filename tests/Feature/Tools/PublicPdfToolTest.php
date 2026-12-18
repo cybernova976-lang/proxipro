@@ -17,7 +17,7 @@ class PublicPdfToolTest extends TestCase
         $converter = route('tools.pdf-converter');
         $home = $this->get('/')->assertOk()->getContent();
         $this->assertGreaterThanOrEqual(3, substr_count($home, 'href="'.$hub.'"'));
-        foreach (['pdf-editor', 'photo-editor', 'convert', 'compress'] as $entry) {
+        foreach (['pdf-editor', 'photo-editor', 'convert', 'compress', 'create-invoice', 'create-quote', 'e-invoicing'] as $entry) {
             $this->assertStringContainsString('href="'.route('tools.'.$entry).'"', $home);
         }
         $this->get($hub)->assertOk()->assertSee('Documents et PDF')
@@ -26,6 +26,23 @@ class PublicPdfToolTest extends TestCase
             ->assertSee(route('demand.create'), false);
         $this->get('/sitemap.xml')->assertOk()->assertSee($hub.'</loc>', false)
             ->assertSee(route('tools.pdf-editor').'</loc>', false)->assertSee($converter.'</loc>', false);
+    }
+
+    public function test_catalogue_shows_real_examples_before_the_creation_links_without_trial_promotions(): void
+    {
+        $this->withoutVite();
+        $hub = $this->get(route('tools.index'))->assertOk()
+            ->assertDontSee('Premier PDF offert')->assertDontSee('7 jours')
+            ->assertDontSee('Premier devis et première facture')->assertDontSee('sans carte')
+            ->assertSee('id="model-dialog"', false)->assertSee('Consulter le guide');
+        $this->assertSame(2, substr_count($hub->getContent(), 'class="model-preview"'));
+        foreach (ToolCatalog::items('create') as $key => $meta) {
+            $path = 'images/outils/modele-'.$meta['model'];
+            $hub->assertSeeInOrder(['href="'.asset($path.'.png').'"', 'src="'.asset($path.'-400.png').'"',
+                'class="tool-card template-action" href="'.route('tools.'.$key).'"', $meta['name']], false);
+            $this->assertSame([400, 566], array_slice(getimagesize(public_path($path.'-400.png')), 0, 2));
+            $this->assertSame([960, 1358], array_slice(getimagesize(public_path($path.'.png')), 0, 2));
+        }
     }
 
     public function test_pdf_editor_is_local_with_a_separate_word_export_path(): void
@@ -102,12 +119,15 @@ class PublicPdfToolTest extends TestCase
         $sitemap = $this->get('/sitemap.xml')->assertOk()->getContent();
         $hub = $this->get('/outils')->assertOk();
         $conversion = $this->get('/outils/convertir-fichier')->assertOk();
-        $this->assertCount(11, ToolCatalog::items());
+        $this->assertCount(12, ToolCatalog::items());
         $titles = $descriptions = [];
         foreach (ToolCatalog::PAGES as $key => $meta) {
             $url = route('tools.'.$key);
             $this->assertSame(url($meta['path']), $url);
             $this->assertSame(1, substr_count($sitemap, '<loc>'.$url.'</loc>'));
+            if (isset($meta['updated'])) {
+                $this->assertStringContainsString('<loc>'.$url.'</loc><lastmod>'.$meta['updated'].'</lastmod>', $sitemap);
+            }
             $hub->assertSee('href="'.$url.'"', false);
             if (($meta['group'] ?? '') === 'convert') {
                 $conversion->assertSee('href="'.$url.'"', false);
@@ -130,9 +150,24 @@ class PublicPdfToolTest extends TestCase
             $this->assertSame($url, $content['url']);
             if (in_array($key, ['index','convert'], true)) {
                 $this->assertSame('CollectionPage', $content['@type']);
-                $this->assertCount($key === 'index' ? 11 : 5, $content['mainEntity']['itemListElement']);
+                $this->assertCount($key === 'index' ? 12 : 5, $content['mainEntity']['itemListElement']);
+            } elseif ($key === 'e-invoicing') {
+                $this->assertSame('Article', $content['@type']);
+                $this->assertSame($meta['name'], $content['headline']);
+                $page->assertSee('<h1>Facturation électronique</h1>', false)
+                    ->assertSee('1er septembre 2026')->assertSee('1er septembre 2027')->assertSee('Mayotte')
+                    ->assertSee('Un PDF ordinaire envoyé par e-mail ne suffit pas')
+                    ->assertSee('href="'.route('tools.create-invoice').'"', false)
+                    ->assertSee('href="'.route('tools.create-quote').'"', false)
+                    ->assertDontSee('id="document-file"', false);
             } else {
                 $this->assertSame('WebApplication', $content['@type']);
+                if ($commercial) {
+                    $this->assertSame('BusinessApplication', $content['applicationCategory']);
+                    $this->assertSame(asset('images/outils/modele-'.$meta['model'].'.png'), $content['image']);
+                    $page->assertSee('<h1>'.$meta['name'].'</h1>', false)
+                        ->assertSeeInOrder(['id="commercial-form"', 'id="generator-help"'], false);
+                }
                 $this->assertTrue($content['isAccessibleForFree']);
                 $page->assertSee($commercial ? 'id="commercial-form"' : 'id="document-file"', false);
             }

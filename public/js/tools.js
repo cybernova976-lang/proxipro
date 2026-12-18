@@ -17,6 +17,43 @@
         }
     });
 
+    // A real image link also works if JavaScript or native dialogs are unavailable.
+    const preview = document.getElementById('model-dialog');
+    if (preview && typeof preview.showModal === 'function') {
+        const image = preview.querySelector('img');
+        const action = preview.querySelector('a');
+        const scroll = preview.querySelector('.model-scroll');
+        const zoom = preview.querySelector('[aria-pressed]');
+        const setZoom = active => {
+            scroll.classList.toggle('zoomed', active);
+            zoom.setAttribute('aria-pressed', String(active));
+            scroll.scrollTo(0, 0);
+        };
+        zoom.addEventListener('click', () => setZoom(!scroll.classList.contains('zoomed')));
+        for (const link of document.querySelectorAll('[data-model]')) {
+            link.addEventListener('click', event => {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                const title = link.querySelector('img').alt;
+                preview.querySelector('h2').textContent = title;
+                image.alt = title;
+                image.src = link.href;
+                const cta = link.closest('.template-card')?.querySelector('.template-action');
+                action.hidden = !cta;
+                if (cta) {
+                    action.href = cta.href;
+                    action.textContent = cta.textContent.trim();
+                }
+                preview.showModal();
+                setZoom(false);
+            });
+        }
+        preview.querySelector('[autofocus]').addEventListener('click', () => preview.close());
+        preview.addEventListener('click', event => {
+            if (event.target === preview) preview.close();
+        });
+    }
+
     const input = document.getElementById('tool-filter');
     if (!input) return;
     const empty = document.getElementById('tool-empty');

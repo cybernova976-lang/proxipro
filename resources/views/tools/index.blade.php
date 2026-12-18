@@ -10,10 +10,9 @@
                 <h1>Devis, factures et <span>outils PDF</span></h1>
                 <p>Créez un devis ou une facture, convertissez un fichier Word, modifiez ou compressez un PDF ou une photo.</p>
             @endif
-            <div class="benefits">
-                <svg aria-hidden="true" width="18" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z"/><path d="m8 12 3 3 5-6"/></svg>
-                {{ $converting ? 'Gratuit · Sans inscription · Sur votre appareil' : 'Premier devis et première facture gratuits, sans inscription' }}
-            </div>
+            @if($converting)
+                <div class="benefits">Gratuit · Sans inscription · Sur votre appareil</div>
+            @endif
         </div>
         @include('tools.illustration')
     </div>
@@ -29,18 +28,37 @@
         </div>
         <div @class(['catalog-grid', 'conversion-grid' => $converting])>
             @foreach($items as $key => $entry)
-                <a class="tool-card card {{ $entry['group'] === 'create' ? 'commercial-card' : '' }}" href="{{ route('tools.'.$key) }}" data-search="{{ $entry['title'].' '.$entry['description'] }}">
-                    @include('tools.icon', ['icon' => $key, 'color' => $entry['color']])
-                    <div><h3>{{ $entry['name'] }}</h3><p>{{ $entry['short'] }}</p>
-                        @if($entry['group'] === 'create')<small>Premier PDF offert · 7 jours d’essai sans carte</small>@endif
-                    </div>
-                    <svg class="tool-arrow" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
-                </a>
+                @if($entry['group'] === 'create')
+                    <article class="card template-card template-{{ $entry['model'] }}" data-search="{{ $entry['title'].' '.$entry['description'] }} modèle exemple">
+                        @include('tools.model-preview', ['model' => $entry['model']])
+                        <h3>
+                            <a class="tool-card template-action" href="{{ route('tools.'.$key) }}">
+                                {{ $entry['name'] }} <span aria-hidden="true">→</span>
+                            </a>
+                        </h3>
+                    </article>
+                @elseif($entry['group'] === 'guide')
+                    <a class="card tool-card invoicing-card" href="{{ route('tools.'.$key) }}" data-search="facturation électronique réforme calendrier 2026 2027 PME plateforme agréée Mayotte">
+                        <div class="invoicing-art">@include('tools.invoicing-illustration')</div>
+                        <div class="invoicing-copy">
+                            <h3>{{ $entry['name'] }}</h3>
+                            <p>Vérifiez les dates qui concernent votre entreprise et les quatre mentions à préparer.</p>
+                        </div>
+                        <span class="template-action">Consulter le guide <span aria-hidden="true">→</span></span>
+                    </a>
+                @else
+                    <a class="tool-card card" href="{{ route('tools.'.$key) }}" data-search="{{ $entry['title'].' '.$entry['description'] }}">
+                        @include('tools.icon', ['icon' => $key, 'color' => $entry['color']])
+                        <div><h3>{{ $entry['name'] }}</h3><p>{{ $entry['short'] }}</p></div>
+                        <svg class="tool-arrow" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+                    </a>
+                @endif
             @endforeach
         </div>
         <p id="tool-empty" role="status" hidden>Aucun outil trouvé. <button type="button" class="text-button">Afficher tous les outils</button></p>
     </section>
     @unless($converting)
+        @include('tools.model-dialog')
         <p class="hub-documents">
             @auth
                 <a href="{{ route('pro.dashboard') }}">Retrouver mes devis et mes factures dans mon espace pro →</a>

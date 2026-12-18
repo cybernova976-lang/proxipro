@@ -191,4 +191,7 @@
     <a class="doc-switch" href="{{ route($invoice ? 'tools.create-quote' : 'tools.create-invoice') }}">{{ $invoice ? 'Créer un devis' : 'Créer une facture' }} →</a>
     @endunless
 </div>
+@unless($privateDocument || ($access['readonly'] ?? false))
+    @include('tools.generator-guide')
+@endunless
 @endsection

@@ -63,7 +63,7 @@
             </div>
         </div>
         <h2>Préparez vos données pour la facturation électronique</h2>
-        <p>Le générateur vous guide sur le SIREN du client, la nature de la vente, l’adresse de livraison et l’option de TVA sur les débits. Vous obtenez un PDF. Pour les opérations concernées par la réforme, la transmission électronique passe par une plateforme agréée, à utiliser séparément.</p>
+        <p>Le générateur vous guide sur le SIREN du client, la nature de la vente, l’adresse de livraison et l’option de TVA sur les débits. Vous obtenez un PDF. Pour les opérations concernées par la réforme, la transmission électronique passe par une plateforme agréée, à utiliser séparément. <a href="{{ route('tools.e-invoicing') }}">Consulter le guide de la facturation électronique</a>.</p>
         <h2>Pour suivre vos clients dans l’espace pro</h2>
         <p class="pk-docs__lead">Essayez la création de devis et factures pendant 7 jours sans carte bancaire.
             @if($pkSubscriptionsOpen)

@@ -7,7 +7,7 @@ final class ToolCatalog
     // One entry per public URL. The same list drives routing, menus, metadata and the sitemap.
     public const PAGES = [
         'index' => [
-            'path' => '/outils',
+            'path' => '/outils', 'updated' => '2026-12-18',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
             'description' => 'Créez un devis ou une facture en ligne. Modifiez un PDF scanné ou une photo, convertissez un fichier en Word, en PDF ou en image et réduisez sa taille.',
@@ -25,20 +25,27 @@ final class ToolCatalog
             'description' => 'Réduisez la taille d’un PDF scanné ou d’une image JPG, PNG ou WebP avant un envoi. Comparez le poids de la copie à celui de votre fichier.',
         ],
         'create-quote' => [
-            'path' => '/outils/creer-devis',
+            'path' => '/outils/creer-devis', 'updated' => '2026-12-18', 'model' => 'devis',
             'name' => 'Créer un devis',
-            'title' => 'Créer un devis en ligne et télécharger le PDF | Prokejem',
-            'description' => 'Saisissez vos prestations, remises et taux de TVA. Téléchargez votre premier devis PDF gratuitement, sans inscription.',
+            'title' => 'Créer un devis en ligne avec un modèle PDF | Prokejem',
+            'description' => 'Créez un devis personnalisé en ligne. Ajoutez vos prestations, la durée de validité et un acompte. Téléchargez votre premier devis PDF sans inscription.',
             'group' => 'create', 'color' => 'indigo',
             'short' => 'Chiffrez vos prestations et téléchargez le devis en PDF.',
         ],
         'create-invoice' => [
-            'path' => '/outils/creer-facture',
+            'path' => '/outils/creer-facture', 'updated' => '2026-12-18', 'model' => 'facture',
             'name' => 'Créer une facture',
-            'title' => 'Créer une facture en ligne et télécharger le PDF | Prokejem',
-            'description' => 'Préparez les mentions de la facturation électronique et calculez la TVA. Téléchargez votre première facture PDF gratuitement, sans inscription.',
+            'title' => 'Créer une facture en ligne avec un modèle PDF | Prokejem',
+            'description' => 'Créez une facture en ligne, calculez les montants HT, la TVA et le total TTC. Vérifiez les mentions et téléchargez votre première facture PDF sans inscription.',
             'group' => 'create', 'color' => 'teal',
             'short' => 'Préparez les mentions de la facturation électronique et calculez la TVA.',
+        ],
+        'e-invoicing' => [
+            'path' => '/outils/facturation-electronique', 'updated' => '2026-12-18',
+            'name' => 'Facturation électronique',
+            'title' => 'Facturation électronique en France – Calendrier 2026 et 2027 | Prokejem',
+            'description' => 'Vérifiez les dates de réception et d’émission selon votre entreprise, les quatre nouvelles mentions et le rôle des plateformes agréées. Cas de Mayotte inclus.',
+            'group' => 'guide',
         ],
         'pdf-editor' => [
             'path' => '/outils/modifier-pdf',

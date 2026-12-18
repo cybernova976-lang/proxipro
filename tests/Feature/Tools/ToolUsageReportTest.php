@@ -28,6 +28,7 @@ class ToolUsageReportTest extends TestCase
     {
         $this->withoutVite();
         $this->event('index');
+        $this->event('index', 'model');
         $this->event('create-invoice');
         $this->event('create-invoice');
         $this->event('create-invoice', 'start');
@@ -36,7 +37,7 @@ class ToolUsageReportTest extends TestCase
         $this->event('create-invoice');
         $this->actingAs(User::factory()->principalAdmin()->create());
         $this->get(route('admin.tools', ['period' => 7]))->assertOk()->assertSee('Résultats par page')
-            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 1 && $s['view'] === 4 && $s['start'] === 1
+            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 1 && $s['view'] === 4 && $s['start'] === 1 && $s['model'] === 1
                 && $s['submit'] === 1 && $s['invalid'] === 1 && $s['free'] === 0)
             ->assertViewHas('days', fn ($days) => array_sum(array_column($days, 'visitor')) === 2);
         $this->get(route('admin.tools', ['period' => 1]))->assertOk()

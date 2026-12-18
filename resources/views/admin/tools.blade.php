@@ -11,9 +11,9 @@
     $filter = ['period' => $period, 'outil' => $scope];
     $maxViews = max(1, max(array_column($days, 'view')));
     $isCommercial = in_array($scope, ['all', 'landing', 'create-invoice', 'create-quote'], true);
-    $isLocal = !in_array($scope, ['index','landing','convert','create-invoice','create-quote'], true);
+    $isLocal = !in_array($scope, ['index','landing','convert','e-invoicing','create-invoice','create-quote'], true);
     $groups = [
-        'Découverte' => ['view', 'search', 'open', 'electronic'],
+        'Découverte' => ['view', 'search', 'model', 'open', 'electronic'],
         'Accès au compte' => ['register_start', 'register', 'login_start', 'login', 'resume'],
     ];
     if ($isCommercial) {
@@ -102,7 +102,7 @@
                     <tr @if($scope === $key) class="ot-active" @endif>
                         <td><a href="{{ route('admin.tools',['period'=>$period,'outil'=>$key]) }}">{{ $name }}</a></td>
                         <td>{{ $num($c['visitor']) }}</td><td>{{ $num($c['view']) }}</td>
-                        <td>{{ in_array($key,['index','convert','landing']) ? '—' : $num($c['start'] + $c['file']) }}</td>
+                        <td>{{ in_array($key,['index','convert','landing','e-invoicing']) ? '—' : $num($c['start'] + $c['file']) }}</td>
                         <td>{{ $commercial ? $num($c['free']) : '—' }}</td>
                         <td>{{ $num($c['register']) }}</td><td>{{ $num($c['login']) }}</td>
                         <td>{{ $num($c['trial']) }}</td><td>{{ $num($c['paid']) }}</td>

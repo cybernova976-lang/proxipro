@@ -8,12 +8,12 @@
     <meta name="robots" content="{{ ($privateDocument ?? false) ? 'noindex,nofollow' : 'index,follow,max-image-preview:large' }}">
     <link rel="canonical" href="{{ route('tools.'.$tool) }}">
     <meta property="og:url" content="{{ route('tools.'.$tool) }}">
-    <meta property="og:type" content="website">
+    <meta property="og:type" content="{{ $tool === 'e-invoicing' ? 'article' : 'website' }}">
     <meta property="og:locale" content="fr_FR">
     <meta property="og:site_name" content="Prokejem Outils">
     <meta property="og:title" content="{{ $meta['title'] }}">
     <meta property="og:description" content="{{ $meta['description'] }}">
-    <meta property="og:image" content="{{ asset('images/social-card.png') }}">
+    <meta property="og:image" content="{{ asset(isset($meta['model']) ? 'images/outils/modele-'.$meta['model'].'.png' : 'images/social-card.png') }}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#4f46e5">
     <link rel="icon" href="{{ asset('images/brand/prokejem-symbol.png') }}">
@@ -37,11 +37,12 @@
                 @foreach(\App\Support\ToolCatalog::items('edit') as $key => $entry)
                     <a href="{{ route('tools.'.$key) }}" @if($tool === $key) aria-current="page" @endif>{{ $key === 'pdf-editor' ? 'Modifier un PDF' : $entry['name'] }}</a>
                 @endforeach
-                <details class="tool-menu" @if(($meta['group'] ?? '') === 'create') data-active @endif>
+                <details class="tool-menu" @if(in_array($meta['group'] ?? '', ['create','guide'], true)) data-active @endif>
                     <summary>Créer</summary>
                     <div>
                         <a href="{{ route('tools.create-quote') }}">Créer un devis</a>
                         <a href="{{ route('tools.create-invoice') }}">Créer une facture</a>
+                        <a href="{{ route('tools.e-invoicing') }}" @if($tool === 'e-invoicing') aria-current="page" @endif>Facturation électronique</a>
                     </div>
                 </details>
                 @foreach(['convert' => 'Convertir', 'compress' => 'Compresser'] as $group => $label)
@@ -62,7 +63,7 @@
                 </summary>
                 <div>
                     <a href="{{ route('tools.index') }}">Tous les outils</a>
-                    @foreach(['create', 'edit', 'convert', 'compress'] as $group)
+                    @foreach(['create', 'guide', 'edit', 'convert', 'compress'] as $group)
                         @if(in_array($group, ['convert', 'compress'], true))
                             <a class="group-link" href="{{ route('tools.'.$group) }}">{{ \App\Support\ToolCatalog::PAGES[$group]['name'] }}</a>
                         @endif

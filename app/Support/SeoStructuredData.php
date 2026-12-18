@@ -28,7 +28,16 @@ class SeoStructuredData
             $steps[] = [$meta['name'], $url];
         }
         $page = ['name' => $meta['name'], 'url' => $url, 'description' => $meta['description'], 'inLanguage' => 'fr'];
-        if (in_array($tool, ['index', 'convert'], true)) {
+        if (isset($meta['updated'])) {
+            $page['dateModified'] = $meta['updated'];
+        }
+        if ($tool === 'e-invoicing') {
+            $page += [
+                '@type' => 'Article', 'headline' => $meta['name'],
+                'author' => ['@type' => 'Organization', 'name' => 'Prokejem', 'url' => route('homepage')],
+                'mainEntityOfPage' => $url, 'isAccessibleForFree' => true,
+            ];
+        } elseif (in_array($tool, ['index', 'convert'], true)) {
             $list = [];
             foreach ($items as $id => $item) {
                 $list[] = ['@type' => 'ListItem', 'position' => count($list) + 1,
@@ -39,6 +48,8 @@ class SeoStructuredData
             $page += ['@type' => 'WebApplication', 'applicationCategory' => 'UtilitiesApplication',
                 'operatingSystem' => 'Web', 'isAccessibleForFree' => true];
             if (($meta['group'] ?? null) === 'create') {
+                $page['applicationCategory'] = 'BusinessApplication';
+                $page['image'] = asset('images/outils/modele-'.$meta['model'].'.png');
                 $page['offers'] = [
                     ['@type' => 'Offer', 'name' => 'Premier PDF', 'price' => '0.00', 'priceCurrency' => 'EUR'],
                 ];

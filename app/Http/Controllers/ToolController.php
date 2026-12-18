@@ -13,6 +13,7 @@ class ToolController extends Controller
     {
         $view = match ($tool) {
             'index', 'convert' => 'tools.index',
+            'e-invoicing' => 'tools.e-invoicing',
             'pdf-editor', 'photo-editor' => 'tools.pdf-editor',
             'pdf-converter' => 'tools.pdf-converter',
             'word-image' => 'tools.word-image',

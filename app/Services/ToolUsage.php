@@ -29,7 +29,8 @@ final class ToolUsage
         'file_error' => 'Erreurs de traitement affichées',
         'export' => 'Clics de téléchargement local',
         'search' => 'Recherches dans les outils',
-        'open' => 'Ouvertures d’un outil depuis le catalogue',
+        'model' => 'Agrandissements de modèles',
+        'open' => 'Clics vers un outil ou un guide',
     ];
 
     public const SERVER = [

@@ -1,0 +1,30 @@
+.invoice-guide { max-width:920px; margin:auto; line-height:1.6; }
+.guide-hero { display:grid; grid-template-columns:1.9fr 1fr; gap:18px; align-items:center; background:linear-gradient(115deg,#eeefff 40%,#def5ff); border:1px solid #dfe4ff; border-radius:24px; padding:clamp(20px,4vw,36px); }
+.guide-hero svg { width:100%; }
+.guide-label { font-weight:700; color:var(--dark); font-size:14px; margin-bottom:8px; }
+.guide-hero h1 { font-size:clamp(32px,4.4vw,44px); }
+.guide-hero h1 + p { font-size:17px; margin:14px 0 20px; }
+.guide-byline { margin:12px 0; color:var(--muted); font-size:14px; }
+.invoice-guide section { margin:32px auto; scroll-margin-top:100px; }
+.invoice-guide h2 { font-size:clamp(22px,3vw,26px); line-height:1.25; margin-bottom:12px; }
+.invoice-guide p + p { margin-top:10px; }
+.invoice-guide li + li { margin-top:14px; }
+.invoice-guide ol { padding-left:22px; }
+.invoice-guide li::marker { color:var(--accent); font-weight:700; }
+.guide-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:20px auto 16px; }
+.invoice-guide .card { padding:clamp(18px,3vw,26px); }
+.guide-dates h3 { margin:0 0 12px; font-size:21px; color:var(--dark); }
+.guide-dates .card:last-child h3 { color:var(--green); }
+.guide-checks label { display:flex; align-items:baseline; gap:10px; padding:12px 0; cursor:pointer; }
+.guide-checks p { margin-bottom:16px; }
+.guide-checks label + label { border-top:1px solid var(--edge); }
+.guide-checks input { margin:0; width:19px; height:19px; accent-color:var(--green); cursor:pointer; flex:none; transform:translateY(3px); }
+.guide-checks input:checked + span strong { color:var(--green); }
+.guide-actions { display:flex; gap:12px; flex-wrap:wrap; margin-top:22px; }
+@media(max-width:760px) {
+    .guide-hero,.guide-dates { grid-template-columns:1fr; }
+    .guide-hero svg { display:none; }
+    .guide-hero h1 + p { font-size:16px; }
+    .guide-actions a { flex:auto; }
+    .invoice-guide section { margin:24px auto; }
+}
