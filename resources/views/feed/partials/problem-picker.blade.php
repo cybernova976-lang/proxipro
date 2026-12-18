@@ -18,18 +18,20 @@
         : route('employment.index');
 @endphp
 <section class="pk-problem" id="pkProblemPicker" aria-labelledby="pkProblemTitle">
-    <h2 id="pkProblemTitle">Quel est votre problème ?</h2>
-    <p class="pk-problem__sub">Touchez une image : quelques questions simples, et votre demande s’écrit toute seule.</p>
+    <div class="pk-problem__intro">
+        <h2 id="pkProblemTitle">Quel est votre problème ?</h2>
+        <p class="pk-problem__sub">Choisissez un service ou décrivez votre besoin en quelques mots.</p>
 
-    <form class="pk-search" id="pkSearchForm" role="search" action="{{ route('demand.create') }}" method="GET">
-        <i class="fas fa-search pk-search__icon" aria-hidden="true"></i>
-        <input class="pk-search__field" id="pkSearchField" type="search"
-               aria-labelledby="pkProblemTitle" placeholder="Ex. : fuite, ménage, clim"
-               autocomplete="off" maxlength="80"
-               role="combobox" aria-expanded="false" aria-controls="pkSearchSuggest" aria-autocomplete="list">
-        <button type="submit" class="pk-search__go" aria-label="Chercher"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-        <ul class="pk-search__suggest" id="pkSearchSuggest" role="listbox" hidden></ul>
-    </form>
+        <form class="pk-search" id="pkSearchForm" role="search" action="{{ route('demand.create') }}" method="GET">
+            <i class="fas fa-search pk-search__icon" aria-hidden="true"></i>
+            <input class="pk-search__field" id="pkSearchField" type="search"
+                   aria-labelledby="pkProblemTitle" placeholder="Ex. : fuite, ménage, clim"
+                   autocomplete="off" maxlength="80"
+                   role="combobox" aria-expanded="false" aria-controls="pkSearchSuggest" aria-autocomplete="list">
+            <button type="submit" class="pk-search__go" aria-label="Chercher"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+            <ul class="pk-search__suggest" id="pkSearchSuggest" role="listbox" hidden></ul>
+        </form>
+    </div>
 
     <ul class="pk-tiles">
         @foreach($pkTiles as $pkTile)

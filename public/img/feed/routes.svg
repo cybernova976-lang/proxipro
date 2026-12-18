@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="210" viewBox="0 0 460 210" fill="none">
+  <defs>
+    <linearGradient id="streets">
+      <stop stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity=".17"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".27"/>
+    </linearGradient>
+    <linearGradient id="marker" x2=".6" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#c5caff"/>
+    </linearGradient>
+    <g id="dot">
+      <circle r="16" fill="#98f1df" opacity=".18"/>
+      <circle r="7" stroke="#fff" stroke-width="2.5" fill="#16bdac"/>
+    </g>
+  </defs>
+  <g transform="rotate(-18 310 105)" stroke="url(#streets)" stroke-linejoin="round">
+    <path d="M0-28h500M0 13h500M0 61h184l56 45h260M0 133h166l52 47h290M0 212h500M0 239h500M0-50h135V245M0-24h238v72l42 35h220M0-41h313v143l-48 38v105M0-46h394v88l53 41v84l-64 61H117M0-56h427v74l54 45v215M0-21h80v243M0 45h97l109 88h50l37-28M0-11h275v57h37M0 156h320l42-46V-28" stroke-width="2"/>
+    <path d="M0 34h200l85 73h205M0 107h147l90 73h274M0-44h336v159l-79 62v80M0 262h403V-24M0-43h161v136l-67 84v54" stroke-width="6"/>
+  </g>
+  <path d="M190 179c34 0 16-53 54-57 26-3 32 21 56 21 55 0 76-70 117-65 20 2 30 12 53 5" stroke="#c6ffef" stroke-width="3" stroke-linecap="round" stroke-dasharray="3 7"/>
+  <use href="#dot" x="190" y="179"/>
+  <use href="#dot" x="416" y="78"/>
+  <use href="#dot" transform="translate(222 50) scale(.8)"/>
+  <g transform="translate(314 142)">
+    <ellipse rx="55" ry="17" fill="#262276" opacity=".24"/>
+    <ellipse rx="36" ry="11" stroke="#fff" stroke-width="2" opacity=".45"/>
+    <ellipse rx="15" ry="5" fill="white" opacity=".8"/>
+  </g>
+  <path d="M314 137q-40-45-40-69a40 40 0 0 1 80 0q0 24-40 69" fill="#211965" opacity=".38" transform="translate(2 5)"/>
+  <path d="M314 136q-40-45-40-69a40 40 0 0 1 80 0q0 24-40 69" fill="url(#marker)" stroke="white" stroke-width="2"/>
+  <circle cx="314" cy="68" r="26" fill="#5544db"/>
+  <path d="M302 68l8 8 16-17" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

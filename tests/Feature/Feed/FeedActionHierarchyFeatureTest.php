@@ -32,6 +32,27 @@ class FeedActionHierarchyFeatureTest extends TestCase
             ->assertOk()->assertViewHas('pkRole', 'provider');
     }
 
+    public function test_feed_places_role_specific_actions_before_the_list_even_when_empty(): void
+    {
+        $provider = $this->provider();
+        $response = $this->actingAs($provider)->get(route('feed'))->assertOk()
+            ->assertSeeInOrder(['id="pkMatchingTitle"', 'Rechercher une demande', 'id="pkIntentForm"',
+                'id="pkPersonalTitle"', 'id="pkFeedList"'], false)
+            ->assertDontSee('0 demande compatible');
+
+        $document = new \DOMDocument();
+        @$document->loadHTML('<?xml encoding="UTF-8"?>'.$response->getContent());
+        $links = (new \DOMXPath($document))->query('//*[@id="pkFeed"]//nav[@aria-labelledby="pkPersonalTitle"]//a');
+        $this->assertSame([
+            route('pro.opportunities'), route('messages.index'), route('saved-ads.index'), route('pro.dashboard'),
+        ], array_map(fn ($link) => $link->getAttribute('href'), iterator_to_array($links)));
+
+        $this->get(route('feed', ['mode' => 'client']))->assertOk()
+            ->assertDontSee('id="pkPersonalTitle"', false)
+            ->assertDontSee('id="pkMatchingTitle"', false)
+            ->assertSeeInOrder(['id="pkClientActivity"', 'id="pkSearchForm"', 'class="pk-tiles"', 'id="pkFeedList"'], false);
+    }
+
     public function test_pending_proposals_take_priority_over_a_newer_unanswered_request(): void
     {
         $client = User::factory()->create();
@@ -70,7 +91,8 @@ class FeedActionHierarchyFeatureTest extends TestCase
         $wrongTrade = $this->demand($client, 'Garde enfants', ['category' => 'Baby-sitter']);
         $wrongCity = $this->demand($client, 'Plomberie ailleurs', ['city' => 'Paris', 'location' => 'Paris', 'country' => 'France']);
         $response = $this->actingAs($provider)->get(route('feed'))->assertOk()
-            ->assertViewHas('pkMatchingCount', 9);
+            ->assertViewHas('pkMatchingCount', 9)
+            ->assertSeeInOrder(['9 demandes compatibles', 'id="pkFeedList"'], false);
         $ads = $response->viewData('pkFeedAds');
         $this->assertCount(6, $ads);
         $this->assertFalse($ads->contains('id', $wrongTrade->id));

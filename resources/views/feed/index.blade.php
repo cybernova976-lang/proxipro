@@ -4,27 +4,30 @@
 @section('title', 'Accueil - Prokejem')
 
 @push('styles')
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="preload" as="image" href="{{ asset($pkRole === 'client' ? 'img/feed/neighbourhood.svg' : 'img/feed/routes.svg') }}">
 <link rel="stylesheet" href="{{ asset('css/feed.css') }}?v={{ @filemtime(public_path('css/feed.css')) ?: 1 }}">
 @endpush
 
 @section('content')
-<div class="pk-feed{{ $pkRole === 'client' ? ' pk-feed--client' : '' }}" id="pkFeed">
+<div class="pk-feed pk-feed--{{ $pkRole }}" id="pkFeed">
     <div class="pk-body">
 
         <div class="pk-welcome">
 
             @if($pkCanProvide)
-                <nav class="pk-mode" aria-label="Utilisation de l’accueil">
-                    <a href="{{ route('feed', ['mode' => 'client']) }}" @if($pkRole === 'client') aria-current="page" @endif>
-                        <i class="fas fa-search" aria-hidden="true"></i> Je cherche un service
-                    </a>
-                    <a href="{{ route('feed', ['mode' => 'provider']) }}" @if($pkRole === 'provider') aria-current="page" @endif>
-                        <i class="fas fa-briefcase" aria-hidden="true"></i> Mon activité prestataire
-                    </a>
-                </nav>
+                <div class="pk-welcome__line">
+                    @if($pkRole === 'provider')
+                        <h1 id="pkStateTitle">Votre activité prestataire</h1>
+                    @endif
+                    <nav class="pk-mode" aria-label="Utilisation de l’accueil">
+                        <a href="{{ route('feed', ['mode' => 'client']) }}" @if($pkRole === 'client') aria-current="page" @endif>
+                            <i class="fas fa-search" aria-hidden="true"></i> Je cherche un service
+                        </a>
+                        <a href="{{ route('feed', ['mode' => 'provider']) }}" @if($pkRole === 'provider') aria-current="page" @endif>
+                            <i class="fas fa-briefcase" aria-hidden="true"></i> Mon activité prestataire
+                        </a>
+                    </nav>
+                </div>
             @endif
 
             @if($pkRole === 'client')
@@ -33,6 +36,10 @@
                 @include('feed.partials.state-card')
             @endif
         </div>
+
+        @if($pkRole === 'provider')
+            @include('feed.partials.provider-shortcuts')
+        @endif
 
         <div class="pk-main">
             @if($pkRole === 'client')
@@ -46,18 +53,14 @@
 
             {{-- Zone 4 · le flux adapte au role --}}
             <section class="pk-listings" id="services" aria-labelledby="pkFeedTitle">
-                <div class="pk-sechead pk-listings__head pk-panel">
+                <div class="pk-sechead pk-listings__head">
                     <div>
                         <h2 id="pkFeedTitle">{{ $pkFeedTitle }}</h2>
-                        <p class="pk-sechead__sub">
-                            @if($pkRole === 'client')
+                        @if($pkRole === 'client')
+                            <p class="pk-sechead__sub">
                                 @include('feed.partials.territory-scope')
-                            @elseif($geoCity)
-                                <span>{{ $geoCity }} et alentours</span>
-                            @else
-                                <span>Découvrez les services et échangez avec les prestataires</span>
-                            @endif
-                        </p>
+                            </p>
+                        @endif
                     </div>
                     <div class="pk-listings__actions">
                         <a href="{{ $pkBrowseUrl }}" class="pk-sechead__more" aria-label="{{ $pkRole === 'provider' ? 'Tout voir – les demandes' : 'Tout voir – les offres' }}">
@@ -80,16 +83,16 @@
                         @include('feed.partials.ad-card', ['ad' => $ad, 'pkSaved' => $pkSavedAdIds])
                     @empty
                         <div class="pk-empty">
-                            <i class="far fa-compass"></i>
-                            <h3>Aucune annonce à afficher pour le moment</h3>
+                            <i class="far fa-compass" aria-hidden="true"></i>
+                            <h3>{{ $pkRole === 'provider' ? 'Aucune demande compatible pour le moment' : 'Aucune annonce à afficher pour le moment' }}</h3>
                             <p>
                                 @if($pkRole === 'provider')
-                                    Précisez vos catégories d’intervention pour recevoir les demandes qui vous correspondent.
+                                    Consultez toutes les demandes ou vérifiez les métiers indiqués dans votre profil.
                                 @else
                                     Décrivez votre besoin : les prestataires inscrits pourront vous faire une proposition.
                                 @endif
                             </p>
-                            <a href="{{ $pkRole === 'provider' ? route('pro.onboarding') : route('demand.create') }}" class="{{ $pkRole === 'client' ? 'pk-btn-outline' : 'pk-btn' }}">
+                            <a href="{{ $pkRole === 'provider' ? route('pro.onboarding') : route('demand.create') }}" class="pk-btn-outline">
                                 {{ $pkRole === 'provider' ? 'Compléter mon activité' : 'Publier une demande' }}
                             </a>
                         </div>
@@ -134,7 +137,7 @@
 
         </div>
 
-        {{-- Après les annonces sur téléphone ; à leur droite sur ordinateur. --}}
+        {{-- Les repères restent à gauche pour les particuliers et à droite pour les prestataires. --}}
         @include('feed.partials.rail')
 
     </div>
