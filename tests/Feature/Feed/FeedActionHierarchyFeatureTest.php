@@ -32,6 +32,17 @@ class FeedActionHierarchyFeatureTest extends TestCase
             ->assertOk()->assertViewHas('pkRole', 'provider');
     }
 
+    public function test_switching_roles_keeps_the_same_resolved_territory_in_the_heading(): void
+    {
+        $this->actingAs($this->provider(['city' => 'Mamoudzou', 'postal_code' => '97600', 'country' => 'France']));
+
+        foreach (['client' => 'pk-client-place', 'provider' => 'pk-discover__heading'] as $mode => $heading) {
+            $this->get(route('feed', ['mode' => $mode]))->assertOk()
+                ->assertViewHas('pkRole', $mode)
+                ->assertSeeInOrder(['class="'.$heading.'"', 'Mamoudzou, Mayotte', 'id="pkFeedList"'], false);
+        }
+    }
+
     public function test_feed_places_role_specific_actions_before_the_list_even_when_empty(): void
     {
         $provider = $this->provider();

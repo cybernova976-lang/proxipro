@@ -1,13 +1,12 @@
 @php
     $pkFirstName = trim(Str::before(trim(Auth::user()->name ?? ''), ' '));
-    $pkPlace = $geoCity ?: ($pkTerritory?->label ?? null);
 @endphp
 <section class="pk-client-welcome" aria-labelledby="pkStateTitle">
     <h1 id="pkStateTitle">Bonjour <span>{{ $pkFirstName }}</span></h1>
     <a class="pk-client-place" href="{{ route('profile.edit') }}#city">
         <i class="fas fa-map-marker-alt" aria-hidden="true"></i>
-        @if($pkPlace)
-            <span>{{ $pkPlace }}@if($pkTerritory && $pkTerritory->label !== $pkPlace), {{ $pkTerritory->label }}@endif</span>
+        @if($geoCity || $pkTerritory)
+            <span>{{ $pkAreaLabel }}</span>
             <span class="pk-sr">Changer de commune</span>
             <i class="fas fa-pen" aria-hidden="true"></i>
         @else

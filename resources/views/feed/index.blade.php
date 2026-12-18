@@ -9,6 +9,12 @@
 @endpush
 
 @section('content')
+@php
+    // Même lieu dans les deux modes, indépendamment des filtres propres à chaque fil.
+    $pkAreaLabel = implode(', ', array_unique(array_filter([
+        $geoCity, $pkTerritory?->label ?? $geoCountry,
+    ])));
+@endphp
 <div class="pk-feed pk-feed--{{ $pkRole }}" id="pkFeed">
     <div class="pk-body">
 

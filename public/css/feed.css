@@ -957,7 +957,8 @@
 .pk-waiting-summary { display: flex; align-items: center; gap: 10px; padding: 4px 0; min-height: 44px; font-size: .85rem; color: var(--pk-ink-2); text-decoration: none; }
 .pk-waiting-summary > i { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: #e7edf7; color: #45678f; }
 .pk-waiting-summary strong { margin-left: auto; color: var(--pk-700); font-weight: 700; white-space: nowrap; }
-#pkClientActivity:empty { display: none; }
+/* Le suivi actualisé peut ne contenir que les retours à la ligne du gabarit. */
+#pkClientActivity { display: contents; }
 /* Accueil prestataire : la recherche reste au premier plan sur les écrans étroits. */
 .pk-discover {
   flex: 1; display: flex; flex-direction: column; justify-content: center; min-width: 0;

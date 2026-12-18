@@ -7,8 +7,8 @@
                 Rechercher une demande
             @endif
         </h2>
-        @if($geoCity || $geoCountry)
-            <p><i class="fas fa-location-dot" aria-hidden="true"></i> {{ implode(' · ', array_filter([$geoCity, $geoCountry])) }}</p>
+        @if($pkAreaLabel)
+            <p><i class="fas fa-location-dot" aria-hidden="true"></i> {{ $pkAreaLabel }}</p>
         @else
             <p>Explorez les demandes selon vos métiers.</p>
         @endif
