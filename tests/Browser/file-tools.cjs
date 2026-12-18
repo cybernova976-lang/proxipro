@@ -68,6 +68,9 @@ async function check(browser, width) {
     });
     const go = path => page.goto(origin + '/outils' + path, {timeout:60000});
     const choose = async files => {
+        // setInputFiles bypasses the visible button, even before the module
+        // has installed its change handler on a newly navigated page.
+        await page.locator('#browse:enabled').waitFor({state:'attached',timeout:60000});
         await page.locator('#document-file').setInputFiles(files);
         await page.locator('#file-panel').or(page.locator('#notice')).filter({visible:true}).first().waitFor();
         assert.equal(await page.isVisible('#notice'),false,await page.textContent('#notice'));
@@ -202,7 +205,7 @@ async function check(browser, width) {
         assert.equal(await visibleCanvas.getAttribute('aria-label'),'Copie · page 2');
         assert.ok(originalPreview !== await visibleCanvas.evaluate(c => c.toDataURL()));
         await page.click('#expand-preview');
-        await page.locator('#preview-host #comparison-viewer').waitFor();
+        await page.locator('#preview-host #expand-preview:enabled').waitFor();
         await page.locator('#pdf-options summary').click();
         await page.check('#rasterize');
         assert.match(await page.textContent('#pdf-summary'),/non sélectionnable/);
