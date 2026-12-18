@@ -152,6 +152,25 @@ function portraitBox(data,w,left,top,bw,bh) {
     if (caps>=bw*.83) return {type:'photo',x:left+3,y:top+3,w:bw-6,h:bh-6,label:'Photo'};
 }
 
+// Measure the white opening on the centre row and column. The two sides
+// of the printed border often differ by a pixel after scanning or scaling.
+function fitSquare(data, stride, box) {
+    function axis(first, step, length) {
+        let start = Math.floor(length/2), end = start;
+        while (start && !data[first+(start-1)*step]) start--;
+        while (end<length && !data[first+end*step]) end++;
+        if (!start || end===length || end-start<length*.5) return [0,length];
+        // The inset symbol occupies 15/24 of its frame, including stroke.
+        // Cap it at 85% of the opening even for thick outlines.
+        const extent=Math.min(length,(end-start)*.85*24/15);
+        return [(start+end-extent)/2,extent];
+    }
+    const origin=box.y*stride+box.x;
+    const [dx,w]=axis(origin+Math.floor(box.h/2)*stride,1,box.w);
+    const [dy,h]=axis(origin+Math.floor(box.w/2),stride,box.h);
+    return {...box,x:box.x+dx,y:box.y+dy,w,h};
+}
+
 function squares(data, w, h) {
     const seen = new Uint8Array(data.length);
     const queue = new Int32Array(data.length);
@@ -183,7 +202,7 @@ function squares(data, w, h) {
             if (frame) frames.push(frame);
             continue;
         }
-        if (Math.min(bw,bh) < (w>1000 ? 13 : 10) || bw > 46 || bh > 46 || bw/bh < .73 || bw/bh > 1.28) continue;
+        if (Math.min(bw,bh) < 10 || bw > 46 || bh > 46 || bw/bh < .73 || bw/bh > 1.28) continue;
         // A thick or oblique outline extends further into a large checkbox.
         // Test its centre for existing ink independently of the border thickness.
         const inset = Math.max(3,Math.round(Math.min(bw,bh)*.18));
@@ -197,7 +216,9 @@ function squares(data, w, h) {
         for (let y = top; y <= bottom; y++) {
             if ((data[y*w+left] || data[y*w+left+1]) && (data[y*w+right] || data[y*w+right-1])) vertical++;
         }
-        if (horizontal < bw*.73 || vertical < bh*.73 || inner > (bw-2*inset)*(bh-2*inset)*.035) continue;
+        // On tiny boxes require straighter edges so a small printed "o" is not a target.
+        const coverage = Math.min(bw,bh)<13 ? .85 : .73;
+        if (horizontal < bw*coverage || vertical < bh*coverage || inner > (bw-2*inset)*(bh-2*inset)*.035) continue;
         boxes.push({x:left, y:top, w:bw, h:bh, type:'tick'});
         if (boxes.length >= 180) break;
     }
@@ -211,7 +232,9 @@ function squares(data, w, h) {
         if (group) group.push(a);
         else groups.push([a]);
     }
-    return frames.concat(groups.flatMap(g=>g.length < 3 ? g : [{...g[0], type:'text', cells:g.length, w:g.at(-1).x+g.at(-1).w-g[0].x}]));
+    return frames.concat(groups.flatMap(g=>g.length < 3
+        ? g.map(box=>fitSquare(data,w,box))
+        : [{...g[0], type:'text', cells:g.length, w:g.at(-1).x+g.at(-1).w-g[0].x}]));
 }
 
 
@@ -282,6 +305,23 @@ export function overlaps(a,b) {
     return area > Math.min(a.w*a.h,b.w*b.h)*.32;
 }
 
+// Hit testing is separate from the visible guides. Work in the box's own axes
+// so a click near a rotated corner still targets the nearest square.
+export function checkboxAt(hints, x, y, tolerance) {
+    let nearest, best = Infinity;
+    for (const box of hints) {
+        if (box.type!=='tick') continue;
+        const angle=box.angle*Math.PI/180, cos=Math.cos(angle), sin=Math.sin(angle);
+        const dx=(x-box.x)*cos+(y-box.y)*sin-box.w/2;
+        const dy=(y-box.y)*cos-(x-box.x)*sin-box.h/2;
+        const margin=Math.min(tolerance, Math.min(box.w,box.h)*.6);
+        if (Math.abs(dx)>box.w/2+margin || Math.abs(dy)>box.h/2+margin) continue;
+        const distance=dx*dx+dy*dy;
+        if (distance<best) { best=distance; nearest=box; }
+    }
+    return nearest;
+}
+
 export function detect(canvas, width, height, labels = [], native = []) {
     const {mask,w,h} = paperMask(canvas);
     const digital = labelledFields(labels,width,mask,w,h);
@@ -308,9 +348,16 @@ export function detect(canvas, width, height, labels = [], native = []) {
     });
     const merged = digital.map(hit=>({...hit,angle:0}));
     for (const v of visual) {
-        if (merged.some(f=>overlaps(f,v))) continue;
+        const match = merged.find(f=>overlaps(f,v));
+        if (match) {
+            // Wingdings and other symbol fonts include blank space in their
+            // character metrics. Keep the label but fit to the printed edges.
+            if (v.type==='tick' && match.type==='tick') Object.assign(match,v);
+            continue;
+        }
         if (v.type==='photo' && native.some(n=>overlaps(n,v))) continue;
-        if (labels.some(row=>overlaps(v,{x:row.x,y:row.y-row.h,w:row.w,h:row.h}))) continue;
+        if (labels.some(row=>!(v.type==='tick' && /^[\uFFFD\uE000-\uF8FF]$/u.test(row.text.trim())) &&
+            overlaps(v,{x:row.x,y:row.y-row.h,w:row.w,h:row.h}))) continue;
         const label = labels.filter(t=>Math.abs(t.y-v.y-v.h)<6 && (v.type==='tick' ?
             t.x>v.x+v.w-1 && t.x-v.x-v.w<32 : t.x+t.w<=v.x+1 && v.x-t.x-t.w<110))
             .sort((a,b)=>v.type==='tick'?a.x-b.x:b.x-a.x)[0];

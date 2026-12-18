@@ -67,7 +67,7 @@ main:has(#pf-work:not([hidden])) { width:min(1440px,100% - 40px); }
 .pf-stat label { display:flex; gap:5px; align-items:center; cursor:pointer; }
 #guides { width:17px; height:17px; accent-color:var(--accent); }
 #pf-hint { margin:12px 0; }
-#pf-warning { background:#fff5da; border-radius:8px; margin:8px 0; color:#7f490e; font-size:13px; padding:8px; }
+#pf-warning { margin:8px 0; color:var(--muted); font-size:13px; }
 #pf-jump { width:100%; min-height:40px; }
 #pf-panel,#pf-reuse,.pf-note { margin-top:15px; border-top:1px solid var(--edge); padding-top:14px; }
 #pf-label { display:block; font-weight:650; overflow-wrap:anywhere; }
@@ -124,6 +124,10 @@ main:has(#pf-work:not([hidden])) { width:min(1440px,100% - 40px); }
 .pf-answer:hover,.pf-answer:focus-within { outline:1px solid #5841fc; }
 .pf-answer.active { z-index:5; outline:2px solid #5145ef; }
 .pf-answer.invalid { outline:2px solid #c34830; }
+.pf-answer.pf-checked:not(:focus-visible) { outline:none; }
+/* Free typing starts with a caret. An empty answer must not cover the page. */
+.pf-answer.pf-draft { outline:none; pointer-events:none; }
+.pf-draft .pf-move,.pf-draft .pf-grip { display:none; }
 .pf-answer img,.pf-answer canvas,.pf-answer svg { width:100%; height:100%; pointer-events:none; display:block; }
 .pf-answer svg { stroke-width:3; }
 .pf-answer .pf-print,.pf-answer .pf-input,.pf-answer select { min-width:0; width:100%; display:block; font-family:Arial,sans-serif; font-size:inherit; font-weight:400; color:inherit; line-height:1.16; min-height:0; resize:none; overflow:hidden; background:transparent; padding:0 var(--edge-inset); border:0; outline:0; border-radius:0; letter-spacing:normal; white-space:pre; }

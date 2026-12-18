@@ -105,10 +105,17 @@ function drawMark(page, item, view, picture) {
         rotate:degrees((view.rotation || 0)-item.angle)});
 }
 
+// A single 24 × 24 drawing for the editor and the exported PDF. Leave room
+// for the printed border and the round ends of the three-unit stroke.
+export function markPath(item) {
+    if (item.type==='tick') return item.guide ? 'M6 12L10 17L18 7' : 'M3 12L10 19L22 4';
+    return item.guide ? 'M6 6L18 18M6 18L18 6' : 'M5 5L19 19M5 19L19 5';
+}
+
 function inkImage(item) {
     if (item.type === 'sign' || item.type === 'photo') return item.value;
     const canvas = document.createElement('canvas');
-    const factor = Math.min(5,4000/Math.max(item.w,item.h),Math.sqrt(4e6/(item.w*item.h)));
+    const factor = Math.min(item.type==='text'?5:10,4000/Math.max(item.w,item.h),Math.sqrt(4e6/(item.w*item.h)));
     canvas.width = Math.max(1,Math.ceil(item.w*factor));
     canvas.height = Math.max(1,Math.ceil(item.h*factor));
     const ctx = canvas.getContext('2d');
@@ -126,15 +133,12 @@ function inkImage(item) {
             lines.forEach((s,i)=>ctx.fillText(s,1,h-(lines.length-i-.5)*size*1.16,w-2));
         }
     } else {
-        ctx.lineWidth = Math.min(w,h)*.13;
+        const side = Math.min(w,h);
+        ctx.translate((w-side)/2,(h-side)/2);
+        ctx.scale(side/24,side/24);
+        ctx.lineWidth = 3;
         ctx.lineCap = ctx.lineJoin = 'round';
-        ctx.beginPath();
-        if (item.type === 'tick') {
-            ctx.moveTo(w*.14,h*.5); ctx.lineTo(w*.4,h*.8); ctx.lineTo(w*.9,h*.16);
-        } else {
-            ctx.moveTo(w*.2,h*.2); ctx.lineTo(w*.8,h*.8); ctx.moveTo(w*.8,h*.2); ctx.lineTo(w*.2,h*.8);
-        }
-        ctx.stroke();
+        ctx.stroke(new Path2D(markPath(item)));
     }
     return canvas;
 }

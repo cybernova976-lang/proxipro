@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {chromium} = require('playwright');
-const {PDFDocument, PDFName, degrees} = require('pdf-lib');
+const {PDFDocument, PDFName, degrees, rgb} = require('pdf-lib');
 const origin = new URL(process.argv[2] || 'http://127.0.0.1:8000').origin;
 
 async function interactive() {
@@ -31,6 +31,83 @@ async function interactive() {
     third.setCropBox(10,20,370,545);
     third.setRotation(degrees(90));
     return {name:'inscription.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())};
+}
+
+async function printedBoxes() {
+    const pdf = await PDFDocument.create();
+    const paper = pdf.addPage([600,800]);
+    paper.drawText('Office use only',{x:40,y:730,size:12});
+    for (const [cy,side] of [[100,6],[114,10],[132,16]]) {
+        paper.drawRectangle({x:100-side/2,y:800-cy-side/2,width:side,height:side,borderColor:rgb(0,0,0),borderWidth:.8});
+        paper.drawText('Option',{x:123,y:796-cy,size:10});
+    }
+    return {name:'cases.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())};
+}
+
+async function checkPrintedBoxes(page) {
+    const sheet=page.locator('#pf-sheet');
+    const click=async(x,y)=>{
+        const scale=(await sheet.boundingBox()).width/600;
+        await sheet.click({position:{x:x*scale,y:y*scale}});
+    };
+    const fitted=async(types)=>{
+        const marks=await sheet.locator('.pf-answer').evaluateAll(nodes=>nodes.map(node=>{
+            const rect=node.getBoundingClientRect(), paper=node.parentElement.getBoundingClientRect();
+            const ratio=600/paper.width;
+            return {type:node.dataset.type,x:(rect.x-paper.x+rect.width/2)*ratio,
+                y:(rect.y-paper.y+rect.height/2)*ratio,side:rect.width*ratio};
+        }));
+        assert.deepEqual(marks.map(m=>m.type),types);
+        marks.forEach(({x,y,side},i)=>{
+            assert(Math.abs(x-100)<.6 && Math.abs(y-[100,114,132][i])<.6,'off-centre checkbox');
+            assert(Math.abs(side-[6,10,16][i])<1.6,'incorrect checkbox size');
+        });
+        assert(await page.isHidden('#pf-warning'));
+        assert.equal(await sheet.locator('.pf-move:visible,.pf-grip:visible').count(),0);
+    };
+    // Nothing is filled or suggested automatically in a reserved section.
+    assert.equal(await sheet.locator('.pf-guide').count(),0);
+    await fitted([]);
+    await click(255,195);
+    assert.equal(await sheet.locator('.pf-input').evaluate(n=>getComputedStyle(n.parentElement).outlineStyle),'none');
+    await page.keyboard.type('Test');
+    assert.equal(await page.inputValue('#pf-value'),'Test');
+    assert.equal(await sheet.locator('.pf-grip:visible').count(),1);
+    await page.click('#pf-undo');
+    await fitted([]);
+    await click(101,101);
+    await page.click('[data-place=cross]');
+    await click(98,116);
+    await click(100,132);
+    await fitted(['tick','cross','cross']);
+    await click(100,132);
+    await fitted(['tick','cross']);
+    await page.click('#pf-undo');
+    await page.uncheck('#guides');
+    await page.click('[data-place=tick]');
+    await click(100,114);
+    await page.click('#pf-in');
+    await fitted(['tick','tick','cross']);
+    // At phone scale, the browser may aim a tap at a nearby filled button.
+    await page.click('#pf-zoom');
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#pf-scroll').scrollIntoViewIfNeeded();
+    const tapMiddle=async()=>{
+        const rect=await sheet.boundingBox();
+        await page.touchscreen.tap(rect.x+rect.width/6,rect.y+rect.width*114/600);
+    };
+    const types=()=>sheet.locator('.pf-checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.type));
+    await tapMiddle();
+    assert.deepEqual(await types(),['tick','cross']);
+    await tapMiddle();
+    assert.deepEqual(await types(),['tick','cross','tick']);
+    await page.setViewportSize({width:1366,height:900});
+    await page.click('#pf-review');
+    await page.waitForSelector('.pf-review');
+    const result=await download(page);
+    assert.equal(result.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,3);
+    await page.click('#pf-close');
+    console.log('OK small and large boxes, free typing, toggling, zoom and export');
 }
 
 async function scan(page) {
@@ -227,6 +304,8 @@ async function run(page) {
     await page.click('#pf-close');
     console.log('OK native text, repeated fields, check, dropdown, radio, locked field and rotated pages');
 
+    await open(await printedBoxes());
+    await checkPrintedBoxes(page);
     await open(await scan(page));
     assert.equal(await page.locator('.pf-guide[data-type=photo]').count(),1);
     const guide=page.locator('.pf-guide[data-type=text]').first();
@@ -259,7 +338,7 @@ async function run(page) {
 
 (async()=>{
     const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true});
-    const page=await browser.newPage({locale:'fr-FR',serviceWorkers:'block'});
+    const page=await browser.newPage({locale:'fr-FR',serviceWorkers:'block',hasTouch:true});
     try { await run(page); }
     catch (error) {
         console.error(await page.locator('#notice').textContent({timeout:1500}).catch(()=>''));

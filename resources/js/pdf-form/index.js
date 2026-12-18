@@ -1,8 +1,8 @@
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {picture, attachPen} from '../pdf-editor/artwork.js';
 import {selectionLayer, selectionTools} from './selection.js';
-import {detect, overlaps} from './detect.js';
-import {example, exportCopy, inspectFields, layout, project} from './document.js';
+import {checkboxAt, detect, overlaps} from './detect.js';
+import {example, exportCopy, inspectFields, layout, markPath, project} from './document.js';
 
 const $ = id => document.getElementById(id);
 const ui = suffix => $('pf-'+suffix);
@@ -28,6 +28,7 @@ const valueOf = m => m.native ? (state.values.get(m.key) ?? form.initial.get(m.k
 const current = () => selected && answers().find(m=>m.id===selected);
 const visible = m => m.type==='radio' ? valueOf(m)===m.option : !!valueOf(m);
 const textField = m => m?.type==='text';
+const markMode = type => type==='tick' || type==='cross';
 const colorOf = m => m?.native ? state.colors.get(m.key) || (valueOf(m)?'#131313':ink) : m?.color || ink;
 const swatches = document.querySelectorAll('[data-ink]');
 const ids = id => Array.from(sheet.querySelectorAll('.pf-answer')).find(n=>n.dataset.id===id);
@@ -155,7 +156,8 @@ function controls() {
         ? 'Surlignez du texte ou touchez une ligne pour la copier. Vous pouvez aussi corriger une réponse.'
         : 'Pour copier du texte imprimé sur cette image, lancez la lecture du scan. Vérifiez le résultat avant de l’utiliser.';
     else if (pending) msg.textContent = 'Touchez le document pour placer '+(mode==='photo'?'la photo.':'votre signature.');
-    else if (mode!=='text') msg.textContent = 'Touchez le document pour placer '+({tick:'une coche.',cross:'une croix.',date:'la date du jour.'})[mode];
+    else if (markMode(mode)) msg.textContent = 'Touchez les cases à remplir. Touchez à nouveau une case pour la vider.';
+    else if (mode==='date') msg.textContent = 'Touchez le document pour placer la date du jour.';
     else if (current()?.type==='photo') msg.textContent='Changez la photo ici, ou déposez une nouvelle image sur celle-ci.';
     else if (textField(current())) msg.textContent = current().native ? 'Corrigez la réponse ici ou directement dans le champ du PDF.' : 'Modifiez votre réponse sur la page ou ici. Les flèches ↑ et ↓ permettent d’ajuster sa hauteur.';
     else if (current()) msg.textContent = current().native ? 'Ce champ du PDF reste modifiable.' : 'Déplacez la réponse avec la poignée de gauche et ajustez sa taille à droite.';
@@ -163,7 +165,6 @@ function controls() {
     if (!review && mode==='text' && !current() && unused().some(g=>g.type==='photo') && $('guides').checked)
         msg.textContent+=' Touchez « + Photo » pour ajouter une image dans un cadre.';
     const notes = [];
-    if (hints[page].some(g=>g.reserved)) notes.push('Les zones réservées à l’administration sont ignorées par le guide.');
     if (review) {
         const missing = [...native.values()].filter(m=>m.required && !valueOf(m)).length;
         if (missing) notes.push(missing===1 ? 'Un champ obligatoire est encore vide.' : missing+' champs obligatoires sont encore vides.');
@@ -194,6 +195,7 @@ function styleText(node,m) {
     node.style.color = colorOf(m);
     node.style.fontSize = fit.size*ratio+'px';
     node.style.setProperty('--edge-inset',ratio+'px');
+    node.classList.toggle('pf-draft',!m.native && !m.guide && !text);
     node.classList.toggle('invalid',!fit.fits && !m.native && !review);
     const input = node.querySelector('.pf-input');
     if (m.cells) {
@@ -412,12 +414,13 @@ function answerNode(m) {
             const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
             svg.setAttribute('viewBox','0 0 24 24');
             const path = document.createElementNS(svg.namespaceURI,'path');
-            path.setAttribute('d',m.type==='tick'?'M3 12l7 7L22 4':m.type==='cross'?'M5 5l14 14M5 19 19 5':'M12 6a6 6 0 1 1-.01 0Z');
+            path.setAttribute('d',m.type==='radio'?'M12 6a6 6 0 1 1-.01 0Z':markPath(m));
             if (m.type==='radio') path.setAttribute('fill','currentColor');
             svg.append(path);
             svg.style.color=m.color || '#15203c';
             node.append(svg);
         }
+        if (m.guide && markMode(m.type)) node.classList.add('pf-checked');
         node.setAttribute('aria-pressed',String(visible(m)));
     }
     node.onclick=e=>{
@@ -426,6 +429,8 @@ function answerNode(m) {
             replace(m,{value:m.type==='radio'?m.option:!valueOf(m)});
             selected=m.id;
             render();
+        } else if (m.guide && markMode(m.type)) {
+            toggleBox(m);
         } else if (text && (lastAnswer || mode==='date')) {
             const value=lastAnswer || today();
             if (m.max && value.length>m.max) return error('La réponse dépasse la limite de '+m.max+' caractères.');
@@ -553,12 +558,31 @@ function pictureReady(type,img) {
     else controls();
     placement = null;
 }
+// A fitted mark belongs to its printed box. One click toggles it, or replaces
+// the symbol if the user explicitly switched between a tick and a cross.
+function toggleBox(target) {
+    const guide = target.guide || target.id;
+    const before = state.marks.find(m=>m.guide===guide);
+    const tool = mode;
+    error();
+    deselect();
+    if (markMode(tool)) mode=tool;
+    if (before) {
+        if (markMode(tool) && before.type!==tool) replace(before,{type:tool,color:ink});
+        else store({...state,marks:state.marks.filter(m=>m!==before)});
+    } else {
+        const mark = {...target,id:'add-'+(++serial),guide,page,value:true,color:ink,type:mode==='cross'?'cross':'tick'};
+        store({...state,marks:[...state.marks,mark]});
+    }
+    render();
+}
 function place(target) {
     if (busy || review) return;
     const guide = !!target.id;
     if (guide && ['photo','sign'].includes(target.type) && !pending) return pick(target.type,target);
     const v = view();
     const type = mode==='text' && !lastAnswer ? (target.type || 'text') : mode==='date' ? 'text' : mode;
+    if (guide && target.type==='tick' && markMode(type)) return toggleBox(target);
     const text = type==='text', image = type==='sign' || type==='photo';
     const isSlot = guide && target.type===type;
     let size = guide ? Math.min(defaultSize,Math.round(target.h*.81)) : defaultSize;
@@ -579,9 +603,7 @@ function place(target) {
         }
     }
     if (!isSlot) {
-        if (guide && target.type==='tick') {
-            w=h=Math.min(target.w,target.h);
-        } else if (text) {
+        if (text) {
             if (!guide) y-=h*.7;
             w=Math.min(w,Math.max(28,v.width-x));
         } else {x-=w/2; y-=h/2;}
@@ -593,7 +615,7 @@ function place(target) {
     if (target.cells===8 && mode==='date') value=value.replaceAll('/','');
     if (target.cells && value.length>target.cells) return error('La réponse dépasse le nombre de cases.');
     const m = {id:'add-'+(++serial), page, type, value, x,y,w,h,baseH:h,angle:target.angle || 0, size,color:ink,
-        guide:target.id, label:target.label, max:target.cells, cells:target.cells};
+        guide:isSlot ? target.id : undefined, label:target.label, max:target.cells, cells:target.cells};
     error();
     deselect();
     selected = m.id;
@@ -603,10 +625,34 @@ function place(target) {
     render();
     if (text) choose(m,true);
 }
+function sheetPoint(e) {
+    const rect=sheet.getBoundingClientRect(), ratio=rect.width/view().width;
+    return {x:(e.clientX-rect.left)/ratio,y:(e.clientY-rect.top)/ratio};
+}
+
+// Mobile browsers can retarget a tap to a neighbouring button, including a
+// previously filled box. Use the original tap, but only commit on a real click.
+let touchPoint;
+sheet.onpointerdown = e=>{
+    touchPoint=e.isPrimary && e.pointerType==='touch' ? sheetPoint(e) : null;
+};
+sheet.onpointercancel = ()=>{touchPoint=null;};
+sheet.addEventListener('click',e=>{
+    const tap=touchPoint;
+    touchPoint=null;
+    if (busy || review || drag || !e.detail || (e.target!==sheet && !e.target.closest('.pf-checked,.pf-guide[data-type=tick]'))) return;
+    const explicit = markMode(mode);
+    if (!explicit && (mode!=='text' || lastAnswer || !$('guides').checked)) return;
+    // Reserved fields remain excluded from automatic suggestions and Tab.
+    const {x,y}=tap || sheetPoint(e);
+    const square=checkboxAt(hints[page],x,y,explicit ? (tap?9:5)/scale() : 0);
+    if (!square) return;
+    e.stopImmediatePropagation();
+    toggleBox(square);
+},true);
 sheet.onclick = e=>{
     if (busy || review || mode==='select' || drag || e.target!==sheet) return;
-    const rect = sheet.getBoundingClientRect();
-    const x = (e.clientX-rect.left)/scale(), y = (e.clientY-rect.top)/scale();
+    const {x,y} = sheetPoint(e);
     const snap = $('guides').checked && unused().find(m=>x>=m.x-2 && x<=m.x+m.w+2 && y>=m.y-2 && y<=m.y+m.h+3);
     place(snap || {x,y});
 };
