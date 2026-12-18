@@ -1,9 +1,7 @@
 {{--
-    Carte de complément du flux client : quand la page compte moins de 6 offres
-    et qu'aucune offre d'un autre territoire ne peut occuper la place libre,
-    cette place propose de décrire son besoin au lieu de rester vide.
-    Avec 4 offres, la carte n'apparaît qu'en 3 colonnes (1 024 px et plus), sur 2 cases.
-    Ce n'est jamais une fausse offre : aucun prestataire, aucun prix, aucun chiffre.
+    Invitation à décrire son besoin après les offres du flux client.
+    Avec 4 offres, un bandeau apparaît sous les deux paires sur grand écran.
+    Avec 5 offres, l’invitation occupe la dernière place de la grille.
 --}}
 <article class="pk-feed-filler{{ ($pkFillerWide ?? false) ? ' pk-feed-filler--wide' : '' }}" aria-labelledby="pkFeedFillerTitle">
     <img src="{{ asset('img/pk-situations/autre-besoin.svg') }}" alt="" width="44" height="44">

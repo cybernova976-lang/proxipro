@@ -105,6 +105,7 @@ class FeedClientLayoutTest extends TestCase
         // 4 offres locales : une seule offre d'ailleurs existe, la dernière place garde l'invitation.
         Ad::where('title', 'Offre locale 5')->delete();
         $html = $this->get(route('feed'))->assertOk()->assertSee('Offre de Rennes')
+            ->assertSee('data-pk-ads="5"', false)
             ->assertSee('class="pk-feed-filler"', false)->getContent();
         $this->assertSame(5, preg_match_all('/<article class="pk-ad\b/', $html));
 

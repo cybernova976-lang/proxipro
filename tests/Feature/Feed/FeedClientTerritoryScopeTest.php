@@ -252,6 +252,7 @@ class FeedClientTerritoryScopeTest extends TestCase
         $this->offer($author, ['title' => 'Deuxième offre locale']);
 
         $this->actingAs($viewer)->get(route('feed'))->assertOk()
+            ->assertSee('data-pk-ads="2"', false)
             ->assertSee('class="pk-feed-list" id="pkFeedList"', false)
             ->assertSee('class="pk-ad__media"', false)
             ->assertSee('ads/plomberie.jpg', false)
@@ -260,7 +261,9 @@ class FeedClientTerritoryScopeTest extends TestCase
         $this->offer($author, ['title' => 'Troisième offre locale']);
         $this->offer($author, ['title' => 'Quatrième offre locale']);
         $this->get(route('feed'))->assertOk()
+            ->assertSee('data-pk-ads="4"', false)
             ->assertSee('class="pk-feed-list" id="pkFeedList"', false)
+            ->assertSee('pk-feed-filler--wide', false)
             ->assertSee('<article class="pk-ad pk-ad', false)
             ->assertDontSee('class="pk-ad-row', false);
     }

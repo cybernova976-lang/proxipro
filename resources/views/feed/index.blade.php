@@ -58,7 +58,8 @@
             @endif
 
             {{-- Zone 4 · le flux adapte au role --}}
-            <section class="pk-listings" id="services" aria-labelledby="pkFeedTitle">
+            @php $pkShownInGrid = $pkFeedAds->count() + $pkFeedComplement->count(); @endphp
+            <section class="pk-listings" id="services" aria-labelledby="pkFeedTitle" data-pk-ads="{{ $pkShownInGrid }}">
                 <div class="pk-sechead pk-listings__head">
                     <div>
                         <h2 id="pkFeedTitle">{{ $pkFeedTitle }}</h2>
@@ -106,7 +107,6 @@
                     @foreach($pkFeedComplement as $ad)
                         @include('feed.partials.ad-card', ['ad' => $ad, 'pkSaved' => $pkSavedAdIds, 'pkElsewhereAd' => true])
                     @endforeach
-                    @php $pkShownInGrid = $pkFeedAds->count() + $pkFeedComplement->count(); @endphp
                     @if($pkRole === 'client' && $pkFeedAds->count() >= 4 && $pkShownInGrid < 6)
                         @include('feed.partials.feed-filler', ['pkFillerWide' => $pkShownInGrid === 4])
                     @endif

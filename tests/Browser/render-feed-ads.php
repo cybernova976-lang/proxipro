@@ -25,4 +25,10 @@ foreach (['client' => 'offre', 'provider' => 'demande'] as $role => $type) {
     ])->setRelation('user', $author);
     $views[$role] = view('feed.partials.ad-card', ['pkRole' => $role, 'ad' => $ad])->render();
 }
-echo json_encode($views, JSON_THROW_ON_ERROR);
+echo json_encode([
+    'cards' => $views,
+    'invitations' => [
+        4 => view('feed.partials.feed-filler', ['pkFillerWide' => true])->render(),
+        5 => view('feed.partials.feed-filler', ['pkFillerWide' => false])->render(),
+    ],
+], JSON_THROW_ON_ERROR);

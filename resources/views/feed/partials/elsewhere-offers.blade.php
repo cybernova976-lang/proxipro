@@ -1,5 +1,6 @@
 {{-- Territoire sans offre : les offres publiées ailleurs, annoncées comme telles et jamais mêlées au flux local. --}}
-<div class="pk-elsewhere" id="pkElsewhere">
+@php $pkElsewhereCount = $pkEmptyLocal['elsewhere']->count(); @endphp
+<div class="pk-elsewhere" id="pkElsewhere" data-pk-ads="{{ $pkElsewhereCount }}">
     <div class="pk-elsewhere__head">
         <div>
             <h3 id="pkElsewhereTitle">Offres publiées dans d’autres territoires</h3>
@@ -14,7 +15,6 @@
         @foreach($pkEmptyLocal['elsewhere'] as $ad)
             @include('feed.partials.ad-card', ['ad' => $ad, 'pkSaved' => $pkSavedAdIds])
         @endforeach
-        @php $pkElsewhereCount = $pkEmptyLocal['elsewhere']->count(); @endphp
         @if(in_array($pkElsewhereCount, [4, 5], true))
             @include('feed.partials.feed-filler', ['pkFillerWide' => $pkElsewhereCount === 4])
         @endif

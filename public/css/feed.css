@@ -556,13 +556,12 @@
    Zone 4 · le flux — carte d'annonce (modele unique)
    ========================================================================== */
 
-.pk-listings { container: listings / inline-size; min-width: 0; }
+.pk-listings { container: listings / inline-size; min-width: 0; --pk-ad-gap: 20px; --pk-ad-max: 460px; }
 .pk-feed-list {
-  --pk-ad-gap: 20px;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pk-ad-gap); margin-top: 18px;
 }
 .pk-ad {
-  justify-self: center; width: 100%; max-width: 460px; min-width: 0;
+  justify-self: center; width: 100%; max-width: var(--pk-ad-max); min-width: 0;
   display: flex; flex-direction: column; border: 1px solid var(--pk-rule); border-radius: 16px;
   overflow: hidden; background: #fff; box-shadow: var(--pk-sh-1); transition: border-color .18s, box-shadow .18s;
 }
@@ -575,6 +574,14 @@
 @container listings (min-width: 940px) {
   .pk-feed-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pk-feed-list > .pk-ad:only-child { grid-column: 2; width: 100%; }
+
+  /* Aligner le titre, la grille et ses actions sur deux colonnes de la
+     grille à trois, en conservant l’espace entre les cartes. */
+  :is([data-pk-ads="2"], [data-pk-ads="4"]) > * {
+    max-width: min(2 * var(--pk-ad-max) + var(--pk-ad-gap), (200% - var(--pk-ad-gap)) / 3);
+    margin-inline: auto;
+  }
+  :is([data-pk-ads="2"], [data-pk-ads="4"]) > .pk-feed-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .pk-ad:hover { border-color: #bccce0; box-shadow: var(--pk-sh-2); }
 .pk-ad.is-urgent { border-color: #e8b5a9; }
@@ -1169,9 +1176,15 @@
 .pk-feed-pagination > span { color: var(--pk-ink-2); font-size: .75rem; text-align: center; }
 .pk-feed-pagination > span:first-child, .pk-feed-pagination > span:last-child { min-width: 70px; }
 
-/* La carte de complément occupe deux places uniquement si la grille en compte trois. */
+/* Sous quatre offres, l’invitation tient sur un bandeau de la largeur de la paire. */
 @container listings (min-width: 940px) {
-  .pk-feed-filler--wide { display: flex; grid-column: span 2; }
+  .pk-feed-filler--wide {
+    display: grid; grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center; gap: 4px 16px; padding: 16px 20px;
+  }
+  .pk-feed-filler--wide > img { grid-row: 1 / span 2; }
+  .pk-feed-filler--wide > :is(h3, p) { grid-column: 2; margin: 0; }
+  .pk-feed-filler--wide > a { grid-column: 3; grid-row: 1 / span 2; }
 }
 @media (min-width: 1180px) {
   /* Le rail reste à gauche. Les offres utilisent toute la largeur disponible, jusqu’à trois par rangée. */
