@@ -85,7 +85,10 @@
                 <img src="{{ $pkThumb }}" alt="" loading="lazy" decoding="async">
             </a>
             @if($pkPhotoCount > 1)
-                <span class="pk-ad__photo-count"><i class="far fa-images" aria-hidden="true"></i> {{ $pkPhotoCount }} photos</span>
+                <span class="pk-ad__photo-count" role="img" aria-label="{{ $pkPhotoCount }} photos">
+                    <i class="far fa-images" aria-hidden="true"></i>
+                    {{ $pkRole === 'provider' ? $pkPhotoCount : $pkPhotoCount.' photos' }}
+                </span>
             @endif
         @endif
         <span class="pk-ad__type{{ $pkIsDemande ? ' pk-ad__type--request' : '' }}">{{ $pkIsDemande ? 'Demande de service' : 'Service proposé' }}</span>
