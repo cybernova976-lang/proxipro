@@ -123,18 +123,16 @@
                                 @endforeach
                             </span>
                         @endif
+                        <span class="pk-pro__actions">
+                            Voir le profil <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                        </span>
                     </span>
                 </a>
-                <div class="pk-pro__actions">
-                    <a href="{{ route('profile.public', $pkPro->id) }}" class="pk-pro__action pk-pro__action--profile">
-                        Voir le profil
-                    </a>
-                </div>
             </article>
         @endforeach
     </div>
     <div class="pk-provider-bottom">
-        <p class="pk-selection-note">Métiers variés · sélection renouvelée chaque jour, sans priorité liée à l’abonnement.</p>
+        <p class="pk-selection-note">Sélection renouvelée chaque jour, sans priorité liée à l’abonnement.</p>
         <a href="{{ route('feed.professionals') }}">Changer de zone ou de métier <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
     </div>
 </section>
