@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\ProDocumentNumber;
+use App\Support\ToolCatalog;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -94,6 +95,11 @@ class ToolDocument extends Model
                 strtoupper(substr(hash('sha256', $this->id), 0, 12)), $previous + 1);
         $data['date'] = today()->toDateString();
         $this->payload = $data;
+    }
+
+    public function toolKey(): string
+    {
+        return ToolCatalog::documentPage($this->kind, $this->payload['tool_page'] ?? null);
     }
 
     public function dashboardUrl(): string

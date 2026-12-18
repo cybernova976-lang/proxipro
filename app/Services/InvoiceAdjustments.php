@@ -144,10 +144,7 @@ class InvoiceAdjustments
         $rate = (float) $quote->tax_rate;
         $label = 'Acompte de '.$this->percent($percentage).' % sur le devis '.$quote->quote_number
             .($quote->issued_at ? ' du '.$quote->issued_at->format('d/m/Y') : '');
-        $bases = [];
-        foreach (DocumentTotals::breakdown($quote->items, $rate) as $group) {
-            $bases[number_format($group['rate'], 2, '.', '')] = round($group['base'] * $percentage / 100, 2);
-        }
+        $bases = DocumentTotals::depositBases($quote->items ?? [], $rate, $percentage);
         $totals = DocumentTotals::compute($this->linesByRate($label, $bases, $rate), $rate);
         $subtotal = $totals['subtotal'];
         $tax = $totals['tax_amount'];

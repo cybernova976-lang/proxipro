@@ -1,6 +1,6 @@
 (() => {
     'use strict';
-    const {endpoint, token, page, public: isPublic} = document.currentScript.dataset;
+    const {endpoint, token, page, countView} = document.currentScript.dataset;
     const mode = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'pwa' : 'browser';
     function enabled() {
         try {
@@ -16,7 +16,18 @@
             body: JSON.stringify({page, event, mode}), keepalive: true}).catch(() => {});
     }
     if (!enabled()) return;
-    if (isPublic === '1') send('view');
+    if (countView === '1') send('view');
+    const calculator = document.querySelector('[data-calculator]');
+    if (calculator) {
+        const used = () => {
+            calculator.removeEventListener('input', used);
+            calculator.removeEventListener('click', preset);
+            send('calculate');
+        };
+        const preset = e => { if (e.target.closest('[data-rate]')) used(); };
+        calculator.addEventListener('input', used);
+        calculator.addEventListener('click', preset);
+    }
     const form = document.getElementById('commercial-form');
     if (form) {
         let started = false, blocked = false;
@@ -38,7 +49,7 @@
     document.getElementById('tool-filter')?.addEventListener('input', () => send('search'), {once:true});
     document.addEventListener('click', event => {
         if (event.target.closest('[data-model]')) send('model');
-        if (event.target.closest('.tool-card, .pk-docs__start a, #model-dialog a, .guide-actions a, .generator-guide a')) send('open');
+        if (event.target.closest('.tool-card, .pk-docs__start a, #model-dialog a, .guide-actions a, .generator-guide a, .biz-link, .biz-sources a, .biz-help a, .doc-next a')) send('open');
         if (event.target.closest('#process-file, #convert, #create-zip, #apply')) send('process');
         if (event.target.closest('#file-save, #save-zip, #save, #download')) send('export');
     }, true);

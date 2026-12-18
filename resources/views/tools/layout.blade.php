@@ -8,7 +8,7 @@
     <meta name="robots" content="{{ ($privateDocument ?? false) ? 'noindex,nofollow' : 'index,follow,max-image-preview:large' }}">
     <link rel="canonical" href="{{ route('tools.'.$tool) }}">
     <meta property="og:url" content="{{ route('tools.'.$tool) }}">
-    <meta property="og:type" content="{{ $tool === 'e-invoicing' ? 'article' : 'website' }}">
+    <meta property="og:type" content="{{ in_array($tool, ['e-invoicing', 'mayotte-invoicing'], true) ? 'article' : 'website' }}">
     <meta property="og:locale" content="fr_FR">
     <meta property="og:site_name" content="Prokejem Outils">
     <meta property="og:title" content="{{ $meta['title'] }}">
@@ -25,6 +25,9 @@
         <script defer src="{{ asset('js/guest-identify.js') }}"></script>
     @endguest
     @include('tools.measure')
+    @if(in_array($meta['group'] ?? '', ['create','guide','business'], true) || $tool === 'index')
+        <link rel="stylesheet" href="{{ asset('css/business-tools.css') }}?v={{ filemtime(public_path('css/business-tools.css')) }}">
+    @endif
     @stack('head')
 </head>
 <body>
@@ -37,12 +40,13 @@
                 @foreach(\App\Support\ToolCatalog::items('edit') as $key => $entry)
                     <a href="{{ route('tools.'.$key) }}" @if($tool === $key) aria-current="page" @endif>{{ $key === 'pdf-editor' ? 'Modifier un PDF' : $entry['name'] }}</a>
                 @endforeach
-                <details class="tool-menu" @if(in_array($meta['group'] ?? '', ['create','guide'], true)) data-active @endif>
+                <details class="tool-menu" @if(in_array($meta['group'] ?? '', ['create','guide','business'], true)) data-active @endif>
                     <summary>Créer</summary>
                     <div>
                         <a href="{{ route('tools.create-quote') }}">Créer un devis</a>
                         <a href="{{ route('tools.create-invoice') }}">Créer une facture</a>
                         <a href="{{ route('tools.e-invoicing') }}" @if($tool === 'e-invoicing') aria-current="page" @endif>Facturation électronique</a>
+                        <a class="group-link" href="{{ route('tools.index') }}#outils-pro">Modèles et calculs pro</a>
                     </div>
                 </details>
                 @foreach(['convert' => 'Convertir', 'compress' => 'Compresser'] as $group => $label)
@@ -63,7 +67,7 @@
                 </summary>
                 <div>
                     <a href="{{ route('tools.index') }}">Tous les outils</a>
-                    @foreach(['create', 'guide', 'edit', 'convert', 'compress'] as $group)
+                    @foreach(['create', 'guide', 'business', 'edit', 'convert', 'compress'] as $group)
                         @if(in_array($group, ['convert', 'compress'], true))
                             <a class="group-link" href="{{ route('tools.'.$group) }}">{{ \App\Support\ToolCatalog::PAGES[$group]['name'] }}</a>
                         @endif
@@ -74,7 +78,7 @@
                 </div>
             </details>
             @auth
-                <a class="secondary" href="{{ route(($meta['group'] ?? '') === 'create' ? 'pro.dashboard' : 'feed') }}">Mon espace{{ ($meta['group'] ?? '') === 'create' ? ' pro' : '' }}</a>
+                <a class="secondary" href="{{ route(isset($meta['kind']) ? 'pro.dashboard' : 'feed') }}">Mon espace{{ isset($meta['kind']) ? ' pro' : '' }}</a>
             @else
                 @if(isset($kind) && in_array($kind, ['quote','invoice'], true))
                     <details class="pk-ident" data-guest-auth>

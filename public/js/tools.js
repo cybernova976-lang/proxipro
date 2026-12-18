@@ -69,6 +69,11 @@
             card.hidden = !words.every(word => keywords.includes(word));
             if (!card.hidden) found++;
         }
+        const directory = document.getElementById('outils-pro');
+        if (directory) {
+            directory.hidden = !directory.querySelector('[data-search]:not([hidden])');
+            document.querySelector('.biz-jump').hidden = directory.hidden;
+        }
         empty.hidden = found > 0;
     };
     input.closest('label').hidden = false;

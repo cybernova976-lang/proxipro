@@ -119,7 +119,7 @@ class PublicPdfToolTest extends TestCase
         $sitemap = $this->get('/sitemap.xml')->assertOk()->getContent();
         $hub = $this->get('/outils')->assertOk();
         $conversion = $this->get('/outils/convertir-fichier')->assertOk();
-        $this->assertCount(12, ToolCatalog::items());
+        $this->assertCount(20, ToolCatalog::items());
         $titles = $descriptions = [];
         foreach (ToolCatalog::PAGES as $key => $meta) {
             $url = route('tools.'.$key);
@@ -140,7 +140,7 @@ class PublicPdfToolTest extends TestCase
                 ->assertDontSee('noindex')->assertDontSee('multipart/form-data');
             $titles[] = $meta['title'];
             $descriptions[] = $meta['description'];
-            $commercial = ($meta['group'] ?? null) === 'create';
+            $commercial = isset($meta['kind']);
             $this->assertStringContainsString($commercial ? "form-action 'self'" : "form-action 'none'", $page->headers->get('Content-Security-Policy'));
             $this->assertSame(1, substr_count($page->getContent(), '<h1>'));
             $this->assertSame(1, preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $page->getContent(), $match));
@@ -150,7 +150,15 @@ class PublicPdfToolTest extends TestCase
             $this->assertSame($url, $content['url']);
             if (in_array($key, ['index','convert'], true)) {
                 $this->assertSame('CollectionPage', $content['@type']);
-                $this->assertCount($key === 'index' ? 12 : 5, $content['mainEntity']['itemListElement']);
+                $this->assertCount($key === 'index' ? 20 : 5, $content['mainEntity']['itemListElement']);
+            } elseif ($key === 'mayotte-invoicing') {
+                $this->assertSame('Article', $content['@type']);
+                $page->assertSee('<h1>Facturation électronique à Mayotte</h1>', false)
+                    ->assertSee('territoire=mayotte')->assertSee('e-reporting')->assertDontSee('id="document-file"', false);
+            } elseif ($key === 'vat-calculator') {
+                $this->assertSame('WebApplication', $content['@type']);
+                $page->assertSee('id="vat-amount"', false)->assertSee('id="vat-rate"', false)
+                    ->assertSee('id="vat-gross"', false)->assertDontSee('id="document-file"', false);
             } elseif ($key === 'e-invoicing') {
                 $this->assertSame('Article', $content['@type']);
                 $this->assertSame($meta['name'], $content['headline']);
@@ -166,7 +174,7 @@ class PublicPdfToolTest extends TestCase
                     $this->assertSame('BusinessApplication', $content['applicationCategory']);
                     $this->assertSame(asset('images/outils/modele-'.$meta['model'].'.png'), $content['image']);
                     $page->assertSee('<h1>'.$meta['name'].'</h1>', false)
-                        ->assertSeeInOrder(['id="commercial-form"', 'id="generator-help"'], false);
+                        ->assertSeeInOrder(['id="commercial-form"', $meta['group'] === 'business' ? 'id="biz-title"' : 'id="generator-help"'], false);
                 }
                 $this->assertTrue($content['isAccessibleForFree']);
                 $page->assertSee($commercial ? 'id="commercial-form"' : 'id="document-file"', false);

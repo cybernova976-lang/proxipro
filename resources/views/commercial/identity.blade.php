@@ -72,6 +72,7 @@
             <select name="vat_regime" required>
                 <option value="" @selected(!$get('vat_regime'))>Choisir mon régime</option>
                 @foreach($identity::REGIMES as $key => $name)
+                    @continue(($tool ?? null) === 'no-vat-invoice' && $key === 'standard')
                     <option value="{{ $key }}" data-reason="{{ $identity::REASONS[$key] ?? '' }}" @selected($get('vat_regime') === $key)>{{ $name }}</option>
                 @endforeach
             </select>

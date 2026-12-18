@@ -11,9 +11,11 @@
 @php
     $errorsList = $problems ?? new \Illuminate\Support\MessageBag();
     $value = fn ($key, $default = '') => $data[$key] ?? $default;
+    $special = $meta['group'] === 'business';
+    $terms = \App\Support\BusinessDocument::TERMS[$tool] ?? [];
     $label = $invoice ? 'facture' : 'devis';
 @endphp
-<div class="commercial">
+<div @class(['commercial', 'biz-form' => $special])>
     <div class="doc-heading">
         <h1>{{ $meta['name'] }}</h1>
         @if(!$access && $free)
@@ -35,7 +37,7 @@
     @if($access && $access['state'] !== 'available')
         @include('pro.partials.document-trial')
     @endif
-    @if($invoice)
+    @if($invoice && !$special)
         @include('commercial.electronic-preparation')
     @endif
     @if(isset($recent) && $recent->isNotEmpty())
@@ -62,11 +64,15 @@
     <div class="ce-layout">
     <form id="commercial-form" action="{{ route('tool-documents.store', $kind) }}" method="post" class="card">
         @csrf
+        @if($special)
+            <input type="hidden" name="tool_page" value="{{ $tool }}">
+            @include('tools.business-options')
+        @endif
         @if($value('draft_id'))<input type="hidden" name="draft_id" value="{{ $value('draft_id') }}">@endif
         <section>
             <div class="doc-grid doc-dates">
-                <label>Votre référence
-                    <input name="reference" value="{{ $value('reference') }}" maxlength="48" placeholder="Facultatif">
+                <label>{{ in_array($tool, ['quote-to-invoice', 'deposit-invoice'], true) ? 'Référence du devis ou contrat' : 'Votre référence' }}
+                    <input name="reference" value="{{ $value('reference') }}" maxlength="48" @required(in_array($tool, ['quote-to-invoice', 'deposit-invoice'], true)) placeholder="{{ in_array($tool, ['quote-to-invoice', 'deposit-invoice'], true) ? 'Ex. DEV-2026-012' : 'Facultatif' }}">
                 </label>
                 <label>Date d’émission
                     <input type="date" name="date" readonly value="{{ $value('date') }}" required>
@@ -87,6 +93,9 @@
         </section>
 
         <section>
+            @if($special && $invoice)
+                @include('commercial.electronic-preparation')
+            @endif
             @include('commercial.identity', ['isInvoice' => $invoice, 'proEditor' => false])
         </section>
         <section>
@@ -104,7 +113,12 @@
             </div>
         </section>
         <section>
-            <h2>Produits et prestations</h2>
+            <h2>{{ match ($tool) {
+                'work-quote' => 'Postes du chantier',
+                'service-quote' => 'Prestations et tarifs',
+                'deposit-invoice' => 'Détail du contrat avant acompte',
+                default => 'Produits et prestations',
+            } }}</h2>
             <div class="doc-grid doc-subject">
                 <label>Objet du {{ $invoice ? 'document' : 'devis' }}
                     <input name="subject" maxlength="255" value="{{ $value('subject') }}" placeholder="Ex. Peinture du salon" required>
@@ -117,6 +131,13 @@
                     </select>
                 </label>
             </div>
+            @if($terms)
+                <div class="biz-presets" data-presets hidden>
+                    @foreach($tool === 'work-quote' ? ['Main-d’œuvre (h)', 'Fournitures', 'Pose (m²)', 'Déplacement', 'Gestion des déchets'] : ['Forfait', 'Heure', 'Journée', 'Demi-journée'] as $preset)
+                        <button type="button" class="secondary" data-line="{{ $preset }}">+ {{ $preset }}</button>
+                    @endforeach
+                </div>
+            @endif
             <div id="doc-lines">
                 @foreach($data['items'] as $index => $item)
                     <div class="doc-line doc-grid">
@@ -157,7 +178,7 @@
                     <label id="penalty">Pénalités de retard annuelles (%)<input type="number" name="late_penalty_rate" min="0.01" max="100" step="0.01" value="{{ $value('late_penalty_rate', 12) }}"></label>
                 </div>
             @endif
-            <details @if($errorsList->any()) open @endif>
+            <details @if($errorsList->any() || $terms) open @endif>
                 <summary>{{ $invoice ? 'Bon de commande, livraison et notes' : 'Acompte, lieu, conditions et notes' }}</summary>
                 <div class="doc-grid doc-terms">
                     @if($invoice)
@@ -165,7 +186,7 @@
                         <label>Adresse de livraison si différente<input name="delivery_address" maxlength="255" value="{{ $value('delivery_address') }}"></label>
                     @else
                         <label>Acompte (%)<input type="number" name="deposit_percentage" min="0" max="100" step="0.01" value="{{ $value('deposit_percentage') }}"></label>
-                        <label>Lieu d’exécution<input name="execution_location" maxlength="255" value="{{ $value('execution_location') }}"></label>
+                        @unless($terms)<label>Lieu d’exécution<input name="execution_location" maxlength="255" value="{{ $value('execution_location') }}"></label>@endunless
                         <label>Conditions<textarea name="conditions" rows="3" maxlength="2000">{{ $value('conditions') }}</textarea></label>
                     @endif
                     <label>Notes et mentions complémentaires<textarea name="notes" rows="3" maxlength="2000">{{ $value('notes') }}</textarea></label>
@@ -173,14 +194,22 @@
             </details>
         </section>
 
+        @if($tool === 'quote-to-invoice')
+            <section>
+                <label class="biz-confirm">
+                    <input type="checkbox" name="quote_confirmed" value="1" required @checked($value('quote_confirmed'))>
+                    <span>Le client a accepté le devis. J’ai vérifié que cette facture ne reprend aucun montant déjà facturé.</span>
+                </label>
+            </section>
+        @endif
         <section class="doc-bottom">
             <div class="doc-totals" aria-live="polite">
-                <p>Total HT <output id="subtotal">—</output></p>
+                <p>{{ $tool === 'deposit-invoice' ? 'Acompte HT' : 'Total HT' }} <output id="subtotal">—</output></p>
                 <p>TVA <output id="tax-amount">—</output></p>
-                <p>Total TTC <output id="grand-total">—</output></p>
+                <p>{{ $tool === 'deposit-invoice' ? 'Acompte TTC' : 'Total TTC' }} <output id="grand-total">—</output></p>
             </div>
             <div>
-                <button class="primary" type="submit">{{ $access ? ($invoice ? 'Créer ma facture' : 'Créer mon devis') : ($free ? ($invoice ? 'Créer ma facture gratuite' : 'Créer mon devis gratuit') : 'Voir l’aperçu') }}</button>
+                <button class="primary" type="submit">{{ $tool === 'deposit-invoice' && ($free || $access) ? 'Créer ma facture d’acompte' : ($access ? ($invoice ? 'Créer ma facture' : 'Créer mon devis') : ($free ? ($invoice ? 'Créer ma facture gratuite' : 'Créer mon devis gratuit') : 'Voir l’aperçu')) }}</button>
                 <small>{{ $free ? 'Vérifiez vos informations avant de créer le PDF.' : 'Vous pourrez corriger le document avant de le valider.' }}</small>
             </div>
         </section>
@@ -192,6 +221,11 @@
     @endunless
 </div>
 @unless($privateDocument || ($access['readonly'] ?? false))
-    @include('tools.generator-guide')
+    @if($special)
+        @include('tools.business-help')
+    @else
+        @include('tools.generator-guide')
+    @endif
+    @include('tools.business-links')
 @endunless
 @endsection

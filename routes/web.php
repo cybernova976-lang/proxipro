@@ -431,7 +431,7 @@ Route::middleware(['auth'])->group(function () {
 
 // Les outils de conversion restent locaux. Seuls les formulaires commerciaux enregistrent des données.
 foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
-    $controller = ($page['group'] ?? null) === 'create'
+    $controller = isset($page['kind'])
         ? [\App\Http\Controllers\ToolDocumentController::class, 'create']
         : [ToolController::class, 'show'];
     Route::get($page['path'], $controller)->defaults('tool', $key)->name('tools.'.$key);

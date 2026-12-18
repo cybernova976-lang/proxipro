@@ -29,7 +29,7 @@ final class ToolCatalog
             'name' => 'Créer un devis',
             'title' => 'Créer un devis en ligne avec un modèle PDF | Prokejem',
             'description' => 'Créez un devis personnalisé en ligne. Ajoutez vos prestations, la durée de validité et un acompte. Téléchargez votre premier devis PDF sans inscription.',
-            'group' => 'create', 'color' => 'indigo',
+            'group' => 'create', 'kind' => 'quote', 'color' => 'indigo',
             'short' => 'Chiffrez vos prestations et téléchargez le devis en PDF.',
         ],
         'create-invoice' => [
@@ -37,7 +37,7 @@ final class ToolCatalog
             'name' => 'Créer une facture',
             'title' => 'Créer une facture en ligne avec un modèle PDF | Prokejem',
             'description' => 'Créez une facture en ligne, calculez les montants HT, la TVA et le total TTC. Vérifiez les mentions et téléchargez votre première facture PDF sans inscription.',
-            'group' => 'create', 'color' => 'teal',
+            'group' => 'create', 'kind' => 'invoice', 'color' => 'teal',
             'short' => 'Préparez les mentions de la facturation électronique et calculez la TVA.',
         ],
         'e-invoicing' => [
@@ -119,7 +119,77 @@ final class ToolCatalog
             'group' => 'compress', 'color' => 'indigo',
             'short' => 'Réduire le poids et les dimensions d’une photo avant de la partager.',
         ],
+        'micro-invoice' => [
+            'path' => '/outils/facture-auto-entrepreneur', 'updated' => '2026-12-18',
+            'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
+            'name' => 'Créer une facture auto-entrepreneur', 'label' => 'Facture auto-entrepreneur',
+            'title' => 'Facture auto-entrepreneur en ligne – Modèle PDF | Prokejem',
+            'description' => 'Préparez une facture de micro-entrepreneur avec votre SIRET, votre identité EI et votre régime de TVA. Vérifiez le montant et téléchargez le PDF.',
+            'short' => 'Identité EI et choix du régime de TVA.',
+        ],
+        'work-quote' => [
+            'path' => '/outils/devis-travaux', 'updated' => '2026-12-18',
+            'group' => 'business', 'kind' => 'quote', 'model' => 'devis',
+            'name' => 'Créer un devis de travaux', 'label' => 'Devis de travaux',
+            'title' => 'Créer un devis de travaux en ligne – Modèle artisan | Prokejem',
+            'description' => 'Chiffrez un chantier par poste, séparez la main-d’œuvre et les fournitures et précisez le lieu, les délais, les déplacements et la gestion des déchets.',
+            'short' => 'Main-d’œuvre, matériaux et chantier.',
+        ],
+        'no-vat-invoice' => [
+            'path' => '/outils/facture-sans-tva', 'updated' => '2026-12-18',
+            'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
+            'name' => 'Modèle de facture sans TVA', 'label' => 'Facture sans TVA',
+            'title' => 'Modèle de facture sans TVA à remplir en ligne | Prokejem',
+            'description' => 'Établissez une facture sans TVA en choisissant le motif adapté. Vérifiez les lignes à 0 %, la mention à faire figurer et le montant à régler.',
+            'short' => 'Taux zéro et motif à vérifier.',
+        ],
+        'deposit-invoice' => [
+            'path' => '/outils/facture-acompte', 'updated' => '2026-12-18',
+            'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
+            'name' => 'Créer une facture d’acompte', 'label' => 'Facture d’acompte',
+            'title' => 'Créer une facture d’acompte – Calcul et PDF | Prokejem',
+            'description' => 'Renseignez le montant du contrat et le pourcentage demandé. Calculez la part de TVA par taux, le montant de l’acompte et le solde indicatif.',
+            'short' => 'Calcul par taux et solde à prévoir.',
+        ],
+        'service-quote' => [
+            'path' => '/outils/devis-prestation-de-service', 'updated' => '2026-12-18',
+            'group' => 'business', 'kind' => 'quote', 'model' => 'devis',
+            'name' => 'Créer un devis de prestation de service', 'label' => 'Devis de prestation de service',
+            'title' => 'Devis de prestation de service en ligne – Modèle PDF | Prokejem',
+            'description' => 'Préparez votre devis au forfait, à l’heure ou à la journée. Détaillez les livrables, les délais et le périmètre de votre prestation avant de générer le PDF.',
+            'short' => 'Tarif horaire, journalier ou forfait.',
+        ],
+        'mayotte-invoicing' => [
+            'path' => '/outils/facturation-electronique-mayotte', 'updated' => '2026-12-18',
+            'group' => 'business',
+            'name' => 'Facturation électronique à Mayotte', 'label' => 'Facturation électronique à Mayotte',
+            'title' => 'Facturation électronique à Mayotte – Guide pratique | Prokejem',
+            'description' => 'Votre entreprise est à Mayotte ou travaille avec un client mahorais ? Identifiez les règles de facturation et les cas de transmission de données à vérifier.',
+            'short' => 'Cas locaux et échanges avec la métropole.',
+        ],
+        'vat-calculator' => [
+            'path' => '/outils/calculateur-tva', 'updated' => '2026-12-18',
+            'group' => 'business',
+            'name' => 'Calculateur de TVA HT et TTC', 'label' => 'Calculateur de TVA',
+            'title' => 'Calculateur de TVA – Passer du HT au TTC et inversement | Prokejem',
+            'description' => 'Calculez le prix hors taxes, la TVA et le prix TTC à partir de l’un des deux montants. Taux usuels et personnalisés, calcul immédiat sans compte.',
+            'short' => 'Du HT au TTC et du TTC au HT.',
+        ],
+        'quote-to-invoice' => [
+            'path' => '/outils/transformer-devis-en-facture', 'updated' => '2026-12-18',
+            'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
+            'name' => 'Transformer un devis en facture', 'label' => 'Du devis à la facture',
+            'title' => 'Transformer un devis en facture en ligne | Prokejem',
+            'description' => 'Reprenez les coordonnées du client et les lignes d’un devis Prokejem, vérifiez les dates et les acomptes, puis préparez votre facture sans double saisie.',
+            'short' => 'Reprenez les lignes de votre devis.',
+        ],
     ];
+
+    public static function documentPage(string $kind, mixed $source): string
+    {
+        return is_string($source) && (self::PAGES[$source]['kind'] ?? null) === $kind
+            ? $source : 'create-'.$kind;
+    }
 
     public static function items(?string $group = null): array
     {

@@ -87,6 +87,93 @@ class ToolDocumentTest extends TestCase
         $this->post(route('tool-documents.continue', [$locked, 'register']))->assertNotFound();
     }
 
+    public function test_specialised_generators_share_access_and_validate_the_selected_vat_regime(): void
+    {
+        $this->get(route('tools.micro-invoice'))->assertOk()
+            ->assertViewHas('data', fn ($d) => $d['legal_form'] === 'micro' && $d['vat_regime'] === '');
+        $this->get(route('tools.no-vat-invoice', ['territoire' => 'mayotte']))->assertOk()
+            ->assertViewHas('data', fn ($d) => $d['vat_regime'] === 'local' && $d['items'][0]['tax_rate'] === 0);
+        $url = route('tool-documents.store', 'invoice');
+        $fields = ['tool_page' => 'no-vat-invoice'] + $this->fields('EXO-12');
+        $this->post($url, $fields)->assertStatus(422)->assertSee('motif sans TVA');
+        $this->post($url, ['tool_page' => 'work-quote'] + $fields)->assertStatus(422);
+        $fields['vat_regime'] = 'franchise';
+        $this->post($url, $fields)->assertStatus(422);
+        $fields['items'][0]['tax_rate'] = $fields['items'][1]['tax_rate'] = 0;
+        $this->post($url, $fields)->assertStatus(303);
+        $document = ToolDocument::sole();
+        $this->assertSame('no-vat-invoice', $document->toolKey());
+        $this->assertTrue($document->canDownload());
+        $this->assertEquals(280, $document->payload['total']);
+        $this->assertNotEmpty($document->payload['vat_exemption_reason']);
+        $this->assertFalse($this->make('invoice', 'INVOICE-2')->canDownload());
+    }
+
+    public function test_deposit_is_recomputed_after_discounts_per_rate_and_retains_its_basis_for_edits(): void
+    {
+        $url = route('tool-documents.store', 'invoice');
+        $fields = ['tool_page' => 'deposit-invoice', 'deposit_percentage' => '30',
+            'basis_items' => [['unit_price' => 99999]]] + $this->fields('DEV-45');
+        foreach (['0', '-1', '100', '99.999'] as $bad) {
+            $this->post($url, ['deposit_percentage' => $bad] + $fields)->assertStatus(422);
+        }
+        $this->post($url, ['reference' => ''] + $fields)->assertStatus(422);
+        $this->post($url, $fields)->assertStatus(303);
+        $doc = ToolDocument::sole();
+        $this->assertTrue($doc->is_free);
+        $this->assertEquals(84, $doc->payload['subtotal']);
+        $this->assertEquals(12.45, $doc->payload['tax_amount']);
+        $this->assertEquals(96.45, $doc->payload['total']);
+        $this->assertEquals(100, $doc->payload['basis_items'][0]['unit_price']);
+        $this->get(route('tool-documents.download', $doc))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->post($url, ['reference' => 'DEV-46'] + $fields)->assertStatus(303);
+        $locked = ToolDocument::where('is_free', false)->sole();
+        $this->get(route('tool-documents.edit', $locked))->assertOk()->assertSee('Acompte (%)')
+            ->assertViewHas('data', fn ($d) => $d['items'][0]['quantity'] == 2 && $d['items'][0]['unit_price'] == 100);
+        $this->actingAs($user = User::factory()->create());
+        $this->post($url, ['reference' => 'DEV-48'] + $fields)->assertStatus(303);
+        $member = ToolDocument::where('user_id', $user->id)->where('is_free', true)->sole();
+        $this->post(route('tool-documents.track', $member))->assertRedirect();
+        $record = $user->proInvoices()->sole();
+        $this->assertTrue($record->isDeposit());
+        $this->assertEquals(96.45, $record->total);
+    }
+
+    public function test_only_issued_owned_quotes_prefill_a_private_invoice_and_quote_terms_are_printable(): void
+    {
+        $fields = ['tool_page' => 'work-quote', 'work_schedule' => 'Trois jours', 'work_waste' => 'Tri sur place',
+            'previous_number' => 14] + $this->fields('CHANTIER');
+        $this->post(route('tool-documents.store', 'quote'), $fields)->assertStatus(303);
+        $quote = ToolDocument::sole();
+        $link = route('tools.quote-to-invoice', ['devis' => $quote->id]);
+        $this->get(route('tools.quote-to-invoice'))->assertOk()->assertSee($link, false);
+        $this->get($link)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertSee('data-count-view="1"', false)->assertSee($quote->payload['number'])->assertSee('Exemple privé')
+            ->assertViewHas('data', fn ($d) => ! isset($d['previous_number']) && $d['items'][0]['discount_percent'] == 10);
+        $invoice = ['tool_page' => 'quote-to-invoice'] + $this->fields($quote->payload['number']);
+        $url = route('tool-documents.store', 'invoice');
+        $this->post($url, $invoice)->assertStatus(422)->assertSee('accord du client');
+        $this->post($url, ['quote_confirmed' => 1] + $invoice)->assertStatus(303);
+        $this->get(route('tools.quote-to-invoice', ['devis' => ToolDocument::where('kind', 'invoice')->sole()->id]))->assertNotFound();
+        $locked = $this->make('quote', 'DEV-2');
+        $this->get(route('tools.quote-to-invoice', ['devis' => $locked->id]))->assertNotFound();
+        $this->withCookie(ToolDocument::COOKIE, str_repeat('b', 64));
+        $this->get($link)->assertNotFound();
+        $this->get(route('tools.quote-to-invoice'))->assertDontSee('Exemple privé');
+        $this->actingAs($user = User::factory()->create());
+        $this->post(route('tool-documents.store', 'quote'), $fields)->assertStatus(303);
+        $issued = ToolDocument::where('user_id', $user->id)->sole();
+        $this->post(route('tool-documents.track', $issued))->assertRedirect();
+        $pro = $user->proQuotes()->sole();
+        $this->assertStringContainsString('Tri sur place', $pro->conditions);
+        $this->assertStringContainsString('Trois jours', $pro->conditions);
+        $pro->update(['status' => 'accepted']);
+        $this->get(route('tools.quote-to-invoice'))->assertSee(route('pro.invoices.create', $pro->id), false);
+        $this->get(route('tools.quote-to-invoice', ['devis' => $issued->id]))->assertRedirect(route('pro.invoices.create', $pro->id));
+        $this->actingAs(User::factory()->create());
+        $this->get(route('tools.quote-to-invoice', ['devis' => $issued->id]))->assertNotFound();
+    }
+
     public function test_errors_keep_input_without_consuming_the_free_document(): void
     {
         $fields = $this->fields('FAC-01');

@@ -10,10 +10,11 @@
     $eur = fn ($n) => number_format($n / 100, 2, ',', ' ').' €';
     $filter = ['period' => $period, 'outil' => $scope];
     $maxViews = max(1, max(array_column($days, 'view')));
-    $isCommercial = in_array($scope, ['all', 'landing', 'create-invoice', 'create-quote'], true);
-    $isLocal = !in_array($scope, ['index','landing','convert','e-invoicing','create-invoice','create-quote'], true);
+    $catalog = \App\Support\ToolCatalog::PAGES;
+    $isCommercial = in_array($scope, ['all', 'landing'], true) || isset($catalog[$scope]['kind']);
+    $isLocal = $scope === 'all' || in_array($catalog[$scope]['group'] ?? '', ['edit', 'convert', 'compress'], true);
     $groups = [
-        'Découverte' => ['view', 'search', 'model', 'open', 'electronic'],
+        'Découverte' => ['view', 'search', 'model', 'open', 'electronic', 'calculate'],
         'Accès au compte' => ['register_start', 'register', 'login_start', 'login', 'resume'],
     ];
     if ($isCommercial) {
@@ -98,11 +99,11 @@
                 <tbody>
                 @foreach($pages as $key => $name)
                     @php($c = $totals[$key])
-                    @php($commercial = str_starts_with($key, 'create-'))
+                    @php($commercial = isset($catalog[$key]['kind']))
                     <tr @if($scope === $key) class="ot-active" @endif>
                         <td><a href="{{ route('admin.tools',['period'=>$period,'outil'=>$key]) }}">{{ $name }}</a></td>
                         <td>{{ $num($c['visitor']) }}</td><td>{{ $num($c['view']) }}</td>
-                        <td>{{ in_array($key,['index','convert','landing','e-invoicing']) ? '—' : $num($c['start'] + $c['file']) }}</td>
+                        <td>{{ in_array($key,['index','convert','landing','e-invoicing','mayotte-invoicing']) ? '—' : $num($c['start'] + $c['file'] + $c['calculate']) }}</td>
                         <td>{{ $commercial ? $num($c['free']) : '—' }}</td>
                         <td>{{ $num($c['register']) }}</td><td>{{ $num($c['login']) }}</td>
                         <td>{{ $num($c['trial']) }}</td><td>{{ $num($c['paid']) }}</td>

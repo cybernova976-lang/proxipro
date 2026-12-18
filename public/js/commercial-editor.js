@@ -33,6 +33,8 @@
         register_city: 'Ville du RCS', capital: 'Capital social', seller_name: 'Nom de l’émetteur', seller_address: 'Adresse de l’émetteur',
         client_name: 'Nom du client', client_address: 'Adresse du client', tva_number: 'N° de TVA de l’émetteur',
         client_vat_number: 'N° de TVA du client', client_registration_number: 'Immatriculation du client',
+        quote_confirmed: 'Accord du client et acomptes',
+        reference: 'Référence du devis ou du contrat', deposit_percentage: 'Pourcentage d’acompte',
         subject: 'Objet du document', vat_exemption_reason: 'Mention d’exonération',
         valid_until: 'Date de validité', service_date: 'Date de l’opération', due_date: 'Date d’échéance',
         late_penalty_rate: 'Taux de retard', payment_terms: 'Conditions de paiement',
@@ -139,7 +141,20 @@
         output('seller_name', value('seller_name') || 'Votre entreprise');
         output('client_name', 'Pour ' + (value('client_name') || 'votre client'));
         output('subject', value('subject') || 'Objet du document');
-        output('amount', money(total));
+        const deposit = form.querySelector('#deposit-total');
+        if (deposit) {
+            lines.replaceChildren();
+            const parts = JSON.parse(deposit.dataset.parts || '[]');
+            for (const [rate, due] of parts.slice(0, 3)) {
+                const row = document.createElement('div');
+                const label = document.createElement('span');
+                label.textContent = 'Acompte à ' + rate.toLocaleString('fr-FR') + ' % de TVA';
+                row.append(label, money(due));
+                lines.append(row);
+            }
+            if (parts.length > 3) lines.append('+' + (parts.length - 3) + ' autres taux');
+        }
+        output('amount', deposit ? deposit.value : money(total));
         const issues = new Map();
         for (const input of form.elements) {
             if (!input.willValidate || input.disabled) continue;
@@ -171,7 +186,7 @@
         const regime = field('vat_regime');
         if (event.target === field('territory')) {
             if (!suggest()) regime.value = 'local';
-            else if (!regime.value || regime.value === 'local') regime.value = 'standard';
+            else if (!regime.value || regime.value === 'local') regime.value = regime.querySelector('[value="standard"]') ? 'standard' : 'franchise';
         } else if (event.target !== regime) return;
         const rate = regime.value === 'standard' ? suggest() : 0;
         if (field('tax_rate')) field('tax_rate').value = rate;

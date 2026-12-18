@@ -31,7 +31,7 @@ class SeoStructuredData
         if (isset($meta['updated'])) {
             $page['dateModified'] = $meta['updated'];
         }
-        if ($tool === 'e-invoicing') {
+        if (in_array($tool, ['e-invoicing', 'mayotte-invoicing'], true)) {
             $page += [
                 '@type' => 'Article', 'headline' => $meta['name'],
                 'author' => ['@type' => 'Organization', 'name' => 'Prokejem', 'url' => route('homepage')],
@@ -47,7 +47,7 @@ class SeoStructuredData
         } else {
             $page += ['@type' => 'WebApplication', 'applicationCategory' => 'UtilitiesApplication',
                 'operatingSystem' => 'Web', 'isAccessibleForFree' => true];
-            if (($meta['group'] ?? null) === 'create') {
+            if (isset($meta['kind'])) {
                 $page['applicationCategory'] = 'BusinessApplication';
                 $page['image'] = asset('images/outils/modele-'.$meta['model'].'.png');
                 $page['offers'] = [

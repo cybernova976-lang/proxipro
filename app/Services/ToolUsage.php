@@ -29,6 +29,7 @@ final class ToolUsage
         'file_error' => 'Erreurs de traitement affichées',
         'export' => 'Clics de téléchargement local',
         'search' => 'Recherches dans les outils',
+        'calculate' => 'Utilisations du calculateur de TVA',
         'model' => 'Agrandissements de modèles',
         'open' => 'Clics vers un outil ou un guide',
     ];
@@ -150,7 +151,9 @@ final class ToolUsage
 
     public static function document(Request $request, string $kind, string $event): void
     {
-        $page = 'create-'.$kind;
+        $document = $request->route('document');
+        $page = $document instanceof \App\Models\ToolDocument
+            ? $document->toolKey() : ToolCatalog::documentPage($kind, $request->input('tool_page'));
         if (isset(self::SERVER[$event]) && self::active($request, $page)) {
             self::increment($request, $page, $event, $request->session()->get(self::MODE, 'browser'));
         }

@@ -1,6 +1,6 @@
 <aside class="ce-panel" aria-label="Aperçu et vérifications" data-panel hidden>
     <div class="ce-preview">
-        <div class="ce-top"><strong>{{ $isInvoice ? 'Facture' : 'Devis' }}</strong><small>Aperçu en direct</small></div>
+        <div class="ce-top"><strong>{{ ($tool ?? '') === 'deposit-invoice' ? 'Facture d’acompte' : ($isInvoice ? 'Facture' : 'Devis') }}</strong><small>Aperçu en direct</small></div>
         <b data-output="seller_name">Votre entreprise</b>
         <p data-output="client_name"></p>
         <p data-output="subject"></p>

@@ -50,6 +50,26 @@ class ToolUsageReportTest extends TestCase
         $this->assertStringNotContainsString('Prokejem Outils', $csv);
     }
 
+    public function test_specialised_tools_keep_their_own_counts_without_the_contents_of_the_document(): void
+    {
+        $this->withoutVite();
+        $this->event('vat-calculator');
+        $this->event('vat-calculator', 'calculate');
+        $this->event('quote-to-invoice');
+        $this->post(route('tool-documents.store', 'invoice'), [
+            'tool_page' => 'quote-to-invoice', 'reference' => 'DEV-PRIVE-99',
+        ])->assertStatus(422)->assertSee('data-count-view="0"', false);
+
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $this->get(route('admin.tools', ['outil' => 'vat-calculator']))->assertOk()
+            ->assertViewHas('summary', fn ($s) => $s['calculate'] === 1 && $s['submit'] === 0);
+        $this->get(route('admin.tools', ['outil' => 'quote-to-invoice']))->assertOk()
+            ->assertViewHas('summary', fn ($s) => $s['view'] === 1 && $s['submit'] === 1 && $s['invalid'] === 1)
+            ->assertDontSee('DEV-PRIVE-99');
+        $this->get(route('admin.tools', ['outil' => 'create-invoice']))->assertOk()
+            ->assertViewHas('summary', fn ($s) => $s['submit'] === 0);
+    }
+
     public function test_browser_cannot_send_private_fields_or_fabricate_business_events(): void
     {
         $url = route('tool-usage.store');

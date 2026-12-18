@@ -20,6 +20,7 @@
         <div class="catalog-head">
             <h2 id="catalog-title">{{ $converting ? 'Conversions disponibles' : 'Documents et PDF' }}</h2>
             @unless($converting)
+                <a class="biz-jump" href="#outils-pro">Modèles et calculs pro ↓</a>
                 <label class="tool-search" hidden>
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 6 6"/></svg>
                     <input type="search" id="tool-filter" aria-label="Rechercher un outil" placeholder="Rechercher un outil…" autocomplete="off">
@@ -28,6 +29,7 @@
         </div>
         <div @class(['catalog-grid', 'conversion-grid' => $converting])>
             @foreach($items as $key => $entry)
+                @continue($entry['group'] === 'business')
                 @if($entry['group'] === 'create')
                     <article class="card template-card template-{{ $entry['model'] }}" data-search="{{ $entry['title'].' '.$entry['description'] }} modèle exemple">
                         @include('tools.model-preview', ['model' => $entry['model']])
@@ -59,6 +61,7 @@
     </section>
     @unless($converting)
         @include('tools.model-dialog')
+        @include('tools.business-links')
         <p class="hub-documents">
             @auth
                 <a href="{{ route('pro.dashboard') }}">Retrouver mes devis et mes factures dans mon espace pro →</a>

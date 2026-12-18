@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\DocumentAccess;
 use App\Services\ToolDocumentCheckout;
 use App\Services\ToolUsage;
+use App\Support\BusinessDocument;
 use App\Support\CommercialIdentity;
 use App\Support\DocumentTotals;
 use App\Support\SeoStructuredData;
@@ -25,7 +26,7 @@ class ToolDocumentController extends Controller
 {
     private function page(string $view, string $kind, array $context, bool $private = true, int $status = 200): Response
     {
-        $tool = 'create-'.$kind;
+        $tool = ToolCatalog::documentPage($kind, $context['tool'] ?? $context['data']['tool_page'] ?? null);
         $meta = ToolCatalog::PAGES[$tool];
         $response = response()->view('tools.commercial-'.$view, $context + [
             'tool' => $tool, 'meta' => $meta, 'kind' => $kind, 'invoice' => $kind === 'invoice',
@@ -72,14 +73,20 @@ class ToolDocumentController extends Controller
 
     public function create(Request $request, string $tool): Response
     {
-        $kind = $tool === 'create-invoice' ? 'invoice' : 'quote';
+        $kind = ToolCatalog::PAGES[$tool]['kind'];
         $user = $request->user();
         $browser = ToolDocument::browser($request);
         $free = $user || ToolDocument::firstAvailable($kind, $browser, null);
         $history = ToolDocument::where('user_id', $user?->id)->where('kind', $kind)->latest('id');
         $recent = $user ? (clone $history)->simplePaginate(8, ['*'], 'historique') : null;
         $today = today();
-        $data = CommercialIdentity::defaults($user);
+        $data = BusinessDocument::defaults($tool, CommercialIdentity::defaults($user));
+        if ($request->query('territoire') === 'mayotte' && in_array($tool, ['no-vat-invoice', 'create-quote'], true)) {
+            $data['territory'] = 'mayotte';
+            $data['vat_regime'] = 'local';
+            $data['vat_exemption_reason'] = CommercialIdentity::REASONS['local'];
+            $data['default_rate'] = 0;
+        }
         $data += [
             'date' => $today->toDateString(),
             'items' => [['quantity' => 1, 'tax_rate' => $data['default_rate']]],
@@ -88,7 +95,41 @@ class ToolDocumentController extends Controller
             'early_payment_discount' => 'Aucun escompte pour paiement anticipé',
         ];
 
-        return $this->page('form', $kind, compact('data', 'free', 'recent'), false);
+        $private = false;
+        $sources = $accepted = collect();
+        if ($tool === 'quote-to-invoice') {
+            // The public URL never embeds a third party's details. Only an unlocked
+            // quote for this browser or member can be used to prefill a private form.
+            $quotes = ToolDocument::where('kind', 'quote')->where('is_draft', false)
+                ->where(fn ($q) => $q->where('is_free', true)->orWhereNotNull('paid_at'))
+                ->when($user, fn ($q) => $q->where('user_id', $user->id),
+                    fn ($q) => $q->whereNull('user_id')->where('browser_hash', $browser)
+                        ->where('created_at', '>=', now()->subDays(ToolDocument::DAYS)));
+            if ($request->has('devis')) {
+                $id = $request->query('devis');
+                abort_unless(is_string($id) && \Illuminate\Support\Str::isUuid($id), 404);
+                $source = (clone $quotes)->findOrFail($id);
+                abort_unless($source->belongsToVisitor($request) && $source->canDownload(), 404);
+                if ($tracked = $user?->proQuotes()->where('tool_document_id', $source->id)->first()) {
+                    return redirect()->route($tracked->status === 'accepted' ? 'pro.invoices.create' : 'pro.quotes.show', $tracked->id);
+                }
+                $original = $source->payload;
+                $data = ['reference' => $original['number']] + Arr::except(Arr::only($original, [
+                    ...array_keys(CommercialIdentity::rules()), 'client_name', 'client_address', 'client_email',
+                    'subject', 'operation_type', 'items',
+                ]), ['previous_number']) + $data;
+                $private = true;
+            } else {
+                if ($user) {
+                    $quotes->whereNotIn('id', $user->proQuotes()->whereNotNull('tool_document_id')->select('tool_document_id'));
+                    $accepted = $user->proQuotes()->where('status', 'accepted')->whereDoesntHave('invoice')
+                        ->latest('id')->limit(8)->get(['id','quote_number','client_name']);
+                }
+                $sources = $quotes->latest('id')->limit(8)->get();
+            }
+        }
+
+        return $this->page('form', $kind, compact('data', 'free', 'recent', 'tool', 'sources', 'accepted'), $private);
     }
 
     /** Sign-in saves only form fields, never a claim, number, export or checkout. */
@@ -97,7 +138,10 @@ class ToolDocumentController extends Controller
         $browser = ToolDocument::browser($request);
         $input = $request->post();
         abort_if(strlen(json_encode($input, JSON_THROW_ON_ERROR)) > 100000, 413);
-        $keys = array_keys(ToolDocumentInput::validator([], $kind === 'invoice')->getRules());
+        if (isset($input['tool_page'])) {
+            $input['tool_page'] = ToolCatalog::documentPage($kind, $input['tool_page']);
+        }
+        $keys = array_keys(ToolDocumentInput::validator(['tool_page' => $input['tool_page'] ?? null], $kind === 'invoice')->getRules());
         $data = Arr::only(array_filter($input, 'is_scalar'), $keys);
         $rows = is_array($input['items'] ?? null) ? $input['items'] : [];
         $data['items'] = array_values(array_map(fn ($row) => Arr::only(array_filter((array) $row, 'is_scalar'),
@@ -132,7 +176,7 @@ class ToolDocumentController extends Controller
         }
 
         if ($request->user()) {
-            DocumentAccess::begin($request->user(), 'create-'.$kind);
+            DocumentAccess::begin($request->user(), ToolCatalog::documentPage($kind, $input['tool_page'] ?? null));
         }
         $document = ToolDocument::prepare($kind, $browser, $userId, ToolDocumentInput::snapshot($validator->validated()),
             is_string($input['draft_id'] ?? null) ? $input['draft_id'] : null);
@@ -165,7 +209,7 @@ class ToolDocumentController extends Controller
         abort_if($document->canDownload(), 403);
 
         ToolUsage::document($request, $document->kind, 'edit');
-        $data = $document->payload + CommercialIdentity::defaults($request->user());
+        $data = BusinessDocument::editable($document->payload) + CommercialIdentity::defaults($request->user());
         $data['date'] = today()->toDateString();
         $free = (bool) $request->user();
 
@@ -183,7 +227,7 @@ class ToolDocumentController extends Controller
             return redirect()->to(ToolDocument::resume($request, $document->id));
         }
 
-        ToolUsage::beginAuth($request, 'create-'.$document->kind, $action);
+        ToolUsage::beginAuth($request, $document->toolKey(), $action);
         $request->session()->forget(ToolDocument::SIGNUP);
         $request->session()->put(ToolDocument::RESUME, $document->id);
 
@@ -195,7 +239,7 @@ class ToolDocumentController extends Controller
         $data = $request->validate(['document' => 'nullable|uuid']);
         $document = isset($data['document'])
             ? ToolDocument::where('user_id', $request->user()->id)->findOrFail($data['document']) : null;
-        $started = DocumentAccess::begin($request->user(), $document ? 'create-'.$document->kind : 'landing');
+        $started = DocumentAccess::begin($request->user(), $document ? $document->toolKey() : 'landing');
 
         return redirect()->to($document?->dashboardUrl() ?? route('pro.dashboard'))
             ->with('success', $started ? 'Votre essai de 7 jours est activé. Aucun prélèvement automatique.' : 'Votre accès est déjà actif.');
@@ -207,10 +251,10 @@ class ToolDocumentController extends Controller
         if (! $document->canDownload()) {
             $data = $document->payload;
             if (($data['date'] ?? '') !== today()->toDateString()
-                || ToolDocumentInput::validator($data, $document->kind === 'invoice')->fails()) {
+                || ToolDocumentInput::validator(BusinessDocument::editable($data), $document->kind === 'invoice')->fails()) {
                 return redirect()->route('tool-documents.edit', $document)->with('warning', 'Vérifiez les dates et les mentions avant l’émission.');
             }
-            DocumentAccess::begin($request->user(), 'create-'.$document->kind);
+            DocumentAccess::begin($request->user(), $document->toolKey());
             $document = ToolDocument::prepare($document->kind, $document->browser_hash, $request->user()->id, $data);
             if ($document->wasChanged('is_free')) {
                 ToolUsage::document($request, $document->kind, 'free');
@@ -282,10 +326,15 @@ class ToolDocumentController extends Controller
         $record->created_at = $data['date'];
         $record->status = 'issued';
         if ($invoice) {
+            if ($document->toolKey() === 'deposit-invoice') {
+                $record->kind = ProInvoice::KIND_DEPOSIT;
+                $record->deposit_percentage = $data['deposit_percentage'];
+            }
             $record->invoice_number = $data['number'];
             $record->finalized_at = $data['date'];
             $record->setRelation('quote', null);
         } else {
+            $record->conditions = BusinessDocument::conditions($data);
             $record->quote_number = $data['number'];
             $record->issued_at = $data['date'];
             $record->is_free = true;

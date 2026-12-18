@@ -61,7 +61,7 @@
         <h2>Les cas particuliers</h2>
         <details open>
             <summary>Mon entreprise est établie à Mayotte ou en Guyane. Que faire ?</summary>
-            <p>La TVA ne s’applique pas dans ces deux départements. Les entreprises qui y sont établies sont en principe hors du champ de la facturation électronique. Certaines opérations peuvent toutefois nécessiter un e-reporting. Vérifiez votre situation selon le lieu du client et le type de vente dans la <a href="https://www.impots.gouv.fr/sites/default/files/media/1_metier/2_professionnel/EV/2_gestion/290_facturation_electronique/faq_drom.pdf#page=2">fiche de la DGFiP sur les départements d’outre-mer (PDF)</a>.</p>
+            <p>La TVA ne s’applique pas dans ces deux départements. Les entreprises qui y sont établies sont en principe hors du champ de la facturation électronique. Certaines opérations peuvent toutefois nécessiter un e-reporting. Retrouvez les <a href="{{ route('tools.mayotte-invoicing') }}">situations de facturation à Mayotte</a> et vérifiez le lieu du client et le type de vente dans la <a href="https://www.impots.gouv.fr/sites/default/files/media/1_metier/2_professionnel/EV/2_gestion/290_facturation_electronique/faq_drom.pdf#page=2">fiche de la DGFiP sur les départements d’outre-mer (PDF)</a>.</p>
         </details>
         <details>
             <summary>Je facture des particuliers. Dois-je changer mes factures ?</summary>
@@ -72,5 +72,6 @@
             <p>La franchise en base ne dispense pas de la réforme. Les opérations exonérées au titre des articles 261 à 261 E du Code général des impôts qui bénéficient d’une dispense de facturation sont en revanche exclues des obligations d’émission et d’e-reporting. Vérifiez séparément vos obligations de réception et vos autres activités. <a href="https://www.impots.gouv.fr/professionnel/questions/je-nemets-pas-de-facture-ou-je-facture-sans-tva-suis-je-concerne-par-la">Consulter les précisions de la DGFiP</a>.</p>
         </details>
     </section>
+    @include('tools.business-links')
 </article>
 @endsection

@@ -1,6 +1,6 @@
 @php
     $ready = $document->canDownload();
-    $title = $invoice ? 'Facture' : 'Devis';
+    $title = $document->toolKey() === 'deposit-invoice' ? 'Facture d’acompte' : ($invoice ? 'Facture' : 'Devis');
     $money = fn ($amount) => \App\Support\Money::eur($amount);
 @endphp
 <div class="commercial">
@@ -89,6 +89,9 @@
     <div class="doc-next">
         @auth<a href="{{ route('pro.dashboard') }}">Mon tableau de bord</a>@endauth
         @unless($access['readonly'] ?? false)
+        @if(!$invoice && $ready)
+            <a rel="nofollow" href="{{ route('tools.quote-to-invoice', ['devis' => $document->id]) }}">Transformer ce devis en facture →</a>
+        @endif
         <a href="{{ route('tools.'.$tool) }}">{{ $invoice ? 'Créer une autre facture' : 'Créer un autre devis' }} →</a>
         <a href="{{ route($invoice ? 'tools.create-quote' : 'tools.create-invoice') }}">{{ $invoice ? 'Créer un devis' : 'Créer une facture' }} →</a>
         @endunless

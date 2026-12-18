@@ -105,6 +105,17 @@ class DocumentTotals
         return $groups;
     }
 
+    /** One rounded deposit per VAT rate, after line discounts. */
+    public static function depositBases(array $items, float $rate, float $percentage): array
+    {
+        $bases = [];
+        foreach (self::breakdown($items, $rate) as $group) {
+            $bases[number_format($group['rate'], 2, '.', '')] = round($group['base'] * $percentage / 100, 2);
+        }
+
+        return $bases;
+    }
+
     /** Le document mêle-t-il plusieurs taux de TVA ? */
     public static function hasSeveralRates(?array $items, float $defaultRate): bool
     {
