@@ -1,10 +1,13 @@
 import { Reader, ConversionError, inspect } from './pdf-word/reader.js';
 import { encodeImage } from './image-export.js';
+import { fitToLimit } from './compression-limit.js';
 
 const $ = id => document.getElementById(id);
 const tool = document.querySelector('.file-tool').dataset.tool;
 const multiple = tool === 'image-pdf';
 const compression = $('compression-level');
+const limitSelect = $('size-limit');
+const customLimit = $('size-kb');
 const slider = $('image-quality');
 const rasterize = $('rasterize');
 const previewPage = $('preview-page');
@@ -12,15 +15,16 @@ const dialog = $('preview-dialog');
 const target = $('target-format');
 const pageNumber = $('page-number');
 const levels = {light:92, balanced:80, strong:55};
+// Decimal limits also work on services that count one Mo as 1,000,000 bytes.
 const size = n => new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 2}).format(
-    n > 1048576 ? n / 1048576 : n / 1024) + (n > 1048576 ? ' Mo' : ' Ko');
+    n >= 1000000 ? n / 1000000 : n / 1000) + (n >= 1000000 ? ' Mo' : ' Ko');
 const dimensions = img => img.width + ' × ' + img.height + ' px';
 const pdfOnly = ['pdf-compressor', 'pdf-image'].includes(tool);
 let files = [], total = 0, pages = 0, reader, busy = false, outputUrl, outputBlob, copyReader;
+let limitJob;
 
-function preset() {
+function preset(value = Number(slider?.value)) {
     if (!compression) return null;
-    const value = Number(slider.value);
     // Interpolate between the labelled presets. Keep image quality and the
     // maximum dimensions monotonic, including between preset positions.
     const interpolate = ([min, strong, balanced, light, max]) => {
@@ -30,7 +34,7 @@ function preset() {
         return light + (max - light) * (value - 92) / 3;
     };
     const edges = reader ? [960,1280,2400,4200,5400] : [960,1280,2000,3200,5400];
-    return {original:compression.dataset.level === 'original', quality:value / 100,
+    return {original:limitSelect.value === '0' && compression.dataset.level === 'original', quality:value / 100,
         edge:Math.round(interpolate(edges)), dpi:Math.round(interpolate([80,100,170,250,300]))};
 }
 
@@ -59,6 +63,7 @@ function clearResult() {
     copyReader?.close();
     copyReader = null;
     if (compression) {
+        $('size-outcome').hidden = true;
         $('file-preview').querySelector('[data-version="copy"]')?.remove();
         $('view-copy').hidden = true;
         showVersion(false);
@@ -85,12 +90,17 @@ async function run(operation, {opening = false, keepResult = false} = {}) {
     busy = true;
     if (!keepResult) clearResult();
     else $('notice').hidden = true;
-    const controls = document.querySelectorAll('.file-tool button:not(.order), .file-tool select, .file-tool input');
+    const controls = document.querySelectorAll('.file-tool button:not(.order, #cancel-size), .file-tool select, .file-tool input');
     controls.forEach(el => { el.disabled = true; });
     if (multiple) $('image-list').inert = true;
     try {
         await operation();
     } catch (error) {
+        if (limitJob?.signal.aborted) {
+            clearResult();
+            $('file-progress').textContent = 'Compression arrêtée. Votre original est intact.';
+            return;
+        }
         if (opening) reset();
         $('file-progress').textContent = '';
         $('notice').textContent = error instanceof ConversionError ? error.message :
@@ -99,6 +109,10 @@ async function run(operation, {opening = false, keepResult = false} = {}) {
         $('notice').hidden = false;
         $('notice').scrollIntoView({block:'nearest'});
     } finally {
+        if (limitJob) {
+            $('cancel-size').hidden = true;
+            limitJob = null;
+        }
         controls.forEach(el => { el.disabled = false; });
         if (multiple) $('image-list').inert = false;
         busy = false;
@@ -193,7 +207,13 @@ function listImages() {
 function updateSettings() {
     clearResult();
     if (compression) {
+        const auto = limitSelect.value !== '0';
+        $('manual-settings').hidden = auto;
+        $('size-custom').hidden = limitSelect.value !== 'custom';
+        $('size-hint').hidden = !auto;
+        $('size-hint').textContent = 'Nous essayons plusieurs réglages à partir de l’original. 1 Mo = 1 000 Ko.';
         const {original, edge, dpi} = preset();
+        if (original) rasterize.checked = false;
         $('custom-level').hidden = compression.dataset.level !== 'custom';
         $('quality-control').hidden = original;
         $('quality-value').textContent = slider.value + ' / 100';
@@ -241,6 +261,8 @@ function openFiles(selection) {
             }
         }
         if (compression) {
+            limitSelect.value = '0';
+            customLimit.value = '';
             previewPage.hidden = !reader || pages < 2;
             if (!reader) previewPage.replaceChildren();
             $('pdf-options').open = false;
@@ -264,19 +286,19 @@ function openFiles(selection) {
     }, {opening:true});
 }
 
-async function makePdf() {
+async function makePdf(settings, progress) {
     const { PDFDocument } = await import('pdf-lib');
     const pdf = await PDFDocument.create();
     const count = reader ? pages : files.length;
     for (let i = 0; i < count; i++) {
-        $('file-progress').textContent = 'Création du PDF · Page ' + (i + 1) + ' sur ' + count;
-        const {canvas, viewport} = reader ? await reader.editPage(i, true, preset().dpi)
+        progress('Création du PDF · Page ' + (i + 1) + ' sur ' + count);
+        const {canvas, viewport} = reader ? await reader.editPage(i, true, settings.dpi)
             : {canvas: await photoCanvas(files[i], 5400, true)};
         try {
             const scale = Math.min(1, 842 / Math.max(canvas.width, canvas.height));
             const width = viewport?.width ?? canvas.width * scale;
             const height = viewport?.height ?? canvas.height * scale;
-            const blob = await encodeImage(canvas, 'jpg', preset()?.quality ?? .94);
+            const blob = await encodeImage(canvas, 'jpg', settings?.quality ?? .94);
             const image = await pdf.embedJpg(await blob.arrayBuffer());
             pdf.addPage([width, height]).drawImage(image, {x:0, y:0, width, height});
         } finally {
@@ -286,37 +308,72 @@ async function makePdf() {
     return new Blob([await pdf.save()], {type:'application/pdf'});
 }
 
-async function processFile() {
-    $('file-progress').textContent = 'Préparation de la copie…';
-    const format = multiple || (reader && compression) ? 'pdf' : target.value;
-    const nativePdf = reader && compression && !rasterize.checked;
-    let blob, details = '', changed;
+async function renderCopy(format, nativePdf, settings, progress) {
     if (nativePdf) {
         const {optimizePdf} = await import('./pdf-compression.js');
         try {
-            ({blob, changed} = await optimizePdf(files[0], preset(), (i,count) => {
-                $('file-progress').textContent = 'Optimisation des images · ' + i + ' sur ' + count;
-            }));
+            return await optimizePdf(files[0], settings, (i,count) => {
+                progress('Optimisation des images · ' + i + ' sur ' + count);
+            });
         } catch (error) {
             if (error instanceof ConversionError) throw error;
             throw new ConversionError('Ce PDF ne peut pas être optimisé directement. Essayez la copie en images dans les options PDF.');
         }
-    } else if (format === 'pdf') {
-        blob = await makePdf();
-    } else {
-        const canvas = reader ? (await reader.editPage(Number(pageNumber.value), true)).canvas
-            : await photoCanvas(files[0], preset()?.edge ?? 5400, format === 'jpg');
-        try {
-            blob = await encodeImage(canvas, format, preset()?.quality);
-            details = ' · ' + dimensions(canvas);
-        } finally {
-            canvas.width = canvas.height = 0;
-        }
     }
+    if (format === 'pdf') return {blob:await makePdf(settings, progress)};
+    const canvas = reader ? (await reader.editPage(Number(pageNumber.value), true)).canvas
+        : await photoCanvas(files[0], settings?.edge ?? 5400, format === 'jpg');
+    try {
+        return {blob:await encodeImage(canvas, format, settings?.quality), details:' · ' + dimensions(canvas)};
+    } finally {
+        canvas.width = canvas.height = 0;
+    }
+}
+
+function showLimit(status, text) {
+    const outcome = $('size-outcome');
+    outcome.textContent = text;
+    outcome.dataset.status = status;
+    outcome.hidden = false;
+    outcome.dispatchEvent(new Event('size-' + status));
+}
+
+async function processFile() {
+    const format = multiple || (reader && compression) ? 'pdf' : target.value;
+    const nativePdf = reader && compression && !rasterize.checked;
+    const limit = compression ? Number(limitSelect.value === 'custom' ? customLimit.value : limitSelect.value) * 1000 : 0;
+    if (limit && total <= limit) {
+        showLimit('already', 'Votre original respecte déjà la limite de ' + size(limit) + '. Vous pouvez l’envoyer tel quel.');
+        $('size-outcome').scrollIntoView({block:'nearest'});
+        return;
+    }
+
+    let attempt = 0;
+    const render = async quality => {
+        const settings = quality === null ? {original:true} : preset(quality);
+        const prefix = limit ? 'Essai ' + (++attempt) + ' · ' : '';
+        const progress = text => {
+            limitJob?.signal.throwIfAborted();
+            $('file-progress').textContent = prefix + text;
+        };
+        progress('Préparation de la copie…');
+        const copy = await renderCopy(format, nativePdf, settings, progress);
+        limitJob?.signal.throwIfAborted();
+        return {...copy, settings};
+    };
+    if (limit) {
+        limitJob = new AbortController();
+        $('cancel-size').hidden = false;
+    }
+    const {blob, details = '', changed, settings} = limit
+        ? await fitToLimit(limit, render, nativePdf) : await render();
     const gain = (1 - blob.size / total) * 100;
     const noGain = compression && blob.size >= total;
     if (compression && !noGain) {
-        try { await previewResult(blob); }
+        try {
+            await previewResult(blob);
+            limitJob?.signal.throwIfAborted();
+        }
         catch (error) {
             clearResult();
             throw error;
@@ -327,7 +384,18 @@ async function processFile() {
     $('file-progress').textContent = noGain
         ? 'La copie ne serait pas plus légère. Essayez un autre réglage ou gardez le fichier original.'
         : compression ? 'Comparez l’original et la copie avant de télécharger.' : 'Votre fichier ' + format.toUpperCase() + ' est prêt.';
-    if (nativePdf && !changed && !preset().original) {
+    if (limit) {
+        const achieved = blob.size <= limit;
+        const quality = settings.original ? 'Images d’origine conservées.' : 'Qualité retenue · ' + Math.round(settings.quality * 100) + ' / 100.';
+        showLimit(achieved ? 'met' : 'miss', achieved
+            ? 'Limite de ' + size(limit) + ' respectée. ' + quality
+            : 'Limite de ' + size(limit) + ' dépassée. ' + (noGain ? 'L’original reste le plus léger.'
+                : 'Il reste ' + (blob.size - limit).toLocaleString('fr-FR') + ' octets à retirer. La copie reste disponible.'));
+        if (!achieved && nativePdf) {
+            $('pdf-options').open = true;
+            $('file-progress').textContent += ' Pour un scan, vous pouvez essayer la copie en images dans les options PDF.';
+        }
+    } else if (nativePdf && !changed && !settings.original) {
         $('file-progress').textContent += ' Aucune image à alléger. Pour un scan, vous pouvez essayer la copie en images.';
         $('pdf-options').open = true;
     }
@@ -364,8 +432,14 @@ $('file-reset').onclick = () => {
     reset();
     $('browse').focus();
 };
-$('process-file').onclick = () => run(processFile);
+$('process-file').onclick = () => {
+    if (limitSelect?.value === 'custom' && !customLimit.reportValidity()) return;
+    run(processFile);
+};
 if (compression) {
+    limitSelect.onchange = updateSettings;
+    customLimit.oninput = clearResult;
+    $('cancel-size').onclick = () => limitJob?.abort();
     for (const button of compression.querySelectorAll('button')) {
         button.onclick = () => chooseLevel(button.dataset.level);
     }

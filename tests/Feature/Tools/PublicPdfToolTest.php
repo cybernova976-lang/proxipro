@@ -45,6 +45,27 @@ class PublicPdfToolTest extends TestCase
         }
     }
 
+    public function test_priority_tools_are_linked_directly_and_describe_their_actual_content(): void
+    {
+        $this->withoutVite();
+        $home = $this->get(route('tools.index'))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('~<nav class="tool-shortcuts".*?</nav>~s', $home, $shortcuts));
+        foreach (['pdf-editor', 'photo-editor', 'convert', 'compress'] as $key) {
+            $url = route('tools.'.$key);
+            $this->assertStringContainsString('href="'.$url.'"', $shortcuts[0]);
+            $this->assertNotEmpty(ToolCatalog::PAGES[$key]['updated']);
+        }
+        foreach (['compress', 'pdf-compressor', 'image-compressor'] as $key) {
+            $this->get(route('tools.'.$key))->assertOk()->assertSee('id="size-limit"', false)
+                ->assertSee('id="size-kb"', false)->assertSee('500 Ko')->assertSee('2 Mo')
+                ->assertSee('id="cancel-size"', false)->assertSee('id="size-outcome"', false);
+        }
+        foreach (['compress', 'pdf-compressor', 'convert', 'photo-editor'] as $key) {
+            $body = $this->get(route('tools.'.$key))->assertOk()->getContent();
+            $this->assertStringContainsString('href="'.route('tools.pdf-editor').'"', explode('<main ', $body, 2)[1]);
+        }
+    }
+
     public function test_form_filler_is_public_local_and_separate_from_the_scan_editor(): void
     {
         $this->withoutVite();

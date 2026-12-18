@@ -30,6 +30,7 @@
             @case('pdf-image')
                 <path d="M10 26H5V3h13l6 6v2m-7-8v7h7"/><rect x="12" y="14" width="18" height="15" rx="2"/><path d="m12 26 6-6 4 4 3-3 5 5"/><circle cx="24" cy="18.5" r="1"/>
                 @break
+            @case('convert')
             @case('image-converter')
                 <path d="M4 12A12.6 12.6 0 0 1 26 8m1-5v6h-6m7 11A12.6 12.6 0 0 1 6 24m-1 5v-6h6"/><rect x="10" y="11" width="12" height="10" rx="2"/><path d="m10 19 5-4 6 5"/>
                 @break

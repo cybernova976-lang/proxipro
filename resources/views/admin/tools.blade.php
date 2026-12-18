@@ -12,7 +12,8 @@
     $maxViews = max(1, max(array_column($days, 'view')));
     $catalog = \App\Support\ToolCatalog::PAGES;
     $isCommercial = in_array($scope, ['all', 'landing'], true) || isset($catalog[$scope]['kind']);
-    $isLocal = $scope === 'all' || in_array($catalog[$scope]['group'] ?? '', ['edit', 'convert', 'compress'], true);
+    $isCompression = in_array($scope, ['all', 'compress'], true) || ($catalog[$scope]['group'] ?? '') === 'compress';
+    $isLocal = $isCompression || in_array($catalog[$scope]['group'] ?? '', ['edit', 'convert'], true);
     $groups = [
         'Découverte' => ['view', 'search', 'model', 'open', 'electronic', 'calculate'],
         'Accès au compte' => ['register_start', 'register', 'login_start', 'login', 'resume'],
@@ -22,6 +23,7 @@
         $groups['Paiement et suivi'] = ['trial','plans','checkout','cancel','checkout_error','paid','download','tracked'];
     }
     if ($isLocal) $groups['Édition et conversion'] = ['file','process','ready','file_error','export'];
+    if ($isCompression) $groups['Compression avec une taille maximale'] = ['size_met','size_miss','size_already'];
 @endphp
 <div class="ot-report">
     <header class="ot-heading">

@@ -9,13 +9,11 @@
         <div class="intro">
             @if($photo)
                 <h1>Modifier une <span>photo</span></h1>
-                <p>Modifiez le texte d’une photo, ajoutez une légende, dessinez ou insérez un logo. Enregistrez le résultat en JPG, PNG ou PDF.</p>
+                <p>Corrigez un mot sur une photo, ajoutez une légende ou insérez un logo. Téléchargez gratuitement votre copie en JPG, PNG ou PDF.</p>
                 <p>Votre fichier est un PDF ? <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a></p>
             @else
                 <h1>Modifier un <span>PDF scanné</span></h1>
-                <p>Corrigez du texte imprimé ou manuscrit, remplacez un logo ou ajoutez votre signature directement sur la page d’origine.</p>
-                <p>Vous avez des cases à cocher ou des lignes à compléter ? <a href="{{ route('tools.pdf-form') }}">Remplir un formulaire PDF →</a></p>
-                <p>Votre fichier est en JPG ou PNG ? <a href="{{ route('tools.photo-editor') }}">Modifier une photo →</a></p>
+                <p>Corrigez le texte d’un scan directement sur la page, remplacez une image ou ajoutez votre signature. Téléchargez gratuitement la copie sans inscription.</p>
             @endif
         </div>
         <section class="card converter" aria-label="{{ $meta['name'] }}">
@@ -36,6 +34,12 @@
                 <small>{{ $photo ? 'JPG ou PNG · 20 Mo maximum · Jusqu’à 40 mégapixels' : 'PDF · 20 Mo maximum · Jusqu’à 20 pages par PDF' }}</small>
             </div>
             <div class="sample"><button type="button" id="sample" @unless($photo) data-url="{{ asset('exemples/exemple-scan.pdf') }}" @endunless disabled>Essayer avec un exemple</button></div>
+            @unless($photo)
+                <nav class="editor-alternatives" aria-label="Autres outils de saisie">
+                    <a href="{{ route('tools.pdf-form') }}">Remplir un formulaire</a>
+                    <a href="{{ route('tools.photo-editor') }}">Modifier une photo</a>
+                </nav>
+            @endunless
             <p class="privacy">
                 <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="8" width="14" height="10" rx="2"/><path d="M5 8V6a4 4 0 1 1 8 0v2M9 12v3"/></svg>
                 Votre document reste sur votre appareil. Aucun envoi au serveur.
@@ -57,9 +61,21 @@
                 <summary>Comment ajouter un logo ou dessiner sur une image ?</summary>
                 <p>Choisissez « Image », tracez le cadre à remplacer et importez un logo ou choisissez « Dessiner ». Vérifiez le résultat sur les arrière-plans complexes avant d’appliquer la correction.</p>
             </details>
+            <details>
+                <summary>Comment envoyer une photo retouchée de moins de 1 Mo ?</summary>
+                <p>Téléchargez la photo, puis ouvrez <a href="{{ route('tools.compress') }}">Compresser un fichier</a>. Choisissez la limite de 1 Mo et vérifiez le poids obtenu. Si vous devez réunir plusieurs clichés, vous pouvez aussi <a href="{{ route('tools.image-pdf') }}">regrouper vos photos en PDF</a>.</p>
+            </details>
             @else
             <h2>Comment modifier un fichier PDF scanné ?</h2>
-            <p>Ouvrez votre PDF, touchez une zone et vérifiez l’aperçu. Passez directement à la zone suivante ou choisissez « Appliquer ». Une correction valide est conservée à chaque changement de zone. Vous pouvez revenir en arrière avec la flèche d’annulation.</p>
+            <p>Ouvrez un PDF ou essayez l’exemple. Cliquez sur la ligne à corriger et relisez le texte reconnu. Modifiez-le directement sur la page, puis cliquez sur « Appliquer » ou passez à la ligne suivante. Vérifiez le résultat avant de télécharger la copie.</p>
+            <details open>
+                <summary>Mon PDF est une image et le texte ne se sélectionne pas</summary>
+                <p>La reconnaissance de caractères (OCR) lit le texte de la zone choisie. Si plusieurs lignes sont sélectionnées, utilisez « Encadrer » et tracez un cadre autour d’une seule ligne. Pour reprendre des paragraphes entiers dans un document modifiable, choisissez <a href="{{ route('tools.pdf-converter') }}">PDF en Word</a>.</p>
+            </details>
+            <details>
+                <summary>Comment compléter un formulaire sans modifier le texte imprimé ?</summary>
+                <p>Pour écrire sur les pointillés, cocher des cases ou ajouter une photo d’identité, utilisez <a href="{{ route('tools.pdf-form') }}">Remplir un formulaire PDF</a>. Si vous avez photographié la feuille en JPG ou en PNG, vous pouvez aussi <a href="{{ route('tools.photo-editor') }}">modifier la photo directement</a>.</p>
+            </details>
             <details>
                 <summary>Comment retrouver l’aspect du scan ?</summary>
                 <p>Le réglage « Auto » mesure les contours des lettres et le grain du papier près du texte. Ajustez le curseur « Aspect scanné » pour obtenir un texte plus net ou plus doux. Seule la correction est traitée.</p>
@@ -94,7 +110,10 @@
             </details>
             @endif
         </section>
-        <div class="related"><span>Besoin d’extraire le texte ?</span> <a href="{{ route('tools.pdf-converter') }}">Convertir en Word →</a></div>
+        <div class="related">
+            <a href="{{ route('tools.pdf-converter') }}">Extraire le texte dans Word →</a>
+            <a href="{{ route('tools.compress') }}">Compresser la copie avant l’envoi →</a>
+        </div>
     </div>
     <section id="editor" aria-label="{{ $meta['name'] }}" hidden>
         <div class="edit-bar">

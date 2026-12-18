@@ -59,11 +59,16 @@
     const empty = document.getElementById('tool-empty');
     const normalize = value => value.toLowerCase().normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').replace(/jpeg/g, 'jpg')
-        .replace(/\b(photo|image)s?\b/g, 'image').replace(/\bcompres\w+|\balleger|\breduire/g, 'compresser');
+        .replace(/\b(photo|image)s?\b/g, 'image')
+        .replace(/\b(compres\w*|alleger|reduire|diminuer)\b/g, 'compresser')
+        .replace(/\b(editer|retoucher|corriger)\b/g, 'modifier')
+        .replace(/\bconvert(ir|isseur|issez|is)\b/g, 'convertir');
     const entries = Array.from(document.querySelectorAll('[data-search]'), card =>
         [card, normalize(card.textContent + ' ' + card.dataset.search)]);
     const filter = () => {
-        const words = normalize(input.value).split(/[^a-z0-9]+/).filter(w => w && !['comment','un','une','en','le','la','de','du','des','fichier','fichiers'].includes(w));
+        const words = normalize(input.value).replace(/\b\d+(?:[.,]\d+)?\s*(mo|ko|mb|kb)\b/g, 'taille maximale')
+            .split(/[^a-z0-9]+/).filter(w => w && !['comment','un','une','en','le','la','de','du','des','fichier','fichiers',
+                'gratuit','gratuite','gratuitement','ligne','a','sous','moins','mon','ma','sans','inscription'].includes(w));
         let found = 0;
         for (const [card, keywords] of entries) {
             card.hidden = !words.every(word => keywords.includes(word));

@@ -80,13 +80,13 @@ export async function optimizePdf(file, settings, progress) {
     // Replacing a stream at its existing reference keeps the text layer, links,
     // fields, graphics and positions, even when several pages share an image.
     let changed = 0;
+    const images = [];
+    for (const [ref, stream] of objects) {
+        if (!(stream instanceof PDFRawStream) || stream.contents.length <= 4096) continue;
+        const spec = imageSpec(stream.dict);
+        if (spec) images.push({ref,stream,spec});
+    }
     if (!settings.original) {
-        const images = [];
-        for (const [ref, stream] of objects) {
-            if (!(stream instanceof PDFRawStream) || stream.contents.length <= 4096) continue;
-            const spec = imageSpec(stream.dict);
-            if (spec) images.push({ref,stream,spec});
-        }
         for (const [i, {ref,stream,spec}] of images.entries()) {
             progress(i + 1, images.length);
             const replacement = await shrinkImage(stream, spec, settings).catch(() => null);
@@ -97,5 +97,5 @@ export async function optimizePdf(file, settings, progress) {
         }
     }
     const bytes = await doc.save({useObjectStreams:true, updateFieldAppearances:false, addDefaultPage:false});
-    return {blob:new Blob([bytes], {type:'application/pdf'}), changed};
+    return {blob:new Blob([bytes], {type:'application/pdf'}), changed, eligibleImages:images.length};
 }

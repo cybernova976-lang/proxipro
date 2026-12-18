@@ -5,10 +5,10 @@
         <div>
             @if($converting)
                 <h1>Convertir <span>un fichier</span></h1>
-                <p>Choisissez un format de sortie pour votre document Word, votre PDF ou votre image. Vous pouvez aussi réunir plusieurs photos en un seul document.</p>
+                <p>Choisissez ce que vous voulez obtenir. Pour réunir plusieurs photos dans un document, sélectionnez « Image en PDF ».</p>
             @else
                 <h1>Devis, factures et <span>outils PDF</span></h1>
-                <p>Créez un devis ou une facture, remplissez un formulaire, convertissez un fichier Word ou modifiez vos PDF et photos.</p>
+                <p>Créez un devis ou une facture, remplissez un formulaire et préparez vos fichiers pour l’envoi.</p>
             @endif
             @if($converting)
                 <div class="benefits">Gratuit · Sans inscription · Sur votre appareil</div>
@@ -16,6 +16,16 @@
         </div>
         @include('tools.illustration')
     </div>
+    @unless($converting)
+        <nav class="tool-shortcuts" aria-label="Accès rapide aux outils de fichiers">
+            @foreach(['pdf-editor' => 'red', 'photo-editor' => 'teal', 'convert' => 'blue', 'compress' => 'purple'] as $key => $color)
+                <a href="{{ route('tools.'.$key) }}">
+                    @include('tools.icon', ['icon' => $key, 'color' => $color])
+                    {{ $key === 'pdf-editor' ? 'Modifier un PDF' : \App\Support\ToolCatalog::PAGES[$key]['name'] }}
+                </a>
+            @endforeach
+        </nav>
+    @endunless
     <section aria-labelledby="catalog-title">
         <div class="catalog-head">
             <h2 id="catalog-title">{{ $converting ? 'Conversions disponibles' : 'Documents et PDF' }}</h2>
@@ -79,11 +89,11 @@
             </details>
             <details>
                 <summary>Je dois joindre plusieurs justificatifs en un seul fichier</summary>
-                <p>Choisissez <a href="{{ route('tools.image-pdf') }}">Image en PDF</a>, sélectionnez les photos et classez-les dans l’ordre souhaité. Chaque image occupe une page. Si le résultat dépasse la limite de votre messagerie, vous pouvez ensuite <a href="{{ route('tools.pdf-compressor') }}">compresser le PDF</a>.</p>
+                <p>Choisissez <a href="{{ route('tools.image-pdf') }}">Image en PDF</a>, sélectionnez les photos et classez-les dans l’ordre souhaité. Chaque image occupe une page. Si le site de dépôt limite les pièces jointes à 2 Mo, ouvrez <a href="{{ route('tools.compress') }}">Compresser un fichier</a> et choisissez cette taille maximale.</p>
             </details>
             <details>
                 <summary>Je veux une image pour une présentation ou un site web</summary>
-                <p>Utilisez le JPG pour une photo, le PNG pour du texte fin ou un logo transparent et le WebP pour le web. Vous pouvez <a href="{{ route('tools.word-image') }}">convertir un document Word en image</a>, <a href="{{ route('tools.pdf-image') }}">extraire une page de PDF</a> ou <a href="{{ route('tools.image-converter') }}">changer le format d’une image</a>.</p>
+                <p>Utilisez le JPG pour une photo, le PNG pour du texte fin ou un logo transparent et le WebP pour le web. Vous pouvez <a href="{{ route('tools.word-image') }}">convertir un document Word en image</a>, <a href="{{ route('tools.pdf-image') }}">extraire une page de PDF</a> ou <a href="{{ route('tools.image-converter') }}">changer le format d’une image</a>. Pour ajouter une légende, choisissez <a href="{{ route('tools.photo-editor') }}">Modifier une photo</a>.</p>
             </details>
         </section>
     @else

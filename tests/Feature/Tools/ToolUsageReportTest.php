@@ -24,6 +24,24 @@ class ToolUsageReportTest extends TestCase
         $this->postJson(route('tool-usage.store'), compact('page', 'event') + ['mode' => 'browser'])->assertNoContent();
     }
 
+    public function test_compression_reports_the_outcome_without_receiving_file_details(): void
+    {
+        $this->withoutVite();
+        $this->event('compress', 'size_met');
+        $this->event('compress', 'size_miss');
+        $this->event('compress', 'size_already');
+        $this->event('pdf-compressor', 'size_met');
+        $this->postJson(route('tool-usage.store'), [
+            'page' => 'compress', 'mode' => 'browser', 'event' => 'size_met', 'bytes' => 999,
+        ])->assertStatus(422);
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $this->get(route('admin.tools', ['outil' => 'compress']))->assertOk()
+            ->assertSee('Compression avec une taille maximale')->assertSee('Clics de téléchargement local')
+            ->assertViewHas('summary', fn ($s) => $s['size_met'] === 1 && $s['size_miss'] === 1 && $s['size_already'] === 1);
+        $this->get(route('admin.tools', ['outil' => 'photo-editor']))->assertOk()
+            ->assertDontSee('Compression avec une taille maximale');
+    }
+
     public function test_period_deduplication_filters_and_csv_have_no_form_data(): void
     {
         $this->withoutVite();

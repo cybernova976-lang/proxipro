@@ -55,9 +55,11 @@ async function check(browser, width) {
     const errors = [];
     const touch = width < 600;
     const page = await browser.newPage({viewport:{width,height:860},hasTouch:touch,isMobile:touch,serviceWorkers:'block',locale:'fr-FR'});
+    await page.addInitScript(() => localStorage.setItem('prokejem_usage_disabled','1'));
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => {
         const request = route.request();
+        if (request.resourceType() === 'script' && new URL(request.url()).hostname === 'static.cloudflareinsights.com') return route.abort();
         if (request.method() !== 'GET' || new URL(request.url()).origin !== origin) {
             errors.push(request.method() + ' hors périmètre');
             return route.abort();
@@ -82,7 +84,9 @@ async function check(browser, width) {
     };
     try {
         await go('');
-        assert.equal(await page.locator('.tool-card:visible').count(),11);
+        assert.equal(await page.locator('.tool-card:visible').count(),13);
+        assert.equal(await page.locator('.tool-shortcuts a:visible').count(),4);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),0);
         await page.fill('#tool-filter','créer une facture');
         assert.equal(await page.locator('.tool-card:visible').count(),1);
         assert.ok(await page.isVisible('.tool-card[href$="/creer-facture"]'));
@@ -95,9 +99,15 @@ async function check(browser, width) {
         assert.ok(await page.isVisible('.tool-card[href$="/word-en-image"]'));
         await page.fill('#tool-filter','compresser un fichier');
         assert.equal(await page.locator('.tool-card:visible').count(),2);
+        await page.fill('#tool-filter','compresser un fichier gratuitement');
+        assert.equal(await page.locator('.tool-card:visible').count(),2);
+        await page.fill('#tool-filter','réduire mon PDF à 2 Mo');
+        assert.ok(await page.isVisible('.tool-card[href$="/compresser-pdf"]'));
+        await page.fill('#tool-filter','modifier un PDF scanné en ligne gratuitement');
+        assert.ok(await page.isVisible('.tool-card[href$="/modifier-pdf"]'));
         await page.fill('#tool-filter','zzz');
         await page.click('#tool-empty button');
-        assert.equal(await page.locator('.tool-card:visible').count(),11);
+        assert.equal(await page.locator('.tool-card:visible').count(),13);
         const menu = touch ? '.mobile-menu' : '.tools-nav .tool-menu:last-child';
         await page.click(menu+' summary');
         assert.ok(await page.isVisible(menu+' a[href$="/compresser-fichier"]'));
@@ -171,6 +181,17 @@ async function check(browser, width) {
         assert.equal(compressedDoc.getPageCount(),2);
         assert.deepEqual(compressedDoc.getPage(1).getSize(),mergedDoc.getPage(1).getSize());
         assert.ok(compressed.length < merged.length);
+        await page.selectOption('#size-limit','custom');
+        const kb = Math.ceil(compressed.length / 1000) + 1;
+        await page.fill('#size-kb',String(kb));
+        const targetPdf = await convert('pdf');
+        assert.ok(targetPdf.length <= kb * 1000);
+        assert.equal(await page.getAttribute('#size-outcome','data-status'),'met');
+        assert.equal(await page.isChecked('#rasterize'),false);
+        assertInteractive(await PDFDocument.load(targetPdf));
+        await page.selectOption('#size-limit','0');
+        assert.equal(await page.inputValue('#image-quality'),'55');
+        await convert('pdf');
         await page.selectOption('#preview-page','1');
         await page.click('#expand-preview');
         await page.click('#view-original');
@@ -207,6 +228,8 @@ async function check(browser, width) {
         // A marker is sufficient to check that no rewritten signed copy is offered.
         scan.context.register(scan.context.obj({Type:'Sig',ByteRange:[0,12,32,55]}));
         await choose({...pdf, buffer:Buffer.from(await scan.save())});
+        await page.selectOption('#size-limit','custom');
+        await page.fill('#size-kb','1');
         await page.click('#process-file');
         await page.locator('#notice').waitFor();
         assert.match(await page.textContent('#notice'),/Signature numérique détectée/);
@@ -215,11 +238,38 @@ async function check(browser, width) {
         await choose(portrait);
         assert.ok(!await page.isVisible('#pdf-options'));
         await convert('jpg');
+        await page.selectOption('#size-limit','5000');
+        await page.click('#process-file');
+        await page.locator('#size-outcome[data-status=already]').waitFor();
+        assert.ok(!await page.isVisible('#file-save'));
+        await page.selectOption('#size-limit','custom');
+        await page.fill('#size-kb','0');
+        await page.click('#process-file');
+        assert.ok(await page.locator('#size-kb:invalid').count());
+        await page.fill('#size-kb','1');
+        const missed = await convert('jpg');
+        assert.ok(missed.length > 1000);
+        assert.equal(await page.getAttribute('#size-outcome','data-status'),'miss');
+        await page.fill('#size-kb','100');
+        assert.ok(!await page.isVisible('#file-save'));
+        const within = await convert('jpg');
+        assert.ok(within.length <= 100000);
+        assert.equal(await page.getAttribute('#size-outcome','data-status'),'met');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),0);
+        await page.evaluate(() => {
+            document.querySelector('#process-file').click();
+            document.querySelector('#cancel-size').click();
+        });
+        await page.locator('#process-file:enabled').waitFor();
+        assert.match(await page.textContent('#file-progress'),/arrêtée/);
+        assert.equal(await page.getAttribute('#file-save','href'),null);
+        console.log(width,'px · Objectifs en octets',{pdf:[kb * 1000,targetPdf.length],image:[100000,within.length],tooSmall:[1000,missed.length]});
         await page.click('#file-reset');
         const small = await PDFDocument.create();
         small.addPage([600,800]).drawText('Document texte');
         await choose({...pdf, buffer:Buffer.from(await small.save())});
         assert.ok(await page.isVisible('#pdf-options'));
+        assert.equal(await page.inputValue('#size-limit'),'0');
         assert.equal(await page.getAttribute('#compression-level','data-level'),'balanced');
         assert.equal(await page.inputValue('#image-quality'),'80');
         assert.ok(!await page.isVisible('#view-copy'));
@@ -236,7 +286,7 @@ async function check(browser, width) {
 (async () => {
     const browser = await chromium.launch({channel:'chrome',headless:true});
     try {
-        for (const width of [1440,375]) await check(browser,width);
+        for (const width of [1440,375,320]) await check(browser,width);
     } finally { await browser.close(); }
 })().catch(error => {
     console.error(error);

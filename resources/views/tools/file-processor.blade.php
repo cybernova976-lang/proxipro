@@ -18,7 +18,7 @@
         };
     @endphp
     <div class="intro">
-        <h1>{{ $meta['name'] }}</h1>
+        <h1>@if($mixed)Compresser un fichier <span>gratuitement</span>@else{{ $meta['name'] }}@endif</h1>
         <p>{{ $meta['description'] }}</p>
     </div>
     <section class="card converter file-tool" data-tool="{{ $tool }}" aria-label="{{ $meta['name'] }}">
@@ -65,25 +65,43 @@
                         <select id="page-number"></select>
                     @endif
                     @if($compress)
-                        <div class="compression-heading">
-                            <strong id="level-label">Niveau de compression</strong>
-                            <small id="custom-level" hidden>Sur mesure</small>
+                        <label for="size-limit">Taille maximale</label>
+                        <select id="size-limit" aria-describedby="size-hint">
+                            <option value="0">Sans limite · réglage manuel</option>
+                            <option value="200">200 Ko</option>
+                            <option value="500">500 Ko</option>
+                            <option value="1000">1 Mo</option>
+                            <option value="2000">2 Mo</option>
+                            <option value="5000">5 Mo</option>
+                            <option value="10000">10 Mo</option>
+                            <option value="custom">Autre taille…</option>
+                        </select>
+                        <div id="size-custom" hidden>
+                            <label for="size-kb">Limite en Ko</label>
+                            <input id="size-kb" type="number" inputmode="numeric" min="1" max="20000" step="1" required placeholder="Ex. 750" aria-describedby="size-hint">
                         </div>
-                        <div id="compression-level" role="group" aria-labelledby="level-label">
-                            <button type="button" data-level="original" aria-pressed="false" hidden>Qualité d’origine<small>Gain limité</small></button>
-                            <button type="button" data-level="light" aria-pressed="false">Légère<small>Détails fins</small></button>
-                            <button type="button" data-level="balanced" aria-pressed="true">Équilibrée<small>Usage courant</small></button>
-                            <button type="button" data-level="strong" aria-pressed="false">Forte<small>Poids réduit</small></button>
-                        </div>
-                        <div id="quality-control">
+                        <small id="size-hint" hidden></small>
+                        <div id="manual-settings">
                             <div class="compression-heading">
-                                <label for="image-quality">Qualité des images</label>
-                                <output id="quality-value" for="image-quality"></output>
+                                <strong id="level-label">Niveau de compression</strong>
+                                <small id="custom-level" hidden>Sur mesure</small>
                             </div>
-                            <input id="image-quality" type="range" min="40" max="95" step="1" value="80" aria-describedby="level-details">
-                            <div class="quality-ends" aria-hidden="true"><span>Plus léger</span><span>Plus net</span></div>
+                            <div id="compression-level" role="group" aria-labelledby="level-label">
+                                <button type="button" data-level="original" aria-pressed="false" hidden>Qualité d’origine<small>Gain limité</small></button>
+                                <button type="button" data-level="light" aria-pressed="false">Légère<small>Détails fins</small></button>
+                                <button type="button" data-level="balanced" aria-pressed="true">Équilibrée<small>Usage courant</small></button>
+                                <button type="button" data-level="strong" aria-pressed="false">Forte<small>Poids réduit</small></button>
+                            </div>
+                            <div id="quality-control">
+                                <div class="compression-heading">
+                                    <label for="image-quality">Qualité des images</label>
+                                    <output id="quality-value" for="image-quality"></output>
+                                </div>
+                                <input id="image-quality" type="range" min="40" max="95" step="1" value="80" aria-describedby="level-details">
+                                <div class="quality-ends" aria-hidden="true"><span>Plus léger</span><span>Plus net</span></div>
+                            </div>
+                            <small id="level-details"></small>
                         </div>
-                        <small id="level-details"></small>
                         <details id="pdf-options" hidden>
                             <summary><span id="pdf-summary">Texte et liens conservés</span></summary>
                             <label id="image-mode"><input type="checkbox" id="rasterize"> Créer une copie en images</label>
@@ -105,8 +123,14 @@
                         </div>
                     @endif
                     <button type="button" class="primary" id="process-file">{{ $button }}</button>
+                    @if($compress)
+                        <button type="button" class="text-button" id="cancel-size" hidden>Arrêter la compression</button>
+                    @endif
                 </div>
             </div>
+            @if($compress)
+                <p id="size-outcome" role="status" hidden></p>
+            @endif
             <div id="file-result" hidden>
                 <p id="file-comparison"></p>
                 <a class="primary" id="file-save" download>Télécharger</a>
@@ -121,15 +145,24 @@
     <section class="faq">
         @switch($tool)
             @case('compress')
-                <h2>Comment réduire la taille d’un fichier ?</h2>
-                <p>Choisissez un document ou une photo. Prokejem détecte son format et propose les réglages adaptés. Commencez par la compression équilibrée, comparez les tailles et vérifiez la lisibilité de la copie avant de la partager.</p>
+                <h2>Comment compresser un fichier pour l’envoyer en ligne ?</h2>
+                <p>Ouvrez votre document ou votre photo. Si le site de dépôt indique une limite, choisissez-la dans « Taille maximale ». Sinon, gardez le réglage manuel pour choisir la qualité. Cliquez sur « Compresser », vérifiez la lisibilité de la copie et téléchargez-la.</p>
+                <details open><summary>Comment passer sous la limite de 2 Mo ou de 500 Ko ?</summary>
+                    <p>Sélectionnez 2 Mo ou 500 Ko. Pour une limite différente, choisissez « Autre taille » et indiquez le nombre de Ko. Prokejem essaie plusieurs réglages à partir de l’original. Si le résultat dépasse encore la limite, le poids réel reste affiché.</p>
+                </details>
+                <details><summary>Puis-je compresser un fichier gratuitement sans créer de compte ?</summary>
+                    <p>Oui. Vous pouvez faire plusieurs essais et télécharger la copie sans inscription. La compression se fait dans votre navigateur, y compris sur téléphone.</p>
+                </details>
+                <details><summary>Comment corriger une erreur sur un scan avant de l’alléger ?</summary>
+                    <p>Travaillez à partir de l’original pour que les caractères soient faciles à lire. Vous pouvez <a href="{{ route('tools.pdf-editor') }}">modifier un PDF scanné</a> ou <a href="{{ route('tools.photo-editor') }}">corriger le texte d’une photo</a>. Téléchargez la copie corrigée, puis ouvrez-la ici.</p>
+                </details>
                 <details open><summary>Quels fichiers peut-on alléger ?</summary>
                     <p>Vous pouvez <a href="{{ route('tools.pdf-compressor') }}">compresser un PDF</a> tout en gardant le texte et les liens ou <a href="{{ route('tools.image-compressor') }}">compresser une image</a> en JPG ou WebP. Ajustez la qualité avec le curseur. Après la compression, choisissez « Agrandir » pour comparer l’original et la copie.</p>
                 </details>
                 @break
             @case('pdf-compressor')
                 <h2>Comment compresser un PDF scanné ?</h2>
-                <p>Pour un manuel ou un document en petits caractères, choisissez « Légère ». Pour un envoi par e-mail, essayez « Équilibrée ». Ajustez le curseur si nécessaire, puis comparez l’original et la copie en grand sur la page de votre choix.</p>
+                <p>Si vous devez <a href="{{ route('tools.pdf-editor') }}">modifier le texte du PDF scanné</a>, faites-le avant de le compresser. Pour un dépôt en ligne, choisissez une taille maximale. Pour préserver les petits caractères, essayez « Légère » en mode manuel, puis comparez les deux versions en grand.</p>
                 <details><summary>Comment garder la qualité d’origine ?</summary>
                     <p>Avec « Qualité d’origine », seule la structure du PDF est optimisée. Les images gardent leurs pixels et le texte reste sélectionnable s’il l’était déjà. Le gain peut être faible, surtout sur un scan déjà compressé.</p>
                 </details>
@@ -139,7 +172,7 @@
                 @break
             @case('image-compressor')
                 <h2>Comment alléger une photo avant de l’envoyer ?</h2>
-                <p>Choisissez un niveau de compression et ajustez la qualité avec le curseur. La taille maximale s’adapte à votre choix. Les petites images gardent leurs proportions sans être agrandies. Comparez les deux versions avant de télécharger la copie.</p>
+                <p>Indiquez le poids maximal autorisé ou ajustez la qualité avec le curseur. Les petites images gardent leurs proportions sans être agrandies. Comparez les deux versions avant de télécharger la copie.</p>
                 <details open><summary>JPG ou WebP pour une image transparente ?</summary>
                     <p>Le JPG remplace les zones transparentes par du blanc. Choisissez WebP pour garder la transparence ou <a href="{{ route('tools.image-converter') }}">convertissez l’image en PNG</a> pour conserver les contours sans compression avec perte.</p>
                 </details>
