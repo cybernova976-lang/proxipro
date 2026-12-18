@@ -56,8 +56,14 @@
             <details><summary>Comment remplir plusieurs pages ou un formulaire Cerfa ?</summary>
                 <p>Utilisez les flèches pour changer de page. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Vérifiez le document et les consignes de l’organisme avant l’envoi. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
             </details>
+            <details><summary>Comment corriger une réponse et copier du texte ?</summary>
+                <p>Touchez une réponse pour la modifier ou choisir sa couleur. Pour reprendre du texte imprimé, choisissez « Sélectionner », surlignez le passage puis utilisez « Copier » ou « Insérer ». Sur une photo ou un scan, lancez la lecture du texte et vérifiez les mots reconnus.</p>
+            </details>
+            <details><summary>Comment changer de document ?</summary>
+                <p>Choisissez « Remplacer » pour ouvrir un autre fichier ou « Retirer » pour revenir à l’accueil de l’outil. Le fichier d’origine reste sur votre appareil.</p>
+            </details>
             <details><summary>Comment ajouter une photo d’identité ?</summary>
-                <p>Touchez un cadre photo proposé ou choisissez « Photo » pour ajouter une image JPG ou PNG de 10 Mo maximum. Placez-la et vérifiez le cadrage avant le téléchargement.</p>
+                <p>Touchez un cadre repéré, déposez une image dessus ou choisissez « Photo » pour ajouter une image JPG ou PNG de 10 Mo maximum. Placez-la et vérifiez le cadrage avant le téléchargement.</p>
             </details>
             <details><summary>Puis-je dater et signer le PDF sur mon téléphone ?</summary>
                 <p>Choisissez « Date » pour insérer la date du jour ou saisir une autre date. Avec « Signer », tracez votre propre signature puis touchez son emplacement. La signature dessinée est une image, sans certificat numérique.</p>
@@ -75,7 +81,15 @@
     <p id="pf-progress" role="status" hidden></p>
     <section id="pf-work" aria-label="Remplissage du document" hidden>
         <div class="pf-top">
-            <div><strong id="pf-name"></strong><button type="button" id="pf-close">Fermer</button></div>
+            <div class="pf-file">
+                <strong id="pf-name"></strong>
+                <button type="button" id="pf-replace" title="Remplacer le document">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg>Remplacer
+                </button>
+                <button type="button" id="pf-close" title="Retirer le document de cette page">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg>Retirer
+                </button>
+            </div>
             <div class="pf-actions">
                 <button type="button" class="secondary" id="pf-undo" title="Annuler (Ctrl + Z)" aria-label="Annuler" disabled>↶</button>
                 <button type="button" class="secondary" id="pf-redo" title="Rétablir (Ctrl + Y)" aria-label="Rétablir" disabled>↷</button>
@@ -101,6 +115,9 @@
                             {{ $label }}
                         </button>
                     @endforeach
+                    <button data-place="select" type="button" aria-pressed="false" title="Sélectionner et copier du texte">
+                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 3h6m-3 0v18m-3 0h6M3 7h4m-4 5h4m-4 5h4M15 7h6m-6 5h6m-6 5h6"/></svg>Sélectionner
+                    </button>
                     <button id="pf-review" type="button" aria-pressed="false">
                         <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>Aperçu
                     </button>
@@ -117,23 +134,53 @@
             </div>
             <aside class="card pf-side">
                 <div class="pf-stat"><strong id="pf-total">0 réponse</strong><label><input id="guides" type="checkbox" checked> Repères</label></div>
+                <div id="pf-ink" role="group" aria-label="Couleur du texte">
+                    <span>Couleur du texte</span>
+                    <div class="pf-palette">
+                        @foreach(['#131313'=>'Noir', '#172443'=>'Bleu nuit', '#154bcc'=>'Bleu', '#b91c32'=>'Rouge', '#007554'=>'Vert'] as $color => $name)
+                            <button type="button" data-ink="{{ $color }}" title="{{ $name }}" aria-label="{{ $name }}" aria-pressed="false" style="--swatch:{{ $color }}"></button>
+                        @endforeach
+                        <label class="pf-custom" title="Choisir une autre couleur"><input type="color" id="pf-color" value="#172443" aria-label="Autre couleur"></label>
+                    </div>
+                </div>
                 <p id="pf-hint" role="status"></p>
                 <small id="pf-warning" hidden></small>
                 <button class="secondary" type="button" id="pf-jump">Champ suivant →</button>
+                <div id="pf-selection" hidden>
+                    <button type="button" id="pf-read" class="secondary">Lire le texte du scan</button>
+                    <label for="pf-extract">Texte sélectionné</label>
+                    <textarea id="pf-extract" placeholder="Sélectionnez un passage sur la page" rows="3" autocomplete="off" spellcheck="false"></textarea>
+                    <div class="pf-row">
+                        <button type="button" id="pf-copy" class="secondary">Copier</button>
+                        <button type="button" id="pf-insert" class="primary">Insérer</button>
+                    </div>
+                    <button type="button" id="pf-edit-answer" class="secondary" hidden>Corriger cette réponse</button>
+                    <button type="button" id="pf-correct" class="secondary">Corriger le texte imprimé ↗</button>
+                    <button type="button" id="pf-back">Revenir au remplissage</button>
+                </div>
                 <div id="pf-panel" hidden>
                     <label id="pf-label" for="pf-value">Votre réponse</label>
                     <textarea id="pf-value" rows="2" placeholder="Écrivez ici" autocomplete="off" spellcheck="false"></textarea>
                     <div id="pf-style">
                         <label>Taille <input id="pf-size" type="number" step="1" min="5" max="72" value="11" aria-label="Taille en points"></label>
-                        <label>Encre <input type="color" id="pf-color" value="#172443"></label>
+                        <div class="pf-nudge">
+                            <button id="pf-up" type="button" title="Monter le texte" aria-label="Monter le texte">↑</button>
+                            <button id="pf-down" type="button" title="Descendre le texte" aria-label="Descendre le texte">↓</button>
+                        </div>
                     </div>
                     <p id="pf-fit" hidden></p>
-                    <button id="pf-date" type="button" class="secondary">Date du jour</button>
+                    <div id="pf-writing" class="pf-row">
+                        <button id="pf-select-all" type="button">Tout sélectionner</button>
+                        <button id="pf-copy-value" type="button">Copier</button>
+                        <button id="pf-date" type="button">Date du jour</button>
+                    </div>
+                    <button id="pf-new-photo" type="button" class="secondary" hidden>Changer la photo</button>
                     <div class="pf-edit">
                         <button id="pf-remove" type="button">Retirer</button>
                         <button id="pf-done" type="button" class="primary">Terminé</button>
                     </div>
                 </div>
+                <p id="pf-feedback" role="status" hidden></p>
                 <details id="pf-reuse" hidden open>
                     <summary>Réutiliser une réponse</summary>
                     <div id="pf-values"></div>
@@ -153,12 +200,21 @@
             <button type="button" class="primary" id="pf-sign-ok" disabled>Placer ma signature</button>
         </div>
     </dialog>
+    <dialog id="pf-transfer" aria-labelledby="pf-transfer-title">
+        <h2 id="pf-transfer-title">Corriger le texte imprimé</h2>
+        <p>Une copie avec vos réponses s’ouvrira dans un nouvel onglet. Cette page restera ouverte. Dans l’éditeur, cliquez sur le texte à corriger.</p>
+        <p>La copie exportée par l’éditeur sera figée. Pour garder les champs et les liens actifs, téléchargez le PDF depuis le formulaire.</p>
+        <div class="pf-dialog-buttons">
+            <button type="button" id="pf-cancel-transfer">Annuler</button>
+            <a id="pf-editor" class="primary" href="{{ route('tools.pdf-editor') }}" target="_blank" rel="noopener noreferrer">Ouvrir l’éditeur</a>
+        </div>
+    </dialog>
     <dialog id="pf-unsaved" aria-labelledby="pf-unsaved-title">
-        <h2 id="pf-unsaved-title">Fermer le document ?</h2>
-        <p>Des réponses n’ont pas encore été téléchargées. Si vous fermez le document, elles seront perdues.</p>
+        <h2 id="pf-unsaved-title">Retirer le document ?</h2>
+        <p>Les réponses non téléchargées seront perdues. Votre fichier d’origine restera sur votre appareil.</p>
         <div class="pf-dialog-buttons">
             <button type="button" id="pf-stay">Continuer à remplir</button>
-            <button type="button" class="primary" id="pf-discard">Fermer sans enregistrer</button>
+            <button type="button" class="primary" id="pf-discard">Retirer sans enregistrer</button>
         </div>
     </dialog>
 </div>

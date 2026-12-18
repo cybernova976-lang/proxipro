@@ -128,19 +128,42 @@ export class Reader {
         return {canvas, viewport};
     }
 
-    // Printable labels are used only to locate blank fields in the form filler.
+    // Keep the original runs for field detection and selectable text in the form filler.
     async formLabels(index, viewport) {
         if (!this.#pdf) return [];
         const page = await this.#pdf.getPage(index + 1);
-        const {items} = await page.getTextContent();
+        const {items,styles} = await page.getTextContent();
         this.signal.throwIfAborted();
         return items.filter(item => item.str?.trim() && item.width && item.height).map(item => {
             const [x,y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
-            return {x,y,w:item.width*viewport.scale,h:item.height*viewport.scale,text:item.str};
+            const angle=viewport.rotation - Math.atan2(item.transform[1],item.transform[0])*180/Math.PI;
+            return {x,y,w:item.width*viewport.scale,h:item.height*viewport.scale,text:item.str,
+                angle,ascent:styles[item.fontName]?.ascent,serif:styles[item.fontName]?.fontFamily==='serif'};
         });
     }
 
-    // The editor never replaces a page with the OCR result. Read only a user-selected crop.
+    // Only run OCR at the user's request. Recognize the original page, without answers.
+    async formWords(canvas, viewport, progress) {
+        this.#progress=progress;
+        const image=document.createElement('canvas');
+        const ratio=Math.min(1,2400/Math.max(canvas.width,canvas.height));
+        image.width=Math.max(1,Math.round(canvas.width*ratio));
+        image.height=Math.max(1,Math.round(canvas.height*ratio));
+        image.getContext('2d').drawImage(canvas,0,0,image.width,image.height);
+        try {
+            const worker=await this.#ocr('fra');
+            const result=await worker.recognize(image,{}, {tsv:true});
+            const dx=viewport.width/image.width, dy=viewport.height/image.height;
+            return tsvWords(result.data.tsv).filter(t=>t.confidence>=25).map(t=>({
+                text:t.text,x:t.x*dx,y:(t.y+t.h)*dy,w:t.w*dx,h:t.h*dy,ascent:1,angle:0,
+            }));
+        } finally {
+            image.width=image.height=0;
+            this.stopOcr();
+        }
+    }
+
+    // Only read a selected crop when suggesting text in the scan editor.
     async suggest(crop, multiline, singleCharacter = false) {
         this.#progress = () => {};
         const worker = await this.#ocr('fra');

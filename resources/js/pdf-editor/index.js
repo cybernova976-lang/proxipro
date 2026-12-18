@@ -130,7 +130,7 @@ async function examplePhoto() {
     return new File([await encodeImage(canvas, 'jpg')], 'Exemple voyage.jpg', {type:'image/jpeg'});
 }
 
-async function openFile(input) {
+async function openFile(input, startPage=0) {
     if (busy || file || !input) return;
     busy = true;
     $('notice').hidden = true;
@@ -149,7 +149,7 @@ async function openFile(input) {
         if (!photoFormat && format !== 'pdf') throw new ConversionError('Pour une image JPG ou PNG, choisissez « Modifier une photo ».');
         if (photoFormat) photoFormat.value = format;
         count = await reader.open(input);
-        await display(0);
+        await display(Number.isInteger(startPage) && startPage>=0 && startPage<count ? startPage : 0);
         file = input;
         $('filename').textContent = file.name;
         $('intro-editor').hidden = true;
@@ -815,3 +815,23 @@ window.addEventListener('keydown', e => {
     }
 });
 controls();
+
+// Receive one local copy only when the form filler has explicitly opened this tab.
+if (!photoFormat && /^#form-copy-[a-f0-9-]{36}$/.test(location.hash) && window.BroadcastChannel) {
+    const channel=new BroadcastChannel(location.hash.slice(1));
+    window.history.replaceState(null,'',location.pathname+location.search);
+    const timeout=setTimeout(()=>{
+        channel.close();
+        if (!file && !busy) {
+            $('notice').textContent='Copie indisponible. Relancez l’ouverture depuis le formulaire ou choisissez votre PDF.';
+            $('notice').hidden=false;
+        }
+    },15000);
+    channel.onmessage=({data})=>{
+        if (!(data?.file instanceof File) || data.file.type!=='application/pdf') return;
+        clearTimeout(timeout);
+        channel.close();
+        openFile(data.file,data.page);
+    };
+    channel.postMessage('ready');
+}

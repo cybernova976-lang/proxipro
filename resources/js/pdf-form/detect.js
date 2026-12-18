@@ -133,10 +133,31 @@ function lines(data, w, h) {
     return hits;
 }
 
+// A portrait box can survive a scan even when no readable "Photo" label remains.
+// Require four long edges and a nearly empty interior, excluding tables and photos.
+function portraitBox(data,w,left,top,bw,bh) {
+    if (bw<w*.075 || bw>w*.26 || bw/bh<.53 || bw/bh>.95 || bh<80) return;
+    let sides=0, caps=0, pixels=0;
+    for (let y=0;y<bh;y++) {
+        const a=(top+y)*w+left, b=a+bw-1;
+        if ((data[a]||data[a+1]||data[a+2]||data[a+3]) && (data[b]||data[b-1]||data[b-2]||data[b-3])) sides++;
+        if (y<5 || y>=bh-5) continue;
+        for (let x=5;x<bw-5;x++) pixels+=data[a+x];
+    }
+    if (sides<bh*.83 || pixels>(bw-10)*(bh-10)*.065) return;
+    for (let x=0;x<bw;x++) {
+        const a=top*w+left+x, b=a+(bh-1)*w;
+        if ((data[a]||data[a+w]||data[a+2*w]||data[a+3*w]) && (data[b]||data[b-w]||data[b-2*w]||data[b-3*w])) caps++;
+    }
+    if (caps>=bw*.83) return {type:'photo',x:left+3,y:top+3,w:bw-6,h:bh-6,label:'Photo'};
+}
+
 function squares(data, w, h) {
     const seen = new Uint8Array(data.length);
     const queue = new Int32Array(data.length);
-    const boxes = [];
+    const boxes = [], frames = [];
+    // A one-pixel photo border can continue diagonally after deskewing.
+    const neighbors=[-1,1,-w,w,-w-1,-w+1,w-1,w+1];
     for (let i = w; i < data.length-w; i++) {
         if (!data[i] || seen[i]) continue;
         let left = w, top = h, right = 0, bottom = 0, count = 1;
@@ -148,7 +169,8 @@ function squares(data, w, h) {
             top = Math.min(top,y);
             right = Math.max(right,x);
             bottom = Math.max(bottom,y);
-            for (const next of [at-1,at+1,at-w,at+w]) {
+            for (const offset of neighbors) {
+                const next=at+offset;
                 if (data[next] && !seen[next]) {
                     seen[next] = 1;
                     queue[count++] = next;
@@ -156,6 +178,11 @@ function squares(data, w, h) {
             }
         }
         const bw = right-left+1, bh = bottom-top+1;
+        if (bw>46 && bh>46) {
+            const frame=portraitBox(data,w,left,top,bw,bh);
+            if (frame) frames.push(frame);
+            continue;
+        }
         if (Math.min(bw,bh) < (w>1000 ? 13 : 10) || bw > 46 || bh > 46 || bw/bh < .73 || bw/bh > 1.28) continue;
         // A thick or oblique outline extends further into a large checkbox.
         // Test its centre for existing ink independently of the border thickness.
@@ -184,7 +211,7 @@ function squares(data, w, h) {
         if (group) group.push(a);
         else groups.push([a]);
     }
-    return groups.flatMap(g=>g.length < 3 ? g : [{...g[0], type:'text', cells:g.length, w:g.at(-1).x+g.at(-1).w-g[0].x}]);
+    return frames.concat(groups.flatMap(g=>g.length < 3 ? g : [{...g[0], type:'text', cells:g.length, w:g.at(-1).x+g.at(-1).w-g[0].x}]));
 }
 
 
@@ -206,7 +233,8 @@ function labelledFields(labels, width, mask, w, h) {
             last = match.index+match[0].length;
             if (span < 22 || /\d+\s*$/.test(text.slice(last)) && /\d+$/.test(text)) continue;
             const height = clamp(row.h*1.16,9,23);
-            fields.push({type:'text',x:left+1.5,y:y-height-.7,w:span-3,h:height,label:label.replace(/\s*[:：]\s*$/,'')});
+            // Bring the baseline just under one point closer to the dotted leader.
+            fields.push({type:'text',x:left+1.5,y:y-height+.15,w:span-3,h:height,label:label.replace(/\s*[:：]\s*$/,'')});
         }
         if (/^[□☐◻▢❏¨]$/u.test(text.trim())) {
             const across = labels.filter(t=>t.x>x && t.x-x<50 && Math.abs(y-t.y)<4).sort((a,b)=>a.x-b.x)[0];
@@ -218,7 +246,11 @@ function labelledFields(labels, width, mask, w, h) {
             if (space>65) fields.push({type:'sign',x:start,y:y-26,w:Math.min(space-4,115),h:28,label:'Signature'});
         } else if (/^(?:photo(?:graphie)?|portrait|picture)\b/i.test(text.trim())) {
             const frame = photoFrame(row,mask,w,h,width);
-            if (frame) fields.push({...frame, type:'photo',label:'Photo'});
+            if (frame) {
+                const caption = labels.find(t=>t!==row && t.y>row.y && t.y<frame.y+frame.h &&
+                    t.x>=frame.x && t.x+t.w<=frame.x+frame.w && t.text.trim().length<28);
+                fields.push({...frame, type:'photo',label:caption?'Photo '+caption.text.trim().toLowerCase():'Photo'});
+            }
         }
     }
     return fields;
@@ -256,26 +288,34 @@ export function detect(canvas, width, height, labels = [], native = []) {
     const reserved = labels.find(row=>/réservé[es]* (?:à|au)|office use only|administration only/i.test(row.text));
     const slope = digital.length ? 0 : skew(mask,w,h);
     const data = slope ? new Uint8Array(mask.length) : mask;
-    if (slope) for (let x=0; x<w; x++) {
-        const offset = Math.round(slope*(x-w/2))*w;
-        for (let p=x; p<mask.length; p+=w) data[p] = mask[p+offset] || 0;
+    // Rotate the mask on both axes to keep the sides of tall frames vertical.
+    // The original scan stays untouched. Map every result back to its original position.
+    const cos=1/Math.sqrt(1+slope*slope), sin=slope*cos;
+    if (slope) for (let y=0;y<h;y++) {
+        let u=w/2-w/2*cos-(y-h/2)*sin, v=h/2-w/2*sin+(y-h/2)*cos;
+        for (let x=0;x<w;x++,u+=cos,v+=sin) {
+            const col=Math.round(u), row=Math.round(v);
+            if (col>=0 && col<w && row>=0 && row<h) data[y*w+x]=mask[row*w+col];
+        }
     }
     const candidates = [...lines(data,w,h), ...squares(data,w,h)];
     const angle = Math.atan(slope) * 180/Math.PI;
     const visual = candidates.map(hit=>{
-        const y = hit.y + slope*(hit.x-w/2);
-        return {...hit, x:hit.x*width/w, y:clamp(y,0,h-hit.h)*height/h, w:hit.w*width/w,
+        const x=w/2+(hit.x-w/2)*cos-(hit.y-h/2)*sin;
+        const y=h/2+(hit.x-w/2)*sin+(hit.y-h/2)*cos;
+        return {...hit, x:x*width/w, y:clamp(y,0,h-hit.h)*height/h+(hit.dotted ? .65 : 0), w:hit.w*width/w,
             h:hit.h*height/h, angle};
     });
     const merged = digital.map(hit=>({...hit,angle:0}));
     for (const v of visual) {
         if (merged.some(f=>overlaps(f,v))) continue;
+        if (v.type==='photo' && native.some(n=>overlaps(n,v))) continue;
         if (labels.some(row=>overlaps(v,{x:row.x,y:row.y-row.h,w:row.w,h:row.h}))) continue;
         const label = labels.filter(t=>Math.abs(t.y-v.y-v.h)<6 && (v.type==='tick' ?
             t.x>v.x+v.w-1 && t.x-v.x-v.w<32 : t.x+t.w<=v.x+1 && v.x-t.x-t.w<110))
             .sort((a,b)=>v.type==='tick'?a.x-b.x:b.x-a.x)[0];
         if (v.type==='text' && !v.dotted && !v.cells && digital.length && !label) continue;
-        if (label) v.label=label.text.trim().replace(/\s*[:：]\s*$/,'');
+        if (label && v.type!=='photo') v.label=label.text.trim().replace(/\s*[:：]\s*$/,'');
         merged.push(v);
     }
     return merged.filter(f=>f.x>=0 && f.y>=0 && f.x+f.w<=width+1 && f.y+f.h<=height+1 &&

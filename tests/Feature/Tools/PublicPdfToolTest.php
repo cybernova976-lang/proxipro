@@ -55,6 +55,9 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('id="document-file"', false)->assertSee('application/pdf,image/jpeg,image/png', false)
             ->assertSee('id="sample"', false)->assertSee('id="download"', false)
             ->assertSee('id="signature-pad"', false)->assertSee('id="guides"', false)
+            ->assertSee('id="pf-replace"', false)->assertSee('id="pf-close"', false)
+            ->assertSee('Couleur du texte')->assertSee('data-place="select"', false)
+            ->assertSee('id="pf-editor"', false)->assertSee('id="pf-new-photo"', false)
             ->assertSee('Aucun envoi au serveur')->assertDontSee('multipart/form-data')->assertDontSee('type="submit"', false);
         $this->assertStringContainsString("connect-src 'self'", $page->headers->get('Content-Security-Policy'));
         $this->post($url)->assertStatus(405);

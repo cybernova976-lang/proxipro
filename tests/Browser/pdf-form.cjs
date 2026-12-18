@@ -46,6 +46,7 @@ async function scan(page) {
         ctx.fillStyle=ctx.strokeStyle='#1f2230';
         ctx.font='25px Arial';
         ctx.fillText('Nom',90,250);
+        ctx.strokeRect(940,45,140,175);
         ctx.setLineDash([3,5]);
         ctx.lineWidth=2;
         ctx.beginPath(); ctx.moveTo(165,250); ctx.lineTo(950,250); ctx.stroke();
@@ -67,7 +68,7 @@ async function download(page) {
 async function run(page) {
     const problems=[];
     page.on('pageerror',e=>problems.push(e.message));
-    await page.route('**/*',route=>{
+    await page.context().route('**/*',route=>{
         const req=route.request();
         if (req.method()==='GET' && new URL(req.url()).origin===origin) return route.continue();
         if (req.method()==='POST') {
@@ -126,7 +127,63 @@ async function run(page) {
     const sample=await download(page);
     assert.equal(sample.getPageCount(),1);
     assert.equal(sample.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,5);
-    await page.click('#pf-close');
+    await page.click('#pf-review');
+    await page.click('[data-place=select]');
+    const line=page.locator('.pf-text-layer span').filter({hasText:'Nom et prénom'}).first();
+    await line.click();
+    assert.equal(await page.inputValue('#pf-extract'),'Nom et prénom');
+    // Do not write to the test runner's real clipboard.
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{
+        writeText:async text=>{window.copied=text;},
+    }}));
+    await page.click('#pf-copy');
+    assert.equal(await page.evaluate(()=>window.copied),'Nom et prénom');
+    await page.click('#pf-insert');
+    await page.click('.pf-guide[title=Ville]');
+    assert.equal(await page.inputValue('#pf-value'),'Nom et prénom');
+    await page.click('[data-place=select]');
+    await page.locator('.pf-print').filter({hasText:'Nom et prénom'}).click();
+    await page.click('#pf-edit-answer');
+    await page.fill('#pf-value','Ville Test');
+    await page.locator('#pf-value').evaluate(text=>{text.focus();text.setSelectionRange(6,10);});
+    await page.click('#pf-copy-value');
+    assert.equal(await page.evaluate(()=>window.copied),'Test');
+    await page.click('#pf-select-all');
+    await page.click('#pf-copy-value');
+    assert.equal(await page.evaluate(()=>window.copied),'Ville Test');
+    await page.click('[data-ink="#154bcc"]');
+    assert.equal(await page.locator('.pf-answer.active textarea').evaluate(x=>getComputedStyle(x).color),'rgb(21, 75, 204)');
+    const initialTop=await page.locator('.pf-answer.active').evaluate(x=>parseFloat(x.style.top));
+    await page.click('#pf-down');
+    assert(await page.locator('.pf-answer.active').evaluate(x=>parseFloat(x.style.top))>initialTop);
+    await page.click('#pf-up');
+    await page.click('[data-place=select]');
+    await page.click('#pf-correct');
+    const [editor]=await Promise.all([page.context().waitForEvent('page'),page.click('#pf-editor')]);
+    await editor.waitForSelector('#editor:not([hidden])',{timeout:50000});
+    assert.match(await editor.innerText('#filename'),/-copie\.pdf$/);
+    await editor.close();
+    await page.click('#pf-back');
+    const chooseFile=async fixture=>{
+        const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.click('#pf-replace')]);
+        await picker.setFiles(fixture);
+    };
+    await chooseFile(await interactive());
+    await page.click('#pf-stay');
+    await chooseFile({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('x')});
+    await page.click('#pf-discard');
+    await page.waitForSelector('#notice:not([hidden])');
+    assert.equal(await page.inputValue('.pf-answer[title=Ville] textarea'),'Ville Test');
+    assert.match(await page.innerText('#notice'),/conservé/);
+    await chooseFile(await interactive());
+    await page.click('#pf-discard');
+    await page.waitForSelector('.pf-native input');
+    assert.equal(await page.innerText('#pf-total'),'0 réponse');
+    assert(await page.isDisabled('#pf-undo'));
+    assert.equal(await page.inputValue('#pf-extract'),'');
+    assert.equal(await page.locator('#pf-values button').count(),0);
+    assert.equal(page.url(),origin+'/outils/remplir-formulaire-pdf');
+    console.log('OK selection, local copy, editing, document replacement and cancellation');
     console.log('OK layout, guided entry, reuse, undo, redo, date, signing, preview and PDF');
 
     const open=async fixture=>{
@@ -134,7 +191,7 @@ async function run(page) {
         await page.waitForSelector('#pf-work:not([hidden]), #notice:not([hidden])');
         assert.equal(await page.textContent('#notice'),'');
     };
-    await open(await interactive());
+    await page.click('[data-ink="#154bcc"]');
     await page.fill('.pf-native input','Élodie');
     await page.click('.pf-native[data-type=tick]');
     await page.selectOption('.pf-native select','Lyon');
@@ -160,6 +217,7 @@ async function run(page) {
     const form=copy.getForm();
     assert.equal(copy.getPageCount(),3);
     assert.equal(form.getTextField('Prénom').getText(),'Élodie');
+    assert.match(form.getTextField('Prénom').acroField.getDefaultAppearance(),/0\.08235 0\.29412 0\.8 rg/);
     assert.equal(form.getTextField('Code').getText(),'75001');
     assert.equal(form.getCheckBox('Accord').isChecked(),true);
     assert.equal(form.getDropdown('Ville').getSelected()[0],'Lyon');
@@ -170,6 +228,7 @@ async function run(page) {
     console.log('OK native text, repeated fields, check, dropdown, radio, locked field and rotated pages');
 
     await open(await scan(page));
+    assert.equal(await page.locator('.pf-guide[data-type=photo]').count(),1);
     const guide=page.locator('.pf-guide[data-type=text]').first();
     assert.match(await guide.evaluate(g=>g.style.transform),/rotate\([12]\.?\d*deg\)/);
     await guide.click();
@@ -182,6 +241,11 @@ async function run(page) {
     await page.setInputFiles('#pf-picture',await scan(page));
     await page.waitForFunction(()=>document.querySelector('#pf-hint').textContent.includes('placer la photo'));
     await page.locator('#pf-sheet').click({position:{x:410,y:420}});
+    await page.waitForSelector('#pf-new-photo');
+    await page.click('#pf-new-photo');
+    await page.setInputFiles('#pf-picture',await scan(page));
+    await page.waitForSelector('#pf-work:not([inert])');
+    assert.equal(await page.locator('.pf-answer[data-type=photo]').count(),1);
     const photo=await download(page);
     assert.equal(photo.getPageCount(),1);
     assert.equal(photo.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,5);

@@ -141,7 +141,7 @@ function inkImage(item) {
 
 const png = canvas => new Promise((resolve,reject)=>canvas.toBlob(blob=>blob ? resolve(blob.arrayBuffer()) : reject(new Error('PNG')), 'image/png'));
 
-async function applyFields(doc, changes, native) {
+async function applyFields(doc, changes, colors, native) {
     if (!changes.size) return;
     const fields = new Map(doc.getForm().getFields().map(field=>[field.getName(), field]));
     const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -154,7 +154,14 @@ async function applyFields(doc, changes, native) {
             catch { throw new ConversionError('Le champ « '+meta.label+' » contient des caractères incompatibles avec la police PDF. Vérifiez votre saisie.'); }
             field.setText(value || undefined);
             // Let the appearance resize text to the widget, even with a fixed author font size.
-            field.acroField.setDefaultAppearance('/Helv 0 Tf 0 g');
+            const color = colors.get(id) || '#000000';
+            const components = [1,3,5].map(i=>(parseInt(color.slice(i,i+2),16)/255).toFixed(5));
+            const appearance = '/Helv 0 Tf '+components.join(' ')+' rg';
+            field.acroField.setDefaultAppearance(appearance);
+            // A widget-specific appearance takes precedence over the shared field.
+            for (const widget of field.acroField.getWidgets()) {
+                if (widget.getDefaultAppearance()) widget.setDefaultAppearance(appearance);
+            }
             field.updateAppearances(font);
         } else if (meta.type === 'choice') {
             if (value === '') field.clear();
@@ -186,7 +193,7 @@ export async function exportCopy(file, photo, views, native, state) {
             blob=>blob ? resolve(blob.arrayBuffer()) : reject(new Error('JPEG')), 'image/jpeg',.97)));
         page.drawImage(image,{x:0,y:0,width,height});
     }
-    await applyFields(doc,state.values,native);
+    await applyFields(doc,state.values,state.colors,native);
     const signatures = new Map();
     for (const item of state.marks) {
         if (!item.value) continue;

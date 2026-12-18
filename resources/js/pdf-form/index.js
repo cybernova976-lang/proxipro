@@ -1,5 +1,6 @@
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {picture, attachPen} from '../pdf-editor/artwork.js';
+import {selectionLayer, selectionTools} from './selection.js';
 import {detect, overlaps} from './detect.js';
 import {example, exportCopy, inspectFields, layout, project} from './document.js';
 
@@ -11,11 +12,13 @@ const modes = document.querySelectorAll('[data-place]');
 const mobile = () => matchMedia('(max-width:800px)').matches;
 const clamp = (n,low,high) => Math.max(low,Math.min(high,n));
 const names = {text:'Texte',tick:'Case à cocher',cross:'Croix',photo:'Photo',sign:'Signature',radio:'Choix',choice:'Liste'};
-const blank = () => ({values:new Map(),marks:[]});
+const blank = () => ({values:new Map(),colors:new Map(),marks:[]});
 let file, reader, form, canvas, page = 0, count = 0, views = [], hints = [], native = new Map();
 let started = false, busy = false, review = false, zoom = 1, mode = 'text', selected, serial = 0;
 let state = blank(), saved = state, undo = [], redo = [], merging, drag;
 let previewReader, previewPage, previewFile;
+let replacement, textPages=[], scanWords=[];
+let transferFile, transferChannel, transferTimer;
 let placement, signature, pending, lastAnswer, defaultSize = 11, ink = '#172443';
 
 const view = () => views[page];
@@ -25,6 +28,8 @@ const valueOf = m => m.native ? (state.values.get(m.key) ?? form.initial.get(m.k
 const current = () => selected && answers().find(m=>m.id===selected);
 const visible = m => m.type==='radio' ? valueOf(m)===m.option : !!valueOf(m);
 const textField = m => m?.type==='text';
+const colorOf = m => m?.native ? state.colors.get(m.key) || (valueOf(m)?'#131313':ink) : m?.color || ink;
+const swatches = document.querySelectorAll('[data-ink]');
 const ids = id => Array.from(sheet.querySelectorAll('.pf-answer')).find(n=>n.dataset.id===id);
 const dirty = () => saved !== state && (state.values.size || state.marks.some(m=>m.value) || saved.values.size || saved.marks.some(m=>m.value));
 const element = (tag, cls, label) => {
@@ -33,6 +38,17 @@ const element = (tag, cls, label) => {
     if (label) {node.setAttribute('aria-label',label); node.title = label;}
     return node;
 };
+
+const selection=selectionTools(sheet, value=>{
+    setMode('text');
+    lastAnswer=value;
+    ui('hint').textContent='Touchez un champ ou un espace libre pour insérer le texte.';
+}, id=>{
+    const m=answers().find(a=>a.id===id);
+    if (!textField(m)) return;
+    setMode('text');
+    choose(m,true);
+});
 
 function error(message='') {
     $('notice').textContent = message;
@@ -58,15 +74,21 @@ function store(next, group) {
 function replace(m, patch, group) {
     if (m.native) {
         const values = new Map(state.values);
-        if (patch.value===form.initial.get(m.key)) values.delete(m.key);
-        else values.set(m.key,patch.value);
-        store({...state,values},group);
+        const colors = new Map(state.colors);
+        const value = patch.value ?? valueOf(m);
+        if (textField(m) && value && (patch.color || value!==form.initial.get(m.key))) {
+            colors.set(m.key,patch.color || colors.get(m.key) || ink);
+        } else colors.delete(m.key);
+        if (value===form.initial.get(m.key) && !colors.has(m.key)) values.delete(m.key);
+        else values.set(m.key,value);
+        store({...state,values,colors},group);
     } else {
         store({...state,marks:state.marks.map(a=>a.id===m.id ? {...a,...patch} : a)},group);
     }
 }
 function travel(from, to) {
     if (busy || !from.length) return;
+    selection.clear();
     to.push(state);
     state = from.pop();
     abandonEmpty();
@@ -74,6 +96,32 @@ function travel(from, to) {
     render();
 }
 
+function showColor(color) {
+    ui('color').value=color;
+    for (const button of swatches) button.setAttribute('aria-pressed',String(color===button.dataset.ink));
+    const custom=ui('color').parentElement;
+    custom.classList.toggle('active',!Array.from(swatches).some(b=>b.dataset.ink===color));
+    custom.style.setProperty('--picked',color);
+}
+function pickColor(color) {
+    const m=current();
+    ink=color;
+    if (textField(m) && (!m.native || valueOf(m)) && colorOf(m)!==color) {
+        replace(m,{color},'color-'+m.id);
+        for (const field of answers().filter(a=>a.id===m.id || (m.native && a.key===m.key))) {
+            styleText(ids(field.id),field);
+        }
+        controls();
+    }
+    showColor(color);
+}
+function nudge(amount) {
+    const m = current();
+    if (!textField(m) || m.native) return;
+    replace(m,{y:clamp(m.y+amount,0,view().height-m.h)});
+    box(ids(m.id),current());
+    controls();
+}
 function controls() {
     ui('undo').disabled = !undo.length || review;
     ui('redo').disabled = !redo.length || review;
@@ -85,7 +133,10 @@ function controls() {
     ui('zoom').textContent = Math.round(zoom*100)+' %';
     ui('review').setAttribute('aria-pressed',String(review));
     ui('work').classList.toggle('pf-review',review);
-    $('guides').disabled = review;
+    $('guides').disabled = review || mode==='select';
+    ui('selection').hidden = mode!=='select';
+    ui('read').hidden = !!scanWords[page]?.length || !!textPages[page]?.length;
+    sheet.classList.toggle('pf-selecting',mode==='select');
     for (const button of modes) {
         button.setAttribute('aria-pressed',String(mode===button.dataset.place && !review));
     }
@@ -97,13 +148,20 @@ function controls() {
         $('pdf-form').dispatchEvent(new Event('form-start'));
     }
     const available = activeHints();
-    ui('jump').hidden = review || !available.some(guided);
+    ui('jump').hidden = review || mode==='select' || !available.some(guided);
     const msg = ui('hint');
     if (review) msg.textContent = 'Vérifiez votre PDF avant de le télécharger. Touchez « Aperçu » à nouveau pour continuer à remplir.';
+    else if (mode==='select') msg.textContent = textPages[page]?.length || scanWords[page]?.length
+        ? 'Surlignez du texte ou touchez une ligne pour la copier. Vous pouvez aussi corriger une réponse.'
+        : 'Pour copier du texte imprimé sur cette image, lancez la lecture du scan. Vérifiez le résultat avant de l’utiliser.';
     else if (pending) msg.textContent = 'Touchez le document pour placer '+(mode==='photo'?'la photo.':'votre signature.');
     else if (mode!=='text') msg.textContent = 'Touchez le document pour placer '+({tick:'une coche.',cross:'une croix.',date:'la date du jour.'})[mode];
+    else if (current()?.type==='photo') msg.textContent='Changez la photo ici, ou déposez une nouvelle image sur celle-ci.';
+    else if (textField(current())) msg.textContent = current().native ? 'Corrigez la réponse ici ou directement dans le champ du PDF.' : 'Modifiez votre réponse sur la page ou ici. Les flèches ↑ et ↓ permettent d’ajuster sa hauteur.';
     else if (current()) msg.textContent = current().native ? 'Ce champ du PDF reste modifiable.' : 'Déplacez la réponse avec la poignée de gauche et ajustez sa taille à droite.';
     else msg.textContent = (available.length && $('guides').checked ? available.length+' zone'+(available.length>1?'s':'')+' sur cette page. Touchez un repère ou ' : 'Touchez ' )+'un espace libre pour écrire.';
+    if (!review && mode==='text' && !current() && unused().some(g=>g.type==='photo') && $('guides').checked)
+        msg.textContent+=' Touchez « + Photo » pour ajouter une image dans un cadre.';
     const notes = [];
     if (hints[page].some(g=>g.reserved)) notes.push('Les zones réservées à l’administration sont ignorées par le guide.');
     if (review) {
@@ -133,7 +191,7 @@ function box(node,m) {
 function styleText(node,m) {
     const text = valueOf(m), fit = layout(m,text);
     const ratio = scale();
-    node.style.color = m.color || '#121827';
+    node.style.color = colorOf(m);
     node.style.fontSize = fit.size*ratio+'px';
     node.style.setProperty('--edge-inset',ratio+'px');
     node.classList.toggle('invalid',!fit.fits && !m.native && !review);
@@ -156,7 +214,7 @@ function reuse() {
     for (const item of state.marks) if (item.type==='text' && item.value && item.id!==selected) prior.add(item.value);
     for (const [k,v] of state.values) if (native.get(k)?.type==='text' && v && k!==current()?.key) prior.add(v);
     ui('values').replaceChildren();
-    ui('reuse').hidden = review || !prior.size;
+    ui('reuse').hidden = review || mode==='select' || !prior.size;
     for (const value of [...prior].reverse()) {
         const button = element('button','',value);
         button.textContent = value;
@@ -178,16 +236,18 @@ function reuse() {
 function panel() {
     const m = current(), isText = textField(m);
     ui('panel').hidden = !m;
+    ui('ink').hidden = review || mode==='select';
+    showColor(isText ? colorOf(m) : ink);
     if (m) {
         ui('label').textContent = (m.label || names[m.type]) + (m.required?' *':'');
-        side.hidden = ui('date').hidden = !isText;
+        side.hidden = ui('writing').hidden = !isText;
+        ui('new-photo').hidden = m.type!=='photo';
         ui('style').hidden = !isText || !!m.native;
         ui('fit').hidden = true;
-        ui('remove').textContent = m.native ? 'Vider' : 'Retirer';
+        ui('remove').textContent = m.native ? 'Vider le champ' : m.type==='photo' ? 'Retirer la photo' : 'Effacer la réponse';
         if (isText) {
             side.maxLength = m.max || 3000;
             side.value = valueOf(m);
-            ui('color').value = m.color || ink;
             ui('size').value = m.size;
             styleText(ids(m.id),m);
         }
@@ -201,6 +261,7 @@ function updateText(value) {
     if ((!m.multiline && m.native) || m.cells) value = value.replace(/[\r\n]+/g,' ');
     if (m.max && value.length>m.max) return error('Cette réponse dépasse la limite de '+m.max+' caractères.');
     if (value !== valueOf(m)) {
+        selection.feedback();
         const patch = {value};
         if (!m.native && !m.cells) {
             patch.h = Math.min(view().height-m.y,Math.max(m.baseH,m.size*1.2*value.split('\n').length));
@@ -260,6 +321,7 @@ function handle(node,m,move) {
 function choose(m,focus=false) {
     selected = m.id;
     merging = null;
+    selection.feedback();
     for (const node of sheet.querySelectorAll('.active')) {
         node.classList.remove('active');
         node.querySelectorAll('.pf-move,.pf-grip').forEach(b=>b.remove());
@@ -310,7 +372,12 @@ function answerNode(m) {
     box(node,m);
     if (text) {
         const value = valueOf(m);
-        if (m.cells) {
+        if (mode==='select') {
+            const print=element('div','pf-print');
+            print.style.textAlign=m.align || 'left';
+            print.textContent=value;
+            node.append(print);
+        } else if (m.cells) {
             const print = element('div','pf-print pf-cells');
             for (let i=0;i<m.cells;i++) print.append(element('i',''));
             node.append(print);
@@ -333,12 +400,13 @@ function answerNode(m) {
         for (const opt of options) select.add(new Option(opt.label,opt.value));
         select.value = valueOf(m);
         select.style.fontSize = scale()*m.size+'px';
-        select.disabled = review;
+        select.disabled = review || mode==='select';
         select.onchange=()=>{replace(m,{value:select.value});selected=m.id;render();};
         select.onfocus=()=>choose(m);
         node.append(select);
     } else if (m.type==='photo' || m.type==='sign') {
         node.append(m.value);
+        if (m.type==='photo') photoTarget(node,m);
     } else {
         if (visible(m)) {
             const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -353,7 +421,7 @@ function answerNode(m) {
         node.setAttribute('aria-pressed',String(visible(m)));
     }
     node.onclick=e=>{
-        if (review || e.target.closest('.pf-grip,.pf-move')) return;
+        if (review || mode==='select' || e.target.closest('.pf-grip,.pf-move')) return;
         if (m.native && ['tick','radio'].includes(m.type)) {
             replace(m,{value:m.type==='radio'?m.option:!valueOf(m)});
             selected=m.id;
@@ -376,11 +444,19 @@ function render() {
     sheet.style.setProperty('--edge-inset',ratio+'px');
     sheet.replaceChildren(review ? previewPage : canvas);
     if (review) return panel();
-    if ($('guides').checked) for (const m of unused()) {
+    if (mode==='select') sheet.append(selectionLayer(scanWords[page] || textPages[page],view(),ratio));
+    else if ($('guides').checked) for (const m of unused()) {
         const btn = element('button','pf-target pf-guide',m.label || names[m.type]);
         btn.dataset.type = m.type;
         box(btn,m);
         if (m.type==='sign') btn.textContent='Signer';
+        if (m.type==='photo') {
+            const plus=element('span','');
+            plus.textContent='+ Photo';
+            btn.append(plus);
+            btn.setAttribute('aria-label','Ajouter une image · '+(m.label || 'Photo'));
+            photoTarget(btn,m);
+        }
         btn.onclick=()=>place(m);
         sheet.append(btn);
     }
@@ -402,6 +478,7 @@ function abandonEmpty() {
     state = {...state,marks:state.marks.filter(m=>m.value)};
 }
 function deselect() {
+    selection.clear();
     selected = merging = lastAnswer = pending = null;
     mode = 'text';
     abandonEmpty();
@@ -425,6 +502,49 @@ function pick(type,target) {
         ui('picture').value='';
         ui('picture').click();
     }
+}
+function photoTarget(node,target) {
+    node.ondragover=e=>{
+        if (!e.dataTransfer.types.includes('Files') || mode==='select') return;
+        e.preventDefault();
+        node.classList.add('pf-drop-target');
+    };
+    node.ondragleave=()=>node.classList.remove('pf-drop-target');
+    node.ondrop=e=>{
+        e.preventDefault();
+        node.classList.remove('pf-drop-target');
+        if (e.dataTransfer.files.length!==1) return error('Déposez une seule photo à la fois.');
+        addPhoto(e.dataTransfer.files[0],target);
+    };
+}
+function croppedImage(image,w,h) {
+    const c=document.createElement('canvas');
+    const factor=Math.min(6,1400/Math.max(w,h));
+    c.width=Math.max(1,Math.round(w*factor));
+    c.height=Math.max(1,Math.round(h*factor));
+    const ratio=Math.max(c.width/image.width,c.height/image.height);
+    c.getContext('2d').drawImage(image,(c.width-image.width*ratio)/2,(c.height-image.height*ratio)/2,image.width*ratio,image.height*ratio);
+    return c;
+}
+async function addPhoto(input,target) {
+    if (!input || busy || review || mode==='select') return;
+    loading('Préparation de la photo…');
+    try {
+        const img=await picture(input);
+        loading();
+        error();
+        if (target && state.marks.some(m=>m.id===target.id)) {
+            const m=state.marks.find(a=>a.id===target.id);
+            replace(m,{value:croppedImage(img,m.w,m.h)});
+            selected=m.id;
+            pending=placement=null;
+            mode='text';
+            render();
+        } else {
+            placement=target;
+            pictureReady('photo',img);
+        }
+    } catch (e) {loading();error(e.message);}
 }
 function pictureReady(type,img) {
     setMode(type);
@@ -469,15 +589,7 @@ function place(target) {
     x=clamp(x,0,v.width-w);
     y=clamp(y,0,v.height-h);
     let value = text ? (lastAnswer || (mode==='date'?today():'')) : true;
-    if (image) {
-        const c = document.createElement('canvas');
-        const factor = Math.min(6,1400/Math.max(w,h));
-        c.width = Math.max(1,Math.round(w*factor));
-        c.height = Math.max(1,Math.round(h*factor));
-        const ratio = Math.max(c.width/pending.width,c.height/pending.height);
-        c.getContext('2d').drawImage(pending,(c.width-pending.width*ratio)/2,(c.height-pending.height*ratio)/2,pending.width*ratio,pending.height*ratio);
-        value = c;
-    }
+    if (image) value=croppedImage(pending,w,h);
     if (target.cells===8 && mode==='date') value=value.replaceAll('/','');
     if (target.cells && value.length>target.cells) return error('La réponse dépasse le nombre de cases.');
     const m = {id:'add-'+(++serial), page, type, value, x,y,w,h,baseH:h,angle:target.angle || 0, size,color:ink,
@@ -492,7 +604,7 @@ function place(target) {
     if (text) choose(m,true);
 }
 sheet.onclick = e=>{
-    if (busy || review || drag || e.target!==sheet) return;
+    if (busy || review || mode==='select' || drag || e.target!==sheet) return;
     const rect = sheet.getBoundingClientRect();
     const x = (e.clientX-rect.left)/scale(), y = (e.clientY-rect.top)/scale();
     const snap = $('guides').checked && unused().find(m=>x>=m.x-2 && x<=m.x+m.w+2 && y>=m.y-2 && y<=m.y+m.h+3);
@@ -509,30 +621,40 @@ function zoomTo(amount) {
     scroll.scrollLeft = zoom*x-scroll.clientWidth/2;
     scroll.scrollTop = zoom*y-scroll.clientHeight/2;
 }
+async function readPage(source,fields,index) {
+    const {canvas,viewport} = await source.editPage(index,false,180);
+    if (!fields) return {canvas};
+    const labels = await source.formLabels(index,viewport).catch(()=>[]);
+    const projected = fields.map(f=>project(f,viewport));
+    const list = detect(canvas,viewport.width,viewport.height,labels,projected);
+    return {canvas,viewport,labels,projected,list};
+}
+
+function displayPage(index,result) {
+    if (result.viewport) {
+        hints[index]=result.list.map((m,i)=>({...m,id:'guide-'+index+'-'+i}));
+        form.pages[index]=result.projected;
+        views[index]=result.viewport;
+        textPages[index]=result.labels;
+    }
+    page=index;
+    canvas=result.canvas;
+    deselect();
+    ui('work').hidden=false;
+    ui('welcome').hidden=true;
+    sheet.style.width=100*zoom+'%';
+    render();
+    scroll.scrollTo(0,0);
+}
+
 async function showPage(index) {
     if (busy || index<0 || index>=count) return;
     error();
     loading('Ouverture de la page '+(index+1)+'…');
     try {
-        const result = await reader.editPage(index,false,180);
-        const v = result.viewport;
-        if (!views[index]) {
-            const labels = await reader.formLabels(index,v).catch(()=>[]);
-            const fields = form.pages[index].map(f=>project(f,v));
-            const list = detect(result.canvas,v.width,v.height,labels,fields);
-            hints[index]=list.map((m,i)=>({...m,id:'guide-'+index+'-'+i}));
-            form.pages[index]=fields;
-            views[index]=v;
-        }
+        const result=await readPage(reader,views[index] ? null : form.pages[index],index);
         if (review) previewPage = (await previewReader.editPage(index,false,145)).canvas;
-        page = index;
-        canvas=result.canvas;
-        deselect();
-        ui('work').hidden=false;
-        ui('welcome').hidden=true;
-        sheet.style.width=100*zoom+'%';
-        render();
-        scroll.scrollTo(0,0);
+        displayPage(index,result);
     } catch (e) {
         if (!canvas) throw e;
         ui('page').value=page;
@@ -541,11 +663,14 @@ async function showPage(index) {
 }
 
 function reset() {
+    endTransfer();
     closePreview();
     reader?.close();
     file = reader = form = canvas = drag = placement = signature = null;
     native = new Map();
-    undo=[]; redo=[]; views=[]; hints=[];
+    undo=[]; redo=[]; views=[]; hints=[]; textPages=[]; scanWords=[];
+    replacement=null;
+    selection.clear();
     saved=state=blank();
     selected=merging=pending=lastAnswer=null;
     page=0; count=0; serial=0;
@@ -559,38 +684,84 @@ function reset() {
     ui('picture').value=$('document-file').value='';
     ui('sign-ok').disabled=true;
     clearSignature();
+    sheet.classList.remove('pf-selecting');
     sheet.replaceChildren();
     ui('welcome').hidden=false;
     ui('work').hidden=true;
     loading();
     error();
 }
+function requestChange(input=null) {
+    if (busy) return;
+    if (!dirty()) return input ? openFile(input) : reset();
+    replacement=input;
+    ui('unsaved-title').textContent=input ? 'Remplacer le document ?' : 'Retirer le document ?';
+    ui('discard').textContent=input ? 'Remplacer sans enregistrer' : 'Retirer sans enregistrer';
+    ui('unsaved').showModal();
+}
 async function openFile(input) {
-    if (busy || file || !input) return;
+    if (busy || !input) return;
     loading('Lecture du formulaire sur votre appareil…');
     error();
+    // Keep the entire session until the replacement has been parsed and rendered.
+    const source=new Reader();
     try {
-        file = input==='sample' ? await example() : input;
-        const type = await inspect(file);
-        reader = new Reader();
-        count = await reader.open(file);
-        form = type==='pdf' ? await inspectFields(file,count) : {pages:[[]],initial:new Map(),photo:true};
+        const nextFile=input==='sample' ? await example() : input;
+        const type=await inspect(nextFile);
+        const pages=await source.open(nextFile);
+        const nextForm=type==='pdf' ? await inspectFields(nextFile,pages) : {pages:[[]],initial:new Map(),photo:true};
+        const first=await readPage(source,nextForm.pages[0],0);
+        reset();
+        file=nextFile;
+        reader=source;
+        form=nextForm;
+        count=pages;
         for (const m of form.pages.flat()) native.set(m.key,m);
         ui('name').textContent=file.name;
         ui('page').replaceChildren(...Array.from({length:count},(_,i)=>new Option('Page '+(i+1),i)));
         ui('count').textContent='/ '+count;
-        zoom=1;
-        loading();
-        await showPage(0);
+        displayPage(0,first);
         ui('work').scrollIntoView({block:'start'});
     } catch (e) {
-        reset();
-        error(e instanceof ConversionError ? e.message : ['PasswordException','EncryptedPDFError'].includes(e.name)
+        if (source===reader) reset();
+        else source.close();
+        const reason=e instanceof ConversionError ? e.message : ['PasswordException','EncryptedPDFError'].includes(e.name)
             ? 'Ce PDF est protégé. Choisissez une copie non chiffrée.'
-            : 'Formulaire illisible. Choisissez un PDF, une photo JPG ou PNG lisible.');
-    }
+            : 'Formulaire illisible. Choisissez un PDF, une photo JPG ou PNG lisible.';
+        error(reason+(file ? ' Votre document actuel est conservé.' : ''));
+    } finally { loading(); }
 }
-async function prepare(preview=false) {
+// No storage or server transfer. Only the new editor tab receives a one-time copy.
+function endTransfer() {
+    clearTimeout(transferTimer);
+    transferChannel?.close();
+    transferChannel=transferFile=null;
+}
+ui('correct').onclick=()=>prepare(false,true);
+ui('cancel-transfer').onclick=()=>ui('transfer').close();
+ui('transfer').onclose=()=>{if (!transferChannel) transferFile=null;};
+ui('editor').onclick=e=>{
+    if (!transferFile || !window.BroadcastChannel || !window.crypto?.randomUUID) {
+        e.preventDefault();
+        ui('transfer').close();
+        return error('Ce navigateur ne permet pas le transfert entre onglets. Téléchargez la copie et ouvrez-la dans l’éditeur PDF.');
+    }
+    const token='form-copy-'+crypto.randomUUID();
+    ui('editor').hash=token;
+    const channel=transferChannel=new BroadcastChannel(token);
+    const index=page;
+    channel.onmessage=event=>{
+        if (event.data!=='ready' || channel!==transferChannel) return;
+        channel.postMessage({file:transferFile,page:index});
+        endTransfer();
+    };
+    transferTimer=setTimeout(()=>{
+        endTransfer();
+        selection.feedback('Transfert expiré. Vérifiez que le nouvel onglet a pu s’ouvrir.');
+    },60000);
+    ui('transfer').close();
+};
+async function prepare(preview=false,transfer=false) {
     if (busy) return;
     error();
     const bad=state.marks.find(m=>textField(m) && m.value && !layout(m,m.value).fits);
@@ -612,6 +783,13 @@ async function prepare(preview=false) {
             await exportCopy(file,form.photo ? canvas : null,views,native,state)
         ],'copie.pdf',{type:'application/pdf'});
         if (!previewFile && started) $('pdf-form').dispatchEvent(new Event('form-ready'));
+        if (transfer) {
+            if (output.size>20*1024*1024) return error('Cette copie dépasse la limite de 20 Mo de l’éditeur.');
+            endTransfer();
+            transferFile=new File([output],file.name.replace(/\.[^.]+$/,'')+'-copie.pdf',{type:'application/pdf'});
+            ui('transfer').showModal();
+            return;
+        }
         if (preview) {
             deselect();
             previewReader=new Reader();
@@ -643,16 +821,15 @@ const clearSignature=attachPen($('signature-pad'),ui('color'),img=>{
 ui('erase').onclick=()=>{clearSignature();signature=null;ui('sign-ok').disabled=true;};
 ui('cancel').onclick=()=>ui('sign-dialog').close();
 ui('sign-ok').onclick=()=>{ui('sign-dialog').close();pictureReady('sign',signature);};
-ui('picture').onchange=async e=>{
-    const f=e.target.files[0];
-    if (!f) return;
-    loading('Préparation de la photo…');
-    try {
-        const img=await picture(f);
-        loading();
-        pictureReady('photo',img);
-    } catch (e) {loading();error(e.message);}
-};
+ui('picture').onchange=e=>addPhoto(e.target.files[0],placement);
+ui('new-photo').onclick=()=>pick('photo',current());
+window.addEventListener('paste',e=>{
+    if (!file || busy || review || mode==='select' || document.querySelector('.pf dialog[open]')) return;
+    const image=Array.from(e.clipboardData?.files || []).find(f=>/^image\/(png|jpeg)$/.test(f.type));
+    if (!image || e.clipboardData.getData('text/plain')) return;
+    e.preventDefault();
+    addPhoto(image,current()?.type==='photo' ? current() : undefined);
+});
 modes.forEach(button=>button.onclick=()=>{
     const type=button.dataset.place;
     const was=mode;
@@ -661,6 +838,21 @@ modes.forEach(button=>button.onclick=()=>{
     if (type==='sign' || type==='photo') pick(type);
     else setMode(type);
 });
+ui('back').onclick=()=>setMode('text');
+ui('read').onclick=async()=>{
+    if (busy || mode!=='select') return;
+    loading('Lecture du texte sur votre appareil…');
+    try {
+        const words=await reader.formWords(canvas,view(),n=>{
+            ui('progress').textContent='Lecture du texte… '+Math.round(n*100)+' %';
+        });
+        if (!words.length) return selection.feedback('Aucun texte lisible détecté. Essayez une image plus nette.');
+        scanWords[page]=words;
+        render();
+        selection.feedback('Texte reconnu. Vérifiez les mots et les chiffres avant de les réutiliser.');
+    } catch { selection.feedback('Lecture impossible. Réessayez avec un scan plus net.'); }
+    finally { loading(); }
+};
 ui('date').onclick=()=>{updateText(current()?.cells===8 ? today().replaceAll('/','') : today());render();};
 ui('jump').onclick=()=>nextField();
 ui('remove').onclick=remove;
@@ -676,10 +868,10 @@ ui('size').onchange=()=>{
     replace(m,{size:defaultSize,h:height});
     render();
 };
-ui('color').oninput=()=>{
-    ink=ui('color').value;
-    if (current()) {replace(current(),{color:ink},'color');render();}
-};
+ui('color').oninput=()=>pickColor(ui('color').value);
+for (const button of swatches) button.onclick=()=>pickColor(button.dataset.ink);
+ui('up').onclick=()=>nudge(-.5);
+ui('down').onclick=()=>nudge(.5);
 ui('page').onchange=e=>showPage(Number(e.target.value));
 ui('prev').onclick=()=>showPage(page-1);
 ui('next').onclick=()=>showPage(page+1);
@@ -688,11 +880,22 @@ ui('out').onclick=()=>zoomTo(zoom-.25);
 ui('zoom').onclick=()=>zoomTo(1);
 ui('undo').onclick=()=>travel(undo,redo);
 ui('redo').onclick=()=>travel(redo,undo);
-ui('close').onclick=()=>dirty()?ui('unsaved').showModal():reset();
+ui('close').onclick=()=>requestChange();
+ui('replace').onclick=()=>$('document-file').click();
 ui('stay').onclick=()=>ui('unsaved').close();
-ui('discard').onclick=()=>{ui('unsaved').close();reset();};
+ui('unsaved').onclose=()=>{replacement=null;};
+ui('discard').onclick=()=>{
+    const input=replacement;
+    ui('unsaved').close();
+    if (input) openFile(input);
+    else reset();
+};
 $('browse').onclick=()=>$('document-file').click();
-$('document-file').onchange=e=>openFile(e.target.files[0]);
+$('document-file').onchange=e=>{
+    const input=e.target.files[0];
+    e.target.value='';
+    if (input) requestChange(input);
+};
 $('sample').onclick=()=>openFile('sample');
 $('download').onclick=()=>prepare();
 $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('hover');};
