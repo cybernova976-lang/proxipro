@@ -27,6 +27,7 @@
                     <li><a href="{{ route('tools.create-invoice') }}">Créer une facture</a></li>
                     <li><a href="{{ route('tools.create-quote') }}">Créer un devis</a></li>
                     <li><a href="{{ route('tools.e-invoicing') }}">Facturation électronique</a></li>
+                    <li><a href="{{ route('tools.pdf-form') }}">Remplir un formulaire PDF</a></li>
                     <li><a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné</a></li>
                     <li><a href="{{ route('tools.photo-editor') }}">Modifier une photo</a></li>
                     <li><a href="{{ route('tools.convert') }}">Convertir un fichier</a></li>

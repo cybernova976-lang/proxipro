@@ -53,6 +53,10 @@
         if (event.target.closest('#process-file, #convert, #create-zip, #apply')) send('process');
         if (event.target.closest('#file-save, #save-zip, #save, #download')) send('export');
     }, true);
+    const filler = document.getElementById('pdf-form');
+    filler?.addEventListener('form-start', () => send('start'));
+    filler?.addEventListener('form-process', () => send('process'));
+    filler?.addEventListener('form-ready', () => send('ready'));
     const input = document.getElementById('document-file');
     if (!input) return;
     input.addEventListener('change', () => send('file'));
@@ -63,7 +67,7 @@
     for (const [selector, event] of [['#notice','file_error'],['#result','ready'],['#file-result','ready'],
         ['#download','ready'],['#word-preview','ready']]) {
         const node = document.querySelector(selector);
-        if (!node) continue;
+        if (!node || (filler && selector === '#download')) continue;
         const attribute = selector === '#download' ? 'disabled' : selector === '#word-preview' ? 'src' : 'hidden';
         new MutationObserver(() => {
             if (attribute === 'src' ? node.hasAttribute('src') : !node.hasAttribute(attribute)) send(event);

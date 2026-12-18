@@ -14,6 +14,7 @@
             @else
                 <h1>Modifier un <span>PDF scanné</span></h1>
                 <p>Corrigez du texte imprimé ou manuscrit, remplacez un logo ou ajoutez votre signature directement sur la page d’origine.</p>
+                <p>Vous avez des cases à cocher ou des lignes à compléter ? <a href="{{ route('tools.pdf-form') }}">Remplir un formulaire PDF →</a></p>
                 <p>Votre fichier est en JPG ou PNG ? <a href="{{ route('tools.photo-editor') }}">Modifier une photo →</a></p>
             @endif
         </div>

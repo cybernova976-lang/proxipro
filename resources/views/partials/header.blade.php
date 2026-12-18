@@ -37,6 +37,7 @@
                     </a>
                     <ul class="dropdown-menu dropdown-menu-modern mt-2">
                         <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.index') }}"><i class="fas fa-toolbox text-primary"></i>Prokejem Outils</a></li>
+                        <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.pdf-form') }}"><i class="fas fa-clipboard-check text-primary"></i>Remplir un formulaire PDF</a></li>
                         <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.pdf-editor') }}"><i class="fas fa-pen text-primary"></i>Modifier un PDF scanné</a></li>
                         <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.photo-editor') }}"><i class="fas fa-image text-success"></i>Modifier une photo</a></li>
                         <li><a class="dropdown-item dropdown-item-modern" href="{{ route('tools.convert') }}"><i class="fas fa-exchange-alt text-primary"></i>Convertir un fichier</a></li>

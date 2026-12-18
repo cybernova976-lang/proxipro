@@ -10,7 +10,7 @@ final class ToolCatalog
             'path' => '/outils', 'updated' => '2026-12-18',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
-            'description' => 'Créez un devis ou une facture en ligne. Modifiez un PDF scanné ou une photo, convertissez un fichier en Word, en PDF ou en image et réduisez sa taille.',
+            'description' => 'Créez un devis ou une facture en ligne. Remplissez un formulaire, modifiez un PDF ou une photo, convertissez et compressez vos fichiers.',
         ],
         'convert' => [
             'path' => '/outils/convertir-fichier',
@@ -47,13 +47,21 @@ final class ToolCatalog
             'description' => 'Vérifiez les dates de réception et d’émission selon votre entreprise, les quatre nouvelles mentions et le rôle des plateformes agréées. Cas de Mayotte inclus.',
             'group' => 'guide',
         ],
+        'pdf-form' => [
+            'path' => '/outils/remplir-formulaire-pdf', 'updated' => '2026-12-18',
+            'name' => 'Remplir un formulaire PDF',
+            'title' => 'Remplir et signer un formulaire PDF en ligne | Prokejem',
+            'description' => 'Remplissez un formulaire PDF, un scan ou une photo. Écrivez sur les pointillés, cochez les cases, datez et signez votre copie sur mobile ou ordinateur.',
+            'group' => 'edit', 'color' => 'indigo',
+            'short' => 'Écrire, cocher des cases et signer un PDF ou une photo.',
+        ],
         'pdf-editor' => [
             'path' => '/outils/modifier-pdf',
             'name' => 'Modifier un PDF scanné',
             'title' => 'Modifier un PDF scanné en ligne gratuitement | Prokejem Outils',
             'description' => 'Modifiez un fichier PDF scanné, corrigez son texte ou remplissez un formulaire. Vérifiez la mise en page et téléchargez une copie sans inscription.',
             'group' => 'edit', 'color' => 'red',
-            'short' => 'Corriger le texte et remplir un formulaire sans déplacer les autres éléments.',
+            'short' => 'Corriger le texte et les images en conservant la mise en page.',
         ],
         'photo-editor' => [
             'path' => '/outils/modifier-photo',

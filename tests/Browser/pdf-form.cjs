@@ -1,0 +1,204 @@
+// With Playwright on NODE_PATH: node tests/Browser/pdf-form.cjs http://127.0.0.1:8000
+// Generated fixtures only. Allow same-origin reads, including the PDF worker.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const {chromium} = require('playwright');
+const {PDFDocument, PDFName, degrees} = require('pdf-lib');
+const origin = new URL(process.argv[2] || 'http://127.0.0.1:8000').origin;
+
+async function interactive() {
+    const pdf = await PDFDocument.create();
+    const first = pdf.addPage([600,800]), second = pdf.addPage([600,800]);
+    const form = pdf.getForm();
+    const name = form.createTextField('Prénom');
+    name.addToPage(first,{x:65,y:685,width:230,height:23});
+    name.addToPage(second,{x:65,y:685,width:230,height:23});
+    form.createCheckBox('Accord').addToPage(first,{x:65,y:625,width:18,height:18});
+    const choice = form.createDropdown('Ville');
+    choice.addOptions(['Lyon','Paris']);
+    choice.addToPage(first,{x:65,y:570,width:110,height:25});
+    const group = form.createRadioGroup('Horaire');
+    group.addOptionToPage('Matin',first,{x:65,y:510,width:18,height:18});
+    group.addOptionToPage('Soir',first,{x:115,y:510,width:18,height:18});
+    const code = form.createTextField('Code');
+    code.setMaxLength(5);
+    code.addToPage(second,{x:65,y:600,width:160,height:22});
+    const locked = form.createTextField('Référence');
+    locked.setText('A57');
+    locked.addToPage(second,{x:65,y:540,width:160,height:22});
+    locked.enableReadOnly();
+    const third = pdf.addPage([400,600]);
+    third.setCropBox(10,20,370,545);
+    third.setRotation(degrees(90));
+    return {name:'inscription.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())};
+}
+
+async function scan(page) {
+    const data = await page.evaluate(()=>{
+        const canvas=document.createElement('canvas');
+        Object.assign(canvas,{width:1200,height:1550});
+        const ctx=canvas.getContext('2d');
+        const paper=ctx.createLinearGradient(0,0,1200,1550);
+        paper.addColorStop(0,'#fff'); paper.addColorStop(1,'#bfc4cd');
+        ctx.fillStyle=paper;
+        ctx.fillRect(0,0,1200,1550);
+        ctx.rotate(.035);
+        ctx.fillStyle=ctx.strokeStyle='#1f2230';
+        ctx.font='25px Arial';
+        ctx.fillText('Nom',90,250);
+        ctx.setLineDash([3,5]);
+        ctx.lineWidth=2;
+        ctx.beginPath(); ctx.moveTo(165,250); ctx.lineTo(950,250); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeRect(90,330,25,25);
+        ctx.fillText('Oui',132,352);
+        for(let i=0;i<5;i++) ctx.strokeRect(90+34*i,430,26,26);
+        return canvas.toDataURL('image/jpeg',.92).split(',')[1];
+    });
+    return {name:'photo.jpg',mimeType:'image/jpeg',buffer:Buffer.from(data,'base64')};
+}
+
+async function download(page) {
+    const [file]=await Promise.all([page.waitForEvent('download'), page.click('#download')]);
+    assert.match(file.suggestedFilename(),/-rempli\.pdf$/);
+    return PDFDocument.load(await fs.readFile(await file.path()));
+}
+
+async function run(page) {
+    const problems=[];
+    page.on('pageerror',e=>problems.push(e.message));
+    await page.route('**/*',route=>{
+        const req=route.request();
+        if (req.method()==='GET' && new URL(req.url()).origin===origin) return route.continue();
+        if (req.method()==='POST') {
+            try {
+                assert.equal(new URL(req.url()).origin,origin);
+                assert.deepEqual(Object.keys(req.postDataJSON()).sort(),['event','mode','page']);
+                assert.doesNotMatch(req.postData(),/Élodie|\.pdf|\.jpg/);
+            } catch {problems.push('Unexpected request body');}
+        }
+        return route.abort();
+    });
+    const res=await page.goto(origin+'/outils/remplir-formulaire-pdf');
+    assert.equal(res.status(),200);
+    const widths=async()=>{
+        for (const width of [1440,1024,820,390,320]) {
+            await page.setViewportSize({width,height:860});
+            assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width);
+        }
+    };
+    await widths();
+    await page.click('#sample');
+    await page.waitForSelector('.pf-guide');
+    assert.equal(await page.locator('.pf-guide[data-type=text]').count(),5);
+    assert.equal(await page.locator('.pf-guide[data-type=tick]').count(),2);
+    await page.click('#pf-jump');
+    assert.equal(await page.innerText('#pf-label'),'Nom et prénom');
+    await page.fill('#pf-value','Élodie Exemple');
+    await page.press('#pf-value','Tab');
+    assert.equal(await page.innerText('#pf-label'),'Adresse e-mail');
+    await page.click('#pf-values button');
+    assert.equal(await page.inputValue('#pf-value'),'Élodie Exemple');
+    await page.fill('#pf-value','elo@example.org');
+    await page.click('#pf-done');
+    await widths();
+    await page.setViewportSize({width:1366,height:900});
+    await page.click('.pf-guide[data-type=tick]');
+    assert.equal(await page.innerText('#pf-total'),'3 réponses');
+    await page.click('#pf-undo');
+    assert.equal(await page.innerText('#pf-total'),'2 réponses');
+    await page.click('#pf-redo');
+    await page.click('[data-place=date]');
+    await page.click('.pf-guide[title="Fait le"]');
+    assert.match(await page.inputValue('#pf-value'),/^\d\d\/\d\d\/\d{4}$/);
+    await page.click('.pf-guide[data-type=sign]');
+    const pad=await page.locator('#signature-pad').boundingBox();
+    await page.mouse.move(pad.x+50,pad.y+75);
+    await page.mouse.down();
+    for(const [x,y] of [[85,48],[63,90],[142,65],[195,80]]) await page.mouse.move(pad.x+x,pad.y+y,{steps:5});
+    await page.mouse.up();
+    await page.click('#pf-sign-ok');
+    await page.click('#pf-close');
+    await page.click('#pf-stay');
+    await page.click('#pf-review');
+    await page.waitForSelector('.pf-review');
+    assert.equal(await page.locator('.pf-target').count(),0);
+    const sample=await download(page);
+    assert.equal(sample.getPageCount(),1);
+    assert.equal(sample.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,5);
+    await page.click('#pf-close');
+    console.log('OK layout, guided entry, reuse, undo, redo, date, signing, preview and PDF');
+
+    const open=async fixture=>{
+        await page.setInputFiles('#document-file',fixture);
+        await page.waitForSelector('#pf-work:not([hidden]), #notice:not([hidden])');
+        assert.equal(await page.textContent('#notice'),'');
+    };
+    await open(await interactive());
+    await page.fill('.pf-native input','Élodie');
+    await page.click('.pf-native[data-type=tick]');
+    await page.selectOption('.pf-native select','Lyon');
+    await page.locator('.pf-native[data-type=radio]').last().click();
+    await page.click('#pf-next');
+    await page.waitForSelector('.pf-native[title=Code]');
+    assert.equal(await page.inputValue('.pf-native[title="Prénom"] input'),'Élodie');
+    assert.equal(await page.locator('.pf-native').count(),2);
+    await page.fill('.pf-native[title=Code] input','75001');
+    await page.click('#pf-next');
+    await page.waitForFunction(()=>document.querySelector('#pf-page').value==='2');
+    await page.locator('#pf-sheet').click({position:{x:120,y:110}});
+    await page.fill('#pf-value','EXEMPLE');
+    await page.click('#pf-review');
+    await page.waitForSelector('.pf-review');
+    const ink=await page.locator('#pf-sheet canvas').evaluate(c=>{
+        const ratio=c.width/c.clientWidth;
+        const pixels=c.getContext('2d').getImageData(116*ratio,87*ratio,122*ratio,40*ratio).data;
+        return pixels.some((b,i)=>i%4===0 && b<100);
+    });
+    assert(ink,'annotation missing from the rotated, cropped page');
+    const copy=await download(page);
+    const form=copy.getForm();
+    assert.equal(copy.getPageCount(),3);
+    assert.equal(form.getTextField('Prénom').getText(),'Élodie');
+    assert.equal(form.getTextField('Code').getText(),'75001');
+    assert.equal(form.getCheckBox('Accord').isChecked(),true);
+    assert.equal(form.getDropdown('Ville').getSelected()[0],'Lyon');
+    assert.equal(form.getRadioGroup('Horaire').getSelected(),'Soir');
+    assert.equal(form.getTextField('Référence').getText(),'A57');
+    assert(form.getTextField('Référence').isReadOnly());
+    await page.click('#pf-close');
+    console.log('OK native text, repeated fields, check, dropdown, radio, locked field and rotated pages');
+
+    await open(await scan(page));
+    const guide=page.locator('.pf-guide[data-type=text]').first();
+    assert.match(await guide.evaluate(g=>g.style.transform),/rotate\([12]\.?\d*deg\)/);
+    await guide.click();
+    await page.fill('#pf-value','Exemple');
+    await page.click('.pf-guide[data-type=tick]');
+    await page.click('.pf-guide[data-type=text]');
+    await page.fill('#pf-value','98765');
+    assert.equal(await page.textContent('.pf-cells'),'98765');
+    await page.click('[data-place=photo]');
+    await page.setInputFiles('#pf-picture',await scan(page));
+    await page.waitForFunction(()=>document.querySelector('#pf-hint').textContent.includes('placer la photo'));
+    await page.locator('#pf-sheet').click({position:{x:410,y:420}});
+    const photo=await download(page);
+    assert.equal(photo.getPageCount(),1);
+    assert.equal(photo.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,5);
+    await page.click('#pf-close');
+    await page.setInputFiles('#document-file',{name:'bad.pdf',mimeType:'application/pdf',buffer:Buffer.from('x')});
+    await page.waitForSelector('#notice:not([hidden])');
+    assert(await page.isEnabled('#browse'));
+    assert.deepEqual(problems,[]);
+    console.log('OK slanted photo, checkbox, letter boxes, embedded image and invalid input');
+}
+
+(async()=>{
+    const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true});
+    const page=await browser.newPage({locale:'fr-FR',serviceWorkers:'block'});
+    try { await run(page); }
+    catch (error) {
+        console.error(await page.locator('#notice').textContent({timeout:1500}).catch(()=>''));
+        throw error;
+    } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

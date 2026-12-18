@@ -1,0 +1,165 @@
+@extends('tools.layout')
+
+@push('head')
+    <link rel="stylesheet" href="{{ asset('css/pdf-form.css') }}?v={{ filemtime(public_path('css/pdf-form.css')) }}">
+    @vite('resources/js/pdf-form/index.js')
+@endpush
+
+@section('content')
+<div class="pf" id="pdf-form">
+    <noscript>Activez JavaScript pour remplir votre document sur cet appareil.</noscript>
+    <div id="notice" role="alert" hidden></div>
+    <div id="pf-welcome">
+        <section class="pf-hero card">
+            <div class="pf-pitch">
+                <h1>Remplir un formulaire <span>PDF</span></h1>
+                <p>Écrivez sur les lignes, cochez les cases et signez directement sur le document, même à partir d’une photo.</p>
+                <div id="drop" class="pf-drop">
+                    <input type="file" id="document-file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
+                    <button class="primary" type="button" id="browse" disabled>
+                        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+                        Choisir mon formulaire
+                    </button>
+                    <small>Ou déposez un PDF, JPG ou PNG ici</small>
+                    <small>20 Mo maximum · 20 pages par PDF</small>
+                </div>
+                <button class="text-button" type="button" id="sample" disabled>Essayer avec un exemple <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="pf-visual" aria-hidden="true">
+                <div class="pf-paper">
+                    <div class="pf-emblem"><i></i><i></i><i></i></div>
+                    <strong>Fiche d’inscription</strong>
+                    <span>Nom et prénom</span>
+                    <b>Camille Martin</b>
+                    <span>Adresse e-mail</span>
+                    <b class="pf-writing">camille@exemple.fr</b>
+                    <span>Disponibilités</span>
+                    <div class="pf-check-example"><i>✓</i> Matin <i></i> Après-midi</div>
+                    <span>Signature</span>
+                    <svg width="113" height="40" viewBox="0 0 113 40"><path d="M21 21C63 -13 26 1 11 22S31 39 48 13C40 29 36 35 46 21S50 21 51 24S58 14 62 17S60 24 66 22L92 12M11 36 107 21"/></svg>
+                </div>
+                <svg class="pf-pointer" viewBox="0 0 40 48" width="38" height="46"><path d="M4 3l32 19-14 4 8 15-7 4-9-16-10 9Z" stroke="white" fill="#5147ef"/></svg>
+            </div>
+        </section>
+        <p class="pf-private"><svg width="19" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4v5c0 6-5 10-9 11-4-1-9-5-9-11V6Z M8 12l3 3 5-6"/></svg>
+            Votre fichier reste sur votre appareil. Aucun envoi au serveur.</p>
+        <section class="pf-steps">
+            <div><b>01</b><h2>Ouvrez le document</h2><p>Formulaire interactif, feuille scannée ou photo prise avec votre téléphone.</p></div>
+            <div><b>02</b><h2>Remplissez les zones</h2><p>Suivez les repères violets ou touchez un espace libre. Réutilisez une réponse sur plusieurs pages.</p></div>
+            <div><b>03</b><h2>Vérifiez et signez</h2><p>Tracez votre signature au doigt ou à la souris. Téléchargez une copie PDF en gardant votre original.</p></div>
+        </section>
+        <section class="faq">
+            <h2>Comment remplir un formulaire PDF en ligne ?</h2>
+            <details open><summary>Comment écrire sur un formulaire scanné ?</summary>
+                <p>Ouvrez votre fichier puis sélectionnez un repère. Pour compléter une zone non repérée, choisissez « Texte » et touchez le papier à l’endroit voulu. Déplacez la réponse avec sa poignée et ajustez sa largeur. Les repères ne figurent pas dans le PDF téléchargé.</p>
+            </details>
+            <details><summary>Comment remplir plusieurs pages ou un formulaire Cerfa ?</summary>
+                <p>Utilisez les flèches pour changer de page. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Vérifiez le document et les consignes de l’organisme avant l’envoi. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
+            </details>
+            <details><summary>Comment ajouter une photo d’identité ?</summary>
+                <p>Touchez un cadre photo proposé ou choisissez « Photo » pour ajouter une image JPG ou PNG de 10 Mo maximum. Placez-la et vérifiez le cadrage avant le téléchargement.</p>
+            </details>
+            <details><summary>Puis-je dater et signer le PDF sur mon téléphone ?</summary>
+                <p>Choisissez « Date » pour insérer la date du jour ou saisir une autre date. Avec « Signer », tracez votre propre signature puis touchez son emplacement. La signature dessinée est une image, sans certificat numérique.</p>
+            </details>
+            <details><summary>Que devient mon fichier après la saisie ?</summary>
+                <p>Les réponses, signatures et fichiers sont traités dans votre navigateur. Téléchargez votre copie avant de fermer l’outil. Les éléments ajoutés librement sont intégrés à la page. Pour modifier un texte déjà imprimé, ouvrez l’<a href="{{ route('tools.pdf-editor') }}">éditeur de PDF scanné</a>.</p>
+            </details>
+        </section>
+        <div class="related">
+            <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a>
+            <a href="{{ route('tools.image-pdf') }}">Regrouper des photos en PDF →</a>
+            <a href="{{ route('tools.pdf-compressor') }}">Compresser le PDF →</a>
+        </div>
+    </div>
+    <p id="pf-progress" role="status" hidden></p>
+    <section id="pf-work" aria-label="Remplissage du document" hidden>
+        <div class="pf-top">
+            <div><strong id="pf-name"></strong><button type="button" id="pf-close">Fermer</button></div>
+            <div class="pf-actions">
+                <button type="button" class="secondary" id="pf-undo" title="Annuler (Ctrl + Z)" aria-label="Annuler" disabled>↶</button>
+                <button type="button" class="secondary" id="pf-redo" title="Rétablir (Ctrl + Y)" aria-label="Rétablir" disabled>↷</button>
+                <button type="button" class="primary" id="download" disabled>
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Télécharger le PDF
+                </button>
+            </div>
+        </div>
+        <div class="pf-desk">
+            <div class="pf-canvas card">
+                <div class="pf-bar" role="group" aria-label="Outils de remplissage">
+                    @foreach(['text' => ['T','Texte'], 'tick' => ['✓','Cocher'], 'cross' => ['×','Croix'], 'date' => ['','Date'], 'photo' => ['','Photo'], 'sign' => ['','Signer']] as $type => [$symbol,$label])
+                        <button type="button" data-place="{{ $type }}" aria-pressed="{{ $type === 'text' ? 'true' : 'false' }}">
+                            @if($type === 'date')
+                                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4m-8 7h3m-3 3h7"/></svg>
+                            @elseif($type === 'photo')
+                                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>
+                            @elseif($type === 'sign')
+                                <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="m3 17 2-6 10-9 4 4L9 16Zm9-12 4 4M2 22q6-5 10-2t9-1"/></svg>
+                            @else
+                                <b aria-hidden="true">{{ $symbol }}</b>
+                            @endif
+                            {{ $label }}
+                        </button>
+                    @endforeach
+                    <button id="pf-review" type="button" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>Aperçu
+                    </button>
+                </div>
+                <div class="pf-nav">
+                    <button id="pf-prev" aria-label="Page précédente">‹</button>
+                    <label class="pf-pages"><select id="pf-page" aria-label="Page"></select> <span id="pf-count"></span></label>
+                    <button id="pf-next" aria-label="Page suivante">›</button>
+                    <button id="pf-out" aria-label="Réduire le zoom">−</button>
+                    <button id="pf-zoom" title="Ajuster à la largeur">100 %</button>
+                    <button id="pf-in" aria-label="Agrandir">+</button>
+                </div>
+                <div id="pf-scroll"><div id="pf-sheet"></div></div>
+            </div>
+            <aside class="card pf-side">
+                <div class="pf-stat"><strong id="pf-total">0 réponse</strong><label><input id="guides" type="checkbox" checked> Repères</label></div>
+                <p id="pf-hint" role="status"></p>
+                <small id="pf-warning" hidden></small>
+                <button class="secondary" type="button" id="pf-jump">Champ suivant →</button>
+                <div id="pf-panel" hidden>
+                    <label id="pf-label" for="pf-value">Votre réponse</label>
+                    <textarea id="pf-value" rows="2" placeholder="Écrivez ici" autocomplete="off" spellcheck="false"></textarea>
+                    <div id="pf-style">
+                        <label>Taille <input id="pf-size" type="number" step="1" min="5" max="72" value="11" aria-label="Taille en points"></label>
+                        <label>Encre <input type="color" id="pf-color" value="#172443"></label>
+                    </div>
+                    <p id="pf-fit" hidden></p>
+                    <button id="pf-date" type="button" class="secondary">Date du jour</button>
+                    <div class="pf-edit">
+                        <button id="pf-remove" type="button">Retirer</button>
+                        <button id="pf-done" type="button" class="primary">Terminé</button>
+                    </div>
+                </div>
+                <details id="pf-reuse" hidden open>
+                    <summary>Réutiliser une réponse</summary>
+                    <div id="pf-values"></div>
+                </details>
+                <p class="pf-note">Le fichier reste sur cet appareil. Téléchargez la copie avant de quitter. Les ajouts libres seront intégrés à la page.</p>
+            </aside>
+        </div>
+    </section>
+    <input type="file" id="pf-picture" accept="image/jpeg,image/png" hidden>
+    <dialog id="pf-sign-dialog" aria-labelledby="pf-sign-title">
+        <h2 id="pf-sign-title">Tracer ma signature</h2>
+        <p>Utilisez votre doigt ou la souris. Ce dessin ne contient aucun certificat numérique.</p>
+        <canvas id="signature-pad" width="1100" height="380" aria-label="Zone de signature"></canvas>
+        <div class="pf-dialog-buttons">
+            <button type="button" id="pf-erase">Effacer</button>
+            <button type="button" id="pf-cancel">Annuler</button>
+            <button type="button" class="primary" id="pf-sign-ok" disabled>Placer ma signature</button>
+        </div>
+    </dialog>
+    <dialog id="pf-unsaved" aria-labelledby="pf-unsaved-title">
+        <h2 id="pf-unsaved-title">Fermer le document ?</h2>
+        <p>Des réponses n’ont pas encore été téléchargées. Si vous fermez le document, elles seront perdues.</p>
+        <div class="pf-dialog-buttons">
+            <button type="button" id="pf-stay">Continuer à remplir</button>
+            <button type="button" class="primary" id="pf-discard">Fermer sans enregistrer</button>
+        </div>
+    </dialog>
+</div>
+@endsection

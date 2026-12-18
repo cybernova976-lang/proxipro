@@ -1,0 +1,235 @@
+import {
+    PDFDocument, PDFName, PDFDict, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList,
+    PDFRadioGroup, PDFSignature, StandardFonts, degrees, rgb
+} from 'pdf-lib';
+import {ConversionError} from '../pdf-word/reader.js';
+
+const key = PDFName.of;
+const load = file => file.arrayBuffer().then(data=>PDFDocument.load(data, {updateMetadata:false}));
+const empty = (count) => Array.from({length:count}, () => []);
+const textStyle = document.createElement('canvas').getContext('2d');
+
+// Match the form tree to the actual page widgets. A field can occur on several pages.
+export async function inspectFields(file, count) {
+    const doc = await load(file);
+    const pages = empty(count), initial = new Map(), owners = new Map();
+    const root = doc.catalog.lookupMaybe(key('AcroForm'), PDFDict);
+    if (root?.has(key('XFA'))) throw new ConversionError('Ce PDF utilise un formulaire XFA. Ouvrez-le dans son lecteur dédié ou choisissez une copie PDF classique.');
+    const signed = () => { throw new ConversionError('Ce PDF contient une signature numérique. Utilisez un original non signé pour conserver sa validité.'); };
+    if (doc.catalog.has(key('Perms'))) signed();
+    for (const [index,page] of doc.getPages().entries()) {
+        for (const ref of page.node.Annots()?.asArray() || []) {
+            const dict = doc.context.lookup(ref);
+            if (!(dict instanceof PDFDict) || dict.get(key('Subtype')) !== key('Widget')) continue;
+            if (dict.get(key('FT')) === key('Sig') && dict.has(key('V'))) signed();
+            owners.set(dict,index);
+        }
+    }
+    const names = new Set();
+    if (root) for (const field of doc.getForm().getFields()) {
+        const name = field.getName();
+        const widgets = field.acroField.getWidgets();
+        if (field instanceof PDFSignature && field.acroField.getValue()) signed();
+        const metadata = {native:true, name, label:field.acroField.dict.lookup(key('TU'))?.decodeText?.() || name,
+            required:field.isRequired(), key:'field-'+initial.size};
+        let value, options;
+        const skip = field.isReadOnly() || field instanceof PDFSignature;
+        if (skip || (field instanceof PDFTextField && (field.isPassword() || field.isRichFormatted()))) {
+            for (const widget of widgets) owners.delete(widget.dict);
+            continue;
+        }
+        if (field instanceof PDFTextField) {
+            metadata.type = 'text';
+            metadata.multiline = field.isMultiline();
+            const max = field.getMaxLength();
+            metadata.max = Number.isSafeInteger(max) && max>0 ? Math.min(max,3000) : 0;
+            metadata.cells = field.isCombed() && max<=128 ? metadata.max : 0;
+            metadata.align = ['left','center','right'][field.getAlignment()] || 'left';
+            value = field.getText() || '';
+        } else if (field instanceof PDFCheckBox) {
+            metadata.type = 'tick';
+            value = field.isChecked();
+        } else if (field instanceof PDFRadioGroup) {
+            metadata.type = 'radio';
+            options = field.getOptions();
+            value = field.getSelected() ?? '';
+        } else if ((field instanceof PDFDropdown || field instanceof PDFOptionList) && !field.isMultiselect()) {
+            metadata.type = 'choice';
+            metadata.options = field.acroField.getOptions().map(opt=>({
+                value:opt.value.decodeText(), label:(opt.display || opt.value).decodeText(),
+            }));
+            value = field.getSelected()[0] || '';
+            if (value && !metadata.options.some(o=>o.value===value)) metadata.options.push({value,label:value});
+        } else continue;
+        if (names.has(name)) throw new ConversionError('Ce PDF contient plusieurs champs distincts avec le même nom. Choisissez une copie imprimée en PDF.');
+        names.add(name);
+        initial.set(metadata.key, value);
+        for (const [i, widget] of widgets.entries()) {
+            const page = owners.get(widget.dict);
+            if (page == null) continue;
+            owners.delete(widget.dict);
+            if (widget.getFlags() & (1 | 2 | 32)) continue;
+            const {x,y,width,height} = widget.getRectangle();
+            if (!width || !height || (options && options[i] == null)) continue;
+            pages[page].push({...metadata, option:options?.[i], id:metadata.key+'-'+i, page, rect:[x,y,x+width,y+height]});
+        }
+    }
+    return {pages, initial, unsupported:owners.size};
+}
+
+export function project(field, viewport) {
+    const [x,y] = viewport.convertToViewportPoint(field.rect[0],field.rect[1]);
+    const [r,b] = viewport.convertToViewportPoint(field.rect[2],field.rect[3]);
+    const w = Math.abs(r-x), h = Math.abs(b-y);
+    return {...field, x:Math.min(x,r), y:Math.min(y,b), w,h, size:Math.min(12,h*.74), angle:0};
+}
+
+// Calculate one layout in page units for both the live preview and the export.
+export function layout(item, text) {
+    const lines = text.split(/\r?\n/);
+    const available = Math.max(1,item.w-2);
+    textStyle.font = '100px Arial, sans-serif';
+    const width = Math.max(1,...lines.map(s=>textStyle.measureText(s).width));
+    const maxSize = Math.min(item.size, (item.h-.4)/(1.16*lines.length),
+        item.cells ? item.w/item.cells*.86 : available*100/width);
+    const size = Math.max(Math.min(5,item.size),Math.floor(maxSize*10)/10);
+    return {size, lines, fits:maxSize>=Math.min(5,item.size)-.01};
+}
+
+function drawMark(page, item, view, picture) {
+    const angle = item.angle*Math.PI/180;
+    const px = item.x-Math.sin(angle)*item.h, py = item.y+Math.cos(angle)*item.h;
+    const [x,y] = view.convertToPdfPoint ? view.convertToPdfPoint(px,py) : [px,view.height-py];
+    const scale = view.scale || 1;
+    page.drawImage(picture,{x,y,width:item.w/scale,height:item.h/scale,
+        rotate:degrees((view.rotation || 0)-item.angle)});
+}
+
+function inkImage(item) {
+    if (item.type === 'sign' || item.type === 'photo') return item.value;
+    const canvas = document.createElement('canvas');
+    const factor = Math.min(5,4000/Math.max(item.w,item.h),Math.sqrt(4e6/(item.w*item.h)));
+    canvas.width = Math.max(1,Math.ceil(item.w*factor));
+    canvas.height = Math.max(1,Math.ceil(item.h*factor));
+    const ctx = canvas.getContext('2d');
+    ctx.scale(canvas.width/item.w,canvas.height/item.h);
+    ctx.strokeStyle = ctx.fillStyle = item.color;
+    const {w,h} = item;
+    if (item.type === 'text') {
+        const {size,lines} = layout(item,item.value);
+        ctx.font = size+'px Arial, sans-serif';
+        ctx.textBaseline = 'middle';
+        if (item.cells) {
+            ctx.textAlign = 'center';
+            [...item.value].forEach((ch,i)=>ctx.fillText(ch,(i+.5)*w/item.cells,h/2));
+        } else {
+            lines.forEach((s,i)=>ctx.fillText(s,1,h-(lines.length-i-.5)*size*1.16,w-2));
+        }
+    } else {
+        ctx.lineWidth = Math.min(w,h)*.13;
+        ctx.lineCap = ctx.lineJoin = 'round';
+        ctx.beginPath();
+        if (item.type === 'tick') {
+            ctx.moveTo(w*.14,h*.5); ctx.lineTo(w*.4,h*.8); ctx.lineTo(w*.9,h*.16);
+        } else {
+            ctx.moveTo(w*.2,h*.2); ctx.lineTo(w*.8,h*.8); ctx.moveTo(w*.8,h*.2); ctx.lineTo(w*.2,h*.8);
+        }
+        ctx.stroke();
+    }
+    return canvas;
+}
+
+const png = canvas => new Promise((resolve,reject)=>canvas.toBlob(blob=>blob ? resolve(blob.arrayBuffer()) : reject(new Error('PNG')), 'image/png'));
+
+async function applyFields(doc, changes, native) {
+    if (!changes.size) return;
+    const fields = new Map(doc.getForm().getFields().map(field=>[field.getName(), field]));
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const [id,value] of changes) {
+        const meta = native.get(id);
+        const field = fields.get(meta.name);
+        if (!field) throw new ConversionError('Champ introuvable. Vérifiez le formulaire original.');
+        if (meta.type === 'text') {
+            try { font.encodeText(value.replace(/[\r\n]/g,'')); }
+            catch { throw new ConversionError('Le champ « '+meta.label+' » contient des caractères incompatibles avec la police PDF. Vérifiez votre saisie.'); }
+            field.setText(value || undefined);
+            // Let the appearance resize text to the widget, even with a fixed author font size.
+            field.acroField.setDefaultAppearance('/Helv 0 Tf 0 g');
+            field.updateAppearances(font);
+        } else if (meta.type === 'choice') {
+            if (value === '') field.clear();
+            else {
+                const option = field.acroField.getOptions().find(o=>o.value.decodeText() === value);
+                if (!option) throw new ConversionError('Sélectionnez une option proposée par le formulaire.');
+                field.acroField.setValues([option.value]);
+            }
+            field.updateAppearances(font);
+        } else if (meta.type === 'tick') {
+            if (value) field.check();
+            else field.uncheck();
+            if (field.needsAppearancesUpdate()) field.updateAppearances();
+        } else if (meta.type === 'radio') {
+            if (value === '') field.clear();
+            else field.select(value);
+            if (field.needsAppearancesUpdate()) field.updateAppearances();
+        }
+    }
+}
+
+// Save from a pristine source on each download. Never rasterize a supplied PDF.
+export async function exportCopy(file, photo, views, native, state) {
+    const doc = photo ? await PDFDocument.create() : await load(file);
+    if (photo) {
+        const {width,height} = views[0];
+        const page = doc.addPage([width,height]);
+        const image = await doc.embedJpg(await new Promise((resolve,reject)=>photo.toBlob(
+            blob=>blob ? resolve(blob.arrayBuffer()) : reject(new Error('JPEG')), 'image/jpeg',.97)));
+        page.drawImage(image,{x:0,y:0,width,height});
+    }
+    await applyFields(doc,state.values,native);
+    const signatures = new Map();
+    for (const item of state.marks) {
+        if (!item.value) continue;
+        let picture = signatures.get(item.value);
+        if (!picture) {
+            picture = await doc.embedPng(await png(inkImage(item)));
+            if (item.type === 'sign' || item.type === 'photo') signatures.set(item.value,picture);
+        }
+        drawMark(doc.getPage(item.page),item,views[item.page],picture);
+    }
+    return doc.save({updateFieldAppearances:false});
+}
+
+// The example is made locally and never contains a visitor's personal details.
+export async function example() {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const page = doc.addPage([595,842]);
+    const dark = rgb(.075,.12,.24), purple = rgb(.31,.28,.88);
+    const label = (text,x,y,size=12,strong=false,color=dark)=>page.drawText(text,{x,y,size,font:strong?bold:font,color});
+    label('ATELIER  /  DÉCOUVERTE',44,782,12,true,purple);
+    label('Fiche d’inscription',44,737,30,true);
+    label('Exemple à compléter',44,708,13);
+    const section = (name,y)=>{
+        page.drawRectangle({x:44,y,width:507,height:33,color:rgb(.94,.94,1)});
+        label(name,56,y+11,12,true,purple);
+    };
+    section('01     Vos coordonnées',645);
+    for (const [i,name] of ['Nom et prénom','Adresse e-mail','Téléphone','Ville'].entries()) {
+        const y = 606-i*46;
+        label(name,47,y);
+        page.drawLine({start:{x:161,y:y-2},end:{x:548,y:y-2},thickness:1,dashArray:[1.4,2.1],color:dark});
+    }
+    section('02     Vos disponibilités',390);
+    for (const [i,name] of ['Le matin','L’après-midi'].entries()) {
+        page.drawRectangle({x:48+220*i,y:340,width:12,height:12,borderColor:dark,borderWidth:1});
+        label(name,69+i*220,341);
+    }
+    section('03     Date et signature',270);
+    label('Fait le',48,212);
+    page.drawLine({start:{x:102,y:210},end:{x:242,y:210},thickness:1,color:dark});
+    label('Signature',310,212);
+    label('Document de démonstration   /   Prokejem Outils',44,45,10);
+    return new File([await doc.save()],'Exemple - Fiche d’inscription.pdf',{type:'application/pdf'});
+}

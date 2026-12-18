@@ -8,7 +8,7 @@
                 <p>Choisissez un format de sortie pour votre document Word, votre PDF ou votre image. Vous pouvez aussi réunir plusieurs photos en un seul document.</p>
             @else
                 <h1>Devis, factures et <span>outils PDF</span></h1>
-                <p>Créez un devis ou une facture, convertissez un fichier Word, modifiez ou compressez un PDF ou une photo.</p>
+                <p>Créez un devis ou une facture, remplissez un formulaire, convertissez un fichier Word ou modifiez vos PDF et photos.</p>
             @endif
             @if($converting)
                 <div class="benefits">Gratuit · Sans inscription · Sur votre appareil</div>

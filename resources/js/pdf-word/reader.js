@@ -128,6 +128,18 @@ export class Reader {
         return {canvas, viewport};
     }
 
+    // Printable labels are used only to locate blank fields in the form filler.
+    async formLabels(index, viewport) {
+        if (!this.#pdf) return [];
+        const page = await this.#pdf.getPage(index + 1);
+        const {items} = await page.getTextContent();
+        this.signal.throwIfAborted();
+        return items.filter(item => item.str?.trim() && item.width && item.height).map(item => {
+            const [x,y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+            return {x,y,w:item.width*viewport.scale,h:item.height*viewport.scale,text:item.str};
+        });
+    }
+
     // The editor never replaces a page with the OCR result. Read only a user-selected crop.
     async suggest(crop, multiline, singleCharacter = false) {
         this.#progress = () => {};

@@ -7,6 +7,9 @@
             @case('create-invoice')
                 <path d="M5 3h22v26l-4-3-4 3-3-3-3 3-4-3-4 3V3ZM10 8h12m-12 5h4m-4 5h3m8-5c-5-2-6 10 0 8m-6-5h5m-5 2h5"/>
                 @break
+            @case('pdf-form')
+                <rect x="5" y="3" width="22" height="26" rx="3"/><path d="M10 10l2 2 3-4m3 2h5m-13 7 2 2 3-4m3 2h5m-13 7h12"/>
+                @break
             @case('pdf-editor')
                 <path d="M14 28H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10l6 6v2M16 4v7h7M10 15h5m-5 5h2m4 8 1-5 9-9 4 4-9 9-5 1Z M23 17l4 4"/>
                 @break

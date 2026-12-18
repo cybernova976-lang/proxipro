@@ -13,7 +13,7 @@ class ToolController extends Controller
     {
         $view = match ($tool) {
             'index', 'convert' => 'tools.index',
-            'mayotte-invoicing', 'vat-calculator' => 'tools.'.$tool,
+            'pdf-form', 'mayotte-invoicing', 'vat-calculator' => 'tools.'.$tool,
             'e-invoicing' => 'tools.e-invoicing',
             'pdf-editor', 'photo-editor' => 'tools.pdf-editor',
             'pdf-converter' => 'tools.pdf-converter',

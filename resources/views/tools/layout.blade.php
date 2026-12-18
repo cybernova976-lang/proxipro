@@ -38,7 +38,7 @@
             <div class="tools-nav">
                 <a href="{{ route('tools.index') }}" @if($tool === 'index') aria-current="page" @endif>Tous les outils</a>
                 @foreach(\App\Support\ToolCatalog::items('edit') as $key => $entry)
-                    <a href="{{ route('tools.'.$key) }}" @if($tool === $key) aria-current="page" @endif>{{ $key === 'pdf-editor' ? 'Modifier un PDF' : $entry['name'] }}</a>
+                    <a href="{{ route('tools.'.$key) }}" @if($tool === $key) aria-current="page" @endif>{{ match ($key) { 'pdf-editor' => 'Modifier un PDF', 'pdf-form' => 'Remplir un PDF', default => $entry['name'] } }}</a>
                 @endforeach
                 <details class="tool-menu" @if(in_array($meta['group'] ?? '', ['create','guide','business'], true)) data-active @endif>
                     <summary>Créer</summary>

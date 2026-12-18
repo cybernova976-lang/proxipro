@@ -17,7 +17,7 @@ class PublicPdfToolTest extends TestCase
         $converter = route('tools.pdf-converter');
         $home = $this->get('/')->assertOk()->getContent();
         $this->assertGreaterThanOrEqual(3, substr_count($home, 'href="'.$hub.'"'));
-        foreach (['pdf-editor', 'photo-editor', 'convert', 'compress', 'create-invoice', 'create-quote', 'e-invoicing'] as $entry) {
+        foreach (['pdf-form', 'pdf-editor', 'photo-editor', 'convert', 'compress', 'create-invoice', 'create-quote', 'e-invoicing'] as $entry) {
             $this->assertStringContainsString('href="'.route('tools.'.$entry).'"', $home);
         }
         $this->get($hub)->assertOk()->assertSee('Documents et PDF')
@@ -43,6 +43,21 @@ class PublicPdfToolTest extends TestCase
             $this->assertSame([400, 566], array_slice(getimagesize(public_path($path.'-400.png')), 0, 2));
             $this->assertSame([960, 1358], array_slice(getimagesize(public_path($path.'.png')), 0, 2));
         }
+    }
+
+    public function test_form_filler_is_public_local_and_separate_from_the_scan_editor(): void
+    {
+        $this->withoutVite();
+        $url = route('tools.pdf-form');
+        $this->assertSame(url('/outils/remplir-formulaire-pdf'), $url);
+        $this->get(route('tools.pdf-editor'))->assertOk()->assertSee($url, false);
+        $page = $this->get($url)->assertOk()->assertSee('Remplir un formulaire')
+            ->assertSee('id="document-file"', false)->assertSee('application/pdf,image/jpeg,image/png', false)
+            ->assertSee('id="sample"', false)->assertSee('id="download"', false)
+            ->assertSee('id="signature-pad"', false)->assertSee('id="guides"', false)
+            ->assertSee('Aucun envoi au serveur')->assertDontSee('multipart/form-data')->assertDontSee('type="submit"', false);
+        $this->assertStringContainsString("connect-src 'self'", $page->headers->get('Content-Security-Policy'));
+        $this->post($url)->assertStatus(405);
     }
 
     public function test_pdf_editor_is_local_with_a_separate_word_export_path(): void
@@ -119,7 +134,7 @@ class PublicPdfToolTest extends TestCase
         $sitemap = $this->get('/sitemap.xml')->assertOk()->getContent();
         $hub = $this->get('/outils')->assertOk();
         $conversion = $this->get('/outils/convertir-fichier')->assertOk();
-        $this->assertCount(20, ToolCatalog::items());
+        $this->assertCount(21, ToolCatalog::items());
         $titles = $descriptions = [];
         foreach (ToolCatalog::PAGES as $key => $meta) {
             $url = route('tools.'.$key);
@@ -150,7 +165,7 @@ class PublicPdfToolTest extends TestCase
             $this->assertSame($url, $content['url']);
             if (in_array($key, ['index','convert'], true)) {
                 $this->assertSame('CollectionPage', $content['@type']);
-                $this->assertCount($key === 'index' ? 20 : 5, $content['mainEntity']['itemListElement']);
+                $this->assertCount($key === 'index' ? 21 : 5, $content['mainEntity']['itemListElement']);
             } elseif ($key === 'mayotte-invoicing') {
                 $this->assertSame('Article', $content['@type']);
                 $page->assertSee('<h1>Facturation électronique à Mayotte</h1>', false)
