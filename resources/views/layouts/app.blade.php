@@ -38,6 +38,7 @@
         // Accès à l'espace Pro depuis l'en-tête : « Espace Pro » pour un prestataire,
         // « Devenir pro » pour un membre qui ne propose pas encore de services.
         $pkProEntry = \App\Support\ClientSpaceNavigation::proEntry(auth()->user());
+        $pkProActive = request()->routeIs('pro.*') || \App\Support\ClientSpaceNavigation::inProviderSetup(request(), auth()->user());
     @endphp
     <title>{{ $pageTitle }}</title>
 
@@ -6813,7 +6814,7 @@
                             <i class="fas fa-bullhorn"></i><span>{{ \App\Support\ClientSpaceNavigation::OFFERS_LABEL }}</span>
                         </a>
                         @endif
-                        <a href="{{ route('pro.dashboard') }}" class="header-nav-btn {{ request()->routeIs('pro.*') ? 'active' : '' }}" data-header-pro>
+                        <a href="{{ route($pkProEntry['route']) }}" class="header-nav-btn {{ $pkProActive ? 'active' : '' }}" data-header-pro @if($pkProActive) aria-current="page" @endif>
                             <i class="fas fa-briefcase"></i><span>{{ $pkProEntry['label'] }}</span>
                         </a>
                         <a href="{{ $pkPublish['url'] }}" class="header-nav-btn header-nav-btn-primary{{ $pkHeaderPublishSecondary ? ' pk-header-secondary' : '' }}">
@@ -6847,7 +6848,7 @@
                                 <span class="mobile-header-label">{{ $pkDashboardEntry['label'] }}</span>
                             </a>
                             @endif
-                            <a href="{{ route('pro.dashboard') }}" class="mobile-header-item d-lg-none" data-header-pro-mobile>
+                            <a href="{{ route($pkProEntry['route']) }}" class="mobile-header-item d-lg-none" data-header-pro-mobile @if($pkProActive) aria-current="page" @endif>
                                 <span class="header-alert-btn header-mobile-action position-relative">
                                     <i class="fas fa-briefcase" aria-hidden="true"></i>
                                 </span>

@@ -119,7 +119,7 @@ return [
         ],
         'Événements & Spectacles' => [
             'icon' => '🎉',
-            'fa_icon' => 'fas fa-calendar-star',
+            'fa_icon' => 'fas fa-masks-theater',
             'color' => '#a855f7',
             'description' => 'DJ, photographe, traiteur...',
             'subcategories' => [

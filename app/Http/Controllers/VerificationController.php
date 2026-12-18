@@ -6,6 +6,8 @@ use App\Models\IdentityVerification;
 use App\Models\IdentityVerificationDocument;
 use App\Models\User;
 use App\Services\IdentityVerificationPaymentService;
+use App\Support\ClientSpaceNavigation;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +32,13 @@ class VerificationController extends Controller
     public function __construct(private readonly IdentityVerificationPaymentService $verificationPayments)
     {
         $this->middleware('auth');
+    }
+
+    private function verificationPage(): RedirectResponse
+    {
+        $guided = ClientSpaceNavigation::inProviderSetup(request(), Auth::user());
+
+        return redirect()->route('verification.index', $guided ? ['parcours' => 'prestataire'] : []);
     }
 
     /**
@@ -193,7 +202,7 @@ class VerificationController extends Controller
         $missingFields = $this->getProfileMissingFields($user);
 
         if ($missingFields !== []) {
-            return redirect()->route('verification.index')
+            return $this->verificationPage()
                 ->with('error', 'Complétez toutes les informations de votre profil avant de renvoyer votre demande.');
         }
 
@@ -251,7 +260,7 @@ class VerificationController extends Controller
             ->where('type', \App\Notifications\VerificationDocumentRejected::class)
             ->update(['read_at' => now()]);
 
-        return redirect()->route('verification.index')->with('success', 'Vos documents corrigés ont été renvoyés avec succès ! Notre équipe les réexaminera dans les plus brefs délais.');
+        return $this->verificationPage()->with('success', 'Vos documents corrigés ont été renvoyés avec succès ! Notre équipe les réexaminera dans les plus brefs délais.');
     }
 
     /**
@@ -262,14 +271,14 @@ class VerificationController extends Controller
     {
         $user = Auth::user();
         if ($this->getProfileMissingFields($user) !== []) {
-            return redirect()->route('verification.index')
+            return $this->verificationPage()
                 ->with('error', 'Complétez toutes les informations de votre profil avant d’envoyer votre demande.');
         }
 
         $verification = IdentityVerification::where('user_id', $user->id)
             ->where('status', 'awaiting_payment')->latest()->first();
         if (! $verification) {
-            return redirect()->route('verification.index')->with('error', 'Aucune demande n’attend d’être envoyée.');
+            return $this->verificationPage()->with('error', 'Aucune demande n’attend d’être envoyée.');
         }
 
         $verification->forceFill([
@@ -279,7 +288,7 @@ class VerificationController extends Controller
             'submitted_at' => now(),
         ])->save();
 
-        return redirect()->route('verification.index')->with('success', self::SUBMITTED_MESSAGE);
+        return $this->verificationPage()->with('success', self::SUBMITTED_MESSAGE);
     }
 
     /**
@@ -388,7 +397,7 @@ class VerificationController extends Controller
                 ->with('error', 'Impossible d’enregistrer vos documents. Veuillez réessayer.');
         }
 
-        return redirect()->route('verification.index')->with('success', self::SUBMITTED_MESSAGE);
+        return $this->verificationPage()->with('success', self::SUBMITTED_MESSAGE);
     }
 
     /**
@@ -404,7 +413,7 @@ class VerificationController extends Controller
 
         if ($verification) {
             if ($verification->payment_status === 'paid') {
-                return redirect()->route('verification.index')
+                return $this->verificationPage()
                     ->with('error', 'Une demande transmise à l’administration ne peut plus être annulée.');
             }
 
@@ -412,7 +421,7 @@ class VerificationController extends Controller
             $verification->delete();
         }
 
-        return redirect()->route('verification.index')->with('success', 'Votre demande de vérification a été annulée.');
+        return $this->verificationPage()->with('success', 'Votre demande de vérification a été annulée.');
     }
 
     private function validateVerificationSubmission(Request $request, $user, bool $includeType = false): array

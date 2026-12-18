@@ -398,12 +398,24 @@
 @endpush
 
 @section('content')
+@php($providerSetup = \App\Support\ClientSpaceNavigation::inProviderSetup(request(), $user))
+@php($setupParams = $providerSetup ? ['parcours' => 'prestataire'] : [])
+@if($providerSetup)
+<div class="container pt-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            @include('partials.provider-setup', ['step' => 2])
+        </div>
+    </div>
+</div>
+@else
 <div class="verification-header">
     <div class="container">
         <h1><i class="fas fa-shield-alt me-2" style="color: #10b981;"></i>Vérification d'identité</h1>
         <p>Obtenez le badge vérifié et gagnez la confiance des autres utilisateurs</p>
     </div>
 </div>
+@endif
 
 <div class="container pb-5">
     @if(session('success'))
@@ -510,7 +522,7 @@
                             <li>{{ $field['label'] }}</li>
                         @endforeach
                     </ul>
-                    <a href="{{ route('profile.edit') }}" class="btn btn-sm btn-warning">
+                    <a href="{{ route('profile.edit', $setupParams) }}" class="btn btn-sm btn-warning">
                         <i class="fas fa-edit me-1"></i>Compléter mon profil
                     </a>
                 </div>
@@ -632,7 +644,7 @@
 
                     {{-- Resubmission form - only for rejected documents --}}
                     @if($verification->hasRejectedDocuments())
-                    <form action="{{ route('verification.resubmit') }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('verification.resubmit', $setupParams) }}" method="POST" enctype="multipart/form-data">
                         @csrf
                         <h6 class="fw-bold mb-3"><i class="fas fa-cloud-upload-alt me-2 text-primary"></i>Remplacer les documents refusés :</h6>
 
@@ -697,7 +709,7 @@
                         <i class="fas fa-info-circle me-2"></i>
                         L'administrateur a renvoyé votre demande. Veuillez resoumettre tous vos documents.
                     </div>
-                    <form action="{{ route('verification.resubmit') }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('verification.resubmit', $setupParams) }}" method="POST" enctype="multipart/form-data">
                         @csrf
 
                         <div class="mb-3">
@@ -742,13 +754,13 @@
                 </div>
 
                 <div class="d-grid gap-2">
-                    <form action="{{ route('verification.submit') }}" method="POST">
+                    <form action="{{ route('verification.submit', $setupParams) }}" method="POST">
                         @csrf
                         <button type="submit" class="btn btn-primary btn-lg w-100">
                             <i class="fas fa-paper-plane me-2"></i>Envoyer ma demande
                         </button>
                     </form>
-                    <form action="{{ route('verification.cancel') }}" method="POST" class="mt-2">
+                    <form action="{{ route('verification.cancel', $setupParams) }}" method="POST" class="mt-2">
                         @csrf
                         <button type="submit" class="btn btn-outline-secondary w-100">
                             <i class="fas fa-times me-2"></i>Annuler cette demande
@@ -782,7 +794,7 @@
                     <span><i class="fas fa-lock me-2"></i>La vérification de profil est <strong>gratuite</strong>. Vos documents sont transmis à l’administration dès l’envoi de ce formulaire.</span>
                 </div>
 
-                <form id="pageVerificationForm" action="{{ route('verification.store') }}" method="POST" enctype="multipart/form-data" novalidate>
+                <form id="pageVerificationForm" action="{{ route('verification.store', $setupParams) }}" method="POST" enctype="multipart/form-data" novalidate>
                     @csrf
 
                     @if($errors->any())
@@ -1026,7 +1038,7 @@
                 </div>
 
                 <div class="text-center">
-                    <form action="{{ route('verification.cancel') }}" method="POST" class="d-inline">
+                    <form action="{{ route('verification.cancel', $setupParams) }}" method="POST" class="d-inline">
                         @csrf
                         <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Êtes-vous sûr de vouloir annuler votre demande ? Vos documents seront supprimés.')">
                             <i class="fas fa-times me-2"></i>Annuler ma demande

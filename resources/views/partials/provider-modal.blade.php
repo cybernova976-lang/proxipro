@@ -17,10 +17,10 @@
                             @if(Auth::user()->is_service_provider)
                                 Gérer mes services
                             @else
-                                Devenir Prestataire
+                                Devenir pro
                             @endif
                         </h5>
-                        <p class="provider-modal-subtitle">
+                        <p class="provider-modal-subtitle" aria-live="polite">
                             @if(Auth::user()->is_service_provider)
                                 Modifiez vos compétences et domaines d'expertise
                             @else
@@ -501,6 +501,7 @@
 .provider-step.completed .step-number {
     background: #10b981;
     color: white;
+    font-size: 0;
 }
 
 .provider-step.completed .step-number::after {
@@ -1075,6 +1076,24 @@
 }
 
 @media (max-width: 768px) {
+    #becomeProviderModal[data-start-at="categories"] .provider-modal-footer {
+        padding: 12px;
+        gap: 6px;
+    }
+
+    #becomeProviderModal[data-start-at="categories"] .provider-modal-footer .btn {
+        padding-inline: 12px;
+    }
+
+    #becomeProviderModal[data-start-at="categories"] .provider-modal-footer.has-back > .btn-outline-secondary {
+        display: none;
+    }
+
+    #becomeProviderModal[data-start-at="categories"] .provider-modal-footer.has-back .footer-nav-buttons {
+        width: 100%;
+        justify-content: space-between;
+    }
+
     .provider-avatar-picker {
         grid-template-columns: 48px minmax(0, 1fr);
     }
@@ -1127,10 +1146,13 @@
     if (!modal) return;
     
     const stepsIndicator = document.getElementById('providerSteps');
+    const subtitle = modal.querySelector('.provider-modal-subtitle');
+    const defaultSubtitle = subtitle.textContent;
     const step0Content = document.getElementById('step0Content');
     const step1Content = document.getElementById('step1Content');
     const step2Content = document.getElementById('step2Content');
     const step3Content = document.getElementById('step3Content');
+    const skipUnavailablePlans = () => modal.dataset.startAt === 'categories' && !step3Content.querySelector('.plan-card');
     const step4Content = document.getElementById('step4Content');
     const categoriesGrid = document.getElementById('categoriesGrid');
     const selectedCategoriesDetail = document.getElementById('selectedCategoriesDetail');
@@ -1144,8 +1166,14 @@
     const providerAvatarPreview = document.getElementById('providerAvatarPreview');
     const providerAvatarPicker = document.getElementById('providerAvatarPicker');
     
-    // Load categories when modal opens
-    modal.addEventListener('show.bs.modal', loadCategories);
+    modal.addEventListener('show.bs.modal', () => {
+        if (modal.dataset.startAt === 'categories') {
+            // Conserver les trois étapes du parcours depuis l'en-tête.
+            stepsIndicator.style.display = 'none';
+            goToStep(2);
+        }
+        loadCategories();
+    });
     
     // Navigation buttons
     btnNext.addEventListener('click', nextStep);
@@ -1238,52 +1266,32 @@
         providerAvatarPicker?.classList.toggle('is-missing', !providerUserHasAvatar && !(providerAvatarInput?.files?.length));
     }
     
+    let categoryRequest;
     async function loadCategories() {
+        categoryRequest?.abort();
+        categoryRequest = new AbortController();
         categoriesGrid.innerHTML = '<div class="loading-categories"><i class="fas fa-spinner fa-spin"></i><span>Chargement des catégories...</span></div>';
-        
+
+        // Une seule réponse pour afficher les métiers avec les choix déjà enregistrés.
         try {
-            const response = await fetch('{{ route("service-provider.categories") }}');
+            const response = await fetch('{{ route("service-provider.my-services") }}', { signal: categoryRequest.signal });
             const data = await response.json();
-            
-            if (data.success) {
-                categoriesData = data.categories;
-                renderCategories();
-                
-                // Load existing services if user is already a provider
-                await loadExistingServices();
-            }
-        } catch (error) {
-            console.error('Error loading categories:', error);
-            categoriesGrid.innerHTML = '<div class="loading-categories"><i class="fas fa-exclamation-triangle text-danger"></i><span>Erreur de chargement</span></div>';
-        }
-    }
-    
-    async function loadExistingServices() {
-        try {
-            const response = await fetch('{{ route("service-provider.my-services") }}');
-            const data = await response.json();
-            
-            if (data.success && data.services && data.services.length > 0) {
-                // Pre-select existing services
-                data.services.forEach(service => {
-                    if (!selectedCategories[service.main_category]) {
-                        selectedCategories[service.main_category] = [];
-                    }
-                    selectedCategories[service.main_category].push({
-                        subcategory: service.subcategory,
-                        experience_years: service.experience_years,
-                        description: service.description
-                    });
-                    
-                    // Mark category card as selected
-                    const categoryCard = document.querySelector(`[data-category="${service.main_category}"]`);
-                    if (categoryCard) {
-                        categoryCard.classList.add('selected');
-                    }
+            if (!response.ok || !data.success) throw new Error('Services indisponibles');
+            categoriesData = data.categories;
+            selectedCategories = {};
+            data.services.forEach(service => {
+                selectedCategories[service.main_category] ??= [];
+                selectedCategories[service.main_category].push({
+                    subcategory: service.subcategory,
+                    experience_years: service.experience_years,
+                    description: service.description
                 });
-            }
+            });
+            renderCategories();
         } catch (error) {
-            console.error('Error loading existing services:', error);
+            if (error.name === 'AbortError') return;
+            categoriesGrid.innerHTML = '<div class="loading-categories">Chargement impossible. <button class="btn btn-link" type="button">Réessayer</button></div>';
+            categoriesGrid.querySelector('button').addEventListener('click', loadCategories);
         }
     }
     
@@ -1550,7 +1558,11 @@
                 showError('Veuillez sélectionner au moins un service.');
                 return;
             }
-            goToStep(4);
+            if (skipUnavailablePlans()) {
+                window.skipSubscription();
+            } else {
+                goToStep(4);
+            }
         } else if (currentStep === 4) {
             goToStep(5);
             renderSummary();
@@ -1559,7 +1571,7 @@
     
     function prevStep() {
         if (currentStep > 1) {
-            goToStep(currentStep - 1);
+            goToStep(currentStep === 5 && skipUnavailablePlans() ? 3 : currentStep - 1);
         }
     }
     
@@ -1609,6 +1621,12 @@
     
     function goToStep(step) {
         currentStep = step;
+        const guided = modal.dataset.startAt === 'categories';
+        if (guided) {
+            const label = stepsIndicator.querySelector(`[data-step="${step}"] .step-label`).textContent;
+            subtitle.textContent = step === 1 ? 'Modifier mon profil' : 'Étape 3 sur 3 · Services · ' + label;
+            modal.querySelector('.provider-modal-body').scrollTop = 0;
+        }
         
         // Update step indicators
         document.querySelectorAll('#providerSteps .provider-step').forEach(el => {
@@ -1626,7 +1644,9 @@
         step4Content.classList.toggle('active', step === 5);
         
         // Show/hide buttons
-        btnPrev.style.display = step > 1 ? 'inline-flex' : 'none';
+        const hasBack = step > (guided ? 2 : 1);
+        btnPrev.style.display = hasBack ? 'inline-flex' : 'none';
+        modal.querySelector('.provider-modal-footer').classList.toggle('has-back', hasBack);
         btnNext.style.display = step < totalSteps ? 'inline-flex' : 'none';
         btnSubmit.style.display = step === totalSteps ? 'inline-flex' : 'none';
         
@@ -1729,7 +1749,11 @@
 
         // Cacher toutes les étapes et indicateurs
         document.querySelectorAll('.provider-step-content').forEach(c => c.classList.remove('active'));
-        document.getElementById('providerSteps').style.display = 'none';
+        stepsIndicator.style.display = 'none';
+        if (modal.dataset.startAt === 'categories') {
+            subtitle.textContent = 'Profil prestataire activé';
+            modal.querySelector('.provider-modal-body').scrollTop = 0;
+        }
         
         // Cacher les boutons de navigation
         btnPrev.style.display = 'none';
@@ -1763,7 +1787,11 @@
                         <i class="fas fa-check" style="color: white; font-size: 2rem;"></i>
                     </div>
                     <h5 style="color: #1f2937; font-weight: 700; margin-bottom: 0.5rem;">Félicitations ! 🎉</h5>
-                    <p style="color: #6b7280; margin-bottom: 1.5rem;">Votre profil prestataire est maintenant actif. Retrouvez et gérez vos services sur votre page dédiée.</p>
+                    <p style="color: #6b7280; margin-bottom: 1.5rem;">Votre profil prestataire est maintenant actif.</p>
+                    @if(!auth()->user()->isServiceProvider() && !auth()->user()->isProfessionnel())
+                        <p>Vous exercez en tant qu’auto-entrepreneur ou en société ? Indiquez votre statut professionnel.</p>
+                        <a class="btn btn-primary mb-3" href="{{ route('pro.account-status') }}">Choisir mon statut professionnel</a>
+                    @endif
                     
                     ${subscriptionInfo}
                     
@@ -1811,7 +1839,10 @@
         hideError();
         
         // Restore step indicators
-        document.getElementById('providerSteps').style.display = 'flex';
+        categoryRequest?.abort();
+        delete modal.dataset.startAt;
+        subtitle.textContent = defaultSubtitle;
+        stepsIndicator.style.display = 'flex';
         
         // Restore cancel button
         const cancelBtn = modal.querySelector('.modal-footer .btn-outline-secondary');

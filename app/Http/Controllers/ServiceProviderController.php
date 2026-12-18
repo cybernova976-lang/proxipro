@@ -37,16 +37,11 @@ class ServiceProviderController extends Controller
         }
 
         if (! $user->hasCompleteVerificationProfile()) {
-            // On nomme ce qui manque : « complétez votre profil » seul ne dit pas quoi remplir.
-            $missing = collect($user->verificationProfileMissingFields())->pluck('label')->implode(', ');
-
-            return redirect()->route('profile.edit')
-                ->with('error', 'Pour activer votre profil prestataire, complétez d’abord votre profil. Il manque : '.$missing.'.');
+            return redirect()->route('profile.edit', ['parcours' => 'prestataire']);
         }
 
         if (! $user->hasVerifiedProfileBadge()) {
-            return redirect()->route('verification.index')
-                ->with('error', 'Faites vérifier votre identité pour activer votre profil prestataire.');
+            return redirect()->route('verification.index', ['parcours' => 'prestataire']);
         }
 
         return redirect()->route('profile.show', ['activer_prestataire' => 1]);

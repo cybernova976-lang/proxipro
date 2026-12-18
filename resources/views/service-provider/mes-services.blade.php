@@ -47,6 +47,9 @@
             </div>
         </div>
         <div class="card-body" style="padding: 20px 24px;">
+            @if($user->isParticulierPrestataire())
+                <a class="btn btn-outline-primary mb-3" href="{{ route('pro.account-status') }}">Choisir mon statut professionnel</a>
+            @endif
             <div class="row g-3" style="font-size: 0.9rem;">
                 <div class="col-md-4">
                     <div class="text-muted small">Email</div>

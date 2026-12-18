@@ -37,7 +37,12 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
         $this->get($activationUrl)
             ->assertOk()
             ->assertSee('openProviderOnboarding', false)
+            ->assertSee("modalElement.dataset.startAt = 'categories'", false)
+            ->assertSee('Choisir mon statut professionnel')
             ->assertSee('becomeProviderModal', false);
+        $this->getJson(route('service-provider.my-services'))->assertOk()
+            ->assertJsonPath('success', true)->assertJsonCount(0, 'services')
+            ->assertJsonStructure(['categories' => ['*' => ['icon', 'color', 'subcategories']]]);
     }
 
     public function test_provider_activation_entry_point_guides_incomplete_and_unverified_users(): void
@@ -50,8 +55,8 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
 
         $this->actingAs($incomplete)
             ->get(route('service-provider.start'))
-            ->assertRedirect(route('profile.edit'))
-            ->assertSessionHas('error');
+            ->assertRedirect(route('profile.edit', ['parcours' => 'prestataire']))
+            ->assertSessionMissing('error');
 
         $unverified = User::factory()->completeForVerification()->create([
             'user_type' => 'particulier',
@@ -63,12 +68,44 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
 
         $this->actingAs($unverified)
             ->get(route('service-provider.start'))
-            ->assertRedirect(route('verification.index'))
-            ->assertSessionHas('error');
+            ->assertRedirect(route('verification.index', ['parcours' => 'prestataire']))
+            ->assertSessionMissing('error');
 
         $this->get(route('profile.show', ['activer_prestataire' => 1]))
             ->assertOk()
             ->assertDontSee('openProviderOnboarding', false);
+    }
+
+    public function test_saving_the_guided_profile_resumes_activation_but_normal_edits_stay_independent(): void
+    {
+        $user = User::factory()->completeForVerification()->create([
+            'user_type' => 'particulier', 'account_type' => 'particulier', 'is_service_provider' => false,
+            'identity_verified' => false, 'is_verified' => false, 'phone' => null,
+        ]);
+        $flow = ['parcours' => 'prestataire'];
+        $edit = route('profile.edit', $flow);
+        $update = route('profile.update', $flow);
+        $this->actingAs($user)->get($edit)->assertOk()
+            ->assertSee('data-provider-step="1"', false)->assertSee($update, false)
+            ->assertSee('Enregistrer et continuer')->assertDontSee('Zone dangereuse')
+            ->assertDontSee('class="workbench"', false);
+        $this->from($edit)->put($update, ['email' => 'incorrect'])->assertRedirect($edit)->assertSessionHasErrors('email');
+        $profile = $user->only(['name', 'email']);
+        $this->put($update, $profile)->assertRedirect(route('service-provider.start'));
+        $this->get(route('service-provider.start'))->assertRedirect($edit);
+
+        $this->put($update, $profile + ['phone' => '+33612345678'])->assertRedirect(route('service-provider.start'));
+        $identity = $this->followingRedirects()->get(route('service-provider.start'))->assertOk()
+            ->assertSee('data-provider-step="2"', false)->assertDontSee('class="workbench"', false)
+            ->assertDontSee('aria-label="Mon espace particulier"', false)
+            ->assertDontSee('openProviderOnboarding', false);
+        $this->assertMatchesRegularExpression('/data-header-pro-mobile\s+aria-current="page"/', $identity->getContent());
+        $this->assertFalse((bool) $user->fresh()->is_service_provider);
+        $this->assertDatabaseCount('user_services', 0);
+
+        $this->get(route('profile.edit'))->assertOk()->assertDontSee('data-provider-step', false)
+            ->assertSee('Zone dangereuse');
+        $this->put(route('profile.update'), $profile)->assertRedirect(route('profile.show'));
     }
 
     public function test_active_provider_entry_point_opens_service_management(): void
@@ -155,6 +192,8 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
 
         $this->assertSame(1, UserService::where('user_id', $user->id)->count());
         $this->assertSame(0, Ad::where('user_id', $user->id)->count());
+        $this->getJson(route('service-provider.my-services'))->assertOk()
+            ->assertJsonCount(1, 'services')->assertJsonPath('services.0.subcategory', 'Femme/Homme de ménage');
 
         $this->post(route('logout'))->assertRedirect();
         $this->assertGuest();
@@ -180,6 +219,7 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
         $this->get(route('service-provider.mes-services'))
             ->assertOk()
             ->assertSee('Prestataire actif')
+            ->assertSee(route('pro.account-status'), false)
             ->assertSee('Femme/Homme de ménage');
 
         $this->get(route('profile.public', $user))

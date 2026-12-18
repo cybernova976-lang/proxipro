@@ -1,0 +1,72 @@
+/* Parcours d'activation, partagé par le profil et la vérification d'identité. */
+.pk-setup {
+    margin-bottom: 18px;
+    padding: clamp(16px, 3vw, 26px);
+    color: #17213d;
+    background: linear-gradient(110deg, #fff 40%, #eff2ff);
+    border: 1px solid #dce2f7;
+    border-radius: 20px;
+    box-shadow: 0 8px 26px -18px #3730a34d;
+}
+.pk-setup__top, .pk-setup__top > *, .pk-setup__steps, .pk-setup__steps li, .pk-setup__missing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.pk-setup__top {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    color: #4338ca;
+    font-weight: 700;
+}
+.pk-setup__top a { color: #445579; font-size: .85rem; padding-block: 8px; }
+.pk-setup__steps, .pk-setup__missing { list-style: none; padding: 0; }
+.pk-setup__steps {
+    gap: 0;
+    margin: 14px 0 20px;
+    font-size: clamp(.78rem, 2vw, .92rem);
+    color: #52617b;
+    font-weight: 600;
+}
+.pk-setup__steps li { gap: clamp(4px, 1vw, 8px); }
+.pk-setup__steps li + li { flex: 1; }
+.pk-setup__steps li + li::before {
+    content: "";
+    flex: 1;
+    margin-inline: clamp(3px, 1.5vw, 14px);
+    height: 2px;
+    background: #dce2f7;
+}
+.pk-setup__steps span {
+    display: grid;
+    place-items: center;
+    width: clamp(22px, 4vw, 28px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #e7ebf7;
+}
+.pk-setup__steps [aria-current] { color: #4338ca; font-weight: 800; }
+.pk-setup__steps [aria-current] span { color: #fff; background: #4f46e5; }
+.pk-setup__steps .is-done span { color: #07695b; background: #cefaeb; }
+.pk-setup h1 { font-size: clamp(1.25rem, 3vw, 1.6rem); font-weight: 800; margin: 0 0 8px; }
+.pk-setup p { color: #415071; font-size: .94rem; line-height: 1.5; margin: 0; }
+.pk-setup__missing { margin: 10px 0 0; flex-wrap: wrap; }
+.pk-setup__missing a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 12px;
+    background: #eef2ff;
+    border-radius: 10px;
+    color: #3730a3;
+    font-size: .86rem;
+    font-weight: 600;
+}
+.pk-setup__missing a:hover { background: #e0e7ff; text-decoration: underline; }
+.pk-setup + .card :is(input, select, textarea, #profile-photo-section) { scroll-margin-block-start: 124px; }
+@media (max-width: 375px) {
+    .pk-setup__steps { justify-content: space-between; }
+    .pk-setup__steps li { flex-direction: column; }
+    .pk-setup__steps li + li { flex: none; }
+    .pk-setup__steps li + li::before { display: none; }
+}

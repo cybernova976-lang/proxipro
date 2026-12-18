@@ -14,6 +14,31 @@ class VerificationPaymentFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_provider_setup_keeps_the_identity_step_while_the_request_is_pending(): void
+    {
+        Storage::fake(config('filesystems.default', 'public'));
+        $user = User::factory()->completeForVerification()->create([
+            'user_type' => 'particulier', 'account_type' => 'particulier', 'is_service_provider' => false,
+            'identity_verified' => false, 'is_verified' => false,
+        ]);
+        $flow = ['parcours' => 'prestataire'];
+        $page = route('verification.index', $flow);
+        $submit = route('verification.store', $flow);
+
+        $this->actingAs($user)->get($page)->assertOk()->assertSee('action="'.$submit.'"', false);
+        $this->post($submit, [
+            'document_type' => 'id_card',
+            'document_front' => UploadedFile::fake()->create('front.jpg', 12, 'image/jpeg'),
+        ])->assertRedirect($page)->assertSessionHas('success');
+
+        $this->get($page)->assertOk()->assertSee('data-provider-step="2"', false);
+        $this->assertDatabaseHas('identity_verifications', ['user_id' => $user->id, 'status' => 'pending']);
+        $this->get(route('service-provider.start'))->assertRedirect($page);
+        $this->assertFalse((bool) $user->fresh()->is_service_provider);
+        $this->get(route('verification.index'))->assertOk()
+            ->assertDontSee('data-provider-step', false)->assertSee('aria-label="Mon espace particulier"', false);
+    }
+
     public function test_profile_verification_is_free_and_goes_straight_to_admin_review(): void
     {
         Storage::fake(config('filesystems.default', 'public'));

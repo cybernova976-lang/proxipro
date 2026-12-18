@@ -6,6 +6,8 @@
         const openProviderOnboarding = () => {
             const modalElement = document.getElementById('becomeProviderModal');
             if (modalElement && window.bootstrap?.Modal) {
+                // Le profil et l'identité ont déjà été contrôlés par le serveur.
+                modalElement.dataset.startAt = 'categories';
                 window.bootstrap.Modal.getOrCreateInstance(modalElement).show();
                 const url = new URL(window.location.href);
                 url.searchParams.delete('activer_prestataire');

@@ -1,12 +1,17 @@
 @extends('layouts.app')
 
-@section('title', 'Modifier le profil - Prokejem')
+@php($providerSetup = \App\Support\ClientSpaceNavigation::inProviderSetup(request(), $user))
+@section('title', $providerSetup ? 'Devenir pro · Mon profil - Prokejem' : 'Modifier le profil - Prokejem')
 
 @section('content')
 <div class="container py-4">
     <div class="row justify-content-center">
         <div class="col-lg-8">
+            @if($providerSetup)
+                @include('partials.provider-setup', ['step' => 1])
+            @endif
             <div class="card border-0 shadow-sm">
+                @unless($providerSetup)
                 <div class="card-header bg-transparent py-3">
                     <div class="d-flex justify-content-between align-items-center">
                         <h5 class="mb-0"><i class="fas fa-user-edit me-2"></i>Modifier le profil</h5>
@@ -15,8 +20,9 @@
                         </a>
                     </div>
                 </div>
+                @endunless
                 <div class="card-body p-4">
-                    <form action="{{ route('profile.update') }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ route('profile.update', $providerSetup ? ['parcours' => 'prestataire'] : []) }}" method="POST" enctype="multipart/form-data">
                         @csrf
                         @method('PUT')
                         
@@ -260,12 +266,18 @@
                         
                         <hr class="my-4">
                         
+                        @if($providerSetup)
+                        <button type="submit" class="btn btn-primary w-100 py-2">
+                            Enregistrer et continuer <i class="fas fa-arrow-right ms-2" aria-hidden="true"></i>
+                        </button>
+                        @else
                         <div class="d-flex justify-content-end gap-2">
                             <a href="{{ route('profile.show') }}" class="btn btn-light">Annuler</a>
                             <button type="submit" class="btn btn-primary">
                                 <i class="fas fa-save me-2"></i>Enregistrer
                             </button>
                         </div>
+                        @endif
                     </form>
 
                     @if($user->avatar)
@@ -296,6 +308,7 @@
                 </div>
             </div>
 
+            @unless($providerSetup)
             {{-- Delete Account Section --}}
             <div class="card border-0 shadow-sm mt-4" style="border: 2px solid #dc3545 !important;">
                 <div class="card-header bg-danger text-white py-3">
@@ -311,10 +324,12 @@
                     </button>
                 </div>
             </div>
+            @endunless
         </div>
     </div>
 </div>
 
+@unless($providerSetup)
 {{-- Delete Account Modal --}}
 <div class="modal fade" id="deleteAccountModal" tabindex="-1" aria-labelledby="deleteAccountModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -373,6 +388,7 @@
     </div>
 </div>
 
+@endunless
 {{-- Avatar Crop Modal --}}
 <div class="modal fade" id="avatarCropModal" tabindex="-1" aria-labelledby="avatarCropModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -957,6 +973,7 @@ document.getElementById('bio').addEventListener('input', function() {
     document.getElementById('bioCount').textContent = this.value.length;
 });
 
+@unless($providerSetup)
 // Delete account - enable button on checkbox
 document.getElementById('profile_confirm_delete').addEventListener('change', function() {
     document.getElementById('profileConfirmDeleteBtn').disabled = !this.checked;
@@ -969,6 +986,7 @@ document.getElementById('profile_confirm_delete').addEventListener('change', fun
         modal.show();
     }
 @endif
+@endunless
 });
 </script>
 @endsection

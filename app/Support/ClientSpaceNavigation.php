@@ -127,7 +127,7 @@ class ClientSpaceNavigation
      */
     public static function menu(Request $request, ?User $user, ?string $feedRole = null): array
     {
-        if (! $user || self::role($request, $user, $feedRole) !== 'client' || ! self::inDashboard($request)) {
+        if (! $user || self::role($request, $user, $feedRole) !== 'client' || ! self::inDashboard($request, $user)) {
             return [];
         }
 
@@ -142,8 +142,12 @@ class ClientSpaceNavigation
     }
 
     /** La page demandée fait-elle partie du tableau de bord ? */
-    public static function inDashboard(Request $request): bool
+    public static function inDashboard(Request $request, ?User $user = null): bool
     {
+        if (self::inProviderSetup($request, $user)) {
+            return false;
+        }
+
         foreach (self::menuGroups() as $group) {
             foreach ($group['items'] as $item) {
                 if ($request->routeIs(...$item['matches'])) {
@@ -169,7 +173,7 @@ class ClientSpaceNavigation
 
         // Actif sur toutes les pages du tableau de bord : elles partagent le même cadre.
         return ['url' => route('client.dashboard'), 'label' => self::DASHBOARD_LABEL,
-            'active' => self::inDashboard($request)];
+            'active' => self::inDashboard($request, $user)];
     }
 
     /**
@@ -180,7 +184,8 @@ class ClientSpaceNavigation
     public static function isClientSurface(Request $request, ?User $user, ?string $feedRole = null): bool
     {
         return $user !== null && self::role($request, $user, $feedRole) === 'client'
-            && $request->routeIs('feed', 'feed.professionals', 'feed.mockup.preview', 'profile.show', 'profile.edit');
+            && ($request->routeIs('feed', 'feed.professionals', 'feed.mockup.preview', 'profile.show', 'profile.edit')
+                || self::inProviderSetup($request, $user));
     }
 
     /**
@@ -196,17 +201,28 @@ class ClientSpaceNavigation
     }
 
     /**
-     * Accès à l'espace Pro depuis l'en-tête. La même adresse pour tous : un
-     * prestataire y trouve son poste de pilotage, un autre membre le parcours
-     * pour devenir prestataire.
+     * L'accès dépend du compte, même si le prestataire consulte le fil particulier.
      *
-     * @return array{label: string, is_provider: bool}
+     * @return array{label: string, is_provider: bool, route: string}
      */
     public static function proEntry(?User $user): array
     {
         $isProvider = $user !== null && ($user->isProfessionnel() || $user->isServiceProvider());
 
-        return ['label' => $isProvider ? 'Espace Pro' : 'Devenir pro', 'is_provider' => $isProvider];
+        return [
+            'label' => $isProvider ? 'Espace Pro' : 'Devenir pro',
+            'is_provider' => $isProvider,
+            'route' => $isProvider ? 'pro.dashboard' : 'service-provider.start',
+        ];
+    }
+
+    /** Le parcours reste dans l'onglet qui l'a ouvert, y compris après un rechargement. */
+    public static function inProviderSetup(Request $request, ?User $user): bool
+    {
+        return $user !== null && $request->query('parcours') === 'prestataire'
+            && $request->routeIs('profile.edit', 'profile.update', 'verification.index', 'verification.store',
+                'verification.resubmit', 'verification.submit', 'verification.cancel')
+            && ! self::proEntry($user)['is_provider'];
     }
 
     /**

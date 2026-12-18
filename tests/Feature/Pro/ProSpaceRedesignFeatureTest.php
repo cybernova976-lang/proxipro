@@ -116,18 +116,28 @@ class ProSpaceRedesignFeatureTest extends TestCase
         $this->assertSame(1, substr_count($this->between($html, 'id="proMain"', '</main>'), 'btn-pro-primary'));
     }
 
-    public function test_feed_header_opens_the_pro_space_for_providers_and_the_join_page_for_members(): void
+    public function test_both_header_links_guide_members_and_keep_the_dashboard_for_active_providers(): void
     {
         $member = User::factory()->create(['is_service_provider' => false, 'account_type' => 'particulier', 'user_type' => 'particulier']);
         $provider = User::factory()->create(['is_service_provider' => true, 'account_type' => 'particulier', 'user_type' => 'particulier']);
 
-        $memberHeader = $this->actingAs($member)->get(route('feed'))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#href="'.preg_quote(route('pro.dashboard'), '#').'"[^>]*data-header-pro>\s*<i[^>]*></i><span>Devenir pro</span>#', $memberHeader);
-        $this->assertStringContainsString('data-header-pro-mobile', $memberHeader);
-
-        $providerHeader = $this->actingAs($provider)->get(route('feed'))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#data-header-pro>\s*<i[^>]*></i><span>Espace Pro</span>#', $providerHeader);
-        $this->assertStringNotContainsString('Nouvelle facture', $providerHeader);
+        foreach ([
+            [$member, 'Devenir pro', 'service-provider.start'],
+            [$provider, 'Espace Pro', 'pro.dashboard'],
+            [$this->professional(), 'Espace Pro', 'pro.dashboard'],
+        ] as [$user, $label, $destination]) {
+            $html = $this->actingAs($user)->get(route('feed', ['mode' => 'client']))->assertOk()->getContent();
+            $doc = new \DOMDocument();
+            @$doc->loadHTML('<?xml encoding="UTF-8"?>'.$html);
+            $xpath = new \DOMXPath($doc);
+            foreach (['data-header-pro', 'data-header-pro-mobile'] as $attribute) {
+                $links = $xpath->query("//a[@{$attribute}]");
+                $this->assertSame(1, $links->length);
+                $this->assertSame($label, trim($links->item(0)->textContent));
+                $this->assertSame(route($destination), $links->item(0)->getAttribute('href'));
+            }
+            $this->assertStringNotContainsString('Nouvelle facture', $html);
+        }
     }
 
     public function test_switching_to_a_professional_status_continues_on_the_remaining_steps(): void

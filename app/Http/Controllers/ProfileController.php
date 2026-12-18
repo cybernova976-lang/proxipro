@@ -283,6 +283,11 @@ class ProfileController extends Controller
             $user->professionalRealizations()->whereKey($id)->update(['caption' => trim((string) $caption) ?: null]);
         }
 
+        // Réévaluer les prérequis après l'enregistrement, sans changer le statut du compte.
+        if (\App\Support\ClientSpaceNavigation::inProviderSetup($request, $user)) {
+            return redirect()->route('service-provider.start');
+        }
+
         // Rediriger vers le profil public si c'est la page d'origine
         $referer = $request->headers->get('referer', '');
         if (! $user->isInvisibleAdmin() && str_contains($referer, '/user/')) {

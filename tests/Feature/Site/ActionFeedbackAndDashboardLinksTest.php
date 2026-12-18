@@ -80,8 +80,11 @@ class ActionFeedbackAndDashboardLinksTest extends TestCase
             ->followingRedirects()
             ->get(route('service-provider.start'))
             ->assertOk()
-            ->assertSee('pk-flash--error', false)
+            ->assertSee('data-provider-step="1"', false)
+            ->assertDontSee('pk-flash--error', false)
             ->assertSee('Pour activer votre profil prestataire')
+            ->assertSee('href="#phone"', false)
+            ->assertSee('href="#profile-photo-section"', false)
             ->assertSee('Numéro de téléphone')
             ->assertSee('Photo de profil');
     }
