@@ -168,6 +168,14 @@ async function check(browser,url,touch,screenshots) {
         const center=[Math.floor(w/2),Math.floor(h/2)];
         assert.equal((await pixel(...center,'#retouch-preview'))[3],255);
         await click('#cutout-remove');
+        await stroke([.5,.5]);
+        await frames();
+        assert.equal((await pixel(...center,'#retouch-preview'))[3],0);
+        await click('#cutout-keep');
+        await stroke([.5,.5]);
+        await frames();
+        assert.equal((await pixel(...center,'#retouch-preview'))[3],255);
+        await click('#cutout-remove');
         await stroke([.44,.5],[.56,.5]);
         await frames();
         assert.equal((await pixel(...center,'#retouch-preview'))[3],0);
@@ -214,8 +222,21 @@ async function check(browser,url,touch,screenshots) {
         await page.waitForSelector('#page-image canvas');
         await mode('retouch');
         await effect('repair');
-        await set('#retouch-width',201);
+        await set('#retouch-width',202);
         const sky=await pixel(720,427), sea=await pixel(720,509);
+        const sun=await pixel(895,427);
+        assert.notDeepEqual(sun,sky);
+        await capture('gomme-avant');
+        await stroke([895/1200,427/800]);
+        await frames();
+        const repaired=await pixel(895,427,'#retouch-preview');
+        assert.ok(repaired.every((v,i)=>Math.abs(v-sky[i])<=5),JSON.stringify({sky,repaired}));
+        await capture('gomme-clic');
+        await click('#retouch-apply');
+        assert.deepEqual(await pixel(895,427),repaired);
+        await click('#undo');
+        assert.deepEqual(await pixel(895,427),sun);
+        await set('#retouch-width',201);
         await stroke([.733,.531],[.762,.536]);
         await frames();
         // The first valid preview can also be exported directly.

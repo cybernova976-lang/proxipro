@@ -153,7 +153,25 @@ async function run(browser,touch) {
         await set('#paint-width',24);
         await set('#paint-opacity',100);
         await set('#paint-color','#007733');
+        // A click without a drag must leave one round mark, including on touch.
+        for(const tool of ['pen','brush','marker']) {
+            await brush(tool);
+            await set('#paint-width',24);
+            await draw([.5,.5]);
+            assert.ok((await pixel(400,240))[3]>0,tool+' tap');
+            assert.equal((await pixel(420,240))[3],0);
+            await click('#undo');
+            assert.equal((await pixel(400,240))[3],0);
+        }
+        await brush('pen');
         await draw([.15,.84],[.45,.84]);
+        assert.deepEqual(await pixel(248,403),[0,119,51,255]);
+        await brush('eraser');
+        await set('#paint-width',24);
+        await draw([.31,.84]);
+        assert.equal((await pixel(248,403))[3],0);
+        assert.deepEqual(await pixel(274,403),[0,119,51,255]);
+        await click('#undo');
         assert.deepEqual(await pixel(248,403),[0,119,51,255]);
         await mode('layers');
         await click('#layer-add-label');

@@ -4,7 +4,7 @@ import {photoPixels} from './output.js';
 const $ = id => document.getElementById(id);
 const tips = {
     cutout:'Détourez le sujet automatiquement ou affinez les contours au pinceau. Le damier représente la transparence.',
-    repair:'Peignez en violet sur un objet. Au relâchement, les pixels voisins reconstituent le fond.',
+    repair:'Ajustez le diamètre, puis touchez un petit objet ou peignez sur toute sa surface pour reconstituer le fond.',
     blur:'Touchez un détail ou tracez un rectangle pour adoucir les contours. Réglez le rayon du flou.',
     mosaic:'Touchez un détail ou tracez un rectangle pour créer une mosaïque. Réglez la taille des carrés.',
     adjust:'Réglez la lumière et les couleurs, puis comparez avec la photo avant retouche.',

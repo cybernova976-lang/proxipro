@@ -70,19 +70,40 @@ function canvasOf(width,height) {
     return c;
 }
 
+// A stationary tap can produce one point or several identical pointer events.
+// A zero-length path is not reliably stroked, even with round caps.
+export function paintStroke(ctx, points, size, smooth=false) {
+    const {x,y}=points[0];
+    ctx.beginPath();
+    if (points.every(p=>p.x===x && p.y===y)) {
+        ctx.arc(x,y,size/2,0,Math.PI*2);
+        ctx.fill();
+        return;
+    }
+    ctx.moveTo(x,y);
+    if (smooth) {
+        for (let i=1;i<points.length-1;i++) {
+            const p=points[i], q=points[i+1];
+            ctx.quadraticCurveTo(p.x,p.y,(p.x+q.x)/2,(p.y+q.y)/2);
+        }
+        const end=points.at(-1);
+        ctx.lineTo(end.x,end.y);
+    } else {
+        for (let i=1;i<points.length;i++) ctx.lineTo(points[i].x,points[i].y);
+    }
+    ctx.stroke();
+}
+
 export function paintMask(ctx, strokes, scale, offsetX=0, offsetY=0) {
     ctx.save();
     ctx.translate(-offsetX,-offsetY);
     ctx.scale(scale,scale);
     ctx.lineJoin = ctx.lineCap = 'round';
-    ctx.strokeStyle = '#fff';
+    ctx.fillStyle = ctx.strokeStyle = '#fff';
     for (const {points,size,remove} of strokes) {
         ctx.globalCompositeOperation = remove ? 'destination-out' : 'source-over';
         ctx.lineWidth = size;
-        ctx.beginPath();
-        ctx.moveTo(points[0].x,points[0].y);
-        for (const {x,y} of points) ctx.lineTo(x,y);
-        ctx.stroke();
+        paintStroke(ctx,points,size);
     }
     ctx.restore();
 }

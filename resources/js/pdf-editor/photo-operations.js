@@ -1,5 +1,5 @@
 import {photoPixels} from './output.js';
-import {applyEffect} from './photo-effects.js';
+import {applyEffect,paintStroke} from './photo-effects.js';
 import {layerStack} from './photo-stack.js';
 
 export const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
@@ -83,20 +83,15 @@ export function paintMark(ctx, {tool, points, size, color, opacity, fill, runs})
         ctx.restore();
         return;
     }
+    if (freehand.includes(tool)) {
+        paintStroke(ctx,points,size,tool==='brush');
+        ctx.restore();
+        return;
+    }
     const {x,y} = points[0], end = points.at(-1);
     const dx = end.x-x, dy = end.y-y;
     ctx.beginPath();
-    if (freehand.includes(tool)) {
-        ctx.moveTo(x,y);
-        if (tool === 'brush') {
-            for (let i=1;i<points.length-1;i++) {
-                const p = points[i], q = points[i+1];
-                ctx.quadraticCurveTo(p.x,p.y,(p.x+q.x)/2,(p.y+q.y)/2);
-            }
-            ctx.lineTo(end.x,end.y);
-        } else for (const p of points) ctx.lineTo(p.x,p.y);
-        ctx.stroke();
-    } else if (tool === 'line' || tool === 'arrow') {
+    if (tool === 'line' || tool === 'arrow') {
         ctx.moveTo(x,y);
         ctx.lineTo(end.x,end.y);
         if (tool === 'arrow') {
