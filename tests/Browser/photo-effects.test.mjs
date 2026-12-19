@@ -81,6 +81,46 @@ test('Repair continues slanted boundaries and repeating tiles without a soft spo
     }
 });
 
+function repairNoisySurface(tilt,offset,paint) {
+    const w=148,h=136,holes=new Uint8Array(w*h),data=new Uint8ClampedArray(w*h*4);
+    const centre=y=>74-offset+(y-68)*tilt;
+    for(let i=0;i<holes.length;i++) {
+        const x=i%w,y=Math.floor(i/w),noise=(x*y*11+x*29+y*17)%19-9;
+        holes[i]=Math.hypot(x-74,y-68)<24;
+        data.set(holes[i]?[255,30,205,255]:paint(x-centre(y),noise,x,y),i*4);
+    }
+    assert.ok(reconstruct(data,w,h,holes));
+    const colour=(y,offset)=>4*(w*y+Math.round(centre(y))+offset);
+    return (y,offset=0)=>{
+        const i=colour(y,offset);
+        return data[i]-data[i+1];
+    };
+}
+
+test('A faint coloured rule continues through noisy paper without spreading onto either side',()=>{
+    for(const tilt of [-.22,0,.2]) {
+        const red=repairNoisySurface(tilt,0,(d,noise,x,y)=>{
+            const line=Math.exp(-.6*d*d),value=198+noise*.32-(y%17===2?25:0);
+            return [value-line*12,value-8-line*42,value-23-line*33,255];
+        });
+        let aligned=0;
+        for(let y=53;y<=83;y++) if(red(y)>=21 && red(y,4)<17 && red(y,-4)<17) aligned++;
+        assert.ok(aligned>=26,'line lost or too wide at slope '+tilt);
+    }
+});
+
+test('A colour boundary stays aligned even when both textures vary in brightness',()=>{
+    for(const tilt of [-.32,0,.21,.33,.79]) {
+        const red=repairNoisySurface(tilt,11,(d,noise,x,y)=>{
+            const c=noise*1.6+Math.sin(y*.19+x*.08)*14;
+            return d<0?[70+c,142+c,78+c,255]:[74+c,58+c,70+c,255];
+        });
+        let aligned=0;
+        for(let y=53;y<=83;y++) if(red(y,-2)<-48 && red(y,2)>-8) aligned++;
+        assert.ok(aligned>=28,'colour bled across the boundary at slope '+tilt);
+    }
+});
+
 test('Irregular masked detail is independent of the hidden object, even on an image edge',()=>{
     const w=123,h=101,holes=new Uint8Array(w*h);
     const a=picture(w,h,[0,0,0,255]).data;

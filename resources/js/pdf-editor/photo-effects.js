@@ -203,7 +203,8 @@ export function reconstruct(rgba,w,h,holes) {
     if (holes.every(Boolean)) return false;
     const rows=bridge(rgba,w,h,holes,false);
     const columns=rows===0 ? Infinity : bridge(rgba,w,h,holes,true);
-    const {active,rim,textured,contrast}=surroundings(rgba,w,h,holes);
+    const region=surroundings(rgba,w,h,holes);
+    const {active,rim,textured,contrast}=region;
     if (Math.min(rows,columns)===0 || (!textured && Math.min(rows,columns)<=12)) {
         bridge(rgba,w,h,holes,columns<rows,true);
         return true;
@@ -211,7 +212,7 @@ export function reconstruct(rgba,w,h,holes) {
     if (continuePattern(rgba,w,h,holes,rim)) return true;
     diffuse(rgba,w,h,holes);
     if (textured && contrast>7) directionalGuide(rgba,w,h,holes,active);
-    if (textured) texture(rgba,w,h,holes,active,contrast);
+    if (textured) texture(rgba,w,h,holes,region);
     return true;
 }
 

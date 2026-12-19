@@ -135,7 +135,7 @@ function integral(mask,w,h) {
 // Rebuild small neighbourhoods from the rim inwards. Diffusion supplies
 // the low-frequency colour guide. Real nearby samples supply fine detail.
 // No randomness: replay, undo and export must select the same neighbours.
-export function texture(a,w,h,holes,area,contrast) {
+export function texture(a,w,h,holes,{active:area,contrast,rim}) {
     if(area<12 || Math.min(w,h)<12) return;
     const contains=integral(holes,w,h);
     const step=Math.min(16,Math.max(6,Math.ceil(Math.sqrt(area/2400))));
@@ -163,7 +163,12 @@ export function texture(a,w,h,holes,area,contrast) {
     }
     const done=holes.slice();
     const offsets=new Int32Array(depth.length);
+    // Limit structural fitting to small, opaque selections. Its cost
+    // depends on the length of the rim, not just the selected area.
+    const structured=rim.length>=24 && rim.length<=600 && area<=32000 && rim.every(i=>a[i*4+3]===255);
+    const split=structured && contrast>7 && guideColourBoundary(a,w,holes,rim);
     const guide=a.slice();
+    const votes=new Float32Array(w*h);
     const stride=Math.max(1,Math.floor(step/4));
     const radius=Math.min(140,Math.max(step*5,Math.round(Math.sqrt(area)*1.1)));
     const hop=Math.max(2,Math.ceil(radius/(order.length>1600?6:9)));
@@ -220,16 +225,17 @@ export function texture(a,w,h,holes,area,contrast) {
         for(let v=top;v<bottom;v++) for(let u=left;u<right;u++) {
             const j=v*w+u;
             if(!holes[j]) continue;
-            const inside=u>=x && u<x1 && v>=y && v<y1;
-            if(!inside && done[j]) continue;
-            const blend=inside?1:.16;
+            // Blend overlapping patches across four pixels to hide block boundaries.
+            const dist=Math.max(Math.abs(u+.5-(x+x1)/2),Math.abs(v+.5-(y+y1)/2))-step/2;
+            const weight=Math.max(.015,Math.min(1,.5-dist/4));
+            votes[j]+=weight;
             for(let k=0;k<4;k++) {
                 const b=j*4+k,c=b+offset*4;
-                const candidate=a[c]+bias[k];
+                const candidate=a[c]+bias[k]*(split ? .76 : 1);
                 const value=guide[b]+Math.max(-90,Math.min(90,candidate-guide[b]));
-                a[b]+=blend*(value-a[b]);
+                a[b]+=weight/votes[j]*(value-a[b]);
             }
-            done[j]=0;
+            if(u>=x && u<x1 && v>=y && v<y1) done[j]=0;
         }
     }
     // Ease the seam over the first two pixels only. Retain the variations
@@ -240,10 +246,146 @@ export function texture(a,w,h,holes,area,contrast) {
     }
     for(let i=0;i<holes.length;i++) if(holes[i]) {
         const x=i%w;
-        const amount=nearBorder(i,x,1) ? .24 : nearBorder(i,x,2) ? .68 : contrast>9 ? 1.15 : 1.04;
+        const amount=nearBorder(i,x,1) ? .24 : nearBorder(i,x,2) ? .68 : contrast>9 ? 1.44 : 1.10;
         for(let c=0;c<3;c++) {
             const j=i*4+c;
             a[j]=guide[j]+(a[j]-guide[j])*amount;
+        }
+    }
+    if(structured) joinRidges(a,w,h,holes,rim);
+}
+
+// Look for a strong colour boundary crossing the selection. Shadows
+// alone are poor evidence, so fit a straight split to colour differences,
+// across a range of angles, and reject it if the rim is not well separated.
+function guideColourBoundary(a,w,holes,rim) {
+    const total=[0,0,0],square=[0,0,0],n=rim.length;
+    for(const i of rim) for(let c=0;c<3;c++) {
+        total[c]+=a[4*i+c];
+        square[c]+=(a[4*i+c]-a[4*i+(c+1)%3])**2;
+    }
+    let best=null,quality=0;
+    const directions=48;
+    for(let k=0;k<directions;k++) {
+        const co=Math.cos(k*Math.PI/directions),si=Math.sin(k*Math.PI/directions);
+        const pts=rim.map(i=>({i,t:co*(i%w)+si*Math.floor(i/w)})).sort((a,b)=>a.t-b.t);
+        if(pts.at(-1).t-pts[0].t>260) return;
+        const left=[0,0,0];
+        for(let l=1;l<n*.8;l++) {
+            const j=pts[l-1].i*4;
+            for(let c=0;c<3;c++) left[c]+=a[j+c];
+            if(l<n*.2 || pts[l-1].t===pts[l].t) continue;
+            for(let c=0;c<3;c++) {
+                const d=(c+1)%3;
+                const m1=(left[c]-left[d])/l,m2=(total[c]-total[d]-left[c]+left[d])/(n-l);
+                if(Math.abs(m1-m2)<40) continue;
+                // Fraction of the variance of R-G, G-B or B-R explained by this split.
+                const score=(m1-m2)**2*l*(n-l)/(n*square[c]-(total[c]-total[d])**2);
+                if(score<.61 || score<=quality) continue;
+                quality=score;
+                best={co,si,t:(pts[l-1].t+pts[l].t)/2,A:left.map(v=>v/l),B:total.map((v,k)=>(v-left[k])/(n-l))};
+            }
+        }
+    }
+    if(!best) return;
+    const {co,si,t,A,B}=best;
+    for(let i=0;i<holes.length;i++) if(holes[i]) {
+        const x=i%w,z=co*x+si*Math.floor(i/w)-t;
+        let mix=.84;
+        for(let d=1;d<=6;d++) {
+            if(x<d || x+d>=w || !holes[i-d] || !holes[i+d] || !holes[i+w*d] || !holes[i-w*d]) {
+                mix*=d/7;
+                break;
+            }
+        }
+        const f=.5+.5*Math.tanh(z*1.1);
+        for(let c=0;c<3;c++) a[4*i+c]+=(A[c]*(1-f)+B[c]*f-a[4*i+c])*mix;
+    }
+    return true;
+}
+
+// A photographed rule or seam rarely repeats pixel for pixel. Compare
+// narrow profiles on both sides, some distance outside the brush. Keep
+// only ridges that have sustained support along the same straight line.
+function joinRidges(a,w,h,holes,rim) {
+    const matches=[];
+    function profile(i,dx,dy,side) {
+        const x=i%w,y=Math.floor(i/w),step=Math.abs(dx)===1?w:1;
+        const sums=[0,0,0],contrast=[0,0,0];
+        let count=0,square=0,asymmetry=0;
+        for(let d=3;d<=17 && count<5;d+=2) {
+            const u=Math.round(x+dx*d*side),v=Math.round(y+dy*d*side),j=v*w+u;
+            if(u<3 || v<3 || u+3>=w || v+3>=h || holes[j] || holes[j-3*step] || holes[j+3*step]) continue;
+            if(a[4*j+3]!==255 || a[4*(j-3*step)+3]!==255 || a[4*(j+3*step)+3]!==255) continue;
+            count++;
+            for(let c=0;c<3;c++) {
+                const b=4*j+c,delta=a[b]-(a[b-12*step]+a[b+12*step])/2;
+                sums[c]+=a[b];
+                contrast[c]+=delta;
+                square+=delta*delta;
+                asymmetry+=(a[b-12*step]-a[b+12*step])**2;
+            }
+        }
+        if(count<3) return;
+        let signal=0;
+        for(let c=0;c<3;c++) {
+            sums[c]/=count;
+            contrast[c]/=count;
+            signal+=contrast[c]*contrast[c];
+        }
+        // Reject low contrast, inconsistent profiles and one-sided edges.
+        if(signal<120 || signal<.65*square/count || asymmetry>square*1.35) return;
+        return {sums,contrast,signal};
+    }
+    for(let k=0;k<rim.length;k++) for(let l=k+1;l<rim.length;l++) {
+        const i=rim[k],j=rim[l],x=i%w,y=Math.floor(i/w);
+        const u=j%w-x,v=Math.floor(j/w)-y,length=Math.max(Math.abs(u),v);
+        if(length<9 || length>180) continue;
+        const dx=u/length,dy=v/length;
+        if(!holes[Math.round(y+v/2)*w+Math.round(x+u/2)]) continue;
+        if(!holes[Math.round(y+dy)*w+Math.round(x+dx)] || !holes[Math.round(y+v-dy)*w+Math.round(x+u-dx)]) continue;
+        const p=profile(i,dx,dy,-1);
+        if(!p) continue;
+        const q=profile(j,dx,dy,1);
+        if(!q) continue;
+        let d=0,g=0;
+        for(let c=0;c<3;c++) {
+            d+=(p.sums[c]-q.sums[c])**2;
+            g+=(p.contrast[c]-q.contrast[c])**2;
+        }
+        const total=p.signal+q.signal;
+        if(d>total*.7+180 || g>total*.22) continue;
+        // Never connect separate strokes across an untouched gap.
+        let continuous=true;
+        for(let t=2;t<length-1;t++) if(!holes[Math.round(y+dy*t)*w+Math.round(x+dx*t)]) {
+            continuous=false;
+            break;
+        }
+        if(!continuous) continue;
+        matches.push({j,x,y,dx,dy,length,p,q,score:total-g*3-d*.7});
+        if(matches.length>1500) return;
+    }
+    const used=[];
+    matches.sort((a,b)=>b.score-a.score);
+    for(const {j,x,y,dx,dy,length,p,q} of matches) {
+        // Suppress duplicates of the same line but allow crossings.
+        if(used.some(m=>Math.abs(m.dx*dy-m.dy*dx)<.5 &&
+            (Math.hypot(m.x-x,m.y-y)<4 || Math.hypot(m.u-(j%w),m.v-Math.floor(j/w))<4))) continue;
+        used.push({x,y,dx,dy,u:j%w,v:Math.floor(j/w)});
+        const step=Math.abs(dx)===1?w:1;
+        for(let d=1;d<length;d++) {
+            const u=x+d*dx,v=y+d*dy,m=Math.round(v)*w+Math.round(u);
+            const f=d/length,o=step===w?v-Math.round(v):u-Math.round(u);
+            for(let b=-2;b<=2;b++) {
+                const k=m+step*b;
+                if(step===1 && (Math.round(u)+b<0 || Math.round(u)+b>=w)) continue;
+                if(!holes[k]) continue;
+                const weight=.78*Math.exp(-.91*(b-o)**2);
+                for(let c=0;c<3;c++) {
+                    const value=p.sums[c]*(1-f)+q.sums[c]*f;
+                    a[k*4+c]+=weight*(value-a[k*4+c]);
+                }
+            }
         }
     }
 }
