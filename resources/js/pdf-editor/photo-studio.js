@@ -359,9 +359,11 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     };
 
     return {
-        create(items) {
+        get items() { return state.stack.items; },
+        create(items,restore=false) {
             created = true;
-            if (items.length) layers.load(items);
+            if (restore) layers.restore(items);
+            else if (items.length) layers.load(items);
             switchMode(items.length ? 'layers' : 'draw');
             controls();
         },

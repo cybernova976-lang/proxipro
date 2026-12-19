@@ -1,0 +1,25 @@
+.studio-library .pro-content-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; }
+.studio-library .pro-content-header p { color:#526080; max-width:640px; }
+.creation-grid { display:grid; gap:20px; grid-template-columns:repeat(auto-fill,minmax(min(100%,276px),1fr)); margin:22px 0; align-items:start; }
+.creation-card,.creation-empty { border:1px solid #dfe5f5; border-radius:18px; background:white; box-shadow:0 6px 22px #1c286208; overflow:hidden; }
+.creation-card { width:100%; max-width:400px; }
+.creation-thumb { display:grid; place-items:center; height:215px; padding:16px; background:linear-gradient(140deg,#eef2ff,#f1f7fa); }
+.creation-thumb img { display:block; min-width:0; max-width:100%; max-height:183px; box-shadow:0 3px 14px #131c4324; border-radius:4px; }
+.creation-body { padding:18px; overflow-wrap:anywhere; }
+.studio-library h2 { font-size:18px; font-weight:750; color:#111d39; margin-bottom:6px; }
+.creation-body p,.creation-body small { margin:0; color:#526080; font-size:13px; }
+.creation-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0 8px; }
+.creation-actions a { display:flex; justify-content:center; align-items:center; gap:7px; color:#fff; font-weight:650; background:#4d42df; min-height:44px; border-radius:11px; text-decoration:none; font-size:14px; }
+.creation-actions a:last-child { background:#eeefff; color:#4036ba; }
+.creation-actions a:hover { background:#3529b8; color:white; }
+.creation-card summary { color:#864156; font-size:13px; cursor:pointer; padding:8px 0; }
+.creation-card form p { margin:4px 0 10px; }
+.creation-empty { text-align:center; padding:50px 22px; margin-top:20px; }
+.creation-empty > i { display:inline-grid; place-items:center; font-size:30px; background:#eef1ff; color:#493dd3; width:70px; height:70px; border-radius:20px; margin-bottom:18px; }
+.creation-empty h2 { font-size:23px; }
+.creation-empty p { max-width:520px; margin:10px auto 16px; color:#526080; }
+.creation-empty a { font-weight:650; color:#4036ba; }
+@media(max-width:600px) {
+    .creation-card { justify-self:center; }
+    .studio-library .pro-content-header a { width:100%; }
+}

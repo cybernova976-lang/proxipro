@@ -169,6 +169,11 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
     return {
         init() { active=drawing=serial=0; editing=pending=null; },
         load(list) { add(list,true); },
+        restore(list) {
+            serial=Math.max(...list.map(l=>l.id));
+            active=(list.findLast(l=>l.visible && l.kind!=='draw') || list.at(-1)).id;
+            save({restore:list});
+        },
         enter() {
             $('instruction').textContent='Ajoutez un élément ou touchez un calque pour le déplacer. Le premier de la liste est au-dessus.';
             choose(active);

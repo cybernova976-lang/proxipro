@@ -27,7 +27,7 @@ class ToolController extends Controller
             'pkStructuredData' => SeoStructuredData::forTool($tool, $meta, $items),
         ]);
 
-        // Le traitement du fichier reste local. Seuls des compteurs internes sont activés.
+        // Traitement local. Les sauvegardes photo explicites passent par les routes Pro du même domaine.
         if (!app(\Illuminate\Foundation\Vite::class)->isRunningHot()) {
             $response->headers->set('Content-Security-Policy', implode('; ', [
                 "default-src 'self'", "script-src 'self' 'wasm-unsafe-eval'",

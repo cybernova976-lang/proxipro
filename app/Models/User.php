@@ -57,6 +57,7 @@ class User extends Authenticatable
 
             // Supprimer les photos de réalisations et leurs fichiers.
             $user->professionalRealizations->each->delete();
+            PhotoProject::where('user_id', $user->id)->eachById(fn (PhotoProject $project) => $project->delete());
 
             // Supprimer les avis reçus et donnés
             $user->reviewsReceived()->delete();
@@ -390,6 +391,14 @@ class User extends Authenticatable
     public function isServiceProvider(): bool
     {
         return $this->is_service_provider || $this->user_type === 'professionnel';
+    }
+
+    public function canPublishProfessionalOffer(): bool
+    {
+        return $this->isServiceProvider()
+            || $this->hasActiveProSubscription()
+            || $this->hasCompletedProOnboarding()
+            || ! in_array(strtolower((string) $this->plan), ['', 'free'], true);
     }
 
     /**

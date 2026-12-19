@@ -77,12 +77,28 @@ export function layerStack(ink,paintMark) {
             ink.width=source.width;
             ink.height=source.height;
         }
-        const ctx=ink.getContext('2d');
+        // Keep compositing stable when inspecting pixels (picker, export,
+        // save) would otherwise switch the canvas between GPU and CPU.
+        const ctx=ink.getContext('2d',{willReadFrequently:true});
         ctx.clearRect(0,0,ink.width,ink.height);
         for (const layer of layers) paintLayer(ctx, preview?.id===layer.id ? preview : layer);
         ink.hidden=false;
     }
-    function change({add,template,id,patch,remove,shift}) {
+    function change({add,template,restore,id,patch,remove,shift}) {
+        if (restore) {
+            // The baseline in history is immutable. A brush stroke, clear,
+            // transform or undo may mutate a drawing but never the snapshot.
+            layers.forEach(release);
+            layers=restore.map(item=>{
+                if (item.kind!=='draw' || !item.image) return {...item};
+                const image=document.createElement('canvas');
+                image.width=item.image.width;
+                image.height=item.image.height;
+                image.getContext('2d').drawImage(item.image,0,0);
+                return {...item,image};
+            });
+            return;
+        }
         if (add) {
             for (const layer of add) layers.push({...layer});
             // Keep the default drawing surface above template photography.

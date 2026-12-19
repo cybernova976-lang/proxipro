@@ -13,6 +13,9 @@
             @if($photo)
                 <h1>Modifier une <span>photo</span></h1>
                 <p>Détourez un sujet, effacez un objet ou créez un visuel pour les réseaux sociaux. Téléchargez gratuitement le résultat en JPG, PNG ou PDF.</p>
+                @auth
+                    <p><a href="{{ route('pro.creations.index') }}">Retrouver mes créations dans l’Espace Pro →</a></p>
+                @endauth
                 <p>Votre fichier est un PDF ? <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a></p>
             @else
                 <h1>Modifier un <span>PDF scanné</span></h1>
@@ -54,7 +57,11 @@
             @endunless
             <p class="privacy">
                 <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="8" width="14" height="10" rx="2"/><path d="M5 8V6a4 4 0 1 1 8 0v2M9 12v3"/></svg>
-                Votre document reste sur votre appareil. Aucun envoi au serveur.
+                @if($photo)
+                    Retouche et téléchargement sur votre appareil. Envoi à Prokejem uniquement si vous enregistrez ou publiez votre création.
+                @else
+                    Votre document reste sur votre appareil. Aucun envoi au serveur.
+                @endif
             </p>
         </section>
         @if($photo)
@@ -70,7 +77,12 @@
             </details>
             <details>
                 <summary>Comment personnaliser un modèle pour les réseaux sociaux ?</summary>
-                <p>Choisissez un modèle, puis touchez son titre dans « Calques ». Changez le texte et sa couleur, déplacez-le sur le visuel ou ajoutez votre logo. Les calques restent modifiables pendant cette session. Le téléchargement les réunit dans une seule image.</p>
+                <p>Choisissez un modèle, puis touchez son titre dans « Calques ». Changez le texte et sa couleur, déplacez-le sur le visuel ou ajoutez votre logo. Utilisez « Enregistrer » pour retrouver vos calques dans « Mes créations ». Le téléchargement les réunit dans une seule image.</p>
+            </details>
+            <details>
+                <summary>Comment publier un visuel ou le modifier plus tard ?</summary>
+                <p>« Enregistrer » conserve votre projet privé dans l’Espace Pro. Choisissez « Calques » pour ajouter des textes, images et dessins qui resteront modifiables. Les retouches et les corrections faites dans « Texte et logo » sont intégrées au fond. L’historique des annulations reste dans la session.</p>
+                <p>« Publier » permet d’envoyer une copie sur votre profil prestataire public, de l’ajouter à une annonce active ou de préparer une nouvelle annonce. Pour actualiser une copie déjà en ligne, choisissez à nouveau sa destination et confirmez la publication.</p>
             </details>
             <details>
                 <summary>Comment dessiner une flèche ou entourer un détail ?</summary>
@@ -158,6 +170,14 @@
                 <button id="redo" aria-label="Rétablir la modification" title="Rétablir" disabled>↷</button>
             </div>
             @if($photo)
+                <div class="project-actions">
+                    <button id="save-project" class="secondary" type="button">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l5 5v13H3V3h1Zm3 0v7h9V3M7 21v-7h10v7"/></svg>Enregistrer
+                    </button>
+                    <button id="publish-project" type="button">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7 4-4 4 4M12 3v12M4 12v8h16v-8"/></svg>Publier
+                    </button>
+                </div>
                 <select id="photo-format" aria-label="Format de téléchargement">
                     <option value="jpg">JPG</option><option value="png">PNG</option><option value="pdf">PDF</option>
                 </select>
@@ -168,6 +188,9 @@
             </button>
         </div>
         <p id="feedback" role="status" hidden></p>
+        @if($photo)
+            @include('tools.photo-project')
+        @endif
         <div class="desk">
             <div class="worktop card">
                 @if($photo)

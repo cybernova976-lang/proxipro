@@ -28,6 +28,7 @@ class ProSpaceNavigation
         $invoicesItem = self::item($request, 'invoices', 'Factures', 'fas fa-file-invoice', route('pro.invoices'), ['pro.invoices*'],
             badge: $unpaidInvoices > 0 ? (string) $unpaidInvoices : null, tone: 'alert');
         $subscription = $user->proSubscription;
+        $creations = self::item($request, 'creations', 'Mes créations', 'fas fa-layer-group', route('pro.creations.index'), ['pro.creations.*']);
 
         // Un membre qui ne propose pas encore de services : le parcours pour devenir
         // prestataire, ses devis et factures offerts, et l'abonnement. Aucun lien vers
@@ -37,7 +38,7 @@ class ProSpaceNavigation
                 ['label' => null, 'items' => [
                     self::item($request, 'home', 'Tableau de bord', 'fas fa-house', route('pro.dashboard'), ['pro.dashboard']),
                 ]],
-                ['label' => 'Mes documents', 'items' => [$quotesItem, $invoicesItem]],
+                ['label' => 'Mes documents', 'items' => [$quotesItem, $invoicesItem, $creations]],
                 ['label' => 'Mon compte', 'items' => [
                     self::item($request, 'subscription', 'Abonnement', 'fas fa-crown', route('pro.subscription'), ['pro.subscription*', 'pro.onboarding*'],
                         badge: $subscription ? 'Actif' : null, tone: 'ok'),
@@ -56,6 +57,7 @@ class ProSpaceNavigation
                 self::item($request, 'opportunities', 'Demandes et missions', 'fas fa-magnifying-glass', route('pro.opportunities'), ['pro.opportunities']),
                 self::item($request, 'ads', ClientSpaceNavigation::OFFERS_LABEL, 'fas fa-bullhorn', route('ads.myads', ['type' => 'offre']), ['ads.myads']),
                 self::item($request, 'share-kit', 'Me faire connaître', 'fas fa-qrcode', route('pro.share-kit'), ['pro.share-kit*']),
+                $creations,
             ]],
             ['label' => 'Gérer mon activité', 'items' => [
                 self::item($request, 'clients', 'Clients', 'fas fa-users', route('pro.clients'), ['pro.clients*']),

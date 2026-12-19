@@ -968,16 +968,22 @@
     
     <form method="POST" action="{{ route('ads.store') }}" enctype="multipart/form-data" class="form-card">
         @csrf
+        @if(isset($creation))
+            <div class="form-section d-flex gap-3 align-items-center flex-wrap" id="creation-attached">
+                <img src="{{ route('pro.creations.asset', [$creation->id, $creation->revision, 'render']) }}"
+                     alt="Image principale de votre annonce" width="118" height="100" style="object-fit:contain;border-radius:10px">
+                <div class="flex-grow-1" style="min-width:0;overflow-wrap:anywhere">
+                    <strong>{{ $creation->name }}</strong>
+                    <p class="mb-1">Ce visuel sera la première photo de votre annonce. Les calques restent privés.</p>
+                    <button class="btn btn-sm btn-outline-secondary" type="button" id="detach-creation" disabled>Retirer de l’annonce</button>
+                </div>
+                <input type="hidden" name="photo_project" value="{{ $creation->id }}">
+                <input type="hidden" name="photo_revision" value="{{ $creation->revision }}">
+            </div>
+        @endif
         @php
-            $publishUser = Auth::user();
-            $hasPaidPlan = $publishUser && !in_array(strtolower((string) ($publishUser->plan ?? '')), ['', 'free'], true);
-            $canPublishProfessionalOffer = $publishUser && (
-                $publishUser->user_type === 'professionnel'
-                || $publishUser->is_service_provider
-                || $publishUser->hasActiveProSubscription()
-                || $publishUser->hasCompletedProOnboarding()
-                || $hasPaidPlan
-            );
+            $canPublishProfessionalOffer = Auth::user()->canPublishProfessionalOffer();
+            $remainingPhotos = Auth::user()->maxPhotosPerAd() - (int) isset($creation);
             $requestedType = request('type');
             // Le rôle autorise une offre, mais ne permet pas de deviner l'intention.
             $selectedServiceType = old('service_type', in_array($requestedType, ['offre', 'offres', 'service'], true) && $canPublishProfessionalOffer ? 'offre' : 'demande');
@@ -1093,7 +1099,7 @@
                 </button>
                 <div class="upload-formats">
                     <i class="fas fa-info-circle me-1"></i>
-                    Formats acceptés : JPG, PNG, WEBP • Max {{ Auth::check() && Auth::user()->hasActiveProSubscription() ? '4' : '2' }} photos • 5 MB par photo
+                    JPG, PNG, WEBP • <span id="photo-limit">{{ $remainingPhotos }} {{ $remainingPhotos === 1 ? 'photo' : 'photos' }} {{ isset($creation) ? 'en plus du visuel' : 'maximum' }}</span> • 5 Mo par photo
                 </div>
             </div>
             
@@ -1526,6 +1532,17 @@
     const photoInput = document.getElementById('photo-input');
     const previewGrid = document.getElementById('photo-preview-grid');
     let uploadedFiles = [];
+    const detachCreation = document.getElementById('detach-creation');
+    if (detachCreation) detachCreation.disabled = false;
+    detachCreation?.addEventListener('click', () => {
+        const attached = document.getElementById('creation-attached');
+        const flag = document.createElement('input');
+        flag.type = 'hidden';
+        flag.name = 'creation_removed';
+        flag.value = '1';
+        attached.replaceWith(flag);
+        document.getElementById('photo-limit').textContent = '{{ Auth::user()->maxPhotosPerAd() }} photos maximum';
+    });
 
     // Drag and drop
     uploadArea.addEventListener('dragover', (e) => {
@@ -1548,7 +1565,7 @@
     });
 
     function handleFiles(files) {
-        const maxFiles = {{ Auth::check() && Auth::user()->hasActiveProSubscription() ? 4 : 2 }};
+        const maxFiles = {{ Auth::user()->maxPhotosPerAd() }} - (document.getElementById('creation-attached') ? 1 : 0);
         const maxSize = 5 * 1024 * 1024; // 5MB
         
         // Clear existing files if new selection from input

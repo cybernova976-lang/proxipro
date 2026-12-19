@@ -638,6 +638,17 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     Route::get('/', [$ctrl, 'dashboard'])->name('dashboard');
     Route::get('/opportunities', [$ctrl, 'opportunities'])->name('opportunities');
 
+    Route::prefix('creations')->name('creations.')->controller(\App\Http\Controllers\PhotoProjectController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/session', 'session')->name('session');
+        Route::get('/{project}', 'show')->whereNumber('project')->name('show');
+        Route::get('/{project}/{revision}/{asset}', 'asset')->whereNumber(['project', 'revision'])
+            ->where('asset', 'base|render|layer[0-9]+')->name('asset');
+        Route::post('/{project?}', 'save')->whereNumber('project')->middleware('throttle:30,1,creations.save:')->name('save');
+        Route::post('/{project}/publish', 'publish')->whereNumber('project')->middleware('throttle:12,1,creations.publish:')->name('publish');
+        Route::delete('/{project}', 'destroy')->whereNumber('project')->name('destroy');
+    });
+
     // Kit de partage du prestataire : lien, QR code, affichette à imprimer
     Route::get('/me-faire-connaitre', [\App\Http\Controllers\ProShareKitController::class, 'show'])->name('share-kit');
     Route::get('/me-faire-connaitre/affichette', [\App\Http\Controllers\ProShareKitController::class, 'poster'])->name('share-kit.poster');

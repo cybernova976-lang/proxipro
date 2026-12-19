@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Ad;
+use App\Models\PhotoProject;
 use App\Models\ServiceOrder;
 use App\Models\ServiceProposal;
 use App\Models\User;
@@ -11,6 +12,7 @@ use App\Notifications\NewAdMatchingNotification;
 use App\Services\AdLifecycleService;
 use App\Services\AdPublicationSchema;
 use App\Services\GeocodingService;
+use App\Services\PhotoPublication;
 use App\Services\SavedSearchService;
 use App\Support\MarketplaceCategoryRegistry;
 use App\Support\ServiceDemandIntakeSchema;
@@ -187,7 +189,7 @@ class AdController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(Request $request)
     {
         // Vérifier si l'utilisateur est connecté
         if (! Auth::check()) {
@@ -199,7 +201,15 @@ class AdController extends Controller
 
         $publicationSchemas = $this->publicationSchema->schemasForForm();
 
-        return view('ads.create', compact('categories', 'publicationSchemas'));
+        $creation = null;
+        if ($request->filled('creation') && ! $request->old('creation_removed')) {
+            $creation = PhotoProject::owned($request->user(), $request->integer('creation'));
+            if ($creation->revision !== $request->integer('revision')) {
+                return redirect()->route('pro.creations.index')->with('warning', 'Le visuel a changé. Vérifiez la nouvelle version avant publication.');
+            }
+        }
+
+        return view('ads.create', compact('categories', 'publicationSchemas', 'creation'));
     }
 
     /**
@@ -214,7 +224,7 @@ class AdController extends Controller
                     ->withInput();
             }
 
-            $maxPhotos = Auth::user()?->maxPhotosPerAd() ?? \App\Models\User::FREE_PHOTOS_PER_AD;
+            $maxPhotos = Auth::user()->maxPhotosPerAd() - (int) $request->filled('photo_project');
             $publicationContext = $this->publicationSchema->resolve(
                 $request->input('main_category'),
                 $request->input('category')
@@ -229,6 +239,8 @@ class AdController extends Controller
             // Valider les données
             $request->validate(array_merge([
                 'title' => 'required|string|min:8|max:255',
+                'photo_project' => 'nullable|integer|min:1',
+                'photo_revision' => 'required_with:photo_project|nullable|integer|min:1',
                 'description' => 'required|string|min:30|max:5000',
                 'main_category' => 'nullable|string|max:100',
                 'category' => 'required|string|max:100',
@@ -327,7 +339,19 @@ class AdController extends Controller
                 $ad->postal_code = $coordinates['postal_code'];
             }
 
-            $ad->save();
+            if ($request->filled('photo_project')) {
+                try {
+                    app(PhotoPublication::class)->publish($request->user(), $request->integer('photo_project'), $request->integer('photo_revision'), $ad);
+                } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+                    return back()->withErrors(['photos' => 'Cette création est indisponible ou a changé. Vérifiez-la dans Mes créations.'])->withInput();
+                } catch (\Throwable $e) {
+                    report($e);
+
+                    return back()->withErrors(['photos' => 'Le visuel n’a pas pu être publié. Votre annonce n’a pas été créée.'])->withInput();
+                }
+            } else {
+                $ad->save();
+            }
 
             if ($request->hasFile('photos')) {
                 try {
@@ -339,7 +363,7 @@ class AdController extends Controller
                         'photo_count' => count($request->file('photos')),
                     ]);
 
-                    $paths = [];
+                    $paths = $ad->photos ?? [];
                     foreach ($request->file('photos') as $photo) {
                         $path = $photo->store('ads', $defaultDisk);
                         if ($path) {
@@ -964,17 +988,7 @@ class AdController extends Controller
 
     private function canPublishProfessionalOffer(?User $user): bool
     {
-        if (! $user) {
-            return false;
-        }
-
-        $hasPaidPlan = ! in_array(strtolower((string) ($user->plan ?? '')), ['', 'free'], true);
-
-        return $user->user_type === 'professionnel'
-            || (bool) $user->is_service_provider
-            || $user->hasActiveProSubscription()
-            || $user->hasCompletedProOnboarding()
-            || $hasPaidPlan;
+        return $user?->canPublishProfessionalOffer() ?? false;
     }
 
     private function ensureCategoryIsEnabled(array $publicationContext, ?string $category): void

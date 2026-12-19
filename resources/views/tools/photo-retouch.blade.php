@@ -5,7 +5,7 @@
     </div>
     <div id="retouch-cutout" class="photo-fields">
         <button class="primary" id="cutout-auto">Supprimer l’arrière-plan</button>
-        <small>Les fonds unis sont reconnus directement. Pour les photos, le modèle se charge au premier détourage. Votre image reste sur votre appareil.</small>
+        <small>Les fonds unis sont reconnus directement. Le modèle se charge au premier détourage d’une photo et fonctionne sur votre appareil.</small>
         <div id="edge-row" hidden>
             <label for="cutout-edge">Découpe <output id="edge-value" for="cutout-edge"></output></label>
             <input id="cutout-edge" type="range" min="-22" max="22" value="0">

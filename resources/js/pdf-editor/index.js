@@ -2,6 +2,7 @@ import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
 import {attachStudio} from './photo-studio.js';
 import {attachStart} from './photo-start.js';
+import {attachProjects} from './photo-projects.js';
 import {encodeImage} from '../image-export.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
@@ -59,6 +60,7 @@ function controls() {
     $('browse').disabled = $('sample').disabled = busy;
     document.querySelectorAll('[data-mode]').forEach(button => button.disabled = locked);
     if (studio) {
+        $('save-project').disabled = $('publish-project').disabled = locked;
         document.querySelectorAll('[data-studio-mode]').forEach(button => button.disabled = locked);
         for (const id of ['photo-tools','photo-crop','photo-draw-settings','photo-format-settings','retouch-tools',
             'retouch-settings','layer-tools','layer-settings']) $(id).inert = locked;
@@ -186,7 +188,8 @@ async function openFile(input, startPage=0, deferText=false) {
 }
 
 function closeFile() {
-    if (busy || (dirty() && !window.confirm('Fermer sans télécharger les dernières modifications ?'))) return;
+    if (busy || (dirty() && !window.confirm('Fermer sans conserver les dernières modifications ?'))) return;
+    projects?.close();
     reader.close();
     handwriting.close();
     queue = Promise.resolve();
@@ -749,6 +752,50 @@ const studio = photoFormat ? attachStudio({
     },
 }) : null;
 
+const projects = studio ? attachProjects({
+    snapshot() {
+        if (!file || !leaveSelection() || !studio.readyForExport()) return;
+        const draft=corrections.find(e=>e.unfinished || e.unconfirmed);
+        if (draft) {
+            navigate(0,draft);
+            message('Terminez ou annulez la correction en cours avant d’enregistrer.',true);
+            return;
+        }
+        return {page,corrections,ink:studio.ink,layers:studio.items,name:file.name.replace(/\.[^.]+$/,''),log:edits};
+    },
+    restore(canvas,layers,name) {
+        // The base is already an editor-sized PNG. Keep exact pixel coordinates
+        // instead of resizing it a second time through the import path.
+        const {width,height}=canvas;
+        const factor=Math.min(1,842/Math.max(width,height));
+        canvas.setAttribute('aria-label','Photo');
+        reader=new Reader();
+        file={name:name+'.png'};
+        count=1;
+        index=0;
+        photoFormat.value='png';
+        showPage({canvas,viewport:{width:width*factor,height:height*factor}},true);
+        studio.open(page);
+        $('filename').textContent=name;
+        $('intro-editor').hidden=true;
+        $('editor').hidden=false;
+        magnify(1);
+        render();
+        studio.create(layers,true);
+        saved=edits;
+        history.length=redo.length=0;
+        controls();
+        $('filename').focus({preventScroll:true});
+        window.scrollTo(0,0);
+        return edits;
+    },
+    saved(name) {
+        saved=edits;
+        $('filename').textContent=name;
+    },
+    message,
+}) : null;
+
 if (studio) attachStart(async (file,layers) => {
     if (!await openFile(file,0,true)) return;
     studio.create(layers);
@@ -865,7 +912,7 @@ window.addEventListener('beforeunload', e => {
     if (dirty()) { e.preventDefault(); e.returnValue = true; }
 });
 window.addEventListener('keydown', e => {
-    if (!file || busy || e.isComposing) return;
+    if (!file || busy || e.isComposing || $('project-dialog')?.open) return;
     if (e.key === 'Escape' && selection) $('cancel').click();
     else if (e.key === 'Escape' && studio?.active) studio.escape();
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && selection) $('apply').click();
