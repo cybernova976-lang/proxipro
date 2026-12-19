@@ -976,38 +976,37 @@
     }
     .profile-realization-card {
         width: 100%;
-        position: relative;
+        display: block;
         overflow: hidden;
-        aspect-ratio: 4 / 3;
         padding: 0;
-        border: 0;
+        border: 1px solid #dfe6f2;
         border-radius: 17px;
-        background: #dbe4f0;
+        background: #eef2f8;
         cursor: zoom-in;
     }
+    /* A graphic can contain text right up to its edges. Keep the zoom
+       control outside the image, including on touch screens. */
     .profile-realization-card img {
+        display: block;
         width: 100%;
-        height: 100%;
-        object-fit: cover;
-        transition: transform .2s ease;
-    }
-    .profile-realization-card:hover img,
-    .profile-realization-card:focus-visible img {
-        transform: scale(1.035);
+        height: auto;
+        aspect-ratio: 4 / 3;
+        object-fit: contain;
     }
     .profile-realization-card span {
-        position: absolute;
-        right: .6rem;
-        bottom: .6rem;
-        display: inline-flex;
+        display: flex;
+        justify-content: center;
         align-items: center;
         gap: .35rem;
-        padding: .35rem .55rem;
-        border-radius: 999px;
-        background: rgba(15, 23, 42, .82);
+        padding: .52rem;
+        background: #f7f8ff;
+        color: #4136be;
+        font-size: .79rem;
+        font-weight: 700;
+    }
+    .profile-realization-card:is(:hover,:focus-visible) span {
+        background: #4d42df;
         color: #fff;
-        font-size: .68rem;
-        font-weight: 750;
     }
     .profile-realization-modal {
         overflow: hidden;
@@ -1267,10 +1266,10 @@
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: .65rem;
         }
-        .profile-realization-card span {
-            right: .4rem;
-            bottom: .4rem;
-            padding: .3rem .45rem;
+        .profile-realization-figure:only-child {
+            grid-column: 1 / -1;
+            width: min(100%, 320px);
+            justify-self: center;
         }
         .profile-service-grid {
             grid-template-columns: 1fr;
