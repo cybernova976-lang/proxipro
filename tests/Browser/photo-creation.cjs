@@ -208,6 +208,23 @@ async function check(browser,url,touch,screenshots) {
         await close();
         console.log('OK',device,'logo sur fond uni, pixels blancs résiduels',white);
 
+        // The example sun intersects the sea. Check both sides of the
+        // horizon in the exported picture, not just removal of orange.
+        await click('#sample');
+        await page.waitForSelector('#page-image canvas');
+        await mode('retouch');
+        await effect('repair');
+        await set('#retouch-width',201);
+        const sky=await pixel(720,427), sea=await pixel(720,509);
+        await stroke([.733,.531],[.762,.536]);
+        await frames();
+        await click('#retouch-apply');
+        const [,newSky,newSea]=await output('png',[895,427],[895,509]);
+        assert.ok(newSky.every((v,i)=>Math.abs(v-sky[i])<=5),JSON.stringify({sky,newSky}));
+        assert.ok(newSea.every((v,i)=>Math.abs(v-sea[i])<=5),JSON.stringify({sea,newSea}));
+        await close();
+        console.log('OK',device,'gomme magique, séparation du ciel et de la mer');
+
         await open('sample');
         const blue=[48,120,200,255];
         assert.deepEqual(await pixel(120,80),[255,0,0,255]);

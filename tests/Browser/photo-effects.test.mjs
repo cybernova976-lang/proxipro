@@ -34,6 +34,23 @@ test('Repair excludes the original object, even on odd dimensions and along edge
     assert.deepEqual(data,original);
 });
 
+test('Repair continues horizontal and vertical boundaries without colour bleeding',()=>{
+    for (const vertical of [false,true]) {
+        const {data}=picture(67,51,[0,0,0,255]);
+        const holes=new Uint8Array(67*51);
+        for (let y=0;y<51;y++) for (let x=0;x<67;x++) {
+            const i=y*67+x;
+            const t=vertical ? x : y;
+            data.set(t<32 ? [243,220-t,183-t,255] : [8,126,146,255],i*4);
+            holes[i]=Math.hypot(x-32,y-23)<19;
+        }
+        const original=data.slice();
+        for (let i=0;i<holes.length;i++) if (holes[i]) data.set([255,162,20,255],4*i);
+        assert.equal(reconstruct(data,67,51,holes),true);
+        assert.deepEqual(data,original);
+    }
+});
+
 test('Blurring a flat swatch with a radius larger than its bounds does not alter it',()=>{
     const image=picture(5,2,[42,135,194,81]);
     const original=image.data.slice();

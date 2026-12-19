@@ -141,12 +141,56 @@ function cutout(ctx,{mask,edge,strokes},scale) {
     matte.width = matte.height = 0;
 }
 
-// Multiscale inpainting. Exclude the selected object from every level,
-// propagate surrounding colours from coarse to fine and relax the boundary.
-// A fully covered area has no usable neighbours and must be rejected.
+// Check every masked run before committing to a direction. A distant colour
+// on one side of the object (e.g. water under a sky) should not leak across
+// a straight edge that continues on both sides. Never sample a masked pixel.
+function bridge(data,w,h,holes,vertical,write=false) {
+    const lines=vertical ? w : h, length=vertical ? h : w;
+    const stride=vertical ? 1 : w, step=vertical ? w : 1;
+    let error=0, count=0;
+    for (let line=0;line<lines;line++) {
+        const base=line*stride;
+        let t=0;
+        while (t<length) {
+            if (!holes[base+t*step]) { t++; continue; }
+            const start=t;
+            while (t<length && holes[base+t*step]) t++;
+            if (!start || t===length) return Infinity;
+            const a=(base+(start-1)*step)*4, b=(base+t*step)*4;
+            const n=t-start;
+            if (!write) {
+                let delta=0;
+                for (let k=0;k<4;k++) delta=Math.max(delta,Math.abs(data[a+k]-data[b+k]));
+                if (delta>36) return Infinity;
+                error+=delta*n;
+                count+=n;
+            } else {
+                for (let j=1;j<=n;j++) {
+                    const p=a+j*step*4, weight=j/(n+1);
+                    for (let k=0;k<4;k++) data[p+k]=data[a+k]*(1-weight)+data[b+k]*weight;
+                }
+            }
+        }
+    }
+    return count ? error/count : 0;
+}
+
 export function reconstruct(rgba,w,h,holes) {
     if (!holes.some(Boolean)) return true;
     if (holes.every(Boolean)) return false;
+    const rows=bridge(rgba,w,h,holes,false);
+    const columns=rows===0 ? Infinity : bridge(rgba,w,h,holes,true);
+    if (Math.min(rows,columns)<=12) {
+        bridge(rgba,w,h,holes,columns<rows,true);
+        return true;
+    }
+    diffuse(rgba,w,h,holes);
+    return true;
+}
+
+// For irregular backgrounds, propagate surrounding colours from coarse to
+// fine, excluding the selected object from every level of the pyramid.
+function diffuse(rgba,w,h,holes) {
     const W = Math.ceil(w/2), H = Math.ceil(h/2);
     const coarse = new Uint8ClampedArray(W*H*4);
     const missing = new Uint8Array(W*H);
@@ -164,7 +208,7 @@ export function reconstruct(rgba,w,h,holes) {
             coarse[4*j]=r/n; coarse[4*j+1]=g/n; coarse[4*j+2]=b/n; coarse[4*j+3]=a/n;
         }
     }
-    reconstruct(coarse,W,H,missing);
+    if (missing.some(Boolean)) diffuse(coarse,W,H,missing);
     for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
         const i=y*w+x;
         if (!holes[i]) continue;
@@ -182,7 +226,6 @@ export function reconstruct(rgba,w,h,holes) {
             }
         }
     }
-    return true;
 }
 
 function repair(ctx,strokes,scale) {
