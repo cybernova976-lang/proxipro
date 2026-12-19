@@ -1,5 +1,6 @@
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
-import {paint, editedImage, editedPdf, extensionInk} from './output.js';
+import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
+import {attachStudio} from './photo-studio.js';
 import {encodeImage} from '../image-export.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
@@ -22,6 +23,7 @@ const history = [], redo = [];
 const paintCache = new Map();
 let reader, file, count, page, index, zoom, busy = false, selection;
 let edits = [], saved = edits, queue = Promise.resolve();
+let corrections = edits;
 const mobile = () => matchMedia('(max-width:820px)').matches;
 const dirty = () => saved !== edits || selection?.touched;
 const inline = attachInline($('text'), typeText, () => $('apply').click());
@@ -55,6 +57,10 @@ function controls() {
     $('close').disabled = busy;
     $('browse').disabled = $('sample').disabled = busy;
     document.querySelectorAll('[data-mode]').forEach(button => button.disabled = locked);
+    if (studio) {
+        document.querySelectorAll('[data-studio-mode]').forEach(button => button.disabled = locked);
+        for (const id of ['photo-tools','photo-crop','photo-draw-settings','photo-format-settings']) $(id).inert = locked;
+    }
 }
 
 function magnify(value) {
@@ -62,6 +68,7 @@ function magnify(value) {
     const old = zoom || 1;
     zoom = Math.min(4, Math.max(1, value));
     $('sheet').style.width = (zoom * 100) + '%';
+    if (photoFormat) $('sheet').style.setProperty('--photo-zoom',zoom);
     $('fit').textContent = Math.round(zoom * 100) + ' %';
     $('minus').disabled = zoom === 1;
     $('plus').disabled = zoom === 4;
@@ -78,19 +85,27 @@ function focusArea(edit) {
     scroller.scrollLeft = (edit.x + edit.w / 2) / page.viewport.width * doc.offsetWidth - scroller.clientWidth / 2;
 }
 
-async function display(i) {
-    const next = await reader.editPage(i);
-    Object.assign(next, analyzePage(next));
-    if (page) page.canvas.width = page.canvas.height = 0;
+function showPage(next) {
     page = next;
+    $('page-image').replaceChildren(page.canvas);
+    // Text analysis is expensive on phone pictures. Wait until text tools
+    // are visible before running it again after a crop or rotation.
+    if (studio?.active) return;
+    if (!page.regions) Object.assign(page, analyzePage(page));
     showRegions(page, area => {
         if (!leaveSelection()) return;
         select(area, true, null, area.kind);
         focusArea(area);
     });
+}
+
+async function display(i) {
+    const next = await reader.editPage(i);
+    if (page) page.canvas.width = page.canvas.height = 0;
     index = i;
-    $('page-image').replaceChildren(page.canvas);
-    $('counter').textContent = 'Page ' + (index + 1) + ' / ' + count;
+    showPage(next);
+    if (studio) studio.open(page);
+    else $('counter').textContent = 'Page ' + (index + 1) + ' / ' + count;
     magnify(1);
     $('scroll').scrollTop = 0;
     render();
@@ -174,7 +189,8 @@ function closeFile() {
     queue = Promise.resolve();
     resetSurface();
     clearSelection();
-    page.canvas.width = page.canvas.height = 0;
+    if (studio) studio.close();
+    else page.canvas.width = page.canvas.height = 0;
     page = reader = file = null;
     $('page-image').replaceChildren();
     $('patches').replaceChildren();
@@ -183,7 +199,7 @@ function closeFile() {
     $('breakdown').replaceChildren();
     $('history').replaceChildren();
     history.length = redo.length = 0;
-    edits = saved = [];
+    edits = saved = corrections = [];
     $('filename').textContent = '';
     $('editor').hidden = true;
     $('intro-editor').hidden = false;
@@ -211,16 +227,22 @@ async function navigate(i, edit = null) {
 }
 
 function render() {
+    corrections = edits;
+    if (studio) {
+        const next = studio.sync(edits);
+        corrections = next.corrections;
+        if (next.page !== page) showPage(next.page);
+    }
     $('patches').replaceChildren();
     for (const edit of paintCache.keys()) {
-        if (edit.page !== index || !edits.includes(edit)) paintCache.delete(edit);
+        if (edit.page !== index || !corrections.includes(edit)) paintCache.delete(edit);
     }
     $('history').replaceChildren();
-    const review = edits.filter(e=>e.uncertain && !e.unfinished);
+    const review = corrections.filter(e=>e.uncertain && !e.unfinished);
     $('review-summary').hidden = !review.length;
     $('review-summary').textContent = review.length ? 'Avant de télécharger, vérifiez la police et la taille des corrections signalées.' : '';
-    $('guide').hidden = edits.length > 0;
-    edits.forEach((edit, i) => {
+    $('guide').hidden = corrections.length > 0;
+    corrections.forEach((edit, i) => {
         const item = document.createElement('button');
         const label = document.createElement('small');
         label.textContent = 'Page ' + (edit.page + 1) + ' · ' + (edit.unfinished ? 'Brouillon à compléter' : labels[edit.kind]);
@@ -271,7 +293,11 @@ function record(next, focus = true) {
     if (history.length > 100) history.shift();
     edits = next;
     redo.length = 0;
-    finish(focus);
+    if (selection) finish(focus);
+    else {
+        message();
+        render();
+    }
 }
 
 function undoOrRedo(from, to) {
@@ -282,8 +308,8 @@ function undoOrRedo(from, to) {
     const pos = before.findIndex((e, i) => edits[i] !== e);
     const changed = before[pos < 0 ? before.length : pos] || edits.at(-1);
     render();
-    if (changed && changed.page !== index) navigate(changed.page);
-    else if (changed) focusArea(changed);
+    if (changed?.page != null && changed.page !== index) navigate(changed.page);
+    else if (changed?.page != null && !studio?.active) focusArea(changed);
     message();
 }
 
@@ -360,7 +386,7 @@ function preview() {
     const valid = erase || !!graphic || (text.trim().length && edit.size >= 3 && edit.size <= 144);
     const layout = valid && text ? prepare(edit, measure) : null;
     const frame = layout?.frame || edit;
-    const others = edits.filter(e => e.page === index && e !== selection.previous && !e.unfinished).map(e => e.layout?.frame || e);
+    const others = corrections.filter(e => e.page === index && e !== selection.previous && !e.unfinished).map(e => e.layout?.frame || e);
     const conflict = cover && others.some(r => overlaps(r,edit,1) || (source && overlaps(r,source,1)));
     const collision = conflict || (layout && !fits(page, edit, frame, others,
         (strip, sample) => extensionInk(edit,layout,strip,sample)));
@@ -680,7 +706,7 @@ $('kind').onchange = () => {
 };
 
 const resetSurface = attachSurface({
-    current:() => page, selected:() => selection?.frame, select, leaveSelection, busy:() => busy || !!selection?.loading,
+    current:() => page, selected:() => selection?.frame, select, leaveSelection, busy:() => busy || !!selection?.loading || studio?.active,
     adjust(box, moving) {
         $('review-check').checked = false;
         selection.prefix = null;
@@ -700,9 +726,24 @@ const resetSurface = attachSurface({
     },
 });
 
+const studio = photoFormat ? attachStudio({
+    commit:step => record([...edits,step],false),
+    prepareText:() => showPage(page),
+    resetSurface, fit:() => magnify(1), locked:() => busy || !!selection?.loading, message,
+    leaveSelection:() => {
+        if (!leaveSelection()) return false;
+        const draft = corrections.find(e => e.unfinished || e.unconfirmed);
+        if (!draft) return true;
+        navigate(0,draft);
+        message('Terminez ou annulez la correction en cours avant de changer d’outil.',true);
+        return false;
+    },
+}) : null;
+
 async function download() {
     if (!file || !leaveSelection() || !edits.length) return;
-    const draft = edits.find(e => e.unfinished);
+    if (studio && !studio.readyForExport()) return;
+    const draft = corrections.find(e => e.unfinished);
     if (draft) {
         await navigate(draft.page, draft);
         message(draft.unconfirmed ? 'Vérifiez la zone signalée et cochez la case de confirmation avant de télécharger.' :
@@ -714,10 +755,10 @@ async function download() {
     const format = photoFormat?.value || 'pdf';
     message('Préparation de votre copie…');
     try {
-        const blob = format === 'pdf'
-            ? new Blob([await editedPdf(reader, count, edits,
-                (number,total) => message('Création de la copie · Page ' + number + ' sur ' + total))], {type:'application/pdf'})
-            : await editedImage(reader, edits, format);
+        const blob = studio
+            ? await editedPhoto(page,corrections,studio.ink,format)
+            : new Blob([await editedPdf(reader, count, edits,
+                (number,total) => message('Création de la copie · Page ' + number + ' sur ' + total))], {type:'application/pdf'});
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
         link.download = file.name.replace(/\.(pdf|jpe?g|png)$/i, '') + '-modifie.' + format;
@@ -808,10 +849,12 @@ window.addEventListener('beforeunload', e => {
 window.addEventListener('keydown', e => {
     if (!file || busy || e.isComposing) return;
     if (e.key === 'Escape' && selection) $('cancel').click();
+    else if (e.key === 'Escape' && studio?.active) studio.escape();
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && selection) $('apply').click();
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !selection) {
+    else if ((e.ctrlKey || e.metaKey) && ['z','y'].includes(e.key.toLowerCase()) && !selection &&
+        !e.target.matches('input[type=number],textarea')) {
         e.preventDefault();
-        $(e.shiftKey ? 'redo' : 'undo').click();
+        $(e.shiftKey || e.key.toLowerCase() === 'y' ? 'redo' : 'undo').click();
     }
 });
 controls();

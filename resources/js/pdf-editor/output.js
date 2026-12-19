@@ -193,12 +193,35 @@ function renderEdits(canvas, viewport, edits, index) {
     return ctx;
 }
 
-export async function editedImage(reader, edits, format) {
+// Build the visible photo once at working resolution, independently of zoom.
+// The optional transparent layer always sits above text and logo corrections.
+export function photoPixels(page, edits, layer) {
     if (edits.some(edit => edit.unfinished || edit.unconfirmed)) throw new Error('Brouillon à compléter.');
-    const {canvas, viewport} = await reader.editPage(0, true);
+    const canvas = document.createElement('canvas');
+    canvas.width = page.canvas.width;
+    canvas.height = page.canvas.height;
+    const ctx = canvas.getContext('2d', {alpha:false});
+    ctx.drawImage(page.canvas, 0, 0);
+    renderEdits(canvas, page.viewport, edits, 0);
+    if (layer?.width) ctx.drawImage(layer, 0, 0);
+    return canvas;
+}
+
+async function addPage(doc, canvas, {width, height}) {
+    const image = await imageStream(doc, canvas, canvas.getContext('2d'));
+    const page = doc.addPage([width, height]);
+    const key = page.node.newXObject('Scan', doc.context.register(image));
+    page.pushOperators(...drawImage(key, {x:0, y:0, width, height,
+        rotate:degrees(0), xSkew:degrees(0), ySkew:degrees(0)}));
+}
+
+export async function editedPhoto(page, edits, layer, format) {
+    const canvas = photoPixels(page, edits, layer);
     try {
-        renderEdits(canvas, viewport, edits, 0);
-        return await encodeImage(canvas, format);
+        if (format !== 'pdf') return await encodeImage(canvas, format);
+        const doc = await PDFDocument.create();
+        await addPage(doc, canvas, page.viewport);
+        return new Blob([await doc.save()], {type:'application/pdf'});
     } finally {
         canvas.width = canvas.height = 0;
     }
@@ -214,13 +237,8 @@ export async function editedPdf(reader, count, edits, progress = () => {}) {
         progress(i + 1, count);
         const {canvas, viewport} = await reader.editPage(i, true);
         try {
-            const {width, height} = viewport;
-            const ctx = renderEdits(canvas, viewport, edits, i);
-            const image = await imageStream(doc, canvas, ctx);
-            const page = doc.addPage([width, height]);
-            const key = page.node.newXObject('Scan', doc.context.register(image));
-            page.pushOperators(...drawImage(key, {x:0, y:0, width, height,
-                rotate:degrees(0), xSkew:degrees(0), ySkew:degrees(0)}));
+            renderEdits(canvas, viewport, edits, i);
+            await addPage(doc, canvas, viewport);
         } finally {
             canvas.width = canvas.height = 0;
         }

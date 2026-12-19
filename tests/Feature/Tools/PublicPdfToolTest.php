@@ -90,6 +90,7 @@ class PublicPdfToolTest extends TestCase
         $url = route('tools.pdf-editor');
         $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF')
             ->assertSee('accept=".pdf,application/pdf"', false)->assertDontSee('id="photo-format"', false)
+            ->assertDontSee('id="photo-ink"', false)->assertDontSee('photo-editor.css')
             ->assertSee(route('tools.photo-editor'), false)
             ->assertSee('Télécharger le PDF')->assertSee('exemple-scan.pdf')
             ->assertSee('Remplacer ou effacer supprime les pixels du cadre')
@@ -115,6 +116,9 @@ class PublicPdfToolTest extends TestCase
         $this->get('/outils/modifier-photo')->assertOk()->assertSee('Ouvrir ma photo')
             ->assertSee('accept=".jpg,.jpeg,.png,image/jpeg,image/png"', false)
             ->assertSee('La copie PDF conserve les proportions')->assertSee('id="photo-format"', false)
+            ->assertSee('photo-editor.css')->assertSee('data-studio-mode="draw"', false)
+            ->assertSee('data-brush="picker"', false)->assertSee('id="photo-resize"', false)
+            ->assertSee('id="photo-apply-crop"', false)->assertSee('id="photo-ink"', false)
             ->assertSeeInOrder(['value="jpg"', 'value="png"', 'value="pdf"'], false)
             ->assertDontSee('exemple-scan.pdf')->assertSee('id="inline-text"', false);
     }

@@ -2,6 +2,9 @@
 @php($photo = $tool === 'photo-editor')
 @push('head')
     <link rel="stylesheet" href="{{ asset('css/pdf-editor.css') }}?v={{ filemtime(public_path('css/pdf-editor.css')) }}">
+    @if($photo)
+        <link rel="stylesheet" href="{{ asset('css/photo-editor.css') }}?v={{ filemtime(public_path('css/photo-editor.css')) }}">
+    @endif
     @vite('resources/js/pdf-editor/index.js')
 @endpush
 @section('content')
@@ -9,7 +12,7 @@
         <div class="intro">
             @if($photo)
                 <h1>Modifier une <span>photo</span></h1>
-                <p>Corrigez un mot sur une photo, ajoutez une légende ou insérez un logo. Téléchargez gratuitement votre copie en JPG, PNG ou PDF.</p>
+                <p>Recadrez votre photo, dessinez une flèche ou corrigez un texte. Téléchargez gratuitement le résultat en JPG, PNG ou PDF.</p>
                 <p>Votre fichier est un PDF ? <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a></p>
             @else
                 <h1>Modifier un <span>PDF scanné</span></h1>
@@ -48,7 +51,19 @@
         <section class="faq">
             @if($photo)
             <h2>Comment retoucher une photo ?</h2>
-            <p>Ouvrez une image et touchez les mots à corriger. Si le cadre englobe toute la photo, choisissez « Modifier le texte de l’image » et encadrez une ligne. Pour écrire sur la photo sans effacer le fond, utilisez « Ajouter ».</p>
+            <p>Ouvrez une image puis choisissez « Texte et logo », « Dessiner » ou « Format ». Pour essayer les outils sans fichier, ouvrez l’exemple.</p>
+            <details>
+                <summary>Comment dessiner une flèche ou entourer un détail ?</summary>
+                <p>Dans « Dessiner », choisissez une flèche ou une ellipse. Sélectionnez une couleur ou prélevez-la sur la photo avec la pipette. Faites glisser la souris ou le doigt sur l’image. Maintenez Maj pour tracer un cercle ou un carré. La gomme retire uniquement vos dessins.</p>
+            </details>
+            <details>
+                <summary>Comment recadrer, retourner ou redimensionner ma photo ?</summary>
+                <p>Dans « Format », ajustez le cadre puis choisissez « Recadrer ». Vous pouvez aussi faire pivoter la photo, la retourner en miroir ou saisir une largeur en pixels. Les proportions sont conservées par défaut. La flèche « Annuler » permet de revenir en arrière.</p>
+            </details>
+            <details>
+                <summary>Comment modifier le texte d’une image ?</summary>
+                <p>Dans « Texte et logo », touchez les mots à corriger. Si le cadre englobe toute la photo, choisissez « Modifier le texte de l’image » et encadrez une ligne. Pour écrire sans effacer le fond, utilisez « Ajouter ».</p>
+            </details>
             <details>
                 <summary>Comment modifier une photo prise au téléphone ?</summary>
                 <p>Choisissez une photo JPG ou PNG. Pour une lecture plus précise, photographiez la feuille à plat et de face, sans reflets. Vérifiez le cadre avant de corriger chaque ligne. La copie PDF conserve les proportions de la photo, avec un grand côté limité à 29,7 cm.</p>
@@ -58,8 +73,8 @@
                 <p>Appliquez vos modifications, choisissez JPG, PNG ou PDF à côté du bouton de téléchargement, puis téléchargez la copie. Le fond transparent devient blanc. L’éditeur limite la copie à 10 mégapixels et 5 400 pixels de côté. Pour seulement changer le format en conservant la transparence, utilisez <a href="{{ route('tools.image-converter') }}">Convertir une image</a> et choisissez PNG ou WebP.</p>
             </details>
             <details>
-                <summary>Comment ajouter un logo ou dessiner sur une image ?</summary>
-                <p>Choisissez « Image », tracez le cadre à remplacer et importez un logo ou choisissez « Dessiner ». Vérifiez le résultat sur les arrière-plans complexes avant d’appliquer la correction.</p>
+                <summary>Comment ajouter un logo sur une image ?</summary>
+                <p>Dans « Texte et logo », choisissez « Image », tracez le cadre à remplacer et importez un logo. Vérifiez le résultat avant d’appliquer la correction.</p>
             </details>
             <details>
                 <summary>Comment envoyer une photo retouchée de moins de 1 Mo ?</summary>
@@ -115,7 +130,7 @@
             <a href="{{ route('tools.compress') }}">Compresser la copie avant l’envoi →</a>
         </div>
     </div>
-    <section id="editor" aria-label="{{ $meta['name'] }}" hidden>
+    <section id="editor" aria-label="{{ $meta['name'] }}" @if($photo) data-studio="text" @endif hidden>
         <div class="edit-bar">
             <div class="file-title"><strong id="filename" tabindex="-1"></strong><button id="close" class="text-button">Fermer</button></div>
             <div class="edit-history">
@@ -135,6 +150,9 @@
         <p id="feedback" role="status" hidden></p>
         <div class="desk">
             <div class="worktop card">
+                @if($photo)
+                    @include('tools.photo-toolbar')
+                @endif
                 <div class="toolbar" role="group" aria-label="Outils">
                     <button id="line" data-mode="line" aria-pressed="true" title="Modifier une ligne">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 21 5-1L21 7l-4-4L4 16ZM14 6l4 4M3 21h18"/></svg>Modifier
@@ -158,12 +176,23 @@
                 </div>
                 <p id="instruction" role="status"></p>
                 <p id="inline-help" hidden>Écrivez dans le cadre. Entrée valide, Maj + Entrée ajoute une ligne. Déplacez le cadre avec la poignée à six points.</p>
-                <div id="scroll" tabindex="0" role="region" aria-label="Page du PDF">
-                    <div id="sheet" tabindex="0" role="group" aria-label="Sélection dans le PDF. Utilisez les flèches pour viser, puis Entrée.">
+                <div id="scroll" tabindex="0" role="region" aria-label="{{ $photo ? 'Photo' : 'Page du PDF' }}">
+                    <div id="sheet" tabindex="0" role="group" aria-label="{{ $photo ? 'Photo à modifier' : 'Sélection dans le PDF. Utilisez les flèches pour viser, puis Entrée.' }}">
                         <div id="page-image"></div>
                         <div id="regions" aria-hidden="true"></div>
                         <span id="cursor" aria-hidden="true"></span>
                         <div id="patches"></div>
+                        @if($photo)
+                            <canvas id="photo-ink" aria-hidden="true" hidden></canvas>
+                            <canvas id="photo-preview" aria-hidden="true" hidden></canvas>
+                            <div id="photo-surface" hidden>
+                                <div id="photo-box" hidden>
+                                    @foreach(['nw', 'ne', 'se', 'sw'] as $corner)
+                                        <span data-corner="{{ $corner }}"></span>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
                         <canvas id="source-mask" hidden></canvas>
                         <div id="frame" hidden>
                             <canvas id="draft" hidden></canvas>
@@ -177,16 +206,19 @@
                 </div>
             </div>
             <aside class="card inspector" aria-label="Réglages et corrections">
+                @if($photo)
+                    @include('tools.photo-settings')
+                @endif
                 <div id="idle">
                     <div class="detected">
                         <div class="zone-heading">
-                            <h2>Sur cette page</h2>
+                            <h2>{{ $photo ? 'Zones détectées' : 'Sur cette page' }}</h2>
                             <button id="toggle-regions" aria-pressed="false" class="text-button">Voir les zones</button>
                         </div>
                         <div id="breakdown"></div>
                         <p id="zone-help">Touchez une zone pour la modifier. Le type proposé peut être corrigé.</p>
                     </div>
-                    <h2>Mes modifications</h2>
+                    <h2>{{ $photo ? 'Textes et logos modifiés' : 'Mes modifications' }}</h2>
                     <small id="review-summary" role="status" hidden></small>
                     <div id="history"></div>
                     <p id="guide">Vos modifications apparaîtront ici.</p>

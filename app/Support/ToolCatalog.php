@@ -64,12 +64,12 @@ final class ToolCatalog
             'short' => 'Corriger le texte et les images en conservant la mise en page.',
         ],
         'photo-editor' => [
-            'path' => '/outils/modifier-photo', 'updated' => '2026-12-18',
+            'path' => '/outils/modifier-photo', 'updated' => '2026-12-19',
             'name' => 'Modifier une photo',
             'title' => 'Modifier une photo et son texte en ligne gratuitement | Prokejem',
-            'description' => 'Retouchez le texte d’une photo, ajoutez une légende ou un logo et dessinez sur une image. Enregistrez une copie en JPG, en PNG ou en PDF.',
+            'description' => 'Recadrez ou redimensionnez une photo, corrigez son texte et ajoutez des flèches, des formes ou un logo. Téléchargez une copie en JPG, PNG ou PDF.',
             'group' => 'edit', 'color' => 'teal',
-            'short' => 'Retoucher un texte, ajouter une légende ou un logo sur une image.',
+            'short' => 'Recadrer, dessiner, corriger un texte ou ajouter un logo sur une image.',
         ],
         'pdf-converter' => [
             'path' => '/outils/pdf-en-word',

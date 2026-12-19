@@ -42,6 +42,8 @@ async function check(browser, url, touch) {
     const page = await browser.newPage({viewport:{width:touch ? 375 : 1400, height:850},
         hasTouch:touch, isMobile:touch, serviceWorkers:'block', locale:'fr-FR'});
     const errors = [];
+    // Exercise both editors with usage reporting disabled. Any POST is a failure.
+    await page.addInitScript(() => localStorage.setItem('prokejem_usage_disabled','1'));
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => {
         const request = route.request();
