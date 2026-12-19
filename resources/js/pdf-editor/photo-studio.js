@@ -23,6 +23,15 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     const retouch = attachRetouch(shared);
     const layers = attachLayers({...shared,show:switchMode});
     const drawing = () => state.stack.drawing(layers.drawing);
+    function drawInfo() {
+        const layer=drawing();
+        $('clear-ink').disabled=!layer.image;
+        $('draw-layer-name').textContent=layer.name;
+        $('repair-photo').hidden=tool!=='eraser';
+        if (tool==='eraser') instruction.textContent=layer.image
+            ? 'Glissez sur vos dessins pour les gommer. La photo reste intacte.'
+            : 'Aucun dessin sur ce calque. Pour effacer un objet de la photo, utilisez la gomme magique.';
+    }
     const aspect = () => {
         const [w,h=1] = ratio.value.split('/').map(Number);
         return w/h;
@@ -86,8 +95,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         updateStyle();
         instruction.textContent = ({
             picker:'Touchez une couleur sur la photo pour la reprendre avec votre outil.',
-            eraser:'Glissez sur vos dessins pour les gommer. La photo reste intacte.',
-            pan:'Utilisez + pour agrandir, puis faites glisser la photo pour vous déplacer.',
+            pan:'Faites glisser la photo agrandie. Touchez le pourcentage pour revenir à la vue entière.',
             marker:'Glissez pour surligner. Ajustez l’épaisseur et l’opacité dans les réglages.',
             brush:'Glissez pour peindre avec un trait plus large et arrondi.',
             bucket:'Touchez une zone pour colorier les pixels voisins de teinte similaire.',
@@ -95,15 +103,20 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             arrow:'Glissez vers le détail à montrer. La pointe suit votre geste.',
             line:'Glissez pour tracer un trait. Maintenez Maj pour aligner le trait.',
         })[tool] || 'Glissez pour tracer la forme. Maintenez Maj pour garder la même largeur et la même hauteur.';
+        drawInfo();
     }
 
     colors.forEach(b => b.onclick = () => {
-        if (tool === 'picker') brush(lastTool);
+        if (tool === 'picker') brush(lastTool==='eraser' ? 'pen' : lastTool);
         color.value = b.dataset.swatch;
         updateStyle();
     });
     for (const input of [color,width,opacity,fill,tolerance]) input.oninput = updateStyle;
-    tools.forEach(b => b.onclick = () => brush(b.dataset.brush));
+    tools.forEach(b => b.onclick = () => {
+        brush(b.dataset.brush);
+        if (tool==='pan' && $('minus').disabled) fit(1.5);
+    });
+    $('repair-photo').onclick=()=>switchMode('retouch','repair');
     $('clear-ink').onclick = () => commit({mark:{tool:'clear',layerId:layers.drawing}});
 
     function setCrop(rect) {
@@ -163,7 +176,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     linked.onchange = targetW.oninput;
     $('photo-resize').onclick = () => changeFormat({type:'resize',width:targetW.valueAsNumber,height:targetH.valueAsNumber});
 
-    function switchMode(next) {
+    function switchMode(next,effect='adjust') {
         if (mode === next) return;
         cancel();
         if (mode === 'retouch') retouch.clear();
@@ -180,13 +193,13 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         $('patches').inert = mode !== 'text';
         resetSurface();
         if (mode === 'layers') layers.enter();
-        if (mode === 'retouch') retouch.enter('adjust');
+        if (mode === 'retouch') retouch.enter(effect);
         if (mode === 'draw') brush(tool || 'pen');
         if (mode === 'format') {
-            targetW.value = source().width;
-            targetH.value = source().height;
+            // refreshSize resets the controls when the photo dimensions
+            // change. A temporary tool switch should keep a pending crop.
+            setCrop(crop);
             checkSize();
-            resetCrop();
         }
         message();
     }
@@ -394,8 +407,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             lastFormat = format;
             if (mode !== 'text' && result.corrections.some(e => e.unfinished)) switchMode('text');
             layers.sync(mode === 'layers');
-            $('clear-ink').disabled = !drawing().image;
-            $('draw-layer-name').textContent = drawing().name;
+            if (mode==='draw') drawInfo();
             $('photo-fix-note').hidden = !result.corrections.length;
             return result;
         },
@@ -432,6 +444,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         get ink() { return state.ink; },
         get pending() { return retouch.pending || layers.busy; },
         get ready() { return retouch.ready; },
+        takePreview() { return retouch.takePreview(); },
         get active() { return mode !== 'text'; },
     };
 }

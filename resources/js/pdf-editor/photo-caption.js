@@ -1,5 +1,18 @@
-import {pixels} from './scan.js';
+import {lineAt,pixels} from './scan.js';
 import {cssFont} from './typography.js';
+
+// A tap may land in a hole of a large light letter, or miss the dark-ink
+// detector completely. Only replace its suggestion for a verified caption.
+export function captionAt(page,point,detected) {
+    if (detected && (detected.slope || ['handwriting','signature'].includes(detected.kind))) return null;
+    const proposal=lineAt(page,point,true);
+    if (!proposal || proposal.h<7 || proposal.w<1.35*proposal.h) return null;
+    const caption=photoCaption(page,proposal);
+    if (!caption?.style.reversed) return null;
+    const {box}=caption;
+    if (point.x<box.x || point.x>box.x+box.w || point.y<box.y || point.y>box.y+box.h) return null;
+    return {...box,caption,kind:'print'};
+}
 
 // A poster title can be surrounded by padding, an underline or another colour.
 // Only tighten a selection when a flat border and ONE run of glyphs provide

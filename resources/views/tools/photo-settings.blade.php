@@ -34,6 +34,7 @@
     </div>
     <label id="brush-fill" class="erase" hidden><input type="checkbox" id="paint-fill"> Forme pleine</label>
     <div class="ink-actions">
+        <button id="repair-photo" class="secondary" hidden>Gomme magique sur la photo</button>
         <button id="clear-ink" class="secondary" disabled>Effacer mes dessins</button>
         <small>La gomme et ce bouton agissent uniquement sur le calque « <span id="draw-layer-name">Dessin</span> ». Utilisez ↶ pour annuler.</small>
     </div>

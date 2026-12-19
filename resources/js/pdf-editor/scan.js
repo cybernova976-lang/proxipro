@@ -59,10 +59,13 @@ export function pixels({canvas, viewport}, box) {
 
 // Locate an ink run near the pointer, then stop at paragraph/column gaps. OCR is
 // independent of this geometry and can fail without blocking the correction.
-export function lineAt(page, point) {
+export function lineAt(page, point, lightInk=false) {
     const {width, height} = page.viewport;
     const area = bounded({x: 0, y: point.y - 48, w: width, h: 96}, page.viewport);
-    const {light, w, h, top, sx, sy} = pixels(page, area);
+    const {light:luma, data, w, h, top, sx, sy} = pixels(page, area);
+    // On a poster, isolate light lettering from saturated strokes (for
+    // example a yellow underline). The ordinary document path stays intact.
+    const light=lightInk ? i=>255-Math.min(data[4*i],data[4*i+1],data[4*i+2]) : luma;
     const px = Math.round(point.x * sx), py = Math.round(point.y * sy - top);
     const radius = Math.max(2, Math.round(16 * sx));
     const lo = Math.max(0, px - radius), hi = Math.min(w, px + radius);
@@ -85,7 +88,7 @@ export function lineAt(page, point) {
     if (inkHeight < 2 * sy || inkHeight > Math.min(height, 65) * sy) return null;
 
     // Include ascenders and accents even when the touched word has none.
-    const extra = Math.ceil(inkHeight * .17);
+    const extra = Math.ceil(inkHeight * (lightInk ? .09 : .17));
     const columns = new Uint32Array(w);
     const first = Math.max(0, a - extra), last = Math.min(h - 1, b + extra);
     for (let y = first; y <= last; y++) {
@@ -98,7 +101,7 @@ export function lineAt(page, point) {
         if (columns[x] && (start < 0 || Math.abs(px - x) < Math.abs(px - start))) start = x;
     }
     if (start < 0) return null;
-    const gap = Math.max(4 * sx, .88 * inkHeight);
+    const gap = Math.max(4 * sx, (lightInk ? .55 : .88) * inkHeight);
     let left = start, right = start;
     for (let x = start; x >= 0 && left - x < gap; x--) if (columns[x]) left = x;
     for (let x = start; x < w && x - right < gap; x++) if (columns[x]) right = x;

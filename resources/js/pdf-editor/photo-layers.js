@@ -79,6 +79,21 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
         const dy=limit(top,Math.min(0,5-b.h),Math.max(0,canvas().height-5))-b.y;
         return {matrix:matrixOf(new DOMMatrix().translate(dx,dy).multiply(new DOMMatrix(layer.matrix)))};
     }
+    // A drawing canvas spans the entire photo. Only the painted pixels
+    // (with a small touch tolerance) should capture a drag.
+    function hit(layer,point) {
+        if (!layer.visible || !layer.opacity) return false;
+        const {x,y}=new DOMMatrix(layer.matrix).inverse().transformPoint(point);
+        if (x<0 || y<0 || x>=layer.w || y>=layer.h) return false;
+        if (layer.kind==='label') return true;
+        const image=layer.image;
+        if (!image) return false;
+        const radius=layer.kind==='draw' ? 4 : 1;
+        const left=Math.floor(x*image.width/layer.w), top=Math.floor(y*image.height/layer.h);
+        const data=image.getContext('2d').getImageData(left-radius,top-radius,2*radius+1,2*radius+1).data;
+        for (let i=3;i<data.length;i+=4) if (data[i]) return true;
+        return false;
+    }
     function resized(layer,value) {
         const m=new DOMMatrix(layer.matrix);
         return {scale:value,matrix:matrixOf(m.translate(layer.w/2,layer.h/2).scale(value/layer.scale)
@@ -191,14 +206,10 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
         get drawing() { return drawing; },
         get busy() { return !!pending; },
         start(g) {
-            const hit=items().slice().reverse().find(l=>{
-                const b=bounds(l);
-                return l.visible && l.kind!=='draw' && g.start.x>=b.x && g.start.x<b.x+b.w &&
-                    g.start.y>=b.y && g.start.y<b.y+b.h;
-            });
-            if (hit && hit.id!==active) choose(hit.id);
-            const layer=selected();
-            if (layer.visible && (layer.kind!=='draw' || layer.image)) g.layer=layer;
+            const layer=items().findLast(l=>hit(l,g.start));
+            if (!layer) return;
+            if (layer.id!==active) choose(layer.id);
+            g.layer=layer;
         },
         move(g,p) {
             if (!g.layer) return;

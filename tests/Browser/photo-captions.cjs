@@ -54,6 +54,12 @@ async function check(browser,touch) {
         await page.setInputFiles('#document-file',file);
         await page.waitForSelector('#editor[data-studio=text]');
         assert.deepEqual(await size(),[1734,907]);
+        await click('#line');
+        await stroke('#page-image canvas',[.079,.12]);
+        await page.waitForFunction(()=>document.querySelector('#text').value.trim(),null,{timeout:50000});
+        assert.equal(await page.inputValue('#text'),'PROKEJEM');
+        assert.equal(await page.isVisible('#review-area'),false);
+        await click('#cancel');
         await click('[data-mode=region]');
         await stroke('#page-image canvas',[11/958,24/501],[342/958,117/501]);
         await page.waitForFunction(()=>document.querySelector('#text').value.trim(),null,{timeout:50000});
@@ -146,6 +152,34 @@ async function check(browser,touch) {
         await effect('blur');
         await frame();
         assert.equal(await sample(),blur);
+        await stroke('#photo-surface',[.69,.2],[.76,.46]);
+        await frame();
+        const second=await sample();
+        // Full-size commit followed by a downscaled preview can alter the
+        // exact edge count. Verify the first area is still blurred.
+        assert.ok(Math.abs(second-blur)<blur*.25,JSON.stringify({second,blur}));
+        assert.ok(await page.isEnabled('#undo'));
+        await click('#undo');
+        assert.ok(await page.isHidden('#retouch-preview'));
+        assert.ok(await page.isEnabled('#redo'));
+        const signature=()=>page.locator('#page-image canvas').evaluate(c=>{
+            const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            let h=0;
+            for(let i=0;i<data.length;i+=40) h=(Math.imul(h,31)+data[i])|0;
+            return h;
+        });
+        const first=await signature();
+        await click('#redo');
+        const both=await signature();
+        assert.notEqual(first,both);
+        await click('#undo');
+        assert.equal(await signature(),first);
+        await click('#undo');
+        assert.notEqual(await signature(),first);
+        await click('#redo');
+        assert.equal(await signature(),first);
+        await click('#redo');
+        assert.equal(await signature(),both);
         await effect('repair');
         assert.ok(await page.isVisible('#retouch-brush'));
         await stroke('#photo-surface',[.05,.64],[.125,.64]);

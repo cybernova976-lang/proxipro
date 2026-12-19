@@ -18,7 +18,7 @@ const instructions = {
     add: 'Touchez un espace vide pour ajouter du texte sur fond transparent.',
 };
 
-export function attachSurface({current, selected, select, adjust, busy, leaveSelection}) {
+export function attachSurface({current, selected, select, adjust, busy, leaveSelection, captionAt}) {
     const sheet = document.getElementById('sheet');
     const frame = document.getElementById('frame');
     const marquee = document.createElement('div');
@@ -56,6 +56,16 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
         };
     }
 
+    // On a fast marquee the inspector can move the page before touchend.
+    // Claim only drawing gestures at the start, or Chrome may swallow the
+    // next tap on the inspector as an attempt to stop inertial scrolling.
+    sheet.addEventListener('touchstart',e=>{
+        if (!e.cancelable || e.target.closest('button,textarea') || busy()) return;
+        if (sheet.classList.contains('draw') || frame.contains(e.target)) e.preventDefault();
+    },{passive:false});
+    document.getElementById('drawing').addEventListener('touchstart',e=>{
+        if (e.cancelable) e.preventDefault();
+    },{passive:false});
     // On touch, pointerup reveals the inspector and moves it under the finger.
     // Prevent the synthetic click from toggling a newly exposed control.
     sheet.addEventListener('touchend', e => {
@@ -106,8 +116,9 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
     sheet.addEventListener('lostpointercapture', abort);
     function activate(start, box) {
         const {viewport} = current();
-        const detected = !box && mode !== 'add' && mode !== 'region' &&
+        let detected = !box && mode !== 'add' && mode !== 'region' &&
             regionAt(current().regions, start, mode === 'graphic');
+        if (!box && mode==='line' && captionAt) detected=captionAt(current(),start,detected) || detected;
         let selection = box || detected;
         if (!selection && (mode === 'line' || mode === 'handwriting')) {
             selection = lineAt(current(), start);

@@ -23,7 +23,7 @@
     <div id="retouch-zone" hidden>
         <label for="retouch-strength"><span id="zone-label">Rayon du flou</span> <output for="retouch-strength" id="retouch-amount"></output></label>
         <input id="retouch-strength" type="range" min="3" max="120" value="26">
-        <small>Comparez le flou et la mosaïque sur la même zone. Validez pour traiter une autre zone. Pour masquer des données sensibles, utilisez un rectangle opaque.</small>
+        <small>Passez du flou à la mosaïque pour comparer. Tracer une autre zone valide la précédente. Pour masquer des données sensibles, utilisez un rectangle opaque.</small>
     </div>
     <div id="retouch-tones" class="photo-fields" hidden>
         @foreach(['light'=>'Luminosité','contrast'=>'Contraste','saturation'=>'Saturation'] as $setting => $title)

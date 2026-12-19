@@ -3,7 +3,7 @@ import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
 import {attachStudio} from './photo-studio.js';
 import {attachStart} from './photo-start.js';
 import {attachProjects} from './photo-projects.js';
-import {photoCaption,captionStyle} from './photo-caption.js';
+import {photoCaption,captionStyle,captionAt} from './photo-caption.js';
 import {encodeImage} from '../image-export.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
@@ -52,7 +52,7 @@ function leaveSelection() {
 function controls() {
     const locked = busy || !!selection?.loading;
     if (photoFormat) photoFormat.disabled = locked;
-    $('undo').disabled = locked || studio?.pending || !history.length;
+    $('undo').disabled = locked || (!studio?.ready && (studio?.pending || !history.length));
     $('redo').disabled = locked || studio?.pending || !redo.length || !!selection?.touched;
     $('previous').disabled = locked || !index;
     $('next').disabled = locked || index + 1 >= count;
@@ -308,7 +308,22 @@ function record(next, focus = true) {
 }
 
 function undoOrRedo(from, to) {
+    // Keep an uncommitted preview on the redo stack without rasterising it.
+    // The full-resolution effect is checked only if the user redoes it.
+    if (from===history && studio?.ready) {
+        redo.length=0;
+        redo.push([...edits, studio.takePreview()]);
+        controls();
+        return;
+    }
     if (!leaveSelection() || !from.length) return;
+    if (studio && from===redo && from.at(-1).at(-1)?.effect) {
+        try { studio.sync(from.at(-1)); }
+        catch (error) {
+            message(error.message || 'Impossible de rétablir cette retouche.',true);
+            return;
+        }
+    }
     const before = edits;
     to.push(before);
     edits = from.pop();
@@ -607,7 +622,7 @@ function original() {
 
 function select(box, cover, previous = null, kind = 'print') {
     message();
-    const caption = studio && cover && !previous && kind==='print' ? photoCaption(page,box) : null;
+    const caption = studio && cover && !previous && kind==='print' ? box.caption || photoCaption(page,box) : null;
     if (caption) box=caption.box;
     const {x, y, w, h, embedded, edge, slope} = box;
     selection = {box:{x,y,w,h,embedded,edge,slope}, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
@@ -718,6 +733,7 @@ $('kind').onchange = () => {
 };
 
 const resetSurface = attachSurface({
+    captionAt:photoFormat ? captionAt : null,
     current:() => page, selected:() => selection?.frame, select, leaveSelection, busy:() => busy || !!selection?.loading || studio?.active,
     adjust(box, moving) {
         $('review-check').checked = false;
@@ -749,7 +765,7 @@ const studio = photoFormat ? attachStudio({
         record(next,false);
     },
     prepareText:() => showPage(page),
-    resetSurface, fit:() => magnify(1), locked:() => busy || !!selection?.loading, message, controls,
+    resetSurface, fit:(value=1) => magnify(value), locked:() => busy || !!selection?.loading, message, controls,
     leaveSelection:() => {
         if (!leaveSelection()) return false;
         const draft = corrections.find(e => e.unfinished || e.unconfirmed);

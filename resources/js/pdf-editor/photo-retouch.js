@@ -206,6 +206,11 @@ export function attachRetouch({current,commit,locked,message,controls}) {
 
     return {
         enter,clear,canLeave,
+        takePreview() {
+            const effect=draft;
+            enter();
+            return {effect};
+        },
         get ready() { return !!draft && !pending; },
         get pending() { return !!draft || !!pending || !!strokes.length; },
         start(g) {
@@ -240,6 +245,13 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         end(g) {
             if (g.stroke) strokes.push(g.stroke);
             else if (g.zone) {
+                // A completed second gesture starts a new edit. A cancelled
+                // drag or a blur/mosaic comparison must leave this one alone.
+                if (box && draft) {
+                    const amount=strength.value;
+                    if (!applyDraft()) { outline(box); return; }
+                    strength.value=amount;
+                }
                 if (g.area?.w>=2 && g.area.h>=2) box=g.area;
                 else {
                     const {width,height}=current().page.canvas;
