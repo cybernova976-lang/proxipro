@@ -1,16 +1,43 @@
 <div class="photo-modes" role="group" aria-label="Retoucher la photo">
     <button data-studio-mode="text" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8"/></svg>
-        Texte et logo
+        <span>Texte<span class="mode-detail"> et logo</span></span>
+    </button>
+    <button data-studio-mode="retouch" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 18 12-12 3 3-12 12Zm9-9 3 3M5 2v6M2 5h6M19 13v8m-4-4h8M20 2v3m-1.5-1.5h3"/></svg>
+        Retoucher
     </button>
     <button data-studio-mode="draw" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14 19 3a1.6 1.6 0 0 1 2 2l-11 12M3 21c3-2 0-5 4-7a3 3 0 0 1 3 5q-2 2-7 2Z"/></svg>
         Dessiner
     </button>
+    <button data-studio-mode="layers" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></svg>
+        Calques
+    </button>
     <button data-studio-mode="format" aria-pressed="false" title="Recadrer, pivoter ou redimensionner">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v15h15M3 6h15v15M10 14 21 3"/></svg>
         Format
     </button>
+</div>
+<div class="photo-ribbon" id="layer-tools" role="group" aria-label="Ajouter un calque" hidden>
+    <button id="layer-add-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5h13v3M9 5v15m-4 0h8M18 11v7m-3-3.5h6"/></svg>Texte</button>
+    <button id="layer-add-image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13v7H3V5h11M4 17l5-6 4 4 3-3 4 4M19 3v6m-3-3h6"/></svg>Image</button>
+    <button id="layer-add-draw"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 12-12 5 5L9 20l-6 1 1-6Zm9-9 5 5M4 15l5 5"/></svg>Dessin</button>
+    <input id="layer-file" type="file" accept="image/png,image/jpeg" hidden>
+</div>
+<div class="photo-ribbon" id="retouch-tools" role="group" aria-label="Retouches de la photo" hidden>
+    @foreach([
+        'cutout' => ['Détourer', 'M4 3h4m8 0h4v4m0 10v4h-4M8 21H4v-4M4 7V3M9 10a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM6 18q6-8 12 0'],
+        'repair' => ['Gomme magique', 'm3 16 11-12 7 7-9 10H8Zm6-6 7 7M5 2v5M2.5 4.5h5M16 21h6'],
+        'blur' => ['Flouter', 'M12 2C7 9 5 11 5 15a7 7 0 1 0 14 0c0-4-2-6-7-13ZM9 15q0 3 3 3'],
+        'mosaic' => ['Pixeliser', 'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z'],
+        'adjust' => ['Réglages', 'M3 7h3m5 0h10M6 4h5v6H6ZM3 17h10m5 0h3m-8-3h5v6h-5Z'],
+    ] as $key => [$title,$path])
+        <button data-effect="{{ $key }}" aria-pressed="{{ $key === 'cutout' ? 'true' : 'false' }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $path }}"/></svg>{{ $title }}
+        </button>
+    @endforeach
 </div>
 <div class="photo-ribbon" id="photo-tools" role="group" aria-label="Outils de dessin" hidden>
     @foreach([

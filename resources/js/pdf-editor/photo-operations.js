@@ -1,4 +1,6 @@
 import {photoPixels} from './output.js';
+import {applyEffect} from './photo-effects.js';
+import {layerStack} from './photo-stack.js';
 
 export const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
 export const closedShapes = ['rect','ellipse','triangle'];
@@ -27,16 +29,16 @@ export function cropBox({width, height}, start, end, ratio) {
         y:clamp(Math.round(start.y) - (dy < 0 ? h : 0),0,height-h),w,h};
 }
 
-// Grow horizontal runs only through connected neighbours. The caller supplies
-// a disposable opaque composite, so its alpha byte doubles as a visited flag.
+// Grow horizontal runs only through connected neighbours. Keep the visited
+// flag separate so transparent pixels can also be selected.
 // The mask is frozen at click time, including if underlying text changes later.
 export function bucketRuns({data,width,height}, {x,y}, tolerance) {
     const seed = Math.min(height-1,Math.floor(y))*width + Math.min(width-1,Math.floor(x));
     const r = data[4*seed], g = data[4*seed+1], b = data[4*seed+2];
-    const runs = [];
+    const runs = [], seen = new Uint8Array(width*height);
     function matches(i) {
         const k = 4*i;
-        return data[k+3] && Math.abs(data[k]-r) <= tolerance &&
+        return !seen[i] && Math.abs(data[k+3]-data[4*seed+3])<=tolerance && Math.abs(data[k]-r) <= tolerance &&
             Math.abs(data[k+1]-g) <= tolerance && Math.abs(data[k+2]-b) <= tolerance;
     }
     function expand(i) {
@@ -44,7 +46,7 @@ export function bucketRuns({data,width,height}, {x,y}, tolerance) {
         let left = i, right = i;
         while (left > start && matches(left-1)) left--;
         while (right+1 < start+width && matches(right+1)) right++;
-        for (let k=4*left+3;k<=4*right+3;k+=4) data[k] = 0;
+        seen.fill(1,left,right+1);
         runs.push(left,right);
         return right;
     }
@@ -144,31 +146,32 @@ function transformCanvas(source, {type, box, width, height}, alpha) {
 // History stores immutable commands and points, never a bitmap per brush stroke.
 // Text corrections remain editable until a coordinate change incorporates them
 // into the next base image. Undoing that change reopens those corrections.
-export function photoState(original, initialInk) {
-    let page = original, ink = initialInk, steps = [], corrections = [];
+export function photoState(original, ink) {
+    let page = original, steps = [], corrections = [];
+    const stack = layerStack(ink,paintMark);
     function reset() {
         if (page !== original) page.canvas.width = page.canvas.height = 0;
         page = original;
-        ink.hidden = true;
-        ink.width = ink.height = 0;
+        stack.reset(page.canvas);
         steps = [];
         corrections = [];
     }
-    function applyFormat(change) {
-        const source = corrections.length ? photoPixels(page,corrections) : page.canvas;
-        const canvas = transformCanvas(source, change, false);
-        if (source !== original.canvas) source.width = source.height = 0;
-        if (page !== original && source !== page.canvas) page.canvas.width = page.canvas.height = 0;
-        if (ink.hidden) {
-            ink.width = ink.height = 0;
+    function applyBaseEdit({formatChange,effect}) {
+        let canvas;
+        if (effect) {
+            canvas = photoPixels(page,corrections);
+            try { applyEffect(canvas,effect); }
+            catch (e) {
+                canvas.width=canvas.height=0;
+                throw e;
+            }
         } else {
-            const replacement = transformCanvas(ink, change, true);
-            replacement.id = ink.id;
-            replacement.setAttribute('aria-hidden','true');
-            ink.replaceWith(replacement);
-            ink.width = ink.height = 0;
-            ink = replacement;
+            const source = corrections.length ? photoPixels(page,corrections) : page.canvas;
+            stack.transform(formatChange,source);
+            canvas = transformCanvas(source,formatChange,true);
+            if (source !== page.canvas) source.width = source.height = 0;
         }
+        if (page !== original) page.canvas.width = page.canvas.height = 0;
         const scale = Math.min(1,842/Math.max(canvas.width,canvas.height));
         page = {canvas, viewport:{width:canvas.width*scale,height:canvas.height*scale}};
         corrections = [];
@@ -177,23 +180,21 @@ export function photoState(original, initialInk) {
         // Appending is the common path. Only replay on rollback or replacement.
         const append = steps.length <= log.length && steps.every((step,i) => step === log[i]);
         if (!append) reset();
+        let draw = !append;
         for (let i=steps.length; i<log.length; i++) {
             const edit = log[i];
-            if (edit.formatChange) applyFormat(edit.formatChange);
-            else if (edit.mark) {
-                if (!ink.width) {
-                    ink.width = page.canvas.width;
-                    ink.height = page.canvas.height;
-                }
-                paintMark(ink.getContext('2d'),edit.mark);
-                ink.hidden = edit.mark.tool === 'clear';
-            } else corrections.push(edit);
+            if (edit.formatChange || edit.effect) applyBaseEdit(edit);
+            else if (edit.layerChange) stack.change(edit.layerChange);
+            else if (edit.mark) stack.applyMark(edit.mark,page.canvas);
+            else { corrections.push(edit); continue; }
+            draw = true;
         }
+        if (draw) stack.compose(page.canvas);
         steps = log;
         return {page,corrections};
     }
     return {
-        sync, reset,
+        sync, reset, stack,
         get page() { return page; },
         get ink() { return ink; },
         get corrections() { return corrections; },

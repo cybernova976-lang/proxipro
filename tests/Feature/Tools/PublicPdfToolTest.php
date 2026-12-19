@@ -91,6 +91,8 @@ class PublicPdfToolTest extends TestCase
         $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF')
             ->assertSee('accept=".pdf,application/pdf"', false)->assertDontSee('id="photo-format"', false)
             ->assertDontSee('id="photo-ink"', false)->assertDontSee('photo-editor.css')
+            ->assertDontSee('id="layer-tools"', false)->assertDontSee('id="cutout-auto"', false)
+            ->assertDontSee('id="photo-blank"', false)->assertDontSee('id="template-grid"', false)
             ->assertSee(route('tools.photo-editor'), false)
             ->assertSee('Télécharger le PDF')->assertSee('exemple-scan.pdf')
             ->assertSee('Remplacer ou effacer supprime les pixels du cadre')
@@ -119,6 +121,11 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('photo-editor.css')->assertSee('data-studio-mode="draw"', false)
             ->assertSee('data-brush="picker"', false)->assertSee('id="photo-resize"', false)
             ->assertSee('id="photo-apply-crop"', false)->assertSee('id="photo-ink"', false)
+            ->assertSee('id="cutout-auto"', false)->assertSee('data-effect="repair"', false)
+            ->assertSee('data-effect="blur"', false)->assertSee('data-effect="mosaic"', false)
+            ->assertSee('id="tone-saturation"', false)->assertSee('id="layer-tools"', false)
+            ->assertSee('id="blank-transparent"', false)->assertSee('id="photo-blank"', false)
+            ->assertSeeInOrder(['data-social="square"', 'data-social="portrait"', 'data-social="story"', 'data-social="wide"'], false)
             ->assertSeeInOrder(['value="jpg"', 'value="png"', 'value="pdf"'], false)
             ->assertDontSee('exemple-scan.pdf')->assertSee('id="inline-text"', false);
     }

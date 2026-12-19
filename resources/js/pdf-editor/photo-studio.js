@@ -1,11 +1,14 @@
 import {photoPixels} from './output.js';
+import {attachRetouch} from './photo-retouch.js';
+import {attachLayers} from './photo-layers.js';
+import {paintLayer} from './photo-stack.js';
 import {bucketRuns, clamp, closedShapes, cropBox, fitBox, freehand, paintMark, photoState} from './photo-operations.js';
 
 const $ = id => document.getElementById(id);
 const buttons = attr => [...document.querySelectorAll('['+attr+']')];
 const dimensions = (w,h) => w+' × '+h+' px';
 
-export function attachStudio({commit, leaveSelection, resetSurface, prepareText, fit, locked, message}) {
+export function attachStudio({commit, leaveSelection, resetSurface, prepareText, fit, locked, message, controls}) {
     const editor = $('editor'), surface = $('photo-surface'), preview = $('photo-preview');
     const tools = buttons('data-brush'), modes = buttons('data-studio-mode'), colors = buttons('data-swatch');
     const color = $('paint-color'), width = $('paint-width'), opacity = $('paint-opacity'), fill = $('paint-fill');
@@ -14,7 +17,12 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     const box = $('photo-box'), ratio = $('photo-ratio');
     const instruction = $('instruction');
     let state, mode = 'text', tool, lastTool, settings, crop, gesture, frame, lastFormat;
+    let created = false;
     const source = () => state.page.canvas;
+    const shared = {current:() => state, commit, locked, message, controls};
+    const retouch = attachRetouch(shared);
+    const layers = attachLayers({...shared,show:switchMode});
+    const drawing = () => state.stack.drawing(layers.drawing);
     const aspect = () => {
         const [w,h=1] = ratio.value.split('/').map(Number);
         return w/h;
@@ -96,7 +104,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     });
     for (const input of [color,width,opacity,fill,tolerance]) input.oninput = updateStyle;
     tools.forEach(b => b.onclick = () => brush(b.dataset.brush));
-    $('clear-ink').onclick = () => commit({mark:{tool:'clear'}});
+    $('clear-ink').onclick = () => commit({mark:{tool:'clear',layerId:layers.drawing}});
 
     function setCrop(rect) {
         crop = rect;
@@ -158,15 +166,21 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     function switchMode(next) {
         if (mode === next) return;
         cancel();
+        if (mode === 'retouch') retouch.clear();
+        if (mode === 'layers') layers.leave();
         mode = next;
         editor.dataset.studio = mode;
         modes.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.studioMode === mode)));
         $('photo-tools').hidden = $('photo-draw-settings').hidden = mode !== 'draw';
+        $('retouch-tools').hidden = $('retouch-settings').hidden = mode !== 'retouch';
+        $('layer-tools').hidden = $('layer-settings').hidden = mode !== 'layers';
         $('photo-crop').hidden = $('photo-format-settings').hidden = box.hidden = mode !== 'format';
         surface.hidden = mode === 'text';
         $('sheet').tabIndex = mode === 'text' ? 0 : -1;
         $('patches').inert = mode !== 'text';
         resetSurface();
+        if (mode === 'layers') layers.enter();
+        if (mode === 'retouch') retouch.enter();
         if (mode === 'draw') brush(tool || 'pen');
         if (mode === 'format') {
             targetW.value = source().width;
@@ -177,7 +191,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         message();
     }
     modes.forEach(b => b.onclick = () => {
-        if (mode === b.dataset.studioMode || locked() || !leaveSelection()) return;
+        if (mode === b.dataset.studioMode || locked() || layers.busy || !retouch.canLeave() || !leaveSelection()) return;
         switchMode(b.dataset.studioMode);
         if (mode === 'text') prepareText();
     });
@@ -195,7 +209,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             const image = ctx.getImageData(0,0,pixels.width,pixels.height);
             pixels.width = pixels.height = 0;
             const runs = bucketRuns(image,p,tolerance.valueAsNumber);
-            if (runs) commit({mark:{...style(),runs}});
+            if (runs) commit({mark:{...style(),runs,layerId:layers.drawing}});
             else message('Zone trop détaillée. Réduisez la tolérance ou utilisez le pinceau.',true);
             return;
         }
@@ -215,24 +229,44 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         ctx.clearRect(0,0,preview.width,preview.height);
         ctx.save();
         ctx.scale(preview.width/w,preview.height/h);
-        if (gesture.mark.tool === 'eraser') {
-            ctx.drawImage(state.ink,0,0);
+        const layer = drawing();
+        if (state.stack.items.length > 1 || layer.opacity !== 1 || !layer.visible || gesture.mark.tool === 'eraser') {
+            // Erase only on the active drawing, including during the gesture.
+            const scratch = gesture.scratch ??= document.createElement('canvas');
+            if (scratch.width !== preview.width) scratch.width = preview.width;
+            if (scratch.height !== preview.height) scratch.height = preview.height;
+            const brush = scratch.getContext('2d');
+            brush.clearRect(0,0,scratch.width,scratch.height);
+            brush.save();
+            brush.scale(scratch.width/w,scratch.height/h);
+            if (layer.image) paintLayer(brush,{...layer,visible:true,opacity:1});
+            paintMark(brush,gesture.mark);
+            brush.restore();
+            for (const item of state.stack.items) {
+                if (item === layer) {
+                    ctx.save();
+                    ctx.globalAlpha = layer.opacity || 1;
+                    ctx.drawImage(scratch,0,0,w,h);
+                    ctx.restore();
+                } else paintLayer(ctx,item);
+            }
             state.ink.style.visibility = 'hidden';
-        }
-        paintMark(ctx,gesture.mark);
+        } else paintMark(ctx,gesture.mark);
         ctx.restore();
         preview.hidden = false;
     }
 
     function start(e) {
         e.stopPropagation();
-        if (gesture || locked() || !e.isPrimary || e.button !== 0) return;
+        if (gesture || locked() || layers.busy || !e.isPrimary || e.button !== 0) return;
         e.preventDefault();
         const p = point(e);
-        if (mode === 'draw' && tool === 'eraser' && state.ink.hidden) return;
+        if (mode === 'draw' && tool === 'eraser' && !drawing().image) return;
         surface.setPointerCapture(e.pointerId);
         gesture = {id:e.pointerId,start:p,clientX:e.clientX,clientY:e.clientY,rect:surface.getBoundingClientRect()};
-        if (mode === 'format') {
+        if (mode === 'retouch') retouch.start(gesture);
+        else if (mode === 'layers') layers.start(gesture);
+        else if (mode === 'format') {
             const handle = e.target.dataset.corner;
             gesture.box = crop;
             if (handle) {
@@ -246,7 +280,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             const scale = Math.min(1,1800/Math.max(w,h));
             preview.width = Math.max(1,Math.round(w*scale));
             preview.height = Math.max(1,Math.round(h*scale));
-            gesture.mark = {...style(),points:[p]};
+            gesture.mark = {...style(),points:[p],layerId:layers.drawing};
             drawPreview();
         }
     }
@@ -255,7 +289,9 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (gesture?.id !== e.pointerId) return;
         const p = point(e), {start,box:initial,mark} = gesture;
         const dx = p.x-start.x, dy = p.y-start.y;
-        if (initial) {
+        if (mode === 'retouch') retouch.move(gesture,p);
+        else if (mode === 'layers') layers.move(gesture,p);
+        else if (initial) {
             if (Math.hypot(e.clientX-gesture.clientX,e.clientY-gesture.clientY) < 3) return;
             if (gesture.move) {
                 setCrop({...initial,x:clamp(Math.round(initial.x+dx),0,source().width-initial.w),
@@ -284,6 +320,9 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     }
     function cancel() {
         if (!gesture) return;
+        if (mode === 'retouch') retouch.cancel();
+        if (mode === 'layers') layers.cancel();
+        if (gesture.scratch) gesture.scratch.width = gesture.scratch.height = 0;
         if (gesture.box) setCrop(gesture.box);
         if (frame != null) cancelAnimationFrame(frame);
         frame = gesture = null;
@@ -304,10 +343,13 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     surface.onpointerup = e => {
         if (e.pointerId !== gesture?.id) return;
         move(e);
+        const complete = gesture;
         const {mark,box:initial} = gesture;
         gesture.box = null;
         cancel();
         if (initial || locked()) return;
+        if (mode === 'retouch') return retouch.end(complete);
+        if (mode === 'layers') return layers.end(complete);
         if (tool === 'picker' || tool === 'bucket') sample(point(e));
         if (!mark) return;
         const [a,b] = mark.points;
@@ -317,9 +359,18 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     };
 
     return {
+        create(items) {
+            created = true;
+            if (items.length) layers.load(items);
+            switchMode(items.length ? 'layers' : 'draw');
+            controls();
+        },
+        get created() { return created; },
         open(page) {
+            created = false;
             state = photoState(page,$('photo-ink'));
             state.reset();
+            layers.init();
             linked.checked = true;
             fill.checked = false;
             tolerance.value = 16;
@@ -340,11 +391,14 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             if (format !== lastFormat) refreshSize();
             lastFormat = format;
             if (mode !== 'text' && result.corrections.some(e => e.unfinished)) switchMode('text');
-            $('clear-ink').disabled = state.ink.hidden;
+            layers.sync(mode === 'layers');
+            $('clear-ink').disabled = !drawing().image;
+            $('draw-layer-name').textContent = drawing().name;
             $('photo-fix-note').hidden = !result.corrections.length;
             return result;
         },
         readyForExport() {
+            if (layers.busy || !retouch.canLeave()) return false;
             if (mode !== 'format') return true;
             if (!$('photo-apply-crop').disabled) {
                 message('Validez le cadre avec « Recadrer » ou réinitialisez-le avant de télécharger.',true);
@@ -357,12 +411,15 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             return true;
         },
         close() {
+            created = false;
             switchMode('text');
+            layers.close();
             state.dispose();
             state = null;
         },
         escape() {
             if (gesture) cancel();
+            else if (mode === 'retouch' && retouch.pending) retouch.enter();
             else if (mode === 'format' && !$('photo-apply-crop').disabled) resetCrop();
             else if (mode === 'draw' && (tool === 'picker' || tool === 'pan')) brush(lastTool);
             else {
@@ -371,6 +428,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             }
         },
         get ink() { return state.ink; },
+        get pending() { return retouch.pending || layers.busy; },
         get active() { return mode !== 'text'; },
     };
 }

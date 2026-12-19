@@ -12,7 +12,7 @@
         <div class="intro">
             @if($photo)
                 <h1>Modifier une <span>photo</span></h1>
-                <p>Recadrez votre photo, dessinez une flèche ou corrigez un texte. Téléchargez gratuitement le résultat en JPG, PNG ou PDF.</p>
+                <p>Détourez un sujet, effacez un objet ou créez un visuel pour les réseaux sociaux. Téléchargez gratuitement le résultat en JPG, PNG ou PDF.</p>
                 <p>Votre fichier est un PDF ? <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a></p>
             @else
                 <h1>Modifier un <span>PDF scanné</span></h1>
@@ -23,6 +23,10 @@
             <noscript>Activez JavaScript pour ouvrir le fichier sur votre appareil.</noscript>
             <div id="notice" role="alert" hidden></div>
             <input id="document-file" type="file" accept="{{ $photo ? '.jpg,.jpeg,.png,image/jpeg,image/png' : '.pdf,application/pdf' }}" hidden>
+            @if($photo)
+                <div class="photo-entry">
+                <div class="photo-input">
+            @endif
             <div class="drop" id="drop">
                 @if($photo)
                     @include('tools.icon', ['icon' => $tool, 'color' => $meta['color']])
@@ -37,6 +41,11 @@
                 <small>{{ $photo ? 'JPG ou PNG · 20 Mo maximum · Jusqu’à 40 mégapixels' : 'PDF · 20 Mo maximum · Jusqu’à 20 pages par PDF' }}</small>
             </div>
             <div class="sample"><button type="button" id="sample" @unless($photo) data-url="{{ asset('exemples/exemple-scan.pdf') }}" @endunless disabled>Essayer avec un exemple</button></div>
+            @if($photo)
+                </div>
+                @include('tools.photo-start')
+                </div>
+            @endif
             @unless($photo)
                 <nav class="editor-alternatives" aria-label="Autres outils de saisie">
                     <a href="{{ route('tools.pdf-form') }}">Remplir un formulaire</a>
@@ -48,10 +57,21 @@
                 Votre document reste sur votre appareil. Aucun envoi au serveur.
             </p>
         </section>
+        @if($photo)
+            @include('tools.photo-templates')
+        @endif
         <section class="faq">
             @if($photo)
             <h2>Comment retoucher une photo ?</h2>
-            <p>Ouvrez une image puis choisissez « Texte et logo », « Dessiner » ou « Format ». Pour essayer les outils sans fichier, ouvrez l’exemple.</p>
+            <p>Ouvrez votre image ou partez d’une toile vierge. Pour essayer les outils sans fichier, choisissez l’exemple ou un modèle.</p>
+            <details>
+                <summary>Comment supprimer l’arrière-plan ou effacer un objet ?</summary>
+                <p>Dans « Retoucher », choisissez « Détourer » pour isoler le sujet. Affinez le masque avec « Effacer » et « Restaurer ». Pour retirer un objet, peignez dessus avec « Gomme magique ». L’outil reconstitue la zone à partir des pixels voisins. Vérifiez le résultat avec « Voir avant » puis appliquez la retouche.</p>
+            </details>
+            <details>
+                <summary>Comment personnaliser un modèle pour les réseaux sociaux ?</summary>
+                <p>Choisissez un modèle, puis touchez son titre dans « Calques ». Changez le texte et sa couleur, déplacez-le sur le visuel ou ajoutez votre logo. Les calques restent modifiables pendant cette session. Le téléchargement les réunit dans une seule image.</p>
+            </details>
             <details>
                 <summary>Comment dessiner une flèche ou entourer un détail ?</summary>
                 <p>Dans « Dessiner », choisissez une flèche ou une ellipse. Sélectionnez une couleur ou prélevez-la sur la photo avec la pipette. Faites glisser la souris ou le doigt sur l’image. Maintenez Maj pour tracer un cercle ou un carré. La gomme retire uniquement vos dessins.</p>
@@ -70,11 +90,11 @@
             </details>
             <details>
                 <summary>Comment enregistrer la photo modifiée ?</summary>
-                <p>Appliquez vos modifications, choisissez JPG, PNG ou PDF à côté du bouton de téléchargement, puis téléchargez la copie. Le fond transparent devient blanc. L’éditeur limite la copie à 10 mégapixels et 5 400 pixels de côté. Pour seulement changer le format en conservant la transparence, utilisez <a href="{{ route('tools.image-converter') }}">Convertir une image</a> et choisissez PNG ou WebP.</p>
+                <p>Appliquez vos modifications et choisissez le format avant de télécharger la copie. Le PNG conserve les zones transparentes visibles sous forme de damier. En JPG et en PDF, ces zones deviennent blanches. L’éditeur limite la copie à 10 mégapixels et 5 400 pixels de côté.</p>
             </details>
             <details>
                 <summary>Comment ajouter un logo sur une image ?</summary>
-                <p>Dans « Texte et logo », choisissez « Image », tracez le cadre à remplacer et importez un logo. Vérifiez le résultat avant d’appliquer la correction.</p>
+                <p>Dans « Calques », touchez « Image » pour importer votre logo. Déplacez-le sur la photo et réglez sa taille et son opacité. Choisissez un logo PNG transparent pour laisser apparaître la photo autour du motif.</p>
             </details>
             <details>
                 <summary>Comment envoyer une photo retouchée de moins de 1 Mo ?</summary>
@@ -183,9 +203,12 @@
                         <span id="cursor" aria-hidden="true"></span>
                         <div id="patches"></div>
                         @if($photo)
+                            <canvas id="retouch-preview" hidden aria-hidden="true"></canvas>
                             <canvas id="photo-ink" aria-hidden="true" hidden></canvas>
                             <canvas id="photo-preview" aria-hidden="true" hidden></canvas>
                             <div id="photo-surface" hidden>
+                                <span id="layer-target" hidden></span>
+                                <span id="retouch-target" hidden></span>
                                 <div id="photo-box" hidden>
                                     @foreach(['nw', 'ne', 'se', 'sw'] as $corner)
                                         <span data-corner="{{ $corner }}"></span>
@@ -207,6 +230,8 @@
             </div>
             <aside class="card inspector" aria-label="Réglages et corrections">
                 @if($photo)
+                    @include('tools.photo-retouch')
+                    @include('tools.photo-layers')
                     @include('tools.photo-settings')
                 @endif
                 <div id="idle">
@@ -301,7 +326,7 @@
                     <button id="remove" class="text-button" hidden>Retirer cette correction</button>
                     <small class="adjust">Cliquez sur une autre zone pour continuer. Les corrections valides sont appliquées, les textes incomplets restent en brouillon.</small>
                 </div>
-                <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. {{ $photo ? 'La transparence devient blanche. La copie est limitée à 10 mégapixels.' : 'Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques.' }} Vérifiez les zones sensibles avant tout partage.</small>
+                <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. {{ $photo ? 'Le PNG conserve la transparence. En JPG et en PDF, le fond devient blanc.' : 'Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques.' }} Vérifiez les zones sensibles avant tout partage.</small>
             </aside>
         </div>
     </section>

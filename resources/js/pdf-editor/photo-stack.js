@@ -1,0 +1,122 @@
+// Layer geometry is relative to the photo, independent of CSS and zoom.
+// Each command in history contains just the delta or the imported image.
+const identity = [1,0,0,1,0,0];
+const list = ({a,b,c,d,e,f}) => [a,b,c,d,e,f];
+
+export function bounds(layer) {
+    const {w,h,matrix:[a,b,c,d,x,y]}=layer;
+    const dx=a*w+c*h, dy=b*w+d*h;
+    return {x:x+Math.min(0,dx),y:y+Math.min(0,dy),w:Math.abs(dx),h:Math.abs(dy)};
+}
+
+function geometry(change,w,h) {
+    const m = new DOMMatrix();
+    switch (change.type) {
+        case 'left': return m.translate(0,w).rotate(-90);
+        case 'right': return m.translate(h,0).rotate(90);
+        case 'flipX': return m.translate(w,0).scale(-1,1);
+        case 'flipY': return m.translate(0,h).scale(1,-1);
+        case 'resize': return m.scale(change.width/w,change.height/h);
+        case 'crop': return m.translate(-change.box.x,-change.box.y);
+        default: throw new Error('Transformation inconnue');
+    }
+}
+
+export function paintLayer(ctx,layer) {
+    if (!layer.visible || !layer.opacity) return;
+    ctx.save();
+    ctx.transform(...layer.matrix);
+    ctx.globalAlpha=layer.opacity;
+    const {w,h}=layer;
+    if (layer.kind === 'label') {
+        const lines=layer.text.split('\n');
+        const font = size => (layer.bold ? 'bold ' : '')+size+'px Arial, sans-serif';
+        // Fit all lines uniformly. Canvas's maxWidth alone would stretch
+        // individual letters when the user replaces a short title.
+        ctx.font=font(100);
+        const widest=Math.max(1,...lines.map(line=>ctx.measureText(line).width));
+        ctx.font=font(Math.max(1,Math.min(h/lines.length*.8,w*100/widest)));
+        ctx.fillStyle=layer.color;
+        ctx.textBaseline='middle';
+        ctx.textAlign=layer.align || 'center';
+        const x=ctx.textAlign==='left' ? 0 : w/2;
+        lines.forEach((text,i) => ctx.fillText(text,x,(i+.5)*h/lines.length,w));
+    } else if (layer.image) {
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage(layer.image,0,0,w,h);
+    }
+    ctx.restore();
+}
+
+export const placedLayer = (kind,x,y,w,h,props={}) => ({
+    kind,w,h,visible:true,opacity:1,scale:100,matrix:[1,0,0,1,x,y],...props,
+});
+
+export function layerStack(ink,paintMark) {
+    let layers=[];
+    const drawing = id => layers.find(l => l.id===id && l.kind==='draw');
+    function release(layer) {
+        if (layer.kind === 'draw' && layer.image) {
+            layer.image.width=layer.image.height=0;
+            layer.image=null;
+        }
+    }
+    function reset(source) {
+        layers.forEach(release);
+        layers=[placedLayer('draw',0,0,source.width,source.height,{id:0,name:'Dessin'})];
+        ink.hidden=true;
+        ink.width=ink.height=0;
+    }
+    function compose(source,preview) {
+        if (!layers.some(l => l.kind!=='draw' || l.image)) {
+            if (ink.width) ink.getContext('2d').clearRect(0,0,ink.width,ink.height);
+            ink.hidden=true;
+            return;
+        }
+        if (ink.width!==source.width || ink.height!==source.height) {
+            ink.width=source.width;
+            ink.height=source.height;
+        }
+        const ctx=ink.getContext('2d');
+        ctx.clearRect(0,0,ink.width,ink.height);
+        for (const layer of layers) paintLayer(ctx, preview?.id===layer.id ? preview : layer);
+        ink.hidden=false;
+    }
+    function change({add,template,id,patch,remove,shift}) {
+        if (add) {
+            for (const layer of add) layers.push({...layer});
+            // Keep the default drawing surface above template photography.
+            if (template) layers.push(layers.shift());
+            return;
+        }
+        const index=layers.findIndex(l=>l.id===id);
+        if (index<0) return;
+        if (remove) release(layers.splice(index,1)[0]);
+        else if (shift) layers.splice(index+shift,0,layers.splice(index,1)[0]);
+        else layers[index]={...layers[index],...patch};
+    }
+    function applyMark(mark,source) {
+        const layer=drawing(mark.layerId ?? 0);
+        if (mark.tool==='clear') { release(layer); return; }
+        // Rebase a moved drawing before appending marks in the new coordinates.
+        if (!layer.image || layer.matrix.some((n,i)=>n!==identity[i])) {
+            const canvas=document.createElement('canvas');
+            canvas.width=source.width;
+            canvas.height=source.height;
+            if (layer.image) {
+                paintLayer(canvas.getContext('2d'),{...layer,visible:true,opacity:1});
+                release(layer);
+            }
+            Object.assign(layer,{image:canvas,w:canvas.width,h:canvas.height,matrix:identity,scale:100});
+        }
+        layer.visible=true;
+        if (!layer.opacity) layer.opacity=1;
+        paintMark(layer.image.getContext('2d'),mark);
+    }
+    function transform(change,source) {
+        const m=geometry(change,source.width,source.height);
+        for (const layer of layers) layer.matrix=list(m.multiply(new DOMMatrix(layer.matrix)));
+    }
+    return {reset,compose,change,applyMark,transform,drawing,
+        get items() { return layers; }};
+}

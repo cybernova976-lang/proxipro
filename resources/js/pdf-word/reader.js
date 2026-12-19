@@ -98,7 +98,9 @@ export class Reader {
                 Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
         canvas.width = Math.max(1, Math.round(width * scale));
         canvas.height = Math.max(1, Math.round(height * scale));
-        const ctx = canvas.getContext('2d', {alpha: false, willReadFrequently: editing});
+        // Only the photo editor keeps the alpha channel. Document scans and
+        // OCR previews continue to use white paper.
+        const ctx = canvas.getContext('2d', {alpha: editing && !page, willReadFrequently: editing});
         if (page) {
             await page.render({
                 canvasContext: ctx, viewport: page.getViewport({ scale, rotation }),
@@ -107,8 +109,10 @@ export class Reader {
             }).promise;
             page.cleanup();
         } else {
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            if (!editing) {
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
             ctx.save();
             ctx.translate(canvas.width/2, canvas.height/2);
             ctx.rotate(rotation * Math.PI / 180);

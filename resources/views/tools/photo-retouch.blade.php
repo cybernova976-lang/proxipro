@@ -1,0 +1,42 @@
+<div id="retouch-settings" class="studio-panel" hidden>
+    <div class="studio-heading">
+        <h2 id="retouch-name">Détourage</h2>
+        <button id="retouch-compare" class="text-button" aria-pressed="false" disabled>Voir avant</button>
+    </div>
+    <div id="retouch-cutout" class="photo-fields">
+        <button class="primary" id="cutout-auto">Supprimer l’arrière-plan</button>
+        <small>Les fonds unis sont reconnus directement. Pour les photos, le modèle se charge au premier détourage. Votre image reste sur votre appareil.</small>
+        <div id="edge-row" hidden>
+            <label for="cutout-edge">Découpe <output id="edge-value" for="cutout-edge"></output></label>
+            <input id="cutout-edge" type="range" min="-22" max="22" value="0">
+        </div>
+        <div class="photo-pair">
+            <button id="cutout-remove" aria-pressed="true">Effacer</button>
+            <button id="cutout-keep" aria-pressed="false">Restaurer</button>
+        </div>
+    </div>
+    <div id="retouch-brush">
+        <label for="retouch-width">Diamètre <output for="retouch-width" id="retouch-size"></output></label>
+        <input id="retouch-width" type="range" min="2" max="250" value="45">
+        <button class="text-button" id="retouch-back" disabled>Annuler le dernier trait</button>
+    </div>
+    <div id="retouch-zone" hidden>
+        <label for="retouch-strength">Intensité <output for="retouch-strength" id="retouch-amount"></output></label>
+        <input id="retouch-strength" type="range" min="3" max="120" value="26">
+        <small>Tracez un rectangle autour du détail. Appliquez la retouche pour passer à une autre zone.</small>
+    </div>
+    <div id="retouch-tones" class="photo-fields" hidden>
+        @foreach(['light'=>'Luminosité','contrast'=>'Contraste','saturation'=>'Saturation'] as $setting => $title)
+            <div>
+                <label for="tone-{{ $setting }}">{{ $title }} <output id="tone-{{ $setting }}-value" for="tone-{{ $setting }}"></output></label>
+                <input data-tone="{{ $setting }}" id="tone-{{ $setting }}" type="range" min="-100" max="100" value="0">
+            </div>
+        @endforeach
+    </div>
+    <small id="retouch-status" role="status"></small>
+    <div class="photo-pair">
+        <button class="secondary" id="retouch-reset">Réinitialiser</button>
+        <button class="primary" id="retouch-apply" disabled>Appliquer</button>
+    </div>
+    <small>Les retouches agissent sur la photo et ses corrections de texte. Les calques ajoutés restent indépendants.</small>
+</div>

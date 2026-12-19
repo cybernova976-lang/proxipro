@@ -1,6 +1,7 @@
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
 import {attachStudio} from './photo-studio.js';
+import {attachStart} from './photo-start.js';
 import {encodeImage} from '../image-export.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
@@ -25,7 +26,7 @@ let reader, file, count, page, index, zoom, busy = false, selection;
 let edits = [], saved = edits, queue = Promise.resolve();
 let corrections = edits;
 const mobile = () => matchMedia('(max-width:820px)').matches;
-const dirty = () => saved !== edits || selection?.touched;
+const dirty = () => saved !== edits || selection?.touched || studio?.pending;
 const inline = attachInline($('text'), typeText, () => $('apply').click());
 
 function message(text = '', error = false) {
@@ -49,17 +50,18 @@ function leaveSelection() {
 function controls() {
     const locked = busy || !!selection?.loading;
     if (photoFormat) photoFormat.disabled = locked;
-    $('undo').disabled = locked || !history.length;
-    $('redo').disabled = locked || !redo.length || !!selection?.touched;
+    $('undo').disabled = locked || studio?.pending || !history.length;
+    $('redo').disabled = locked || studio?.pending || !redo.length || !!selection?.touched;
     $('previous').disabled = locked || !index;
     $('next').disabled = locked || index + 1 >= count;
-    $('download').disabled = locked || (!edits.length && (!selection || $('apply').disabled));
+    $('download').disabled = locked || (!studio?.created && !edits.length && (!selection || $('apply').disabled));
     $('close').disabled = busy;
     $('browse').disabled = $('sample').disabled = busy;
     document.querySelectorAll('[data-mode]').forEach(button => button.disabled = locked);
     if (studio) {
         document.querySelectorAll('[data-studio-mode]').forEach(button => button.disabled = locked);
-        for (const id of ['photo-tools','photo-crop','photo-draw-settings','photo-format-settings']) $(id).inert = locked;
+        for (const id of ['photo-tools','photo-crop','photo-draw-settings','photo-format-settings','retouch-tools',
+            'retouch-settings','layer-tools','layer-settings']) $(id).inert = locked;
     }
 }
 
@@ -85,12 +87,12 @@ function focusArea(edit) {
     scroller.scrollLeft = (edit.x + edit.w / 2) / page.viewport.width * doc.offsetWidth - scroller.clientWidth / 2;
 }
 
-function showPage(next) {
+function showPage(next, deferText=false) {
     page = next;
     $('page-image').replaceChildren(page.canvas);
     // Text analysis is expensive on phone pictures. Wait until text tools
     // are visible before running it again after a crop or rotation.
-    if (studio?.active) return;
+    if (studio?.active || deferText) return;
     if (!page.regions) Object.assign(page, analyzePage(page));
     showRegions(page, area => {
         if (!leaveSelection()) return;
@@ -99,11 +101,11 @@ function showPage(next) {
     });
 }
 
-async function display(i) {
+async function display(i,deferText=false) {
     const next = await reader.editPage(i);
     if (page) page.canvas.width = page.canvas.height = 0;
     index = i;
-    showPage(next);
+    showPage(next,deferText);
     if (studio) studio.open(page);
     else $('counter').textContent = 'Page ' + (index + 1) + ' / ' + count;
     magnify(1);
@@ -145,7 +147,7 @@ async function examplePhoto() {
     return new File([await encodeImage(canvas, 'jpg')], 'Exemple voyage.jpg', {type:'image/jpeg'});
 }
 
-async function openFile(input, startPage=0) {
+async function openFile(input, startPage=0, deferText=false) {
     if (busy || file || !input) return;
     busy = true;
     $('notice').hidden = true;
@@ -164,13 +166,14 @@ async function openFile(input, startPage=0) {
         if (!photoFormat && format !== 'pdf') throw new ConversionError('Pour une image JPG ou PNG, choisissez « Modifier une photo ».');
         if (photoFormat) photoFormat.value = format;
         count = await reader.open(input);
-        await display(Number.isInteger(startPage) && startPage>=0 && startPage<count ? startPage : 0);
+        await display(Number.isInteger(startPage) && startPage>=0 && startPage<count ? startPage : 0,deferText);
         file = input;
         $('filename').textContent = file.name;
         $('intro-editor').hidden = true;
         $('editor').hidden = false;
         $('filename').focus({preventScroll:true});
         window.scrollTo(0, 0);
+        return true;
     } catch (e) {
         reader.close();
         $('notice').textContent = describeFailure(e);
@@ -727,9 +730,15 @@ const resetSurface = attachSurface({
 });
 
 const studio = photoFormat ? attachStudio({
-    commit:step => record([...edits,step],false),
+    commit:step => {
+        const next = [...edits,step];
+        // A downsized preview may still have usable background when the
+        // full-size repair mask does not. Validate before mutating history.
+        if (step.effect) studio.sync(next);
+        record(next,false);
+    },
     prepareText:() => showPage(page),
-    resetSurface, fit:() => magnify(1), locked:() => busy || !!selection?.loading, message,
+    resetSurface, fit:() => magnify(1), locked:() => busy || !!selection?.loading, message, controls,
     leaveSelection:() => {
         if (!leaveSelection()) return false;
         const draft = corrections.find(e => e.unfinished || e.unconfirmed);
@@ -740,8 +749,17 @@ const studio = photoFormat ? attachStudio({
     },
 }) : null;
 
+if (studio) attachStart(async (file,layers) => {
+    if (!await openFile(file,0,true)) return;
+    studio.create(layers);
+    // The chosen template is the initial project, not an undoable edit.
+    saved = edits;
+    history.length = 0;
+    controls();
+});
+
 async function download() {
-    if (!file || !leaveSelection() || !edits.length) return;
+    if (!file || !leaveSelection() || (!edits.length && !studio?.created)) return;
     if (studio && !studio.readyForExport()) return;
     const draft = corrections.find(e => e.unfinished);
     if (draft) {

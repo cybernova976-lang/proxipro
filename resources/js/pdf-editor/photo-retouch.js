@@ -1,0 +1,229 @@
+import {applyEffect,detectSubject,paintMask} from './photo-effects.js';
+import {photoPixels} from './output.js';
+
+const $ = id => document.getElementById(id);
+const tips = {
+    cutout:'Détourez le sujet automatiquement ou affinez les contours au pinceau. Le damier représente la transparence.',
+    repair:'Peignez sur l’objet à enlever, en débordant légèrement. Les fonds simples donnent les meilleurs résultats.',
+    blur:'Tracez la zone à flouter. Pour cacher des données sensibles, préférez un rectangle opaque.',
+    mosaic:'Tracez la zone à pixeliser. Pour cacher des données sensibles, préférez un rectangle opaque.',
+    adjust:'Réglez la lumière et les couleurs, puis comparez avec la photo avant retouche.',
+};
+
+export function attachRetouch({current,commit,locked,message,controls}) {
+    const buttons = [...document.querySelectorAll('[data-effect]')];
+    const tones = [...document.querySelectorAll('[data-tone]')];
+    const preview = $('retouch-preview'), target = $('retouch-target'), overlay = $('photo-preview');
+    const apply = $('retouch-apply'), compare = $('retouch-compare'), auto = $('cutout-auto');
+    const size = $('retouch-width'), strength = $('retouch-strength'), edge = $('cutout-edge');
+    const status = $('retouch-status');
+    let type = 'cutout', mask, strokes=[], removing=true, box, draft, pending, frame, before=false, base;
+
+    function clearSurface() {
+        cancelAnimationFrame(frame);
+        frame = null;
+        $('sheet').classList.remove('show-effect');
+        preview.hidden = overlay.hidden = target.hidden = true;
+        preview.width = overlay.width = 0;
+        if (base) base.width = base.height = 0;
+        base = null;
+    }
+    function clear() {
+        pending?.abort();
+        pending = mask = box = draft = null;
+        before = false;
+        strokes = [];
+        status.textContent = '';
+        auto.textContent = 'Supprimer l’arrière-plan';
+        auto.disabled = false;
+        edge.value = 0;
+        tones.forEach(input => input.value=0);
+        clearSurface();
+    }
+    function showBefore(value) {
+        before = value;
+        $('sheet').classList.toggle('show-effect',!before && !!draft);
+        preview.hidden = before || !draft;
+        target.hidden = before || !box;
+        compare.textContent = before ? 'Voir après' : 'Voir avant';
+        compare.setAttribute('aria-pressed',String(before));
+    }
+    function values() {
+        $('retouch-size').textContent = size.value+' px';
+        $('retouch-amount').textContent = strength.value+' px';
+        $('edge-value').textContent = edge.value;
+        for (const input of tones) $(input.id+'-value').textContent = input.value+' %';
+    }
+    function brush(remove) {
+        removing = remove;
+        $('cutout-remove').setAttribute('aria-pressed',String(remove));
+        $('cutout-keep').setAttribute('aria-pressed',String(!remove));
+    }
+    function enter(next = type) {
+        clear();
+        type = next;
+        const unit = Math.max(current().page.canvas.width,current().page.canvas.height);
+        size.max = Math.max(50,Math.round(unit/4));
+        size.value = Math.max(6,Math.round(unit/26));
+        strength.max = Math.max(20,Math.round(unit/10));
+        strength.value = Math.max(4,Math.round(unit/45));
+        buttons.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.effect === type)));
+        $('retouch-name').textContent = type === 'cutout' ? 'Détourage' : buttons.find(b => b.dataset.effect===type).textContent.trim();
+        $('instruction').textContent = tips[type];
+        $('retouch-cutout').hidden = type !== 'cutout';
+        $('retouch-brush').hidden = !['cutout','repair'].includes(type);
+        $('retouch-zone').hidden = !['blur','mosaic'].includes(type);
+        $('retouch-tones').hidden = type !== 'adjust';
+        $('edge-row').hidden = true;
+        $('retouch-back').disabled = true;
+        compare.disabled = apply.disabled = true;
+        brush(true);
+        values();
+        showBefore(false);
+        controls();
+    }
+    function canLeave() {
+        if (!draft && !pending && !strokes.length) return true;
+        status.textContent = 'Appliquez la retouche ou réinitialisez-la avant de continuer.';
+        $('retouch-settings').scrollIntoView({block:'nearest'});
+        return false;
+    }
+    function original() {
+        if (!base) {
+            const {page,corrections} = current();
+            const source = corrections.length ? photoPixels(page,corrections) : page.canvas;
+            const ratio = Math.min(1,1500/Math.max(source.width,source.height));
+            base = document.createElement('canvas');
+            base.width = Math.max(1,Math.round(source.width*ratio));
+            base.height = Math.max(1,Math.round(source.height*ratio));
+            base.getContext('2d').drawImage(source,0,0,base.width,base.height);
+            if (source !== page.canvas) source.width = source.height = 0;
+        }
+        return base;
+    }
+
+    function render() {
+        frame = null;
+        status.textContent = '';
+        if (draft) {
+            const reference = original();
+            preview.width = reference.width;
+            preview.height = reference.height;
+            preview.getContext('2d',{willReadFrequently:true}).drawImage(reference,0,0);
+            try { applyEffect(preview,draft); }
+            catch (err) {
+                status.textContent = err.message;
+                draft = null;
+            }
+        }
+        showBefore(false);
+        compare.disabled = apply.disabled = !draft;
+        controls();
+    }
+    function update() {
+        values();
+        const tone = Object.fromEntries(tones.map(t => [t.dataset.tone,t.valueAsNumber]));
+        draft = mask || strokes.length || box || Object.values(tone).some(Boolean) ? {
+            type, width:current().page.canvas.width, mask, edge:edge.valueAsNumber,
+            strokes:[...strokes], box, strength:strength.valueAsNumber, ...tone,
+        } : null;
+        $('retouch-back').disabled = !strokes.length;
+        frame ??= requestAnimationFrame(render);
+    }
+    function outline(area) {
+        const {width,height} = current().page.canvas;
+        target.hidden = !area;
+        if (!area) return;
+        Object.assign(target.style,{left:100*area.x/width+'%',top:100*area.y/height+'%',
+            width:100*area.w/width+'%',height:100*area.h/height+'%'});
+    }
+    auto.onclick = async () => {
+        if (locked() || pending) return;
+        const job = pending = new AbortController();
+        auto.disabled = true;
+        apply.disabled = true;
+        auto.textContent = 'Détourage en cours…';
+        status.textContent = 'Analyse sur votre appareil. Réinitialiser permet d’arrêter le traitement.';
+        controls();
+        try {
+            const result = await detectSubject(original(),job.signal,!!mask?.background);
+            if (pending !== job) return;
+            mask = result;
+            $('edge-row').hidden = false;
+            update();
+        } catch (error) {
+            if (pending === job) status.textContent = error.message;
+        } finally {
+            if (pending === job) {
+                pending = null;
+                auto.disabled = false;
+                auto.textContent = mask?.background ? 'Essayer la détection du sujet' : 'Supprimer l’arrière-plan';
+                apply.disabled = !draft;
+                controls();
+            }
+        }
+    };
+    buttons.forEach(b => b.onclick = () => {
+        if (type !== b.dataset.effect && canLeave()) enter(b.dataset.effect);
+    });
+    $('cutout-remove').onclick = () => brush(true);
+    $('cutout-keep').onclick = () => brush(false);
+    $('retouch-back').onclick = () => { strokes.pop(); update(); };
+    $('retouch-reset').onclick = () => { enter(); message(); };
+    compare.onclick = () => showBefore(!before);
+    apply.onclick = () => {
+        if (locked() || pending || !draft) return;
+        const effect = draft;
+        try { commit({effect}); }
+        catch (error) {
+            status.textContent = error.message || 'Impossible d’appliquer la retouche. Réduisez la sélection.';
+            return;
+        }
+        if (effect.type === 'cutout') $('photo-format').value = 'png';
+        enter();
+        message(effect.type === 'cutout' ? 'Détourage appliqué. Le format PNG conserve la transparence.' : '');
+    };
+    size.oninput = values;
+    for (const input of [...tones,strength,edge]) input.oninput = update;
+
+    return {
+        enter,clear,canLeave,
+        get pending() { return !!draft || !!pending || !!strokes.length; },
+        start(g) {
+            if (pending || type === 'adjust') return;
+            showBefore(false);
+            if (type === 'blur' || type === 'mosaic') g.zone = true;
+            else {
+                g.stroke = {points:[g.start],size:size.valueAsNumber,remove:type==='cutout' && removing};
+                const ref = original();
+                overlay.width = ref.width;
+                overlay.height = ref.height;
+                overlay.hidden = false;
+            }
+        },
+        move(g,p) {
+            if (g.zone) {
+                g.area = {x:Math.min(g.start.x,p.x),y:Math.min(g.start.y,p.y),
+                    w:Math.abs(p.x-g.start.x),h:Math.abs(p.y-g.start.y)};
+                outline(g.area);
+            } else if (g.stroke) {
+                g.stroke.points.push(p);
+                const ctx=overlay.getContext('2d');
+                ctx.clearRect(0,0,overlay.width,overlay.height);
+                paintMask(ctx,[{...g.stroke,remove:false}],overlay.width/current().page.canvas.width);
+                ctx.save();
+                ctx.globalCompositeOperation = 'source-in';
+                ctx.fillStyle = type === 'cutout' && !removing ? '#0ab887ad' : '#f43f5eab';
+                ctx.fillRect(0,0,overlay.width,overlay.height);
+                ctx.restore();
+            }
+        },
+        end(g) {
+            if (g.stroke) strokes.push(g.stroke);
+            else if (g.area?.w>=2 && g.area.h>=2) { box = g.area; outline(box); }
+            else { outline(box); return; }
+            update();
+        },
+        cancel() { outline(box); },
+    };
+}

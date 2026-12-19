@@ -35,7 +35,7 @@
     <label id="brush-fill" class="erase" hidden><input type="checkbox" id="paint-fill"> Forme pleine</label>
     <div class="ink-actions">
         <button id="clear-ink" class="secondary" disabled>Effacer mes dessins</button>
-        <small>La gomme et ce bouton préservent la photo et les textes. Utilisez ↶ pour annuler.</small>
+        <small>La gomme et ce bouton agissent uniquement sur le calque « <span id="draw-layer-name">Dessin</span> ». Utilisez ↶ pour annuler.</small>
     </div>
 </div>
 <div id="photo-format-settings" class="studio-panel" hidden>

@@ -67,9 +67,9 @@ final class ToolCatalog
             'path' => '/outils/modifier-photo', 'updated' => '2026-12-19',
             'name' => 'Modifier une photo',
             'title' => 'Modifier une photo et son texte en ligne gratuitement | Prokejem',
-            'description' => 'Recadrez ou redimensionnez une photo, corrigez son texte et ajoutez des flèches, des formes ou un logo. Téléchargez une copie en JPG, PNG ou PDF.',
+            'description' => 'Détourer, flouter, pixeliser, recadrer ou redimensionner une photo. Effacez un objet, ajoutez du texte et créez des visuels en PNG, JPG ou PDF.',
             'group' => 'edit', 'color' => 'teal',
-            'short' => 'Recadrer, dessiner, corriger un texte ou ajouter un logo sur une image.',
+            'short' => 'Recadrer, dessiner, détourer une photo ou créer un visuel avec du texte.',
         ],
         'pdf-converter' => [
             'path' => '/outils/pdf-en-word',

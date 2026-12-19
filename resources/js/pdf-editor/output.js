@@ -200,7 +200,7 @@ export function photoPixels(page, edits, layer) {
     const canvas = document.createElement('canvas');
     canvas.width = page.canvas.width;
     canvas.height = page.canvas.height;
-    const ctx = canvas.getContext('2d', {alpha:false});
+    const ctx = canvas.getContext('2d', {alpha:true});
     ctx.drawImage(page.canvas, 0, 0);
     renderEdits(canvas, page.viewport, edits, 0);
     if (layer?.width) ctx.drawImage(layer, 0, 0);
@@ -218,6 +218,12 @@ async function addPage(doc, canvas, {width, height}) {
 export async function editedPhoto(page, edits, layer, format) {
     const canvas = photoPixels(page, edits, layer);
     try {
+        if (format !== 'png') {
+            const ctx=canvas.getContext('2d');
+            ctx.globalCompositeOperation='destination-over';
+            ctx.fillStyle='#fff';
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+        }
         if (format !== 'pdf') return await encodeImage(canvas, format);
         const doc = await PDFDocument.create();
         await addPage(doc, canvas, page.viewport);
