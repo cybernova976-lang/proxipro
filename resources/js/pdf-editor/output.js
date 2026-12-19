@@ -1,6 +1,7 @@
 import {PDFDocument, degrees, drawImage} from 'pdf-lib';
 import {encodeImage} from '../image-export.js';
 import {cssFont} from './typography.js';
+import {printLetters} from './photo-letters.js';
 import {paperTexture, textureMask} from './texture.js';
 
 // Replace every intersecting pixel, including fractional edges. Never sample
@@ -43,12 +44,13 @@ function erase(ctx, box, sx, sy) {
 
 function lettering(ctx, edit) {
     const {size, baseline, start, continuation} = edit.layout;
+    ctx.font = cssFont(edit, 100);
+    ctx.fillStyle = edit.color;
+    if (edit.layout.letters) return printLetters(ctx,edit);
     const lines = continuation ? [continuation.tail] : edit.layout.lines;
     ctx.translate(start, baseline);
     ctx.scale(size / 100, size * (edit.layout.capScale || 1) / 100);
     if (continuation) ctx.translate(continuation.offset, 0);
-    ctx.font = cssFont(edit, 100);
-    ctx.fillStyle = edit.color;
     if (edit.anchor?.spread) {
         ctx.strokeStyle = edit.color;
         // Compensate for small losses of fine strokes without changing the
@@ -91,7 +93,8 @@ function scannedText(ctx, edit, sx, sy) {
 
 function draw(ctx, edit, sx, sy) {
     if (edit.cover && !edit.source && !edit.layout?.continuation) erase(ctx, edit, sx, sy);
-    if (edit.text && edit.profile && edit.texture) {
+    // Sampled contours already contain the original edge softness.
+    if (edit.text && edit.profile && edit.texture && !(edit.layout.letters && edit.texture===100)) {
         scannedText(ctx,edit,sx,sy);
         return;
     }

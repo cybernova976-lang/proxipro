@@ -58,6 +58,7 @@ async function check(browser,touch) {
         await stroke('#page-image canvas',[.079,.12]);
         await page.waitForFunction(()=>document.querySelector('#text').value.trim(),null,{timeout:50000});
         assert.equal(await page.inputValue('#text'),'PROKEJEM');
+        assert.ok(await page.isVisible('#original-letters:checked'));
         assert.equal(await page.isVisible('#review-area'),false);
         await click('#cancel');
         await click('[data-mode=region]');
@@ -118,8 +119,8 @@ async function check(browser,touch) {
         },[fs.readFileSync(file).toString('base64'),png]);
         console.log(device,points,'pt',JSON.stringify(result));
         assert.ok(result.changed>1000);
-        assert.ok(Math.abs(result.source.h-result.exported.h)<=5);
-        assert.ok(Math.abs(result.source.y-result.exported.y)<=5);
+        assert.ok(Math.abs(result.source.h-result.exported.h)<=2);
+        assert.ok(Math.abs(result.source.y-result.exported.y)<=2);
         assert.ok(result.source.w>result.exported.w);
         assert.equal(result.elsewhere,0);
         assert.equal(result.line,0);
@@ -128,6 +129,7 @@ async function check(browser,touch) {
         await mode('text');
         await click('#history button');
         await page.fill('#text','PRKEJEN');
+        assert.match(await page.textContent('#style-info'),/lettres absentes/);
         assert.ok(await page.isEnabled('#apply'));
         await mode('retouch');
         assert.equal(await active(),'retouch');

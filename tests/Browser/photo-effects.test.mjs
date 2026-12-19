@@ -58,6 +58,58 @@ test('Blurring a flat swatch with a radius larger than its bounds does not alter
     assert.deepEqual(image.data,original);
 });
 
+test('Repair continues slanted boundaries and repeating tiles without a soft spot',()=>{
+    for (const texture of ['slant','tiles','stripe']) {
+        const w=143,h=111;
+        const holes=new Uint8Array(w*h), data=new Uint8ClampedArray(w*h*4);
+        for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+            const i=x+y*w;
+            const dark=texture==='slant' ? 3*y<2*x+29 :
+                texture==='tiles' ? (x%13<3 || y%11<2) : (x+y*2)%17<4;
+            data.set(dark?[34,42,66,255]:[203,192,177,255],4*i);
+            holes[i]=Math.hypot(x-70,y-55)<16;
+        }
+        const original=data.slice();
+        for(let i=0;i<holes.length;i++) if(holes[i]) data.set([242,5,129,255],i*4);
+        assert.ok(reconstruct(data,w,h,holes));
+        let changed=0;
+        for(let i=0;i<holes.length;i++) if(data[i*4]!==original[i*4]) {
+            assert.ok(holes[i]);
+            changed++;
+        }
+        assert.ok(changed<10,texture+' failed for '+changed+' pixels');
+    }
+});
+
+test('Irregular masked detail is independent of the hidden object, even on an image edge',()=>{
+    const w=123,h=101,holes=new Uint8Array(w*h);
+    const a=picture(w,h,[0,0,0,255]).data;
+    for (let i=0;i<holes.length;i++) {
+        const x=i%w,y=Math.floor(i/w),v=(x*31+y*73+x*y*3)%79;
+        holes[i]=Math.hypot(x-3,y-65)<22 || Math.hypot(x-85,y-37)<21;
+        a.set([v+20,v+45,v+60,255],4*i);
+    }
+    const b=a.slice();
+    for(let i=0;i<holes.length;i++) if(holes[i]) {
+        a.set([255,0,255,255],i*4);
+        b.fill(0,i*4,i*4+4);
+    }
+    const raw=b.slice();
+    assert.ok(reconstruct(a,w,h,holes));
+    assert.ok(reconstruct(b,w,h,holes));
+    assert.deepEqual(a,b);
+    let detail=0,count=0;
+    for(let i=0;i<holes.length;i++) {
+        if(!holes[i]) {
+            for(let j=4*i;j<4*i+4;j++) assert.equal(b[j],raw[j]);
+        } else if(holes[i+1]) {
+            detail+=Math.abs(a[4*i]-a[4*i+4]);
+            count++;
+        }
+    }
+    assert.ok(detail/count>9,'texture lost');
+});
+
 test('Pixelation also averages partial blocks at the right and bottom edges',()=>{
     const image=picture(5,3,[80,80,40,255]);
     image.data.set([40,40,0,255],0);

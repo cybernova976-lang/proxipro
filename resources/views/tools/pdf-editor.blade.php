@@ -95,6 +95,7 @@
             <details>
                 <summary>Comment modifier le texte d’une image ?</summary>
                 <p>Dans « Texte et logo », touchez les mots à corriger. Si le cadre englobe toute la photo, choisissez « Modifier le texte de l’image » et encadrez une ligne. Pour écrire sans effacer le fond, utilisez « Ajouter ».</p>
+                <p>Quand les caractères sont bien séparés, « Reprendre les lettres de la photo » conserve leurs formes. Pour des lettres absentes de l’image, choisissez une police proche ou utilisez « Importer une police ». Votre fichier TTF, OTF, WOFF ou WOFF2 reste sur votre appareil et la police est disponible jusqu’à la fermeture de la photo.</p>
             </details>
             <details>
                 <summary>Comment modifier une photo prise au téléphone ?</summary>
@@ -323,6 +324,16 @@
                         <button id="italic" aria-label="Italique" aria-pressed="false" title="Italique">I</button>
                     </div>
                     <small id="style-info" role="status"></small>
+                    @if ($photo)
+                        <div id="photo-fonts">
+                            <label class="erase" id="original-letters-row" hidden>
+                                <input type="checkbox" id="original-letters"> Reprendre les lettres de la photo
+                            </label>
+                            <button type="button" class="text-button" id="font-import">Importer une police</button>
+                            <input id="font-file" type="file" accept=".ttf,.otf,.woff,.woff2" hidden>
+                            <small id="font-status" role="status"></small>
+                        </div>
+                    @endif
                     <div id="scan-look">
                         <div class="scan-heading">
                             <label for="texture">Aspect scanné</label>

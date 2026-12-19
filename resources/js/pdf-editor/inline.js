@@ -51,7 +51,9 @@ export function attachInline(sidebar, onInput, apply) {
                 return;
             }
             if (field.value !== sidebar.value) field.value = sidebar.value;
-            field.classList.toggle('reading', state.reading && !!field.value);
+            // Leave the actual photo visible until the first keystroke when
+            // its lettering has been measured, even during text selection.
+            field.classList.toggle('reading', state.reading && !!field.value && !state.layout?.letters);
             field.classList.toggle('incomplete', state.incomplete);
             align();
         },

@@ -1,5 +1,7 @@
 import {brightness, pixels, readStrip} from './scan.js';
 import {overlaps, topAt} from './lines.js';
+import {photoCandidates,photoFamily} from './photo-fonts.js';
+import {setLetters} from './photo-letters.js';
 
 const fonts = {
     sans: 'Arial, sans-serif',
@@ -16,7 +18,8 @@ const fonts = {
 
 export function cssFont({family, bold, italic}, size) {
     const thin = family === 'light' || family === 'calibriLight';
-    return (italic ? 'italic ' : '') + (bold ? 'bold ' : thin ? '300 ' : '') + size + 'px ' + fonts[family];
+    return (italic ? 'italic ' : '') + (bold ? 'bold ' : thin ? '300 ' : '') + size + 'px ' +
+        (photoFamily(family) || fonts[family] || fonts.sans);
 }
 
 // Check the tilt of the stems independently of OCR spelling and letter
@@ -227,7 +230,7 @@ export function matchStyle(page, box, ink, text) {
     const densityWeight = photo ? 5 : ink.dark || caps ? 10 : unreliable ? 2 : 3.5;
     const aspectWeight = photo ? .18 : unreliable ? .55 : 1;
     let best;
-    for (const family of Object.keys(fonts)) {
+    for (const family of [...Object.keys(fonts),...photoCandidates()]) {
         if (family === 'script') continue;
         for (const bold of [false,true]) for (const italic of [false,true]) {
             if (bold && (family === 'light' || family === 'calibriLight')) continue;
@@ -291,6 +294,10 @@ export function prepare(edit, ctx) {
     const scale = size/100;
     const capScale = lines.length === 1 ? anchor?.capScale || 1 : 1;
     ctx.font = cssFont(edit, 100);
+    if (edit.anchor?.letters) {
+        const layout=setLetters(edit,ctx);
+        if (layout) return layout;
+    }
     let left = 0, right = 0, up = 0, down = 0;
     for (const line of lines) {
         const m = ctx.measureText(line);

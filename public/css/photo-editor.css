@@ -266,3 +266,8 @@ body:has(#project-dialog[open]) { overflow:hidden; }
     .swatches button::before { width:23px; height:23px; }
     #photo-tools { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
+#photo-fonts { margin:4px 0 10px; }
+#photo-fonts .erase { font-size:14px; margin:4px 0; }
+#font-import { padding:7px 0; min-height:36px; font-size:14px; }
+#font-status:empty { display:none; }
+#font-status { overflow-wrap:anywhere; }

@@ -4,11 +4,13 @@ import {attachStudio} from './photo-studio.js';
 import {attachStart} from './photo-start.js';
 import {attachProjects} from './photo-projects.js';
 import {photoCaption,captionStyle,captionAt} from './photo-caption.js';
+import {readLetters} from './photo-letters.js';
+import {attachPhotoFonts} from './photo-fonts.js';
 import {encodeImage} from '../image-export.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
 import {calibratePrint} from './calibration.js';
-import {sample, crop, handwritingCrop, invertedCrop, readStrip, printedReadings} from './scan.js';
+import {sample, crop, handwritingCrop, invertedCrop, readStrip, printedReadings, pixels} from './scan.js';
 import {attachSurface, position} from './surface.js';
 import {attachInline} from './inline.js';
 import {analyzePage, rulesIn} from './regions.js';
@@ -30,6 +32,7 @@ let corrections = edits;
 const mobile = () => matchMedia('(max-width:820px)').matches;
 const dirty = () => saved !== edits || selection?.touched || studio?.pending;
 const inline = attachInline($('text'), typeText, () => $('apply').click());
+const releaseFonts = photoFormat && attachPhotoFonts({current:()=>selection,choose:changeStyle});
 
 function message(text = '', error = false) {
     $('feedback').textContent = text;
@@ -203,6 +206,7 @@ function closeFile() {
     $('patches').replaceChildren();
     paintCache.clear();
     $('regions').replaceChildren();
+    releaseFonts?.();
     $('breakdown').replaceChildren();
     $('history').replaceChildren();
     history.length = redo.length = 0;
@@ -372,6 +376,10 @@ function showFields() {
     $('editing').textContent = (cover ? 'Modifier' : 'Ajouter') + (art ? ' un élément' : ' du texte');
     $('text-entry').hidden = $('typography').hidden = art || drawing || erase;
     $('style-info').hidden = $('typography').hidden;
+    if (photoFormat) {
+        $('photo-fonts').hidden=$('typography').hidden;
+        $('original-letters-row').hidden=!selection.anchor?.letters || !!source || kind!=='print';
+    }
     $('scan-look').hidden = $('typography').hidden;
     $('artwork').hidden = !art || erase || drawing;
     $('image-text').hidden = !cover || !!source || !!selection.graphic || kind === 'signature';
@@ -403,10 +411,18 @@ function preview() {
         profile:art || erase ? null : selection.profile, texture:Number($('texture').value),
         size:$('size').valueAsNumber, color:$('ink').value, paper:$('paper').value,
     };
+    if (photoFormat && edit.anchor?.letters) edit.useLetters=$('original-letters').checked;
     if (source && !erase) edit.source = {...source, cover:true, paper:edit.paper, rules, profile:edit.profile, texture:edit.texture};
     if (source && erase) Object.assign(edit, {x:source.x, y:source.y, w:source.w, h:source.h});
     const valid = erase || !!graphic || (text.trim().length && edit.size >= 3 && edit.size <= 144);
     const layout = valid && text ? prepare(edit, measure) : null;
+    if (edit.anchor?.letters && !art && !erase) {
+        const letters=layout?.letters;
+        $('style-info').textContent=letters ? (letters.matched===letters.parts.length
+            ? 'Contours et espacement repris sur la photo.'
+            : 'Les lettres absentes de la photo utilisent la police choisie.')
+            : 'Le texte utilise la police choisie.';
+    }
     const frame = layout?.frame || edit;
     const others = corrections.filter(e => e.page === index && e !== selection.previous && !e.unfinished).map(e => e.layout?.frame || e);
     const conflict = cover && others.some(r => overlaps(r,edit,1) || (source && overlaps(r,source,1)));
@@ -490,7 +506,23 @@ function touched(origin) {
 
 function changeStyle() {
     selection.uncertain = false;
-    if (selection.anchor) selection.anchor = {...selection.anchor, spread:0, capScale:1, calibration:null};
+    if (selection.anchor) selection.anchor = {...selection.anchor, spread:0, capScale:1, calibration:null,letters:null};
+    if (photoFormat) {
+        $('original-letters-row').hidden=true;
+        $('font-status').textContent='';
+        if ($('family').value.startsWith('photoFont') && $('family').value!==selection.lastFamily) {
+            $('bold').setAttribute('aria-pressed','false');
+            $('italic').setAttribute('aria-pressed','false');
+            if (selection.caption && selection.readText) {
+                const style=captionStyle(selection.caption,{family:$('family').value,anchor:selection.anchor},selection.readText,measure);
+                if (style?.size) {
+                    selection.anchor=style.anchor;
+                    $('size').value=style.size;
+                }
+            }
+        }
+        selection.lastFamily=$('family').value;
+    }
     $('style-info').textContent = '';
     touched();
 }
@@ -499,6 +531,12 @@ function applyStyle(style, label = '') {
     selection.anchor = style.anchor;
     $('size').value = style.size;
     $('family').value = style.family || 'sans';
+    if (photoFormat) {
+        selection.lastFamily=$('family').value;
+        $('original-letters-row').hidden=!style.anchor?.letters;
+        $('original-letters').checked=style.useLetters!==false;
+        $('font-status').textContent='';
+    }
     $('bold').setAttribute('aria-pressed', String(!!style.bold));
     $('italic').setAttribute('aria-pressed', String(!!style.italic));
     $('style-info').textContent = label;
@@ -568,7 +606,14 @@ function original() {
         if (result) {
             if (!manual && !field) {
                 let match = matchStyle(page, box, ink, result);
-                if (target.caption) match=captionStyle(target.caption,match,result,measure);
+                if (target.caption) {
+                    target.readText=result;
+                    match=captionStyle(target.caption,match,result,measure);
+                    if (match && !target.rules.length && !uncertain) {
+                        const letters=readLetters(pixels(page,box),target.caption,result,measure);
+                        if (letters) match.anchor={...match.anchor,letters};
+                    }
+                }
                 if (match) {
                     // For a simple extension, preserve the visible original
                     // line verbatim. Any typography or geometry change opts out.
@@ -738,6 +783,7 @@ const resetSurface = attachSurface({
     adjust(box, moving) {
         $('review-check').checked = false;
         selection.caption = null;
+        if (selection.anchor?.letters) selection.anchor={...selection.anchor,letters:null};
         selection.singleLine = false;
         selection.prefix = null;
         const keepBackdrop = page.photo && selection.reversed && selection.kind === 'print' && selection.typed;
@@ -911,6 +957,7 @@ if (studio) document.addEventListener('click',e=>{
     leaveSelection();
 });
 for (const id of ['size','family']) $(id).oninput = changeStyle;
+if (photoFormat) $('original-letters').onchange = () => touched();
 for (const id of ['ink','paper','keep-lines']) $(id).oninput = touched;
 function textureLabel() {
     const value = Number($('texture').value);

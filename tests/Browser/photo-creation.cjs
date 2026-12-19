@@ -83,6 +83,11 @@ async function check(browser,url,touch,screenshots) {
                     ctx.fillRect(x,170,4,150);
                 }
                 ctx.clearRect(0,360,600,40);
+                if(type==='transparent') {
+                    ctx.clearRect(0,0,600,400);
+                    ctx.fillStyle='#ff0000';
+                    ctx.fillRect(295,195,10,10);
+                }
             }
             return c.toDataURL('image/png').split(',')[1];
         },kind);
@@ -246,6 +251,16 @@ async function check(browser,url,touch,screenshots) {
         assert.ok(newSea.every((v,i)=>Math.abs(v-sea[i])<=5),JSON.stringify({sea,newSea}));
         await close();
         console.log('OK',device,'gomme magique, séparation du ciel et de la mer');
+
+        await open('transparent');
+        await effect('repair');
+        await set('#retouch-width',42);
+        await stroke([.5,.5]);
+        await frames();
+        assert.equal((await pixel(300,200,'#retouch-preview'))[3],0);
+        await click('#retouch-apply');
+        assert.equal((await output('png',[300,200]))[1][3],0);
+        await close();
 
         await open('sample');
         const blue=[48,120,200,255];

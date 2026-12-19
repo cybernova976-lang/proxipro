@@ -1,3 +1,5 @@
+import {continuePattern,directionalGuide,surroundings,texture} from './photo-inpaint.js';
+
 // Coordinates are in working pixels. Previews use the same commands scaled to
 // the display canvas. History keeps the small mask and strokes, not the photo.
 // A saliency model tends to fill the spaces inside lettering and handles.
@@ -201,11 +203,15 @@ export function reconstruct(rgba,w,h,holes) {
     if (holes.every(Boolean)) return false;
     const rows=bridge(rgba,w,h,holes,false);
     const columns=rows===0 ? Infinity : bridge(rgba,w,h,holes,true);
-    if (Math.min(rows,columns)<=12) {
+    const {active,rim,textured,contrast}=surroundings(rgba,w,h,holes);
+    if (Math.min(rows,columns)===0 || (!textured && Math.min(rows,columns)<=12)) {
         bridge(rgba,w,h,holes,columns<rows,true);
         return true;
     }
+    if (continuePattern(rgba,w,h,holes,rim)) return true;
     diffuse(rgba,w,h,holes);
+    if (textured && contrast>7) directionalGuide(rgba,w,h,holes,active);
+    if (textured) texture(rgba,w,h,holes,active,contrast);
     return true;
 }
 
@@ -249,11 +255,11 @@ function diffuse(rgba,w,h,holes) {
     }
 }
 
-function repair(ctx,strokes,scale) {
-    const {width,height} = ctx.canvas;
+function repair(ctx,strokes,scale,source) {
+    const {width,height} = source;
     let x=width,y=height,right=0,bottom=0;
     for (const stroke of strokes) for (const p of stroke.points) {
-        const pad = stroke.size*.65+16;
+        const pad = stroke.size*.5+Math.min(190,stroke.size*.9+26);
         x=Math.min(x,(p.x-pad)*scale);
         y=Math.min(y,(p.y-pad)*scale);
         right=Math.max(right,(p.x+pad)*scale);
@@ -272,18 +278,34 @@ function repair(ctx,strokes,scale) {
     const W=Math.max(1,Math.round(w*factor)), H=Math.max(1,Math.round(h*factor));
     const patch=canvasOf(W,H);
     const pc=patch.getContext('2d',{willReadFrequently:true});
-    pc.drawImage(mask,0,0,W,H);
-    const alpha=pc.getImageData(0,0,W,H).data;
     const covered=new Uint8Array(W*H);
-    for (let i=0;i<covered.length;i++) covered[i] = alpha[4*i+3]>0 ? 1 : 0;
-    pc.clearRect(0,0,W,H);
-    pc.drawImage(ctx.canvas,x,y,w,h,0,0,W,H);
+    // Conservative reduction: a one-pixel mark must not vanish when the
+    // photo is larger than the solver's budget. Select the matching nearest
+    // sample so neighbouring colours cannot contain any part of the object.
+    for (let row=0;row<h;row+=128) {
+        const rows=Math.min(128,h-row);
+        const alpha=brush.getImageData(0,row,w,rows).data;
+        for(let v=0;v<rows;v++) {
+            const line=Math.floor((row+v+.5)*H/h)*W;
+            for(let u=0;u<w;u++) if(alpha[(v*w+u)*4+3]) covered[line+Math.floor((u+.5)*W/w)]=1;
+        }
+    }
+    pc.imageSmoothingEnabled=false;
+    pc.drawImage(source,x,y,w,h,0,0,W,H);
     const pixels=pc.getImageData(0,0,W,H);
     if (!reconstruct(pixels.data,W,H,covered)) throw new Error('Laissez un peu de fond visible autour de l’objet.');
     pc.putImageData(pixels,0,0);
+    // Replace the selected alpha as well as RGB. Drawing transparent
+    // neighbourhoods over the object would leave the object visible.
+    ctx.save();
+    ctx.scale(ctx.canvas.width/width,ctx.canvas.height/height);
+    ctx.globalCompositeOperation='destination-out';
+    ctx.drawImage(mask,x,y);
     brush.globalCompositeOperation = 'source-in';
     brush.drawImage(patch,0,0,w,h);
+    ctx.globalCompositeOperation='lighter';
     ctx.drawImage(mask,x,y);
+    ctx.restore();
     patch.width=mask.width=0;
 }
 
@@ -334,11 +356,11 @@ export function adjust(data,{light,contrast,saturation}) {
     }
 }
 
-export function applyEffect(canvas,edit) {
+export function applyEffect(canvas,edit,source=canvas) {
     const ctx = canvas.getContext('2d',{willReadFrequently:true});
     const scale=canvas.width/edit.width;
     if (edit.type === 'cutout') cutout(ctx,edit,scale);
-    else if (edit.type === 'repair') repair(ctx,edit.strokes,scale);
+    else if (edit.type === 'repair') repair(ctx,edit.strokes,source.width/edit.width,source);
     else if (edit.type === 'adjust') {
         for (let y=0;y<canvas.height;y+=128) {
             const rows=ctx.getImageData(0,y,canvas.width,Math.min(128,canvas.height-y));

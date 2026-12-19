@@ -98,6 +98,12 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         if (!base) {
             const {page,corrections} = current();
             const source = corrections.length ? photoPixels(page,corrections) : page.canvas;
+            // Sample the same native neighbourhood in the preview and export.
+            // Never hand the page's own canvas to clearSurface for disposal.
+            if (type==='repair') {
+                if (source!==page.canvas) base=source;
+                return source;
+            }
             const ratio = Math.min(1,1500/Math.max(source.width,source.height));
             base = document.createElement('canvas');
             base.width = Math.max(1,Math.round(source.width*ratio));
@@ -113,10 +119,11 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         status.textContent = '';
         if (draft) {
             const reference = original();
-            preview.width = reference.width;
-            preview.height = reference.height;
-            preview.getContext('2d',{willReadFrequently:true}).drawImage(reference,0,0);
-            try { applyEffect(preview,draft); }
+            const ratio=Math.min(1,1500/Math.max(reference.width,reference.height));
+            preview.width = Math.max(1,Math.round(reference.width*ratio));
+            preview.height = Math.max(1,Math.round(reference.height*ratio));
+            preview.getContext('2d',{willReadFrequently:true}).drawImage(reference,0,0,preview.width,preview.height);
+            try { applyEffect(preview,draft,reference); }
             catch (err) {
                 status.textContent = err.message;
                 draft = null;
@@ -220,8 +227,9 @@ export function attachRetouch({current,commit,locked,message,controls}) {
             else {
                 g.stroke = {points:[g.start],size:size.valueAsNumber,remove:type==='cutout' && removing};
                 const ref = original();
-                overlay.width = ref.width;
-                overlay.height = ref.height;
+                const ratio=Math.min(1,1500/Math.max(ref.width,ref.height));
+                overlay.width = Math.max(1,Math.round(ref.width*ratio));
+                overlay.height = Math.max(1,Math.round(ref.height*ratio));
                 overlay.hidden = false;
             }
         },

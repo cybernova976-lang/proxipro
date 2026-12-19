@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {photoCaption,captionStyle,captionAt} from '../../resources/js/pdf-editor/photo-caption.js';
 import {reviewArea} from '../../resources/js/pdf-editor/lines.js';
+import {readLetters,setLetters} from '../../resources/js/pdf-editor/photo-letters.js';
+import {pixels} from '../../resources/js/pdf-editor/scan.js';
 
 const box={x:0,y:0,w:240,h:96};
 
@@ -73,4 +75,29 @@ test('only fragments within the measured caption can share a row',()=>{
     assert.equal(reviewArea([...holes,neighbor],box,null,'print',line),'multiple');
     assert.equal(reviewArea([...holes,{...holes[0],kind:'handwriting'}],box,null,'print',line),'pen');
     assert.equal(reviewArea(holes,box,null,'signature',line),'pen');
+});
+
+test('Photo letters retain only coverage, can be reordered, and skip unsuitable readings',()=>{
+    for (const inverse of [false,true]) {
+        const page=poster({inverse});
+        const caption=photoCaption(page,box),source=pixels(page,caption.box);
+        const letters=readLetters(source,caption,'ABCDEFGH');
+        assert.equal(letters.runs.length,8);
+        assert.equal(letters.alpha.length,source.w*source.h);
+        assert.equal(letters.alpha[0],0);
+        assert.equal(letters.data,undefined);
+        assert.equal(readLetters(source,caption,'ABC'),null);
+        assert.equal(readLetters(source,caption,'ABC\nDEFGH'),null);
+        const edit={...caption.box,size:44,kind:'print',text:'FACES',anchor:{...caption.style.anchor,letters}};
+        const ctx={measureText:()=>({actualBoundingBoxAscent:72,actualBoundingBoxDescent:1,
+            actualBoundingBoxLeft:0,actualBoundingBoxRight:60})};
+        const layout=setLetters(edit,ctx);
+        assert.equal(layout.letters.matched,4);
+        assert.equal(layout.letters.parts.map(p=>p.run?.ch || p.ch).join(''),'FACES');
+        assert.equal(setLetters({...edit,useLetters:false},ctx),null);
+        assert.equal(setLetters({...edit,kind:'handwriting'},ctx),null);
+        assert.equal(setLetters({...edit,text:'XYZZ'},ctx),null);
+        assert.equal(setLetters({...edit,text:'ABC\nDEFG'},ctx),null);
+        assert.ok(setLetters({...edit,text:'ABCDEFGHGH'},ctx).frame.w>caption.box.w);
+    }
 });
