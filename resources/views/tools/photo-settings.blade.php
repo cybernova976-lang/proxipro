@@ -36,7 +36,8 @@
     <div class="ink-actions">
         <button id="repair-photo" class="secondary" hidden>Gomme magique sur la photo</button>
         <button id="clear-ink" class="secondary" disabled>Effacer mes dessins</button>
-        <small>La gomme et ce bouton agissent uniquement sur le calque « <span id="draw-layer-name">Dessin</span> ». Utilisez ↶ pour annuler.</small>
+        <button id="brush-edit-shape" class="secondary" hidden>Modifier cette forme</button>
+        <small id="brush-clear-help">La gomme et ce bouton agissent uniquement sur le calque « <span id="draw-layer-name">Dessin</span> ». Utilisez ↶ pour annuler.</small>
     </div>
 </div>
 <div id="photo-format-settings" class="studio-panel" hidden>
@@ -60,5 +61,28 @@
     <label class="erase"><input id="photo-link" type="checkbox" checked> Conserver les proportions</label>
     <small id="resize-info" role="status"></small>
     <button id="photo-resize" class="secondary" disabled>Redimensionner</button>
+    <details class="art-extra" id="photo-frame-settings">
+        <summary>Bordure et zone de travail</summary>
+        <div class="art-settings">
+            <label>Bordure en px <input type="number" id="rim" min="0" max="500" value="6"></label>
+            <label>Couleur du trait <input type="color" id="rim-color" value="#4f46e5"></label>
+            <label>Coins arrondis en px <input type="number" id="rim-radius" min="0" max="2700" value="18"></label>
+            <label>Ombre en px <input type="number" id="rim-shadow" min="0" max="120" value="0"></label>
+            <label>Marges en px <input type="number" id="rim-space" min="0" max="2700" value="24"></label>
+            <label>Fond <input type="color" id="rim-paper" value="#ffffff"></label>
+            <label class="erase"><input type="checkbox" id="rim-clear"> Marges transparentes</label>
+            <output id="rim-size"></output>
+            <button class="secondary" id="rim-add">Appliquer le cadre</button>
+        </div>
+    </details>
+    <details class="art-extra" id="photo-band-settings">
+        <summary>Retirer une bande</summary>
+        <div class="art-settings">
+            <small>Tracez un cadre sur la partie à retirer. La bande traverse toute l’image. Les deux parties seront rapprochées.</small>
+            <select id="band-axis" aria-label="Sens de la bande"><option value="y">Horizontale</option><option value="x">Verticale</option></select>
+            <output id="band-size"></output>
+            <button class="secondary" id="band-remove">Retirer la bande</button>
+        </div>
+    </details>
     <small id="photo-fix-note" hidden>Changer le format intègre le texte et les logos à la photo. Annulez avec ↶ pour les modifier de nouveau.</small>
 </div>

@@ -1,3 +1,4 @@
+import {framePhoto,removeBand} from './photo-canvas.js';
 import {photoPixels} from './output.js';
 import {applyEffect,paintStroke} from './photo-effects.js';
 import {layerStack} from './photo-stack.js';
@@ -118,14 +119,17 @@ export function paintMark(ctx, {tool, points, size, color, opacity, fill, runs})
     ctx.restore();
 }
 
-function transformCanvas(source, {type, box, width, height}, alpha) {
+function transformCanvas(source, change, alpha) {
+    const {type, box, width, height}=change;
     const target = document.createElement('canvas');
     const turn = type === 'left' || type === 'right';
     target.width = width ?? box?.w ?? (turn ? source.height : source.width);
     target.height = height ?? box?.h ?? (turn ? source.width : source.height);
     const ctx = target.getContext('2d',{alpha, willReadFrequently:!alpha});
     ctx.imageSmoothingQuality = 'high';
-    if (box) ctx.drawImage(source,box.x,box.y,box.w,box.h,0,0,box.w,box.h);
+    if(type==='frame') framePhoto(ctx,source,change);
+    else if(type==='band') removeBand(ctx,source,change);
+    else if (box) ctx.drawImage(source,box.x,box.y,box.w,box.h,0,0,box.w,box.h);
     else {
         ctx.save();
         ctx.translate(target.width/2,target.height/2);
@@ -143,7 +147,7 @@ function transformCanvas(source, {type, box, width, height}, alpha) {
 // into the next base image. Undoing that change reopens those corrections.
 export function photoState(original, ink) {
     let page = original, steps = [], corrections = [];
-    const stack = layerStack(ink,paintMark);
+    const stack = layerStack(ink,paintMark,()=>corrections.length ? photoPixels(page,corrections) : page.canvas);
     function reset() {
         if (page !== original) page.canvas.width = page.canvas.height = 0;
         page = original;
@@ -181,7 +185,11 @@ export function photoState(original, ink) {
             if (edit.formatChange || edit.effect) applyBaseEdit(edit);
             else if (edit.layerChange) stack.change(edit.layerChange);
             else if (edit.mark) stack.applyMark(edit.mark,page.canvas);
-            else { corrections.push(edit); continue; }
+            else {
+                corrections.push(edit);
+                draw ||= stack.items.some(layer=>layer.art?.tool==='lens');
+                continue;
+            }
             draw = true;
         }
         if (draw) stack.compose(page.canvas);

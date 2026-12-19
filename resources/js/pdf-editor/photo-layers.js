@@ -1,4 +1,5 @@
 import {bounds,placedLayer} from './photo-stack.js';
+import {hitObject,translateObject} from './photo-vectors.js';
 import {picture} from './artwork.js';
 
 const $ = id => document.getElementById(id);
@@ -14,6 +15,7 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
     const items=() => current().stack.items;
     const selected=() => items().find(l=>l.id===active);
     const canvas=() => current().page.canvas;
+    const full=()=>items().length>=64 || items().filter(item=>!item.art).length>=16;
 
     function frame(layer) {
         target.hidden=!layer.visible || (layer.kind==='draw' && !layer.image);
@@ -36,19 +38,20 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
             const button=document.createElement('button');
             button.dataset.layer=l.id;
             const badge=document.createElement('span');
-            badge.textContent=l.visible ? ({image:'Image',draw:'Dessin',label:'Texte'})[l.kind] : 'Masqué';
+            badge.textContent=l.visible ? ({image:'Image',draw:'Dessin',label:'Texte',annotation:'Objet'})[l.kind] : 'Masqué';
             button.append(badge,l.kind==='label' ? l.text || 'Texte vide' : l.name);
             button.setAttribute('aria-pressed',String(l.id===active));
             button.onclick=()=>choose(l.id);
             return button;
         }));
-        $('layer-count').textContent=list.length+' / 16';
-        for (const id of buttons) $(id).disabled=list.length>=16 || !!pending;
+        $('layer-count').textContent=list.length+' / 64';
+        for (const id of buttons) $(id).disabled=full() || !!pending;
         $('layer-up').disabled=index===list.length-1;
         $('layer-down').disabled=index===0;
         $('layer-toggle').textContent=layer.visible ? 'Masquer' : 'Afficher';
         $('layer-delete').disabled=layer.id===0;
         $('layer-label-settings').hidden=layer.kind!=='label';
+        $('layer-annotate').hidden=!layer.art || !layer.visible;
         $('layer-paint').hidden=layer.kind!=='draw';
         $('layer-replace').hidden=layer.kind!=='image';
         if (layer.kind==='label') {
@@ -77,12 +80,14 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
         const b=bounds(layer);
         const dx=limit(left,Math.min(0,5-b.w),Math.max(0,canvas().width-5))-b.x;
         const dy=limit(top,Math.min(0,5-b.h),Math.max(0,canvas().height-5))-b.y;
+        if (layer.art) return translateObject(layer,dx,dy);
         return {matrix:matrixOf(new DOMMatrix().translate(dx,dy).multiply(new DOMMatrix(layer.matrix)))};
     }
     // A drawing canvas spans the entire photo. Only the painted pixels
     // (with a small touch tolerance) should capture a drag.
     function hit(layer,point) {
         if (!layer.visible || !layer.opacity) return false;
+        if(layer.art) return hitObject(current().ink.getContext('2d'),layer,point,0);
         const {x,y}=new DOMMatrix(layer.matrix).inverse().transformPoint(point);
         if (x<0 || y<0 || x>=layer.w || y>=layer.h) return false;
         if (layer.kind==='label') return true;
@@ -131,11 +136,13 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
     $('layer-add-image').onclick=()=>{ replacing=null; file.click(); };
     $('layer-replace').onclick=()=>{ replacing=active; file.click(); };
     file.onchange=async()=>{
-        const input=file.files[0];
+        return importImage(file.files[0],replacing);
+    };
+    async function importImage(input,id) {
         file.value='';
         if (!input || pending) return;
         const job=pending=current().page;
-        const id=replacing;
+        if(id==null && full()) return message('Limite atteinte. Retirez un calque avant de coller une image.',true);
         controls();
         $('layer-tools').inert=$('layer-settings').inert=true;
         try {
@@ -159,7 +166,8 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
                 controls();
             }
         }
-    };
+    }
+    $('layer-annotate').onclick=()=>show('annotate');
     $('layer-paint').onclick=()=>show('draw');
     $('layer-delete').onclick=()=>save({id:active,remove:true});
     $('layer-up').onclick=()=>save({id:active,shift:1});
@@ -203,10 +211,16 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
             editing=null;
         },
         close() { pending=editing=null; $('layer-tools').inert=$('layer-settings').inert=false; },
+        get active() { return active; },
+        select(id) { active=id; },
+        addObject(item) { add([item]); },
+        paste:importImage,
         get drawing() { return drawing; },
         get busy() { return !!pending; },
         start(g) {
-            const layer=items().findLast(l=>hit(l,g.start));
+            const tolerance=canvas().width/Math.max(1,$('photo-surface').clientWidth)*7;
+            const layer=items().findLast(l=>hit(l,g.start)) ||
+                items().findLast(l=>l.art&&hitObject(current().ink.getContext('2d'),l,g.start,tolerance));
             if (!layer) return;
             if (layer.id!==active) choose(layer.id);
             g.layer=layer;

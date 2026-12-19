@@ -1,7 +1,9 @@
 import {photoPixels} from './output.js';
+import {attachAnnotations} from './photo-annotations.js';
 import {attachRetouch} from './photo-retouch.js';
 import {attachLayers} from './photo-layers.js';
-import {paintLayer} from './photo-stack.js';
+import {anchored,point as onPage} from './photo-vectors.js';
+import {bounds,paintLayer} from './photo-stack.js';
 import {bucketRuns, clamp, closedShapes, cropBox, fitBox, freehand, paintMark, photoState} from './photo-operations.js';
 
 const $ = id => document.getElementById(id);
@@ -22,10 +24,20 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     const shared = {current:() => state, commit, locked, message, controls};
     const retouch = attachRetouch(shared);
     const layers = attachLayers({...shared,show:switchMode});
+    const annotations=attachAnnotations({...shared,layers,mode:()=>mode,activate:()=>{
+        if(locked()||layers.busy||!retouch.canLeave()||!leaveSelection()) return false;
+        switchMode('annotate');
+        return true;
+    }});
+    const shape=()=>state.stack.items.find(l=>l.id===layers.active && l.art?.tool===tool);
     const drawing = () => state.stack.drawing(layers.drawing);
     function drawInfo() {
         const layer=drawing();
-        $('clear-ink').disabled=!layer.image;
+        const object=shape();
+        $('clear-ink').disabled=!object && !layer.image;
+        $('clear-ink').textContent=object?'Retirer cette forme':'Effacer mes dessins';
+        $('brush-edit-shape').hidden=!object;
+        $('brush-clear-help').hidden=!!object;
         $('draw-layer-name').textContent=layer.name;
         $('repair-photo').hidden=tool!=='eraser';
         if (tool==='eraser') instruction.textContent=layer.image
@@ -117,18 +129,84 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (tool==='pan' && $('minus').disabled) fit(1.5);
     });
     $('repair-photo').onclick=()=>switchMode('retouch','repair');
-    $('clear-ink').onclick = () => commit({mark:{tool:'clear',layerId:layers.drawing}});
+    $('brush-edit-shape').onclick=()=>switchMode('annotate');
+    $('clear-ink').onclick = () => shape()?commit({layerChange:{id:shape().id,remove:true}}):commit({mark:{tool:'clear',layerId:layers.drawing}});
+
+    const axis=$('band-axis'),bandSettings=$('photo-band-settings');
+    const cutting=()=>mode==='format' && bandSettings.open;
+    function previewBand() {
+        const {width:w,height:h}=source();
+        const horizontal=axis.value==='y',band=$('photo-band');
+        const pos=horizontal?crop.y:crop.x,count=horizontal?crop.h:crop.w;
+        const max=horizontal?h:w;
+        band.hidden=!cutting()||count>=max;
+        $('band-remove').disabled=count>=max;
+        $('band-size').textContent=count>=max?'Tracez une bande sur la photo.':count+' px à retirer';
+        Object.assign(band.style,{left:horizontal?0:100*pos/w+'%',top:horizontal?100*pos/h+'%':0,
+            width:horizontal?'100%':100*count/w+'%',height:horizontal?100*count/h+'%':'100%'});
+        return {type:'band',axis:axis.value,pos,count,width:horizontal?w:w-count,height:horizontal?h-count:h};
+    }
+    function bandMode() {
+        if(!state) return;
+        const open=bandSettings.open;
+        const container=open?$('photo-crop'):bandSettings.querySelector('.art-settings');
+        // Band selection has its own pointer target. Never catch a nearby
+        // crop corner when starting a narrow cut at the edge on a phone.
+        box.hidden=mode!=='format'||open;
+        ratio.hidden=$('photo-apply-crop').hidden=open;
+        $('band-close').hidden=!open;
+        container.append(axis,$('band-remove'));
+        if(!open || ratio.value!=='0') resetCrop();
+        else setCrop(crop);
+    }
+    bandSettings.ontoggle=bandMode;
+    $('band-close').onclick=()=>{bandSettings.open=false;};
+    axis.onchange=()=>{if(state) setCrop(crop);};
+    $('band-remove').onclick=()=>{
+        const change=previewBand();
+        const {axis,pos,count}=change;
+        if(!change.width||!change.height) return;
+        // Never silently split text, vector objects or logos. There is no
+        // meaningful single affine transform for a layer spanning both sides.
+        const crosses=state.stack.items.some(layer=>{
+            if(layer.kind==='draw') return false;
+            if(layer.art && anchored(layer.art.tool) && layer.art.variant!=='label') {
+                const pin=onPage(layer.matrix,layer.art.points[0])[axis];
+                if(pin>=pos && pin<pos+count) return true;
+            }
+            const b=bounds(layer),end=b[axis]+(axis==='x'?b.w:b.h);
+            return b[axis]<pos+count && end>pos;
+        });
+        if(crosses) return message('Un objet traverse la bande. Déplacez-le ou ajustez la bande pour conserver le calque.',true);
+        changeFormat(change);
+    };
+    function frameValues() {
+        const value=id=>$(id).valueAsNumber;
+        const rim=value('rim'),radius=value('rim-radius'),shadow=value('rim-shadow');
+        const pad=rim+value('rim-space')+shadow*2;
+        const width=source().width+pad*2,height=source().height+pad*2;
+        const invalid=[...$('photo-frame-settings').querySelectorAll('input[type=number]')].some(el=>!el.value||!el.validity.valid)
+            ||width>5400||height>5400||width*height>10000000;
+        $('rim-size').textContent=invalid?'Vérifiez les dimensions. Maximum 5 400 px par côté et 10 mégapixels.':dimensions(width,height);
+        $('rim-add').disabled=invalid||(!radius&&!pad);
+        return {type:'frame',rim,radius,shadow,pad,width,height,color:$('rim-color').value,
+            paper:$('rim-clear').checked?null:$('rim-paper').value};
+    }
+    $('photo-frame-settings').oninput=frameValues;
+    $('rim-add').onclick=()=>changeFormat(frameValues());
 
     function setCrop(rect) {
         crop = rect;
+        const band=previewBand();
         const {width:w, height:h} = source();
         Object.assign(box.style, {left:100*rect.x/w+'%', top:100*rect.y/h+'%',
             width:100*rect.w/w+'%', height:100*rect.h/h+'%'});
-        $('photo-crop-size').textContent = dimensions(rect.w,rect.h);
+        $('photo-crop-size').textContent = cutting()?$('band-size').textContent:dimensions(rect.w,rect.h);
         const entire = rect.w === w && rect.h === h;
         box.classList.toggle('whole',entire);
-        $('photo-apply-crop').disabled = entire;
-        if (mode === 'format') instruction.textContent = 'Tracez ou ajustez le cadre, puis appuyez sur « Recadrer ».';
+        $('photo-apply-crop').disabled = cutting()?(!band.width||!band.height):entire;
+        if(cutting()) instruction.textContent='Glissez pour marquer la bande à retirer en rouge. Les deux côtés seront réunis.';
+        else if (mode === 'format') instruction.textContent = 'Tracez ou ajustez le cadre, puis appuyez sur « Recadrer ».';
     }
 
     function resetCrop() {
@@ -153,6 +231,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         $('counter').textContent = dimensions(w,h);
         $('sheet').style.setProperty('--photo-ratio',w/h);
         checkSize();
+        frameValues();
         resetCrop();
         fit();
     }
@@ -181,6 +260,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         cancel();
         if (mode === 'retouch') retouch.clear();
         if (mode === 'layers') layers.leave();
+        if (mode === 'annotate') annotations.leave();
         mode = next;
         editor.dataset.studio = mode;
         modes.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.studioMode === mode)));
@@ -188,17 +268,20 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         $('retouch-tools').hidden = $('retouch-settings').hidden = mode !== 'retouch';
         $('layer-tools').hidden = $('layer-settings').hidden = mode !== 'layers';
         $('photo-crop').hidden = $('photo-format-settings').hidden = box.hidden = mode !== 'format';
+        $('photo-band').hidden=true;
         surface.hidden = mode === 'text';
         $('sheet').tabIndex = mode === 'text' ? 0 : -1;
         $('patches').inert = mode !== 'text';
         resetSurface();
         if (mode === 'layers') layers.enter();
+        if (mode === 'annotate') annotations.enter();
         if (mode === 'retouch') retouch.enter(effect);
         if (mode === 'draw') brush(tool || 'pen');
         if (mode === 'format') {
             // refreshSize resets the controls when the photo dimensions
             // change. A temporary tool switch should keep a pending crop.
-            setCrop(crop);
+            if(cutting()) bandMode();
+            else setCrop(crop);
             checkSize();
         }
         message();
@@ -261,7 +344,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
                     ctx.globalAlpha = layer.opacity || 1;
                     ctx.drawImage(scratch,0,0,w,h);
                     ctx.restore();
-                } else paintLayer(ctx,item);
+                } else paintLayer(ctx,item,{photo:source(),below:preview});
             }
             state.ink.style.visibility = 'hidden';
         } else paintMark(ctx,gesture.mark);
@@ -277,10 +360,12 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (mode === 'draw' && tool === 'eraser' && !drawing().image) return;
         surface.setPointerCapture(e.pointerId);
         gesture = {id:e.pointerId,start:p,clientX:e.clientX,clientY:e.clientY,rect:surface.getBoundingClientRect()};
-        if (mode === 'retouch') retouch.start(gesture);
+        if (mode === 'annotate') annotations.start(gesture,e);
+        else if (mode === 'retouch') retouch.start(gesture);
         else if (mode === 'layers') layers.start(gesture);
         else if (mode === 'format') {
-            const handle = e.target.dataset.corner;
+            if(cutting()) message();
+            const handle = cutting()?null:e.target.dataset.corner;
             gesture.box = crop;
             if (handle) {
                 gesture.start = {x:crop.x+(handle.includes('w') ? crop.w : 0),y:crop.y+(handle.includes('n') ? crop.h : 0)};
@@ -302,7 +387,8 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (gesture?.id !== e.pointerId) return;
         const p = point(e), {start,box:initial,mark} = gesture;
         const dx = p.x-start.x, dy = p.y-start.y;
-        if (mode === 'retouch') retouch.move(gesture,p);
+        if (mode === 'annotate') annotations.move(gesture,p,e.shiftKey);
+        else if (mode === 'retouch') retouch.move(gesture,p);
         else if (mode === 'layers') layers.move(gesture,p);
         else if (initial) {
             if (Math.hypot(e.clientX-gesture.clientX,e.clientY-gesture.clientY) < 3) return;
@@ -335,6 +421,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (!gesture) return;
         if (mode === 'retouch') retouch.cancel();
         if (mode === 'layers') layers.cancel();
+        if (mode === 'annotate') annotations.cancel();
         if (gesture.scratch) gesture.scratch.width = gesture.scratch.height = 0;
         if (gesture.box) setCrop(gesture.box);
         if (frame != null) cancelAnimationFrame(frame);
@@ -363,11 +450,13 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (initial || locked()) return;
         if (mode === 'retouch') return retouch.end(complete);
         if (mode === 'layers') return layers.end(complete);
+        if (mode === 'annotate') return annotations.end(complete);
         if (tool === 'picker' || tool === 'bucket') sample(point(e));
         if (!mark) return;
         const [a,b] = mark.points;
         if (!freehand.includes(tool) && (Math.hypot(b.x-a.x,b.y-a.y) < 1 ||
             (closedShapes.includes(tool) && (Math.abs(a.x-b.x) < 1 || Math.abs(a.y-b.y) < 1)))) return;
+        if (!freehand.includes(tool)) return annotations.fromMark(mark);
         commit({mark});
     };
 
@@ -386,6 +475,8 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             state = photoState(page,$('photo-ink'));
             state.reset();
             layers.init();
+            annotations.init();
+            bandSettings.open=$('photo-frame-settings').open=false;
             linked.checked = true;
             fill.checked = false;
             tolerance.value = 16;
@@ -407,14 +498,29 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             lastFormat = format;
             if (mode !== 'text' && result.corrections.some(e => e.unfinished)) switchMode('text');
             layers.sync(mode === 'layers');
+            annotations.sync();
             if (mode==='draw') drawInfo();
             $('photo-fix-note').hidden = !result.corrections.length;
             return result;
         },
+        key:annotations.key,
+        paste(image) {
+            if(locked()||layers.busy||!retouch.canLeave()||!leaveSelection()) return;
+            switchMode('layers');
+            layers.paste(image);
+        },
         readyForExport() {
+            if(annotations.pending) {
+                message('Fermez le polygone ou appuyez sur Échap pour annuler le tracé.',true);
+                return false;
+            }
             if (layers.busy || !retouch.canLeave()) return false;
             if (mode !== 'format') return true;
             if (!$('photo-apply-crop').disabled) {
+                if(cutting()) {
+                    message('Retirez la bande ou fermez cet outil avant de continuer.',true);
+                    return false;
+                }
                 message('Validez le cadre avec « Recadrer » ou réinitialisez-le avant de télécharger.',true);
                 return false;
             }
@@ -433,6 +539,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         },
         escape() {
             if (gesture) cancel();
+            else if (mode === 'annotate') annotations.escape();
             else if (mode === 'retouch' && retouch.pending) retouch.enter();
             else if (mode === 'format' && !$('photo-apply-crop').disabled) resetCrop();
             else if (mode === 'draw' && (tool === 'picker' || tool === 'pan')) brush(lastTool);

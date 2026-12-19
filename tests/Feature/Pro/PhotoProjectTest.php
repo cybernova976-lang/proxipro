@@ -73,6 +73,40 @@ class PhotoProjectTest extends TestCase
         ]);
     }
 
+    public function test_annotations_round_trip_without_bitmaps_and_reject_invalid_geometry_or_style(): void
+    {
+        $body = $this->payload();
+        $manifest = json_decode($body['manifest'], true);
+        $annotation = [
+            'kind' => 'annotation', 'name' => 'Flèche', 'text' => '',
+            'art' => [
+                'tool' => 'arrow', 'variant' => 'fade', 'points' => [['x' => 0, 'y' => 16], ['x' => 32, 'y' => 0]],
+                'color' => '#ab1254', 'ink' => '#ffffff', 'glowColor' => '#001234',
+                'size' => 3, 'number' => 1, 'fontSize' => 12, 'zoom' => 2.5, 'shadow' => 6, 'glow' => 0,
+                'font' => 'sans', 'align' => 'center', 'fill' => false, 'bold' => true, 'italic' => false, 'underline' => false,
+            ],
+        ] + $manifest['layers'][2];
+        for ($i = 4; $i <= 24; $i++) {
+            $manifest['layers'][] = ['id' => $i] + $annotation;
+        }
+        $this->actingAs($this->user);
+        foreach ([
+            ['points' => []], ['points' => [['x' => 0, 'y' => []], ['x' => 0, 'y' => 2]]],
+            ['zoom' => 900], ['color' => 'url(example)'], ['variant' => 'unknown'], ['html' => 'invalid'],
+        ] as $invalid) {
+            $bad = $manifest;
+            $bad['layers'][3]['art'] = $invalid + $annotation['art'];
+            $body['manifest'] = json_encode($bad);
+            $this->post('/pro/creations', $body, ['Accept' => 'application/json'])->assertUnprocessable();
+        }
+        $body['manifest'] = json_encode($manifest);
+        $this->post('/pro/creations', $body, ['Accept' => 'application/json'])->assertOk();
+        $this->getJson('/pro/creations/'.PhotoProject::sole()->id)
+            ->assertOk()->assertJsonCount(24, 'manifest.layers')
+            ->assertJsonPath('manifest.layers.23.art.variant', 'fade')
+            ->assertJsonPath('manifest.layers.23.art.points.1.x', 32);
+    }
+
     public function test_private_layer_round_trip_and_concurrent_save_protection(): void
     {
         $this->getJson('/pro/creations/session')->assertUnauthorized();

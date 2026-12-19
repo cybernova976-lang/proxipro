@@ -16,6 +16,7 @@
         </div>
     </div>
     <button class="secondary" id="layer-replace" hidden>Remplacer l’image</button>
+    <button class="secondary" id="layer-annotate" hidden>Modifier l’annotation</button>
     <button class="secondary" id="layer-paint" hidden>Dessiner sur ce calque</button>
     <div>
         <label for="layer-scale">Taille <output for="layer-scale" id="layer-size"></output></label>

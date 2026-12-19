@@ -10,7 +10,7 @@ class SavePhotoProject extends FormRequest
     protected function prepareForValidation(): void
     {
         $raw = $this->input('manifest');
-        $this->merge(['project' => is_string($raw) && strlen($raw) <= 65536 ? json_decode($raw, true, 10) : null]);
+        $this->merge(['project' => is_string($raw) && strlen($raw) <= 196608 ? json_decode($raw, true, 10) : null]);
     }
 
     public function rules(): array
@@ -20,10 +20,10 @@ class SavePhotoProject extends FormRequest
             'revision' => 'required|integer|min:0',
             'project' => 'required|array:format,layers',
             'project.format' => 'required|in:1',
-            'project.layers' => 'required|array|list|min:1|max:16',
-            'project.layers.*' => 'array:id,kind,w,h,matrix,opacity,visible,scale,asset,text,bold,color,align,name',
+            'project.layers' => 'required|array|list|min:1|max:64',
+            'project.layers.*' => 'array:id,kind,w,h,matrix,opacity,visible,scale,asset,text,bold,color,align,name,art',
             'project.layers.*.id' => 'required|integer|min:0|max:1000000|distinct',
-            'project.layers.*.kind' => 'required|in:draw,image,label',
+            'project.layers.*.kind' => 'required|in:draw,image,label,annotation',
             'project.layers.*.w' => 'required|numeric|gt:0|max:5400',
             'project.layers.*.h' => 'required|numeric|gt:0|max:5400',
             'project.layers.*.matrix' => 'required|array|list|size:6',
@@ -50,12 +50,24 @@ class SavePhotoProject extends FormRequest
         $layers = $data['project']['layers'];
         $assets = [];
         $hasMain = false;
+        $regularLayers = 0;
         foreach ($layers as $index => &$layer) {
             $layer['id'] = (int) $layer['id'];
             $layer['visible'] = (bool) $layer['visible'];
             $layer['matrix'] = array_map('floatval', $layer['matrix']);
             foreach (['w', 'h', 'scale', 'opacity'] as $field) {
                 $layer[$field] = (float) $layer[$field];
+            }
+            if ($layer['kind'] === 'annotation') {
+                if (isset($layer['asset']) || $layer['id'] === 0) {
+                    $this->invalidProject();
+                }
+                $this->checkAnnotation($layer['art'] ?? null);
+                $layer['text'] ??= '';
+                continue;
+            }
+            if (array_key_exists('art', $layer) || ++$regularLayers > 16) {
+                $this->invalidProject();
             }
             if ($layer['id'] === 0 && $layer['kind'] === 'draw') {
                 $hasMain = true;
@@ -99,6 +111,75 @@ class SavePhotoProject extends FormRequest
             'name' => $data['name'], 'width' => $width, 'height' => $height, 'layer_count' => count($layers),
             'manifest' => ['format' => 1, 'layers' => $layers, 'assets' => $assets],
         ];
+    }
+
+    // Objects are structured data, never CSS, SVG markup or arbitrary asset URLs.
+    private function checkAnnotation(mixed $art): void
+    {
+        if (! is_array($art)) {
+            $this->invalidProject();
+        }
+        $variants = [
+            'arrow' => ['fade', 'solid', 'open', 'double', 'curve', 'dash'],
+            'rect' => ['plain', 'round', 'dash'],
+            'bubble' => ['round', 'plain', 'outline', 'label'],
+            'step' => ['round', 'plain', 'pin'],
+            'lens' => ['round', 'plain'],
+            'brace' => ['plain', 'right', 'up', 'down'],
+        ];
+        $tool = $art['tool'] ?? null;
+        $fields = ['tool', 'variant', 'color', 'ink', 'glowColor', 'font', 'align', 'points'];
+        $ranges = ['size' => [1, 400], 'number' => [1, 999], 'fontSize' => [6, 480],
+            'zoom' => [1.25, 8], 'shadow' => [0, 100], 'glow' => [0, 60]];
+        $flags = ['fill', 'bold', 'italic', 'underline'];
+        if (! in_array($tool, [...array_keys($variants), 'highlight', 'line', 'triangle', 'polygon', 'ellipse'], true)
+            || ! in_array($art['variant'] ?? null, $variants[$tool] ?? ['plain', 'dash'], true)
+            || ! in_array($art['font'] ?? null, ['sans', 'serif', 'round', 'mono', 'script'], true)
+            || ! in_array($art['align'] ?? null, ['left', 'center', 'right'], true)
+            || array_diff(array_keys($art), [...$fields, ...array_keys($ranges), ...$flags])) {
+            $this->invalidProject();
+        }
+        foreach ($ranges as $key => [$min, $max]) {
+            $value = $art[$key] ?? null;
+            if ((! is_int($value) && ! is_float($value)) || ! is_finite($value) || $value < $min || $value > $max) {
+                $this->invalidProject();
+            }
+        }
+        if (! is_int($art['number'])) {
+            $this->invalidProject();
+        }
+        foreach ($flags as $key) {
+            if (! is_bool($art[$key] ?? null)) {
+                $this->invalidProject();
+            }
+        }
+        foreach (['color', 'ink', 'glowColor'] as $key) {
+            if (! is_string($art[$key] ?? null) || ! preg_match('/^#[a-f0-9]{6}$/iD', $art[$key])) {
+                $this->invalidProject();
+            }
+        }
+        $points = $art['points'] ?? null;
+        $expected = match ($tool) {
+            'line', 'arrow' => 2,
+            'bubble', 'lens' => 1,
+            'polygon' => null,
+            default => 0,
+        };
+        if (! is_array($points) || ! array_is_list($points)
+            || ($expected === null ? count($points) < 3 || count($points) > 48 : count($points) !== $expected)) {
+            $this->invalidProject();
+        }
+        foreach ($points as $point) {
+            if (! is_array($point) || count($point) !== 2) {
+                $this->invalidProject();
+            }
+            foreach (['x', 'y'] as $key) {
+                $value = $point[$key] ?? null;
+                if ((! is_float($value) && ! is_int($value)) || ! is_finite($value) || abs($value) > 10000000) {
+                    $this->invalidProject();
+                }
+            }
+        }
     }
 
     private function invalidProject(string $message = 'Les données des calques sont incomplètes ou invalides.'): never

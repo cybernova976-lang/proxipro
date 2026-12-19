@@ -64,10 +64,10 @@ function controls() {
     $('browse').disabled = $('sample').disabled = busy;
     document.querySelectorAll('[data-mode]').forEach(button => button.disabled = locked);
     if (studio) {
-        $('save-project').disabled = $('publish-project').disabled = locked;
+        $('photo-copy').disabled = $('photo-open').disabled = $('save-project').disabled = $('publish-project').disabled = locked;
         document.querySelectorAll('[data-studio-mode]').forEach(button => button.disabled = locked);
         for (const id of ['photo-tools','photo-crop','photo-draw-settings','photo-format-settings','retouch-tools',
-            'retouch-settings','layer-tools','layer-settings']) $(id).inert = locked;
+            'retouch-settings','layer-tools','layer-settings','annotation-settings','annotation-actions','annotation-tools']) $(id).inert = locked;
     }
 }
 
@@ -974,11 +974,38 @@ $('texture-auto').onclick = () => {
     $('texture').value = 100;
     $('texture').oninput();
 };
+if (studio) {
+    $('photo-open').onclick=()=>$('document-file').click();
+    $('photo-copy').onclick=async()=>{
+        if(!file || !leaveSelection() || !studio.readyForExport()) return;
+        if(corrections.some(e=>e.unfinished||e.unconfirmed)) return message('Terminez la correction de texte avant la copie.',true);
+        if(!navigator.clipboard?.write || !window.ClipboardItem) return message('Copie indisponible ici. Téléchargez l’image au format PNG.',true);
+        busy=true;
+        controls();
+        try {
+            const blob=editedPhoto(page,corrections,studio.ink,'png');
+            await Promise.all([blob,navigator.clipboard.write([new ClipboardItem({'image/png':blob})])]);
+            message('Image copiée. Vous pouvez la coller dans une autre application.');
+        } catch { message('La copie a échoué. Vérifiez l’autorisation du presse-papiers ou téléchargez le PNG.',true); }
+        finally { busy=false;controls(); }
+    };
+    window.addEventListener('paste',e=>{
+        if(busy||e.defaultPrevented||document.querySelector('dialog[open]')||
+            e.target.closest?.('input,textarea,select,[contenteditable=true]')) return;
+        const image=[...e.clipboardData.files].find(item=>['image/png','image/jpeg'].includes(item.type));
+        if(!image) return;
+        e.preventDefault();
+        if(file) studio.paste(image);
+        else openFile(image);
+    });
+}
 $('browse').onclick = () => $('document-file').click();
 $('sample').onclick = () => openFile('example');
 $('document-file').onchange = e => {
-    openFile(e.target.files[0]);
+    const next=e.target.files[0];
     e.target.value = '';
+    if(studio && next && file) closeFile();
+    openFile(next);
 };
 $('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('hover'); };
 $('drop').ondragleave = () => $('drop').classList.remove('hover');
@@ -992,6 +1019,7 @@ window.addEventListener('beforeunload', e => {
 });
 window.addEventListener('keydown', e => {
     if (!file || busy || e.isComposing || $('project-dialog')?.open) return;
+    if (studio?.key(e)) return;
     if (e.key === 'Escape' && selection) $('cancel').click();
     else if (e.key === 'Escape' && studio?.active) studio.escape();
     else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && selection) $('apply').click();

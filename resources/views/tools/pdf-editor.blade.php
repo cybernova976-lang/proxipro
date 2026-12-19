@@ -12,7 +12,7 @@
         <div class="intro">
             @if($photo)
                 <h1>Modifier une <span>photo</span></h1>
-                <p>Détourez un sujet, effacez un objet ou créez un visuel pour les réseaux sociaux. Téléchargez gratuitement le résultat en JPG, PNG ou PDF.</p>
+                <p>Détourez un sujet, effacez un objet ou créez un visuel pour les réseaux sociaux. Annotez vos captures, puis téléchargez gratuitement le résultat en JPG, PNG, WebP ou PDF.</p>
                 @auth
                     <p><a href="{{ route('pro.creations.index') }}">Retrouver mes créations dans l’Espace Pro →</a></p>
                 @endauth
@@ -86,6 +86,7 @@
             </details>
             <details>
                 <summary>Comment dessiner une flèche ou entourer un détail ?</summary>
+                <p>Avec « Annoter », glissez pour dessiner une flèche ou un cadre. Touchez l’objet pour modifier sa couleur, son style ou ses dimensions. Placez une bulle pour écrire, des étapes pour numéroter les actions ou une loupe pour montrer un détail. Enregistrez la création dans votre espace pour retrouver les objets modifiables.</p>
                 <p>Dans « Dessiner », choisissez une flèche ou une ellipse. Sélectionnez une couleur ou prélevez-la sur la photo avec la pipette. Faites glisser la souris ou le doigt sur l’image. Maintenez Maj pour tracer un cercle ou un carré. La gomme retire uniquement vos dessins.</p>
             </details>
             <details>
@@ -103,7 +104,7 @@
             </details>
             <details>
                 <summary>Comment enregistrer la photo modifiée ?</summary>
-                <p>Appliquez vos modifications et choisissez le format avant de télécharger la copie. Le PNG conserve les zones transparentes visibles sous forme de damier. En JPG et en PDF, ces zones deviennent blanches. L’éditeur limite la copie à 10 mégapixels et 5 400 pixels de côté.</p>
+                <p>Appliquez vos modifications et choisissez le format avant de télécharger la copie. Le PNG et le WebP conservent les zones transparentes visibles sous forme de damier. En JPG et en PDF, ces zones deviennent blanches. L’éditeur limite la copie à 10 mégapixels et 5 400 pixels de côté.</p>
             </details>
             <details>
                 <summary>Comment ajouter un logo sur une image ?</summary>
@@ -172,6 +173,12 @@
             </div>
             @if($photo)
                 <div class="project-actions">
+                    <button id="photo-open" type="button" title="Ouvrir une autre image" aria-label="Ouvrir une autre image">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8Z"/></svg>
+                    </button>
+                    <button id="photo-copy" type="button" title="Copier toute l’image" aria-label="Copier toute l’image">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h13v13H8ZM4 16H3V3h13v1"/></svg>
+                    </button>
                     <button id="save-project" class="secondary" type="button">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l5 5v13H3V3h1Zm3 0v7h9V3M7 21v-7h10v7"/></svg>Enregistrer
                     </button>
@@ -180,7 +187,7 @@
                     </button>
                 </div>
                 <select id="photo-format" aria-label="Format de téléchargement">
-                    <option value="jpg">JPG</option><option value="png">PNG</option><option value="pdf">PDF</option>
+                    <option value="jpg">JPG</option><option value="png">PNG</option><option value="pdf">PDF</option><option value="webp">WebP</option>
                 </select>
             @endif
             <button id="download" class="primary" disabled>
@@ -193,6 +200,14 @@
             @include('tools.photo-project')
         @endif
         <div class="desk">
+            @if($photo)
+                @include('tools.photo-rail')
+                <div id="art-menu" role="group" aria-label="Actions sur l’annotation" hidden>
+                    @foreach(['edit'=>'Écrire','copy'=>'Copier','paste'=>'Coller','duplicate'=>'Dupliquer','front'=>'Avancer','back'=>'Reculer','remove'=>'Supprimer'] as $action=>$title)
+                        <button data-art-action="{{ $action }}">{{ $title }}</button>
+                    @endforeach
+                </div>
+            @endif
             <div class="worktop card">
                 @if($photo)
                     @include('tools.photo-toolbar')
@@ -231,14 +246,17 @@
                             <canvas id="photo-ink" aria-hidden="true" hidden></canvas>
                             <canvas id="photo-preview" aria-hidden="true" hidden></canvas>
                             <div id="photo-surface" hidden>
+                                <div id="art-handles" hidden></div>
                                 <span id="layer-target" hidden></span>
                                 <span id="retouch-target" hidden></span>
+                                <span id="photo-band" hidden></span>
                                 <div id="photo-box" hidden>
                                     @foreach(['nw', 'ne', 'se', 'sw'] as $corner)
                                         <span data-corner="{{ $corner }}"></span>
                                     @endforeach
                                 </div>
                             </div>
+                            <textarea id="art-inline" rows="2" maxlength="400" hidden aria-label="Texte de la bulle" placeholder="Écrivez ici"></textarea>
                         @endif
                         <canvas id="source-mask" hidden></canvas>
                         <div id="frame" hidden>
@@ -254,6 +272,7 @@
             </div>
             <aside class="card inspector" aria-label="Réglages et corrections">
                 @if($photo)
+                    @include('tools.photo-annotations')
                     @include('tools.photo-retouch')
                     @include('tools.photo-layers')
                     @include('tools.photo-settings')
@@ -360,7 +379,7 @@
                     <button id="remove" class="text-button" hidden>Retirer cette correction</button>
                     <small class="adjust">Cliquez sur une autre zone pour continuer. Les corrections valides sont appliquées, les textes incomplets restent en brouillon.</small>
                 </div>
-                <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. {{ $photo ? 'Le PNG conserve la transparence. En JPG et en PDF, le fond devient blanc.' : 'Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques.' }} Vérifiez les zones sensibles avant tout partage.</small>
+                <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. {{ $photo ? 'Le PNG et le WebP conservent la transparence. En JPG et en PDF, le fond devient blanc.' : 'Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques.' }} Vérifiez les zones sensibles avant tout partage.</small>
             </aside>
         </div>
     </section>

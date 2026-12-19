@@ -269,15 +269,18 @@ export function attachProjects({snapshot, restore, saved, message}) {
             const project=await request(path);
             if (project.manifest?.format!==1) throw new Error('Version de création incompatible.');
             const root=path+'/'+project.revision+'/';
-            const base=await loadCanvas(root+'base');
             const layers=project.manifest.layers;
-            // Do not open a partial stack when one image is missing or outdated.
-            for (const layer of layers) {
-                if (layer.asset) {
+            // Keep the entire revision together. Limit simultaneous decodes on
+            // mobile while avoiding a round-trip waterfall for each bitmap.
+            const queue=layers.filter(layer=>layer.asset);
+            async function loadNext() {
+                while(queue.length) {
+                    const layer=queue.shift();
                     layer.image=await loadCanvas(root+layer.asset);
                     delete layer.asset;
                 }
             }
+            const [base]=await Promise.all([loadCanvas(root+'base'),loadNext(),loadNext()]);
             const log=restore(base,layers,project.name);
             current={id:project.id,owner:project.owner,name:project.name,revision:project.revision,log};
             notice.hidden=true;

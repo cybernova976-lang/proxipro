@@ -7,6 +7,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 18 12-12 3 3-12 12Zm9-9 3 3M5 2v6M2 5h6M19 13v8m-4-4h8M20 2v3m-1.5-1.5h3"/></svg>
         Retoucher
     </button>
+    <button data-studio-mode="annotate" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M8 4h12v12M4 4h1M4 9h1M20 20h-1M15 20h-1"/></svg>
+        Annoter
+    </button>
     <button data-studio-mode="draw" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14 19 3a1.6 1.6 0 0 1 2 2l-11 12M3 21c3-2 0-5 4-7a3 3 0 0 1 3 5q-2 2-7 2Z"/></svg>
         Dessiner
@@ -38,6 +42,15 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $path }}"/></svg>{{ $title }}
         </button>
     @endforeach
+</div>
+<div class="photo-ribbon" id="annotation-actions" hidden>
+    <button id="art-finish" class="primary" hidden>Fermer le tracé</button>
+    <button data-art-action="edit">Écrire</button>
+    <button data-art-action="duplicate">Dupliquer</button>
+    <button data-art-action="back" title="Descendre d’un calque" aria-label="Descendre d’un calque">↓</button>
+    <button data-art-action="front" title="Monter d’un calque" aria-label="Monter d’un calque">↑</button>
+    <button data-art-action="remove">Supprimer</button>
+    <button id="art-properties" aria-controls="annotation-settings" aria-expanded="false">Style</button>
 </div>
 <div class="photo-ribbon" id="photo-tools" role="group" aria-label="Outils de dessin" hidden>
     @foreach([
@@ -72,5 +85,6 @@
     <button id="photo-reset-crop" title="Réinitialiser le cadre" aria-label="Réinitialiser le cadre">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>
     </button>
+    <button id="band-close" hidden>Fermer la bande</button>
     <button id="photo-apply-crop" class="primary" disabled>Recadrer</button>
 </div>

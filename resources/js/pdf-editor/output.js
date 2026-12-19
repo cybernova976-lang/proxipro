@@ -221,7 +221,7 @@ async function addPage(doc, canvas, {width, height}) {
 export async function editedPhoto(page, edits, layer, format) {
     const canvas = photoPixels(page, edits, layer);
     try {
-        if (format !== 'png') {
+        if (format === 'jpg' || format === 'pdf') {
             const ctx=canvas.getContext('2d');
             ctx.globalCompositeOperation='destination-over';
             ctx.fillStyle='#fff';
