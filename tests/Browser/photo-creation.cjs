@@ -218,7 +218,8 @@ async function check(browser,url,touch,screenshots) {
         const sky=await pixel(720,427), sea=await pixel(720,509);
         await stroke([.733,.531],[.762,.536]);
         await frames();
-        await click('#retouch-apply');
+        // The first valid preview can also be exported directly.
+        assert.ok(await page.isEnabled('#download'));
         const [,newSky,newSea]=await output('png',[895,427],[895,509]);
         assert.ok(newSky.every((v,i)=>Math.abs(v-sky[i])<=5),JSON.stringify({sky,newSky}));
         assert.ok(newSea.every((v,i)=>Math.abs(v-sea[i])<=5),JSON.stringify({sea,newSea}));
@@ -258,8 +259,7 @@ async function check(browser,url,touch,screenshots) {
         await set('#tone-contrast',18);
         await set('#tone-saturation',-100);
         await mode('layers');
-        assert.equal(await page.getAttribute('#editor','data-studio'),'retouch');
-        await click('#retouch-apply');
+        assert.equal(await page.getAttribute('#editor','data-studio'),'layers');
         const gray=await pixel(30,60);
         assert.equal(gray[0],gray[1]);
         assert.equal(gray[0],gray[2]);
@@ -267,7 +267,6 @@ async function check(browser,url,touch,screenshots) {
         assert.equal((await pixel(300,385))[3],0);
         console.log('OK',device,'gomme magique, avant/après, annulation, flou, mosaïque et réglages');
 
-        await mode('layers');
         await click('#layer-add-label');
         await page.fill('#layer-text','Mon entreprise');
         await page.locator('#layer-text').blur();

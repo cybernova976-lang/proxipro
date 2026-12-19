@@ -3,6 +3,8 @@
 main:has([data-studio]:not([hidden])) { width:min(1320px,100% - 44px); }
 main:has([data-studio]:not([hidden])) .crumbs { padding:13px 0; }
 #editor[data-studio] .worktop { grid-template-columns:minmax(0,1fr) auto; }
+/* Selecting a word keeps the original photo visible until the first edit. */
+#editor[data-studio] #inline-text.reading:focus { color:transparent; background:transparent; }
 .project-actions,.project-actions button,.project-head,.project-links,#project-done { display:flex; align-items:center; gap:9px; }
 .project-actions button { min-height:44px; padding:9px 13px; border-radius:11px; font-size:14px; justify-content:center; }
 .project-actions svg { width:18px; height:18px; stroke:currentColor; stroke-width:1.9; fill:none; stroke-linejoin:round; stroke-linecap:round; }
@@ -172,6 +174,8 @@ body:has(#project-dialog[open]) { overflow:hidden; }
 #sheet.show-effect #page-image canvas,#sheet.show-effect #patches { visibility:hidden; }
 #retouch-target,#layer-target { position:absolute; border:1.5px dashed white; box-shadow:0 0 0 1px var(--accent),inset 0 0 0 1px var(--accent); pointer-events:none; }
 #layer-target { border-style:solid; }
+#retouch-target[data-preview=blur] { border-radius:5px; box-shadow:0 0 0 2px #007f82,inset 0 0 0 1px #007f82; }
+#retouch-target[data-preview=mosaic] { border-style:dotted; border-width:2px; }
 [data-studio=layers] #photo-surface { cursor:move; }
 #retouch-status { background:var(--tint); padding:10px; border-radius:9px; color:var(--ink); }
 #retouch-status:empty { display:none; }

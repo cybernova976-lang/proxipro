@@ -4,9 +4,9 @@ import {photoPixels} from './output.js';
 const $ = id => document.getElementById(id);
 const tips = {
     cutout:'Détourez le sujet automatiquement ou affinez les contours au pinceau. Le damier représente la transparence.',
-    repair:'Peignez sur l’objet à enlever, en débordant légèrement. Les fonds simples donnent les meilleurs résultats.',
-    blur:'Tracez la zone à flouter. Pour cacher des données sensibles, préférez un rectangle opaque.',
-    mosaic:'Tracez la zone à pixeliser. Pour cacher des données sensibles, préférez un rectangle opaque.',
+    repair:'Peignez en violet sur un objet. Au relâchement, les pixels voisins reconstituent le fond.',
+    blur:'Touchez un détail ou tracez un rectangle pour adoucir les contours. Réglez le rayon du flou.',
+    mosaic:'Touchez un détail ou tracez un rectangle pour créer une mosaïque. Réglez la taille des carrés.',
     adjust:'Réglez la lumière et les couleurs, puis comparez avec la photo avant retouche.',
 };
 
@@ -17,7 +17,8 @@ export function attachRetouch({current,commit,locked,message,controls}) {
     const apply = $('retouch-apply'), compare = $('retouch-compare'), auto = $('cutout-auto');
     const size = $('retouch-width'), strength = $('retouch-strength'), edge = $('cutout-edge');
     const status = $('retouch-status');
-    let type = 'cutout', mask, strokes=[], removing=true, box, draft, pending, frame, before=false, base;
+    let type = 'adjust', mask, strokes=[], removing=true, box, draft, pending, frame, before=false, base;
+    const zoneEffect=t=>t==='blur' || t==='mosaic';
 
     function clearSurface() {
         cancelAnimationFrame(frame);
@@ -66,13 +67,16 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         size.max = Math.max(50,Math.round(unit/4));
         size.value = Math.max(6,Math.round(unit/26));
         strength.max = Math.max(20,Math.round(unit/10));
-        strength.value = Math.max(4,Math.round(unit/45));
+        strength.value = Math.max(4,Math.round(unit/(type==='blur' ? 85 : 46)));
         buttons.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.effect === type)));
         $('retouch-name').textContent = type === 'cutout' ? 'Détourage' : buttons.find(b => b.dataset.effect===type).textContent.trim();
+        $('zone-label').textContent = type==='blur' ? 'Rayon du flou' : 'Taille des carrés';
+        target.dataset.preview=type;
+        apply.textContent = {cutout:'Appliquer',repair:'Effacer l’objet',blur:'Flouter',mosaic:'Pixéliser',adjust:'Appliquer'}[type];
         $('instruction').textContent = tips[type];
         $('retouch-cutout').hidden = type !== 'cutout';
         $('retouch-brush').hidden = !['cutout','repair'].includes(type);
-        $('retouch-zone').hidden = !['blur','mosaic'].includes(type);
+        $('retouch-zone').hidden = !zoneEffect(type);
         $('retouch-tones').hidden = type !== 'adjust';
         $('edge-row').hidden = true;
         $('retouch-back').disabled = true;
@@ -83,10 +87,12 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         controls();
     }
     function canLeave() {
-        if (!draft && !pending && !strokes.length) return true;
-        status.textContent = 'Appliquez la retouche ou réinitialisez-la avant de continuer.';
-        $('retouch-settings').scrollIntoView({block:'nearest'});
-        return false;
+        if (pending) {
+            status.textContent='Détourage en cours. Utilisez « Réinitialiser » pour l’arrêter.';
+            return false;
+        }
+        if (!draft && !strokes.length) return true;
+        return applyDraft();
     }
     function original() {
         if (!base) {
@@ -164,35 +170,48 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         }
     };
     buttons.forEach(b => b.onclick = () => {
-        if (type !== b.dataset.effect && canLeave()) enter(b.dataset.effect);
+        const next=b.dataset.effect;
+        if (next===type || locked()) return;
+        // Compare blur and mosaic on the same original pixels. Switching
+        // between these two previews should never stack the two effects.
+        if (box && zoneEffect(type) && zoneEffect(next)) {
+            const area=box;
+            enter(next);
+            box=area;
+            outline(box);
+            update();
+        } else if (canLeave()) enter(next);
     });
     $('cutout-remove').onclick = () => brush(true);
     $('cutout-keep').onclick = () => brush(false);
     $('retouch-back').onclick = () => { strokes.pop(); update(); };
     $('retouch-reset').onclick = () => { enter(); message(); };
     compare.onclick = () => showBefore(!before);
-    apply.onclick = () => {
-        if (locked() || pending || !draft) return;
+    function applyDraft() {
+        if (locked() || pending || !draft) return false;
         const effect = draft;
         try { commit({effect}); }
         catch (error) {
             status.textContent = error.message || 'Impossible d’appliquer la retouche. Réduisez la sélection.';
-            return;
+            return false;
         }
         if (effect.type === 'cutout') $('photo-format').value = 'png';
         enter();
         message(effect.type === 'cutout' ? 'Détourage appliqué. Le format PNG conserve la transparence.' : '');
-    };
+        return true;
+    }
+    apply.onclick = applyDraft;
     size.oninput = values;
     for (const input of [...tones,strength,edge]) input.oninput = update;
 
     return {
         enter,clear,canLeave,
+        get ready() { return !!draft && !pending; },
         get pending() { return !!draft || !!pending || !!strokes.length; },
         start(g) {
             if (pending || type === 'adjust') return;
             showBefore(false);
-            if (type === 'blur' || type === 'mosaic') g.zone = true;
+            if (zoneEffect(type)) g.zone = true;
             else {
                 g.stroke = {points:[g.start],size:size.valueAsNumber,remove:type==='cutout' && removing};
                 const ref = original();
@@ -213,14 +232,23 @@ export function attachRetouch({current,commit,locked,message,controls}) {
                 paintMask(ctx,[{...g.stroke,remove:false}],overlay.width/current().page.canvas.width);
                 ctx.save();
                 ctx.globalCompositeOperation = 'source-in';
-                ctx.fillStyle = type === 'cutout' && !removing ? '#0ab887ad' : '#f43f5eab';
+                ctx.fillStyle = type==='repair' ? '#6d46f5b5' : !removing ? '#0ab887ad' : '#f43f5eab';
                 ctx.fillRect(0,0,overlay.width,overlay.height);
                 ctx.restore();
             }
         },
         end(g) {
             if (g.stroke) strokes.push(g.stroke);
-            else if (g.area?.w>=2 && g.area.h>=2) { box = g.area; outline(box); }
+            else if (g.zone) {
+                if (g.area?.w>=2 && g.area.h>=2) box=g.area;
+                else {
+                    const {width,height}=current().page.canvas;
+                    const side=Math.min(width,height,Math.max(24,Math.round(Math.min(width,height)*.22)));
+                    box={x:Math.min(width-side,Math.max(0,g.start.x-side/2)),
+                        y:Math.min(height-side,Math.max(0,g.start.y-side/2)),w:side,h:side};
+                }
+                outline(box);
+            }
             else { outline(box); return; }
             update();
         },

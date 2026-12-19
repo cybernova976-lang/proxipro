@@ -3,6 +3,7 @@ import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
 import {attachStudio} from './photo-studio.js';
 import {attachStart} from './photo-start.js';
 import {attachProjects} from './photo-projects.js';
+import {photoCaption,captionStyle} from './photo-caption.js';
 import {encodeImage} from '../image-export.js';
 import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
@@ -55,7 +56,7 @@ function controls() {
     $('redo').disabled = locked || studio?.pending || !redo.length || !!selection?.touched;
     $('previous').disabled = locked || !index;
     $('next').disabled = locked || index + 1 >= count;
-    $('download').disabled = locked || (!studio?.created && !edits.length && (!selection || $('apply').disabled));
+    $('download').disabled = locked || (!studio?.created && !studio?.ready && !edits.length && (!selection || $('apply').disabled));
     $('close').disabled = busy;
     $('browse').disabled = $('sample').disabled = busy;
     document.querySelectorAll('[data-mode]').forEach(button => button.disabled = locked);
@@ -396,7 +397,8 @@ function preview() {
     const conflict = cover && others.some(r => overlaps(r,edit,1) || (source && overlaps(r,source,1)));
     const collision = conflict || (layout && !fits(page, edit, frame, others,
         (strip, sample) => extensionInk(edit,layout,strip,sample)));
-    const review = reviewArea(page.regions,frame,source,kind);
+    if (selection.singleLine && !source && kind==='print') edit.singleLine=true;
+    const review = reviewArea(page.regions,frame,source,kind,edit.singleLine ? selection.box : null);
     if (selection.review !== review) $('review-check').checked = false;
     selection.review = review;
     $('review-area').hidden = !review;
@@ -550,7 +552,8 @@ function original() {
         const result = raw && !manual && !field ? readingText(raw,ink) : raw;
         if (result) {
             if (!manual && !field) {
-                const match = matchStyle(page, box, ink, result);
+                let match = matchStyle(page, box, ink, result);
+                if (target.caption) match=captionStyle(target.caption,match,result,measure);
                 if (match) {
                     // For a simple extension, preserve the visible original
                     // line verbatim. Any typography or geometry change opts out.
@@ -604,12 +607,15 @@ function original() {
 
 function select(box, cover, previous = null, kind = 'print') {
     message();
+    const caption = studio && cover && !previous && kind==='print' ? photoCaption(page,box) : null;
+    if (caption) box=caption.box;
     const {x, y, w, h, embedded, edge, slope} = box;
     selection = {box:{x,y,w,h,embedded,edge,slope}, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
+        caption, singleLine:!!caption || !!previous?.singleLine,
         stroke:previous?.graphic, graphic:previous?.graphic, source:previous?.source, profile:previous?.profile,
         prefix:previous?.prefix, uncertain:previous?.uncertain ?? true};
     $('review-check').checked = false;
-    const values = previous || (cover ? sample(page, box, isGraphic(kind)) : {color:'#101820', size:12, paper:'#ffffff'});
+    const values = previous || caption?.style || (cover ? sample(page, box, isGraphic(kind)) : {color:'#101820', size:12, paper:'#ffffff'});
     selection.reversed = !!values.reversed;
     $('kind').value = kind;
     $('text').value = previous?.text || '';
@@ -715,6 +721,8 @@ const resetSurface = attachSurface({
     current:() => page, selected:() => selection?.frame, select, leaveSelection, busy:() => busy || !!selection?.loading || studio?.active,
     adjust(box, moving) {
         $('review-check').checked = false;
+        selection.caption = null;
+        selection.singleLine = false;
         selection.prefix = null;
         const keepBackdrop = page.photo && selection.reversed && selection.kind === 'print' && selection.typed;
         if (selection.cover && (selection.edit?.text || keepBackdrop) && !selection.source) {
@@ -747,7 +755,9 @@ const studio = photoFormat ? attachStudio({
         const draft = corrections.find(e => e.unfinished || e.unconfirmed);
         if (!draft) return true;
         navigate(0,draft);
-        message('Terminez ou annulez la correction en cours avant de changer d’outil.',true);
+        message(draft.unconfirmed
+            ? 'Vérifiez la zone signalée et cochez « J’ai vérifié cette zone » si la sélection est correcte.'
+            : 'Complétez le texte ou ajustez son cadre pour appliquer cette correction.',true);
         return false;
     },
 }) : null;
@@ -806,7 +816,7 @@ if (studio) attachStart(async (file,layers) => {
 });
 
 async function download() {
-    if (!file || !leaveSelection() || (!edits.length && !studio?.created)) return;
+    if (!file || !leaveSelection() || (!edits.length && !studio?.created && !studio?.ready)) return;
     if (studio && !studio.readyForExport()) return;
     const draft = corrections.find(e => e.unfinished);
     if (draft) {
@@ -878,6 +888,12 @@ function typeText() {
     touched('text');
 }
 $('text').oninput = typeText;
+// Surface gestures already commit on pointerup. Also accept clicks on the
+// empty workspace, without ending a correction while editing its controls.
+if (studio) document.addEventListener('click',e=>{
+    if (!selection?.touched || $('apply').disabled || e.target.closest('#sheet,#settings,button,input,textarea,select,a,label,dialog')) return;
+    leaveSelection();
+});
 for (const id of ['size','family']) $(id).oninput = changeStyle;
 for (const id of ['ink','paper','keep-lines']) $(id).oninput = touched;
 function textureLabel() {

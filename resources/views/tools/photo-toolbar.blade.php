@@ -31,10 +31,10 @@
         'cutout' => ['Détourer', 'M4 3h4m8 0h4v4m0 10v4h-4M8 21H4v-4M4 7V3M9 10a3 3 0 1 1 6 0 3 3 0 1 1-6 0ZM6 18q6-8 12 0'],
         'repair' => ['Gomme magique', 'm3 16 11-12 7 7-9 10H8Zm6-6 7 7M5 2v5M2.5 4.5h5M16 21h6'],
         'blur' => ['Flouter', 'M12 2C7 9 5 11 5 15a7 7 0 1 0 14 0c0-4-2-6-7-13ZM9 15q0 3 3 3'],
-        'mosaic' => ['Pixeliser', 'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z'],
+        'mosaic' => ['Pixéliser', 'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z'],
         'adjust' => ['Réglages', 'M3 7h3m5 0h10M6 4h5v6H6ZM3 17h10m5 0h3m-8-3h5v6h-5Z'],
     ] as $key => [$title,$path])
-        <button data-effect="{{ $key }}" aria-pressed="{{ $key === 'cutout' ? 'true' : 'false' }}">
+        <button data-effect="{{ $key }}" aria-pressed="{{ $key === 'adjust' ? 'true' : 'false' }}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $path }}"/></svg>{{ $title }}
         </button>
     @endforeach

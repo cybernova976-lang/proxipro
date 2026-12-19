@@ -180,7 +180,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         $('patches').inert = mode !== 'text';
         resetSurface();
         if (mode === 'layers') layers.enter();
-        if (mode === 'retouch') retouch.enter();
+        if (mode === 'retouch') retouch.enter('adjust');
         if (mode === 'draw') brush(tool || 'pen');
         if (mode === 'format') {
             targetW.value = source().width;
@@ -431,6 +431,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         },
         get ink() { return state.ink; },
         get pending() { return retouch.pending || layers.busy; },
+        get ready() { return retouch.ready; },
         get active() { return mode !== 'text'; },
     };
 }

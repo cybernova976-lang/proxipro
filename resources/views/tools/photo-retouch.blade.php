@@ -21,9 +21,9 @@
         <button class="text-button" id="retouch-back" disabled>Annuler le dernier trait</button>
     </div>
     <div id="retouch-zone" hidden>
-        <label for="retouch-strength">Intensité <output for="retouch-strength" id="retouch-amount"></output></label>
+        <label for="retouch-strength"><span id="zone-label">Rayon du flou</span> <output for="retouch-strength" id="retouch-amount"></output></label>
         <input id="retouch-strength" type="range" min="3" max="120" value="26">
-        <small>Tracez un rectangle autour du détail. Appliquez la retouche pour passer à une autre zone.</small>
+        <small>Comparez le flou et la mosaïque sur la même zone. Validez pour traiter une autre zone. Pour masquer des données sensibles, utilisez un rectangle opaque.</small>
     </div>
     <div id="retouch-tones" class="photo-fields" hidden>
         @foreach(['light'=>'Luminosité','contrast'=>'Contraste','saturation'=>'Saturation'] as $setting => $title)
@@ -38,5 +38,5 @@
         <button class="secondary" id="retouch-reset">Réinitialiser</button>
         <button class="primary" id="retouch-apply" disabled>Appliquer</button>
     </div>
-    <small>Les retouches agissent sur la photo et ses corrections de texte. Les calques ajoutés restent indépendants.</small>
+    <small>Changer d’outil applique la retouche à la photo. Utilisez ↶ pour l’annuler. Les calques ajoutés restent indépendants.</small>
 </div>

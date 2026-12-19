@@ -11,16 +11,24 @@ export function overlaps(a, b, margin = 0) {
 
 // Ignore only the padding used for selecting a line. A manually drawn
 // rectangle is subject to the same checks as a detected line.
-export function reviewArea(regions, frame, source, kind) {
+export function reviewArea(regions, frame, source, kind, singleLine=null) {
     if (kind === 'signature') return 'pen';
     const resizing = source && overlaps(source,frame);
-    let rows = 0;
+    let rows = 0, countedLine = false;
     for (const r of regions) {
         const margin = Math.min(1.7,r.h*.2,r.w*.2);
         if (!overlaps(frame,r,margin) && !(source && overlaps(source,r,margin))) continue;
         if (r.kind === 'signature' || r.kind === 'handwriting') return 'pen';
-        if (kind === 'print' && r.kind === 'print' && r.w > 10 &&
-            (!source || resizing || overlaps(source,r,margin))) rows++;
+        if (kind !== 'print' || r.kind !== 'print' || r.w<=10 ||
+            (source && !resizing && !overlaps(source,r,margin))) continue;
+        // Holes inside large reversed letters can be detected as individual
+        // words. Only group fragments contained in a measured single line.
+        if (singleLine && r.x>=singleLine.x-margin && r.x+r.w<=singleLine.x+singleLine.w+margin &&
+            r.y>=singleLine.y-margin && r.y+r.h<=singleLine.y+singleLine.h+margin) {
+            if (countedLine) continue;
+            countedLine=true;
+        }
+        rows++;
     }
     return rows > 1 ? 'multiple' : '';
 }
