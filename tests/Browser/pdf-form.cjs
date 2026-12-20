@@ -44,6 +44,71 @@ async function printedBoxes() {
     return {name:'cases.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())};
 }
 
+async function checkPagesAndDates(page) {
+    const pdf=await PDFDocument.create();
+    const pages=Array.from({length:12},(_,i)=>{
+        const sheet=pdf.addPage([600,800]);
+        sheet.drawText('Inscription - page '+(i+1),{x:48,y:744,size:16});
+        return sheet;
+    });
+    const form=pdf.getForm();
+    const date=form.createTextField('Date de naissance');
+    date.setMaxLength(8);
+    date.enableCombing();
+    for (const sheet of [pages[0],pages[11]]) date.addToPage(sheet,{x:65,y:600,width:160,height:20});
+    form.createTextField('Nom').addToPage(pages[0],{x:65,y:655,width:250,height:22});
+    await page.setInputFiles('#document-file',{name:'demande.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+    const boxes=page.locator('.pf-native .pf-cells');
+    await page.waitForSelector('.pf-native[title="Date de naissance"]');
+    assert.equal(await page.locator('#pf-numbers button').count(),12);
+    for (const width of [1440,1024,820,390,320]) {
+        await page.setViewportSize({width,height:860});
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'page strip overflow at '+width);
+    }
+    await page.setViewportSize({width:1366,height:900});
+    await page.fill('[title=Nom] input','Marie Dupont');
+    await page.locator('[title=Nom] input').evaluate(n=>n.setSelectionRange(6,12));
+    await page.click('#pf-bold');
+    await page.click('#pf-italic');
+    const spans=page.locator('[title=Nom] .pf-styled span');
+    assert.deepEqual(await spans.evaluateAll(nodes=>nodes.map(n=>[n.textContent,n.style.fontWeight,n.style.fontStyle])),
+        [['Marie ','400','normal'],['Dupont','700','italic']]);
+    await page.click('.pf-native[title="Date de naissance"]');
+    await page.fill('#pf-value','15-04-1990');
+    assert.equal(await boxes.textContent(),'15041990');
+    const original=await download(page);
+    assert.equal(original.getPageCount(),12);
+    assert.equal(original.getForm().getTextField('Nom').getText(),'Marie Dupont');
+    const field=original.getForm().getTextField('Date de naissance');
+    assert.equal(field.getText(),'15041990');
+    assert(field.isCombed());
+    const widget=original.getForm().getTextField('Nom').acroField.getWidgets()[0];
+    const appearance=original.context.lookup(widget.getNormalAppearance());
+    assert(appearance.dict.lookup(PDFName.of('Resources')).lookup(PDFName.of('Font')).has(PDFName.of('Helvetica-BoldOblique')));
+    await page.click('#pf-free');
+    assert.equal(await page.inputValue('#pf-value'),'15-04-1990');
+    await page.click('#pf-undo');
+    assert.equal(await boxes.textContent(),'15041990');
+    await page.click('#pf-redo');
+    await page.setViewportSize({width:375,height:844});
+    await page.tap('#pf-overview');
+    await page.waitForFunction(()=>document.querySelectorAll('#pf-thumbnails canvas').length===12);
+    await page.tap('#pf-thumbnails button:last-child');
+    await page.waitForFunction(()=>document.querySelector('#pf-page').value==='11');
+    assert(await page.isHidden('#pf-continue'));
+    assert.equal(await page.inputValue('.pf-native input'),'15-04-1990');
+    await page.tap('#pf-numbers button:first-child');
+    await page.waitForSelector('[title=Nom] input');
+    assert.equal(await page.locator('#pf-numbers .answered').count(),2);
+    const copy=await download(page);
+    const continuous=copy.getForm().getTextField('Date de naissance');
+    assert(!continuous.isCombed());
+    assert.equal(continuous.getText(),'15-04-1990');
+    await page.click('#pf-close');
+    await page.setViewportSize({width:1366,height:900});
+    console.log('OK 12 pages, thumbnails, date separators, free text, partial bold/italic and editable PDF fields');
+}
+
 async function checkPrintedBoxes(page) {
     const sheet=page.locator('#pf-sheet');
     const click=async(x,y)=>{
@@ -306,6 +371,7 @@ async function run(page) {
 
     await open(await printedBoxes());
     await checkPrintedBoxes(page);
+    await checkPagesAndDates(page);
     await open(await scan(page));
     assert.equal(await page.locator('.pf-guide[data-type=photo]').count(),1);
     const guide=page.locator('.pf-guide[data-type=text]').first();
@@ -315,6 +381,17 @@ async function run(page) {
     await page.click('.pf-guide[data-type=tick]');
     await page.click('.pf-guide[data-type=text]');
     await page.fill('#pf-value','98765');
+    assert.equal(await page.textContent('.pf-cells'),'98765');
+    await page.click('#pf-free');
+    await page.fill('#pf-value','98-765');
+    await page.locator('#pf-value').evaluate(n=>n.setSelectionRange(0,2));
+    await page.click('#pf-bold');
+    assert.equal(await page.locator('.pf-styled span').first().textContent(),'98');
+    await page.click('#pf-original');
+    assert.match(await page.textContent('#notice'),/ne tient pas/);
+    assert.equal(await page.inputValue('#pf-value'),'98-765');
+    await page.fill('#pf-value','98765');
+    await page.click('#pf-original');
     assert.equal(await page.textContent('.pf-cells'),'98765');
     await page.click('[data-place=photo]');
     await page.setInputFiles('#pf-picture',await scan(page));

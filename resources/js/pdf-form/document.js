@@ -1,8 +1,10 @@
 import {
     PDFDocument, PDFName, PDFDict, PDFTextField, PDFCheckBox, PDFDropdown, PDFOptionList,
-    PDFRadioGroup, PDFSignature, StandardFonts, degrees, rgb
+    PDFRadioGroup, PDFSignature, StandardFonts, degrees, rgb, defaultTextFieldAppearanceProvider,
+    PDFOperatorNames, setFontAndSize, setTextMatrix, showText, adjustDimsForRotation, reduceRotation
 } from 'pdf-lib';
 import {ConversionError} from '../pdf-word/reader.js';
+import {fontSpec, runs} from './text.js';
 
 const key = PDFName.of;
 const load = file => file.arrayBuffer().then(data=>PDFDocument.load(data, {updateMetadata:false}));
@@ -44,6 +46,10 @@ export async function inspectFields(file, count) {
             const max = field.getMaxLength();
             metadata.max = Number.isSafeInteger(max) && max>0 ? Math.min(max,3000) : 0;
             metadata.cells = field.isCombed() && max<=128 ? metadata.max : 0;
+            if (metadata.cells) {
+                const match=field.acroField.getDefaultAppearance()?.match(/([\d.]+)\s+Tf\b/);
+                metadata.cellSize=Number(match?.[1]) || 12;
+            }
             metadata.align = ['left','center','right'][field.getAlignment()] || 'left';
             value = field.getText() || '';
         } else if (field instanceof PDFCheckBox) {
@@ -81,19 +87,27 @@ export function project(field, viewport) {
     const [x,y] = viewport.convertToViewportPoint(field.rect[0],field.rect[1]);
     const [r,b] = viewport.convertToViewportPoint(field.rect[2],field.rect[3]);
     const w = Math.abs(r-x), h = Math.abs(b-y);
-    return {...field, x:Math.min(x,r), y:Math.min(y,b), w,h, size:Math.min(12,h*.74), angle:0};
+    return {...field, x:Math.min(x,r), y:Math.min(y,b), w,h, size:Math.min(field.cellSize || 12,h*.74), angle:0};
 }
 
 // Calculate one layout in page units for both the live preview and the export.
 export function layout(item, text) {
     const lines = text.split(/\r?\n/);
     const available = Math.max(1,item.w-2);
-    textStyle.font = '100px Arial, sans-serif';
-    const width = Math.max(1,...lines.map(s=>textStyle.measureText(s).width));
+    let offset=0;
+    const rows=lines.map(line=>{
+        const parts=runs(line,item.styles?.slice(offset));
+        offset+=line.length+1;
+        return parts;
+    });
+    const width = Math.max(1,...rows.map(row=>row.reduce((sum,part)=>{
+        textStyle.font=fontSpec(100,part.style);
+        return sum+textStyle.measureText(part.text).width;
+    },0)));
     const maxSize = Math.min(item.size, (item.h-.4)/(1.16*lines.length),
         item.cells ? item.w/item.cells*.86 : available*100/width);
     const size = Math.max(Math.min(5,item.size),Math.floor(maxSize*10)/10);
-    return {size, lines, fits:maxSize>=Math.min(5,item.size)-.01};
+    return {size, lines, rows, fits:maxSize>=Math.min(5,item.size)-.01};
 }
 
 function drawMark(page, item, view, picture) {
@@ -123,14 +137,23 @@ function inkImage(item) {
     ctx.strokeStyle = ctx.fillStyle = item.color;
     const {w,h} = item;
     if (item.type === 'text') {
-        const {size,lines} = layout(item,item.value);
-        ctx.font = size+'px Arial, sans-serif';
+        const {size,rows} = layout(item,item.value);
         ctx.textBaseline = 'middle';
         if (item.cells) {
             ctx.textAlign = 'center';
-            [...item.value].forEach((ch,i)=>ctx.fillText(ch,(i+.5)*w/item.cells,h/2));
+            [...item.value].forEach((ch,i)=>{
+                ctx.font=fontSpec(size,item.styles?.[i]);
+                ctx.fillText(ch,(i+.5)*w/item.cells,h/2);
+            });
         } else {
-            lines.forEach((s,i)=>ctx.fillText(s,1,h-(lines.length-i-.5)*size*1.16,w-2));
+            rows.forEach((row,i)=>{
+                let x=1;
+                for (const part of row) {
+                    ctx.font=fontSpec(size,part.style);
+                    ctx.fillText(part.text,x,h-(rows.length-i-.5)*size*1.16);
+                    x+=ctx.measureText(part.text).width;
+                }
+            });
         }
     } else {
         const side = Math.min(w,h);
@@ -145,28 +168,94 @@ function inkImage(item) {
 
 const png = canvas => new Promise((resolve,reject)=>canvas.toBlob(blob=>blob ? resolve(blob.arrayBuffer()) : reject(new Error('PNG')), 'image/png'));
 
-async function applyFields(doc, changes, colors, native) {
+// Preserve the widget, value, border, rotation and clipping. A plain PDF field
+// has just one default font. Its appearance can still show several fonts.
+function mixedAppearance(field, widget, fonts, mask, cellSize) {
+    const ops=defaultTextFieldAppearanceProvider(field,widget,fonts[0]);
+    const start=ops.findIndex(op=>op.name===PDFOperatorNames.SetFontAndSize);
+    const end=ops.findIndex(op=>op.name===PDFOperatorNames.EndText);
+    const rotation=reduceRotation(widget.getAppearanceCharacteristics()?.getRotation());
+    const rect=adjustDimsForRotation(widget.getRectangle(),rotation);
+    const cells=field.isCombed() && field.getMaxLength();
+    const inset=(widget.getBorderStyle()?.getWidth() || 0)+(cells ? 0 : 1);
+    const w=rect.width-2*inset, h=rect.height-2*inset;
+    if (start<0 || end<=start || w<=0 || h<=0) throw new ConversionError('Impossible de mettre en forme le champ « '+field.getName()+' ».');
+    let offset=0;
+    const rows=field.getText().split('\n').map(line=>{
+        const parts=cells ? Array.from(line,(text,i)=>({text,style:Number(mask[i])})) : runs(line,mask.slice(offset));
+        offset+=line.length+1;
+        const widths=parts.map(p=>fonts[p.style].widthOfTextAtSize(p.text,1));
+        return {parts,widths,width:widths.reduce((sum,n)=>sum+n,0)};
+    });
+    const width=cells ? Math.max(...rows[0].widths)*cells : Math.max(...rows.map(r=>r.width));
+    const size=Math.min(cellSize || 12,h/(1.16*rows.length),w/Math.max(.01,width));
+    const text=[];
+    rows.forEach(({parts,widths,width},i)=>{
+        let x=inset+(w-width*size)*field.getAlignment()/2;
+        const y=rect.height/2+((rows.length-1)/2-i)*size*1.16-.35*size;
+        parts.forEach((p,j)=>{
+            const font=fonts[p.style];
+            if (cells) x=inset+(j+.5)*w/cells-widths[j]*size/2;
+            text.push(setFontAndSize(font.name,size),setTextMatrix(1,0,0,1,x,y),showText(font.encodeText(p.text)));
+            x+=widths[j]*size;
+        });
+    });
+    ops.splice(start,end-start,...text);
+    return ops;
+}
+
+async function applyFields(doc, {values:changes,colors,formats}, native) {
     if (!changes.size) return;
     const fields = new Map(doc.getForm().getFields().map(field=>[field.getName(), field]));
     const font = await doc.embedFont(StandardFonts.Helvetica);
+    const fonts=[font];
+    const variants=[StandardFonts.Helvetica,StandardFonts.HelveticaBold,StandardFonts.HelveticaOblique,StandardFonts.HelveticaBoldOblique];
     for (const [id,value] of changes) {
         const meta = native.get(id);
         const field = fields.get(meta.name);
         if (!field) throw new ConversionError('Champ introuvable. Vérifiez le formulaire original.');
         if (meta.type === 'text') {
+            const {free,styles=''}=formats.get(id) || {};
+            if (free) {
+                if (field.isCombed()) field.disableCombing();
+                if (field.getMaxLength()) field.removeMaxLength();
+                // In continuous mode the fine printed date separators would cross the text.
+                if (meta.cells) for (const widget of field.acroField.getWidgets()) {
+                    widget.getOrCreateAppearanceCharacteristics().setBackgroundColor([1,1,1]);
+                }
+            }
             try { font.encodeText(value.replace(/[\r\n]/g,'')); }
             catch { throw new ConversionError('Le champ « '+meta.label+' » contient des caractères incompatibles avec la police PDF. Vérifiez votre saisie.'); }
             field.setText(value || undefined);
-            // Let the appearance resize text to the widget, even with a fixed author font size.
+            // pdf-lib's automatic comb sizing can make digits touch the borders.
+            // Cap these using the same dimensions and author size as the editor.
+            const cellSize=field.isCombed() && meta.cells ? Math.min(meta.cellSize,
+                ...field.acroField.getWidgets().map(widget=>{
+                    const {width,height}=widget.getRectangle();
+                    return Math.min(height*.74,width/meta.cells*.86);
+                })) : 0;
             const color = colors.get(id) || '#000000';
             const components = [1,3,5].map(i=>(parseInt(color.slice(i,i+2),16)/255).toFixed(5));
-            const appearance = '/Helv 0 Tf '+components.join(' ')+' rg';
+            const appearance = '/Helv '+Math.max(0,Math.floor(cellSize*10)/10)+' Tf '+components.join(' ')+' rg';
             field.acroField.setDefaultAppearance(appearance);
             // A widget-specific appearance takes precedence over the shared field.
             for (const widget of field.acroField.getWidgets()) {
                 if (widget.getDefaultAppearance()) widget.setDefaultAppearance(appearance);
             }
-            field.updateAppearances(font);
+            if (!styles) field.updateAppearances(font);
+            else {
+                for (const code of new Set(styles)) {
+                    if (!fonts[code]) fonts[code]=await doc.embedFont(variants[code]);
+                }
+                const mixed=new Set(styles).size>1;
+                field.updateAppearances(mixed ? font : fonts[styles[0]],mixed ?
+                    (field,widget)=>mixedAppearance(field,widget,fonts,styles,cellSize) : undefined);
+                if (mixed) for (const widget of field.acroField.getWidgets()) {
+                    const stream=doc.context.lookup(widget.getNormalAppearance());
+                    const resources=stream.dict.lookup(key('Resources')).lookup(key('Font'));
+                    for (const code of new Set(styles)) resources.set(key(fonts[code].name),fonts[code].ref);
+                }
+            }
         } else if (meta.type === 'choice') {
             if (value === '') field.clear();
             else {
@@ -197,7 +286,7 @@ export async function exportCopy(file, photo, views, native, state) {
             blob=>blob ? resolve(blob.arrayBuffer()) : reject(new Error('JPEG')), 'image/jpeg',.97)));
         page.drawImage(image,{x:0,y:0,width,height});
     }
-    await applyFields(doc,state.values,state.colors,native);
+    await applyFields(doc,state,native);
     const signatures = new Map();
     for (const item of state.marks) {
         if (!item.value) continue;

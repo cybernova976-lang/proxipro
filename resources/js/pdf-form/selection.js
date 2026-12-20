@@ -25,7 +25,7 @@ export function selectionLayer(rows, viewport, scale) {
 export function selectionTools(sheet,insert,edit) {
     const ui=id=>document.getElementById('pf-'+id);
     const extract=ui('extract'), side=ui('value');
-    let activeInput, answer;
+    let activeInput, answer, range;
     function feedback(message='') {
         ui('feedback').hidden=!message;
         ui('feedback').textContent=message;
@@ -37,7 +37,7 @@ export function selectionTools(sheet,insert,edit) {
         feedback();
     }
     function clear() {
-        activeInput=answer=null;
+        activeInput=answer=range=null;
         extract.value='';
         sync();
     }
@@ -51,6 +51,18 @@ export function selectionTools(sheet,insert,edit) {
         const node=selection.getRangeAt(0).commonAncestorContainer;
         const target=(node.nodeType===Node.ELEMENT_NODE ? node : node.parentElement)?.closest('.pf-answer');
         answer=target?.dataset.id;
+        range=null;
+        if (target) {
+            const print=target.querySelector('.pf-print');
+            const selected=selection.getRangeAt(0);
+            if (print?.contains(selected.startContainer) && print.contains(selected.endContainer)) {
+                const prefix=document.createRange();
+                prefix.selectNodeContents(print);
+                prefix.setEnd(selected.startContainer,selected.startOffset);
+                const start=prefix.toString().length;
+                range={start,end:start+selected.toString().length};
+            }
+        }
         extract.value=text;
         sync();
     }
@@ -84,7 +96,7 @@ export function selectionTools(sheet,insert,edit) {
     ui('copy-value').onclick=()=>copy(activeInput?.isConnected && activeInput.value===side.value ? activeInput : side);
     ui('copy').onclick=()=>copy(extract);
     ui('insert').onclick=()=>insert(extract.value);
-    ui('edit-answer').onclick=()=>edit(answer);
+    ui('edit-answer').onclick=()=>edit(answer,range);
     extract.oninput=sync;
     clear();
     return {clear,feedback};

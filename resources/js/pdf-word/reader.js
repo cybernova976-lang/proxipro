@@ -145,6 +145,38 @@ export class Reader {
         return {canvas, viewport};
     }
 
+    async thumbnail(i) {
+        const page=await this.#pdf.getPage(i+1);
+        this.signal.throwIfAborted();
+        const {width,height}=page.getViewport({scale:1});
+        const viewport=page.getViewport({scale:260/Math.max(width,height)});
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.ceil(viewport.width);
+        canvas.height=Math.ceil(viewport.height);
+        await page.render({canvasContext:canvas.getContext('2d'),viewport,annotationMode:1}).promise;
+        page.cleanup();
+        return canvas;
+    }
+
+    // On a reopened form, restore the printed background underneath existing
+    // comb values. Keep other widgets (including read-only ones) on the canvas.
+    async clearFieldPixels(i,canvas,viewport,boxes) {
+        const page=await this.#pdf.getPage(i+1);
+        const sx=canvas.width/viewport.width, sy=canvas.height/viewport.height;
+        const paper=document.createElement('canvas');
+        paper.width=canvas.width;
+        paper.height=canvas.height;
+        await page.render({canvasContext:paper.getContext('2d'),viewport,
+            transform:[sx,0,0,sy,0,0],annotationMode:2,background:'#fff'}).promise;
+        const ctx=canvas.getContext('2d');
+        for (const {x,y,w,h} of boxes) {
+            const rect=[Math.floor(x*sx),Math.floor(y*sy),Math.ceil(w*sx)+1,Math.ceil(h*sy)+1];
+            ctx.drawImage(paper,...rect,...rect);
+        }
+        paper.width=paper.height=0;
+        page.cleanup();
+    }
+
     // Keep the original runs for field detection and selectable text in the form filler.
     async formLabels(index, viewport) {
         if (!this.#pdf) return [];

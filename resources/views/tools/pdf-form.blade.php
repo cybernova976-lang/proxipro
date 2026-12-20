@@ -54,10 +54,13 @@
                 <p>Ouvrez votre fichier puis sélectionnez un repère. Pour compléter une zone non repérée, choisissez « Texte » et touchez le papier à l’endroit voulu. Déplacez la réponse avec sa poignée et ajustez sa largeur. Les repères ne figurent pas dans le PDF téléchargé.</p>
             </details>
             <details><summary>Comment remplir plusieurs pages ou un formulaire Cerfa ?</summary>
-                <p>Utilisez les flèches pour changer de page. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Vérifiez le document et les consignes de l’organisme avant l’envoi. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
+                <p>Choisissez un numéro de page ou ouvrez la vue de toutes les pages. Un point vert indique les pages où vous avez saisi une réponse. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
+            </details>
+            <details><summary>Comment saisir une date ou écrire sans cases ?</summary>
+                <p>Dans un champ de date à huit cases, saisissez par exemple 15/04/1990. Les chiffres se placent dans les cases du document. Pour conserver des tirets ou écrire en continu, choisissez « Texte libre » dans la réponse. Vérifiez le format demandé par l’organisme avant l’envoi.</p>
             </details>
             <details><summary>Comment corriger une réponse et copier du texte ?</summary>
-                <p>Touchez une réponse pour la modifier ou choisir sa couleur. Pour reprendre du texte imprimé, choisissez « Sélectionner », surlignez le passage puis utilisez « Copier » ou « Insérer ». Sur une photo ou un scan, lancez la lecture du texte et vérifiez les mots reconnus.</p>
+                <p>Touchez une réponse pour la modifier ou choisir sa couleur. Sélectionnez quelques mots et choisissez « Gras » ou « Italique ». Pour reprendre du texte imprimé, choisissez « Sélectionner », surlignez le passage puis utilisez « Copier » ou « Insérer ». Sur une photo ou un scan, lancez la lecture du texte et vérifiez les mots reconnus.</p>
             </details>
             <details><summary>Comment changer de document ?</summary>
                 <p>Choisissez « Remplacer » pour ouvrir un autre fichier ou « Retirer » pour revenir à l’accueil de l’outil. Le fichier d’origine reste sur votre appareil.</p>
@@ -122,15 +125,22 @@
                         <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>Aperçu
                     </button>
                 </div>
+                <div id="pf-pages-bar" hidden>
+                    <button type="button" id="pf-overview" aria-haspopup="dialog">
+                        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                        <span id="pf-overview-label"></span>
+                    </button>
+                    <div id="pf-numbers" role="group" aria-label="Accès direct aux pages"></div>
+                </div>
                 <div class="pf-nav">
-                    <button id="pf-prev" aria-label="Page précédente">‹</button>
+                    <button id="pf-prev" aria-label="Page précédente">‹ <span>Précédente</span></button>
                     <label class="pf-pages"><select id="pf-page" aria-label="Page"></select> <span id="pf-count"></span></label>
-                    <button id="pf-next" aria-label="Page suivante">›</button>
+                    <button id="pf-next" aria-label="Page suivante"><span>Suivante</span> ›</button>
                     <button id="pf-out" aria-label="Réduire le zoom">−</button>
                     <button id="pf-zoom" title="Ajuster à la largeur">100 %</button>
                     <button id="pf-in" aria-label="Agrandir">+</button>
                 </div>
-                <div id="pf-scroll"><div id="pf-sheet"></div></div>
+                <div id="pf-scroll"><div id="pf-sheet"></div><button id="pf-continue" class="secondary" type="button" hidden></button></div>
             </div>
             <aside class="card pf-side">
                 <div class="pf-stat"><strong id="pf-total">0 réponse</strong><label><input id="guides" type="checkbox" checked> Repères</label></div>
@@ -160,7 +170,18 @@
                 </div>
                 <div id="pf-panel" hidden>
                     <label id="pf-label" for="pf-value">Votre réponse</label>
+                    <div id="pf-layout" hidden>
+                        <div class="pf-switch" role="group" aria-label="Mode de saisie">
+                            <button id="pf-original" type="button"></button>
+                            <button id="pf-free" type="button">Texte libre</button>
+                        </div>
+                        <small id="pf-rule"></small>
+                    </div>
                     <textarea id="pf-value" rows="2" placeholder="Écrivez ici" autocomplete="off" spellcheck="false"></textarea>
+                    <div id="pf-format" class="pf-row" role="group" aria-label="Style de la réponse" hidden>
+                        <button id="pf-bold" type="button" aria-pressed="false" title="Gras (Ctrl + B)"><b>G</b> Gras</button>
+                        <button id="pf-italic" type="button" aria-pressed="false" title="Italique (Ctrl + I)"><i>I</i> Italique</button>
+                    </div>
                     <div id="pf-style">
                         <label>Taille <input id="pf-size" type="number" step="1" min="5" max="72" value="11" aria-label="Taille en points"></label>
                         <div class="pf-nudge">
@@ -189,6 +210,11 @@
             </aside>
         </div>
     </section>
+    <dialog id="pf-overview-dialog" aria-labelledby="pf-overview-title">
+        <div class="pf-stat"><h2 id="pf-overview-title">Toutes les pages</h2><button type="button" class="secondary" id="pf-overview-close">Fermer</button></div>
+        <p>Choisissez une page. Le point vert indique la présence de réponses.</p>
+        <div id="pf-thumbnails"></div>
+    </dialog>
     <input type="file" id="pf-picture" accept="image/jpeg,image/png" hidden>
     <dialog id="pf-sign-dialog" aria-labelledby="pf-sign-title">
         <h2 id="pf-sign-title">Tracer ma signature</h2>

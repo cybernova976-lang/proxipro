@@ -77,6 +77,9 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('id="sample"', false)->assertSee('id="download"', false)
             ->assertSee('id="signature-pad"', false)->assertSee('id="guides"', false)
             ->assertSee('id="pf-replace"', false)->assertSee('id="pf-close"', false)
+            ->assertSee('id="pf-overview"', false)->assertSee('id="pf-numbers"', false)
+            ->assertSee('id="pf-free"', false)->assertSee('id="pf-original"', false)
+            ->assertSee('id="pf-bold"', false)->assertSee('id="pf-italic"', false)
             ->assertSee('Couleur du texte')->assertSee('data-place="select"', false)
             ->assertSee('id="pf-editor"', false)->assertSee('id="pf-new-photo"', false)
             ->assertSee('Aucun envoi au serveur')->assertDontSee('multipart/form-data')->assertDontSee('type="submit"', false);

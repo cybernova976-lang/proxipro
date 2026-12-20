@@ -3,6 +3,8 @@ import {picture, attachPen} from '../pdf-editor/artwork.js';
 import {selectionLayer, selectionTools} from './selection.js';
 import {checkboxAt, detect, overlaps} from './detect.js';
 import {example, exportCopy, inspectFields, layout, markPath, project} from './document.js';
+import {pageNavigation} from './pages.js';
+import {BOLD, ITALIC, boxValue, dateDisplay, editStyles, isBoxedDate, layoutStyles, runs, toggleStyle} from './text.js';
 
 const $ = id => document.getElementById(id);
 const ui = suffix => $('pf-'+suffix);
@@ -12,7 +14,8 @@ const modes = document.querySelectorAll('[data-place]');
 const mobile = () => matchMedia('(max-width:800px)').matches;
 const clamp = (n,low,high) => Math.max(low,Math.min(high,n));
 const names = {text:'Texte',tick:'Case à cocher',cross:'Croix',photo:'Photo',sign:'Signature',radio:'Choix',choice:'Liste'};
-const blank = () => ({values:new Map(),colors:new Map(),marks:[]});
+const blank = () => ({values:new Map(),colors:new Map(),formats:new Map(),marks:[]});
+const navigation=pageNavigation(ui,showPage);
 let file, reader, form, canvas, page = 0, count = 0, views = [], hints = [], native = new Map();
 let started = false, busy = false, review = false, zoom = 1, mode = 'text', selected, serial = 0;
 let state = blank(), saved = state, undo = [], redo = [], merging, drag;
@@ -23,7 +26,14 @@ let placement, signature, pending, lastAnswer, defaultSize = 11, ink = '#172443'
 
 const view = () => views[page];
 const scale = () => sheet.getBoundingClientRect().width/view().width;
-const answers = () => [...form.pages[page],...state.marks.filter(m=>m.page===page)];
+function effective(m) {
+    if (!m.native) return m;
+    const format=state.formats.get(m.key);
+    if (!format) return m;
+    return {...m,...format,...(format.free ? {max:0,cells:0} : {})};
+}
+const answers = () => [...form.pages[page].map(effective),...state.marks.filter(m=>m.page===page)];
+const original = m => m.native ? native.get(m.key) : hints[m.page].find(h=>h.id===m.guide) || m;
 const valueOf = m => m.native ? (state.values.get(m.key) ?? form.initial.get(m.key)) : m.value;
 const current = () => selected && answers().find(m=>m.id===selected);
 const visible = m => m.type==='radio' ? valueOf(m)===m.option : !!valueOf(m);
@@ -44,11 +54,16 @@ const selection=selectionTools(sheet, value=>{
     setMode('text');
     lastAnswer=value;
     ui('hint').textContent='Touchez un champ ou un espace libre pour insérer le texte.';
-}, id=>{
+}, (id,range)=>{
     const m=answers().find(a=>a.id===id);
     if (!textField(m)) return;
     setMode('text');
     choose(m,true);
+    if (range) {
+        const target=document.activeElement;
+        const offset=n=>isBoxedDate(m) && side.value.length===10 ? n+Number(n>2)+Number(n>4) : n;
+        target.setSelectionRange?.(offset(range.start),offset(range.end));
+    }
 });
 
 function error(message='') {
@@ -76,13 +91,17 @@ function replace(m, patch, group) {
     if (m.native) {
         const values = new Map(state.values);
         const colors = new Map(state.colors);
+        const formats = new Map(state.formats);
         const value = patch.value ?? valueOf(m);
-        if (textField(m) && value && (patch.color || value!==form.initial.get(m.key))) {
+        const free=patch.free ?? m.free, styles=patch.styles ?? m.styles;
+        if (free || styles) formats.set(m.key,{free,styles});
+        else formats.delete(m.key);
+        if (textField(m) && value && (patch.color || formats.has(m.key) || value!==form.initial.get(m.key))) {
             colors.set(m.key,patch.color || colors.get(m.key) || ink);
         } else colors.delete(m.key);
         if (value===form.initial.get(m.key) && !colors.has(m.key)) values.delete(m.key);
         else values.set(m.key,value);
-        store({...state,values,colors},group);
+        store({...state,values,colors,formats},group);
     } else {
         store({...state,marks:state.marks.map(a=>a.id===m.id ? {...a,...patch} : a)},group);
     }
@@ -129,6 +148,11 @@ function controls() {
     ui('prev').disabled = page===0;
     ui('next').disabled = page===count-1;
     ui('page').value = page;
+    const filled=new Set(state.marks.filter(m=>m.value).map(m=>m.page));
+    for (const [i,fields] of form.pages.entries()) {
+        if (fields.some(m=>state.values.has(m.key) && visible(m))) filled.add(i);
+    }
+    navigation.update(page,count,filled);
     ui('in').disabled = zoom>=4;
     ui('out').disabled = zoom<=1;
     ui('zoom').textContent = Math.round(zoom*100)+' %';
@@ -159,7 +183,7 @@ function controls() {
     else if (markMode(mode)) msg.textContent = 'Touchez les cases à remplir. Touchez à nouveau une case pour la vider.';
     else if (mode==='date') msg.textContent = 'Touchez le document pour placer la date du jour.';
     else if (current()?.type==='photo') msg.textContent='Changez la photo ici, ou déposez une nouvelle image sur celle-ci.';
-    else if (textField(current())) msg.textContent = current().native ? 'Corrigez la réponse ici ou directement dans le champ du PDF.' : 'Modifiez votre réponse sur la page ou ici. Les flèches ↑ et ↓ permettent d’ajuster sa hauteur.';
+    else if (textField(current())) msg.textContent = 'Sélectionnez un passage pour changer son style. Sans sélection, le style s’applique à toute la réponse.';
     else if (current()) msg.textContent = current().native ? 'Ce champ du PDF reste modifiable.' : 'Déplacez la réponse avec la poignée de gauche et ajustez sa taille à droite.';
     else msg.textContent = (available.length && $('guides').checked ? available.length+' zone'+(available.length>1?'s':'')+' sur cette page. Touchez un repère ou ' : 'Touchez ' )+'un espace libre pour écrire.';
     if (!review && mode==='text' && !current() && unused().some(g=>g.type==='photo') && $('guides').checked)
@@ -178,7 +202,7 @@ function guided(m) {
     return textField(m) && (m.native || $('guides').checked);
 }
 function activeHints() {
-    return [...form.pages[page],...hints[page].filter(g=>!g.reserved)].sort((a,b)=>Math.abs(a.y-b.y)<5 ? a.x-b.x : a.y-b.y);
+    return [...form.pages[page].map(effective),...hints[page].filter(g=>!g.reserved)].sort((a,b)=>Math.abs(a.y-b.y)<5 ? a.x-b.x : a.y-b.y);
 }
 function unused() {
     const items = state.marks.filter(a=>a.page===page);
@@ -189,6 +213,18 @@ function box(node,m) {
     Object.assign(node.style, {left:100*m.x/v.width+'%',top:100*m.y/v.height+'%',
         width:100*m.w/v.width+'%',height:100*m.h/v.height+'%',transform:'rotate('+m.angle+'deg)'});
 }
+function setTypeface(node,style) {
+    node.style.fontWeight=style & BOLD ? '700' : '400';
+    node.style.fontStyle=style & ITALIC ? 'italic' : 'normal';
+}
+function styledPrint(node,value,styles) {
+    node.replaceChildren(...runs(value,styles).map(part=>{
+        const span=element('span','');
+        setTypeface(span,part.style);
+        span.textContent=part.text;
+        return span;
+    }));
+}
 function styleText(node,m) {
     const text = valueOf(m), fit = layout(m,text);
     const ratio = scale();
@@ -196,19 +232,33 @@ function styleText(node,m) {
     node.style.fontSize = fit.size*ratio+'px';
     node.style.setProperty('--edge-inset',ratio+'px');
     node.classList.toggle('pf-draft',!m.native && !m.guide && !text);
-    node.classList.toggle('invalid',!fit.fits && !m.native && !review);
+    node.classList.toggle('invalid',!fit.fits && (!m.native || m.free) && !review);
     const input = node.querySelector('.pf-input');
-    if (m.cells) {
+    if (m.cells && mode!=='select') {
         const glyphs = Array.from(text);
-        node.querySelectorAll('.pf-cells i').forEach((cell,i)=>cell.textContent=glyphs[i] || '');
+        node.querySelectorAll('.pf-cells i').forEach((cell,i)=>{
+            cell.textContent=glyphs[i] || '';
+            setTypeface(cell,m.styles?.[i]);
+        });
     }
     if (input) {
         input.style.height = (m.multiline && m.native ? '100%' : (1.16*fit.lines.length)+'em');
         input.style.textAlign = m.align || 'left';
+        const mixed=m.styles && new Set(m.styles).size>1;
+        setTypeface(input,mixed ? 0 : m.styles?.[0]);
+        const mirror=node.querySelector('.pf-styled');
+        if (mixed) {
+            const print=mirror || element('div','pf-print pf-styled');
+            print.setAttribute('aria-hidden','true');
+            print.style.textAlign=input.style.textAlign;
+            styledPrint(print,text,m.styles);
+            if (!mirror) node.append(print);
+        } else mirror?.remove();
     }
     if (selected === m.id) {
-        ui('fit').hidden = m.native || !text || (fit.fits && fit.size >= m.size-.2);
-        ui('fit').textContent = fit.fits ? 'Taille ajustée à '+fit.size.toLocaleString('fr-FR')+' pt.' : 'Texte trop long. Élargissez la zone ou raccourcissez la réponse.';
+        ui('fit').hidden = (m.native && !m.free) || !text || (fit.fits && fit.size >= m.size-.2);
+        ui('fit').textContent = fit.fits ? 'Taille ajustée à '+fit.size.toLocaleString('fr-FR')+' pt.' :
+            m.native ? 'Texte trop long pour ce champ. Raccourcissez la réponse.' : 'Texte trop long. Élargissez la zone ou raccourcissez la réponse.';
     }
 }
 function reuse() {
@@ -223,7 +273,6 @@ function reuse() {
         button.onclick = ()=>{
             const m = current();
             if (textField(m)) {
-                if (m.max && value.length>m.max) return error('Cette réponse dépasse la limite de '+m.max+' caractères.');
                 updateText(value);
                 render();
             } else {
@@ -235,6 +284,83 @@ function reuse() {
         ui('values').append(button);
     }
 }
+function fieldOptions(m) {
+    const source=original(m);
+    const limit=source.max || source.cells;
+    const boxedDate=isBoxedDate(source);
+    ui('layout').hidden=!limit;
+    ui('original').textContent=source.cells ? 'En cases' : 'Format PDF';
+    ui('original').setAttribute('aria-pressed',String(!m.free));
+    ui('free').setAttribute('aria-pressed',String(!!m.free));
+    ui('rule').textContent=m.free
+        ? 'Écriture continue dans la copie. Vérifiez le format demandé avant l’envoi.'
+        : boxedDate ? 'Saisissez JJ/MM/AAAA ou JJ-MM-AAAA. Seuls les 8 chiffres vont dans les cases.'
+        : source.cells ? limit+' cases · Un caractère par case.' : limit+' caractères maximum dans le PDF.';
+    side.placeholder=boxedDate ? 'JJ/MM/AAAA' : 'Écrivez ici';
+    side.inputMode=boxedDate && !m.free ? 'numeric' : 'text';
+    // Let separators through before normalizing, including pasted dates.
+    side.maxLength=m.cells===8 ? 3000 : m.max || 3000;
+}
+let lastInput;
+document.addEventListener('focusin',e=>{
+    if (e.target===side || e.target.matches('.pf-input')) lastInput=e.target;
+});
+function selectedRange(m) {
+    const target=lastInput?.isConnected && lastInput.closest('.pf-answer')?.dataset.id===m.id ? lastInput : side;
+    const {selectionStart:start,selectionEnd:end}=target;
+    const index=n=>isBoxedDate(m) ? boxValue(target.value.slice(0,n),m).length : n;
+    return start===end ? [0,valueOf(m).length] : [index(start),index(end)];
+}
+function formatButtons(m) {
+    const [start,end]=selectedRange(m);
+    for (const [id,flag] of [['bold',BOLD],['italic',ITALIC]]) {
+        const selectedStyles=m.styles?.slice(start,end);
+        ui(id).disabled=!valueOf(m);
+        ui(id).setAttribute('aria-pressed',String(!!selectedStyles && [...selectedStyles].every(s=>s & flag)));
+    }
+}
+function formatText(flag) {
+    const m=current();
+    if (!textField(m) || !valueOf(m) || busy || review) return;
+    const [start,end]=selectedRange(m);
+    if (start>=end) return;
+    replace(m,{styles:toggleStyle(m.styles,valueOf(m).length,start,end,flag)});
+    for (const field of answers().filter(a=>a.id===m.id || (m.native && a.key===m.key))) {
+        styleText(ids(field.id),field);
+    }
+    // A native input has no inline styles. Keep the range available in the
+    // side editor and show the formatted runs on the page at once.
+    if (lastInput!==side) {
+        lastInput=side;
+        side.setSelectionRange(start,end);
+        ids(m.id).querySelector('.pf-input')?.blur();
+    }
+    formatButtons(current());
+    controls();
+}
+function changeLayout(free) {
+    const m=current();
+    if (!textField(m) || !!m.free===free) return;
+    const source=original(m);
+    const before=valueOf(m);
+    let value=before;
+    if (free && isBoxedDate(source)) value=dateDisplay(before,side.value.includes('-')?'-':'/');
+    if (!free) {
+        value=boxValue(value,source);
+        if (value.length>(source.max || source.cells) || (source.cells && /[\r\n]/.test(value))) {
+            return error('La réponse ne tient pas dans le format d’origine. Raccourcissez-la ou gardez le texte libre.');
+        }
+    }
+    error();
+    const patch={free,value,styles:layoutStyles(m.styles,before,value)};
+    if (!m.native) {
+        patch.cells=free ? 0 : source.cells;
+        patch.max=patch.cells;
+    }
+    replace(m,patch);
+    render();
+    choose(current(),true);
+}
 function panel() {
     const m = current(), isText = textField(m);
     ui('panel').hidden = !m;
@@ -242,14 +368,15 @@ function panel() {
     showColor(isText ? colorOf(m) : ink);
     if (m) {
         ui('label').textContent = (m.label || names[m.type]) + (m.required?' *':'');
-        side.hidden = ui('writing').hidden = !isText;
+        side.hidden = ui('writing').hidden = ui('layout').hidden = ui('format').hidden = !isText;
         ui('new-photo').hidden = m.type!=='photo';
         ui('style').hidden = !isText || !!m.native;
         ui('fit').hidden = true;
         ui('remove').textContent = m.native ? 'Vider le champ' : m.type==='photo' ? 'Retirer la photo' : 'Effacer la réponse';
         if (isText) {
-            side.maxLength = m.max || 3000;
-            side.value = valueOf(m);
+            fieldOptions(m);
+            side.value = isBoxedDate(m) ? dateDisplay(valueOf(m)) : valueOf(m);
+            formatButtons(m);
             ui('size').value = m.size;
             styleText(ids(m.id),m);
         }
@@ -257,14 +384,19 @@ function panel() {
     controls();
     reuse();
 }
-function updateText(value) {
+function updateText(value,fromSide=false) {
     const m = current();
     if (!textField(m)) return;
+    value=boxValue(value,m);
     if ((!m.multiline && m.native) || m.cells) value = value.replace(/[\r\n]+/g,' ');
-    if (m.max && value.length>m.max) return error('Cette réponse dépasse la limite de '+m.max+' caractères.');
+    if (m.max && value.length>m.max) {
+        side.value=isBoxedDate(m) ? dateDisplay(valueOf(m)) : valueOf(m);
+        return error('Cette réponse dépasse la limite de '+m.max+' caractères. Vous pouvez choisir « Texte libre ».');
+    }
+    error();
     if (value !== valueOf(m)) {
         selection.feedback();
-        const patch = {value};
+        const patch = {value,styles:editStyles(m.styles,valueOf(m),value)};
         if (!m.native && !m.cells) {
             patch.h = Math.min(view().height-m.y,Math.max(m.baseH,m.size*1.2*value.split('\n').length));
             if (!m.guide) {
@@ -276,7 +408,7 @@ function updateText(value) {
         }
         replace(m, patch, 'type-'+m.id);
     }
-    if (side.value!==value) side.value=value;
+    if (side.value!==value && !(fromSide && isBoxedDate(m))) side.value=isBoxedDate(m) ? dateDisplay(value) : value;
     for (const field of answers().filter(a=>a.id===m.id || (m.native && a.key===m.key))) {
         const node = ids(field.id);
         const input = node.querySelector('.pf-input');
@@ -284,6 +416,7 @@ function updateText(value) {
         box(node,field);
         styleText(node,field);
     }
+    formatButtons(current());
     controls();
 }
 function handle(node,m,move) {
@@ -321,6 +454,7 @@ function handle(node,m,move) {
     node.append(b);
 }
 function choose(m,focus=false) {
+    if (selected!==m.id && lastInput===side) lastInput=null;
     selected = m.id;
     merging = null;
     selection.feedback();
@@ -377,9 +511,10 @@ function answerNode(m) {
         if (mode==='select') {
             const print=element('div','pf-print');
             print.style.textAlign=m.align || 'left';
-            print.textContent=value;
+            styledPrint(print,value,m.styles);
             node.append(print);
         } else if (m.cells) {
+            if (m.native) node.classList.add('pf-boxed');
             const print = element('div','pf-print pf-cells');
             for (let i=0;i<m.cells;i++) print.append(element('i',''));
             node.append(print);
@@ -433,7 +568,6 @@ function answerNode(m) {
             toggleBox(m);
         } else if (text && (lastAnswer || mode==='date')) {
             const value=lastAnswer || today();
-            if (m.max && value.length>m.max) return error('La réponse dépasse la limite de '+m.max+' caractères.');
             mode='text';
             lastAnswer=null;
             choose(m);
@@ -473,7 +607,7 @@ function render() {
 function remove() {
     const m = current();
     if (!m) return;
-    if (m.native) replace(m,{value:m.type==='tick'?false:''});
+    if (m.native) replace(m,{value:m.type==='tick'?false:'',styles:'',free:false});
     else store({...state,marks:state.marks.filter(a=>a.id!==selected)});
     selected=null;
     render();
@@ -612,7 +746,7 @@ function place(target) {
     y=clamp(y,0,v.height-h);
     let value = text ? (lastAnswer || (mode==='date'?today():'')) : true;
     if (image) value=croppedImage(pending,w,h);
-    if (target.cells===8 && mode==='date') value=value.replaceAll('/','');
+    if (text) value=boxValue(value,target);
     if (target.cells && value.length>target.cells) return error('La réponse dépasse le nombre de cases.');
     const m = {id:'add-'+(++serial), page, type, value, x,y,w,h,baseH:h,angle:target.angle || 0, size,color:ink,
         guide:isSlot ? target.id : undefined, label:target.label, max:target.cells, cells:target.cells};
@@ -667,11 +801,14 @@ function zoomTo(amount) {
     scroll.scrollLeft = zoom*x-scroll.clientWidth/2;
     scroll.scrollTop = zoom*y-scroll.clientHeight/2;
 }
-async function readPage(source,fields,index) {
+async function readPage(source,documentForm,index,known=false) {
     const {canvas,viewport} = await source.editPage(index,false,180);
-    if (!fields) return {canvas};
+    const fields=documentForm.pages[index];
+    const projected=known ? fields : fields.map(f=>project(f,viewport));
+    const populated=projected.filter(m=>m.cells && documentForm.initial.get(m.key));
+    if (populated.length) await source.clearFieldPixels(index,canvas,viewport,populated);
+    if (known) return {canvas};
     const labels = await source.formLabels(index,viewport).catch(()=>[]);
-    const projected = fields.map(f=>project(f,viewport));
     const list = detect(canvas,viewport.width,viewport.height,labels,projected);
     return {canvas,viewport,labels,projected,list};
 }
@@ -698,7 +835,7 @@ async function showPage(index) {
     error();
     loading('Ouverture de la page '+(index+1)+'…');
     try {
-        const result=await readPage(reader,views[index] ? null : form.pages[index],index);
+        const result=await readPage(reader,form,index,!!views[index]);
         if (review) previewPage = (await previewReader.editPage(index,false,145)).canvas;
         displayPage(index,result);
     } catch (e) {
@@ -711,6 +848,7 @@ async function showPage(index) {
 function reset() {
     endTransfer();
     closePreview();
+    navigation.reset();
     reader?.close();
     file = reader = form = canvas = drag = placement = signature = null;
     native = new Map();
@@ -756,7 +894,7 @@ async function openFile(input) {
         const type=await inspect(nextFile);
         const pages=await source.open(nextFile);
         const nextForm=type==='pdf' ? await inspectFields(nextFile,pages) : {pages:[[]],initial:new Map(),photo:true};
-        const first=await readPage(source,nextForm.pages[0],0);
+        const first=await readPage(source,nextForm,0);
         reset();
         file=nextFile;
         reader=source;
@@ -765,7 +903,8 @@ async function openFile(input) {
         for (const m of form.pages.flat()) native.set(m.key,m);
         ui('name').textContent=file.name;
         ui('page').replaceChildren(...Array.from({length:count},(_,i)=>new Option('Page '+(i+1),i)));
-        ui('count').textContent='/ '+count;
+        ui('count').textContent='sur '+count;
+        navigation.reset(reader,count);
         displayPage(0,first);
         ui('work').scrollIntoView({block:'start'});
     } catch (e) {
@@ -810,7 +949,9 @@ ui('editor').onclick=e=>{
 async function prepare(preview=false,transfer=false) {
     if (busy) return;
     error();
-    const bad=state.marks.find(m=>textField(m) && m.value && !layout(m,m.value).fits);
+    const bad=state.marks.find(m=>textField(m) && m.value && !layout(m,m.value).fits) ||
+        form.pages.flat().filter(m=>m.w && state.formats.get(m.key)?.free).map(effective)
+            .find(m=>valueOf(m) && !layout(m,valueOf(m)).fits);
     if (bad) {
         closePreview();
         if (page!==bad.page) await showPage(bad.page);
@@ -819,7 +960,7 @@ async function prepare(preview=false,transfer=false) {
             render();
             ids(bad.id).scrollIntoView({block:'center'});
         }
-        return error('Une réponse dépasse sa zone sur la page '+(bad.page+1)+'. Élargissez-la ou raccourcissez le texte.');
+        return error('Une réponse dépasse sa zone sur la page '+(bad.page+1)+'. '+(bad.native?'Raccourcissez le texte.':'Élargissez-la ou raccourcissez le texte.'));
     }
     loading(preview ? 'Préparation de l’aperçu…' : 'Préparation de votre copie PDF…');
     try {
@@ -899,13 +1040,23 @@ ui('read').onclick=async()=>{
     } catch { selection.feedback('Lecture impossible. Réessayez avec un scan plus net.'); }
     finally { loading(); }
 };
-ui('date').onclick=()=>{updateText(current()?.cells===8 ? today().replaceAll('/','') : today());render();};
+ui('date').onclick=()=>{updateText(today());render();};
+ui('free').onclick=()=>changeLayout(true);
+ui('original').onclick=()=>changeLayout(false);
+ui('bold').onclick=()=>formatText(BOLD);
+ui('italic').onclick=()=>formatText(ITALIC);
+document.addEventListener('selectionchange',()=>{
+    if (document.activeElement===side || document.activeElement?.matches('.pf-input')) {
+        const m=current();
+        if (textField(m)) formatButtons(m);
+    }
+});
 ui('jump').onclick=()=>nextField();
 ui('remove').onclick=remove;
 ui('done').onclick=()=>{deselect();render();};
 $('guides').onchange=()=>{deselect();render();};
 ui('review').onclick=()=>review ? setMode('text') : prepare(true);
-side.oninput=()=>updateText(side.value);
+side.oninput=()=>updateText(side.value,true);
 ui('size').onchange=()=>{
     const m=current();
     if (!m || m.native) return;
@@ -956,6 +1107,10 @@ window.addEventListener('beforeunload',event=>{if (dirty()) {event.preventDefaul
 window.addEventListener('keydown',e=>{
     if (!file || busy || review || e.isComposing || document.querySelector('.pf dialog[open]')) return;
     const editing=e.target.matches('input,textarea,select');
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.target===side || e.target.matches('.pf-input')) && /^[bi]$/i.test(e.key)) {
+        e.preventDefault();
+        formatText(e.key.toLowerCase()==='b' ? BOLD : ITALIC);
+    }
     if (e.key==='Escape') {deselect();render();}
     if (e.key==='Tab' && !e.shiftKey && (e.target===side || e.target.matches('.pf-input')) && nextField(true)) e.preventDefault();
     if (!editing && (e.ctrlKey || e.metaKey)) {
