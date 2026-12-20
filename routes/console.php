@@ -6,6 +6,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::call(fn () => \App\Models\PdfFormDraft::pruneExpired())
+    ->name('pdf-form-drafts:prune')->hourly()->withoutOverlapping();
+
 Schedule::call(fn () => \App\Models\ToolDocument::whereNull('paid_at')
     ->whereNull('user_id')
     ->where('updated_at', '<', now()->subDays(\App\Models\ToolDocument::DAYS))->delete())

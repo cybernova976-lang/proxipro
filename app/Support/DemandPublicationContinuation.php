@@ -26,7 +26,7 @@ class DemandPublicationContinuation
 
     public static function remember(Request $request): void
     {
-        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents'], true)) {
+        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form'], true)) {
             $request->session()->forget([ToolDocument::RESUME, ToolDocument::SIGNUP]);
             $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::PROFILE_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
@@ -35,7 +35,9 @@ class DemandPublicationContinuation
         if (! $request->user() && is_string($page)) {
             ToolUsage::beginAuth($request, $page, $request->route()->getName());
         }
-        if ($request->query('continue') === 'documents') {
+        if ($request->query('continue') === 'pdf-form') {
+            $request->session()->put(ToolDocument::RESUME, 'pdf-form');
+        } elseif ($request->query('continue') === 'documents') {
             $request->session()->put(ToolDocument::RESUME, 'dashboard');
         } elseif ($request->query('continue') === 'demand') {
             $request->session()->forget(self::PROVIDER_SESSION_KEY);
@@ -110,6 +112,9 @@ class DemandPublicationContinuation
         $document = is_string($documentId) && \Illuminate\Support\Str::isUuid($documentId);
         $destination = $document ? ToolDocument::resume($request, $documentId) : null;
         ToolUsage::finishAuth($request, $signup, $destination !== null);
+        if ($documentId === 'pdf-form') {
+            return route('tools.pdf-form');
+        }
         if ($documentId === 'dashboard' || $document) {
             return $destination ?? route('pro.dashboard');
         }

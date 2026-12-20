@@ -1,0 +1,146 @@
+<?php
+
+namespace Tests\Feature\Tools;
+
+use App\Models\PdfFormDraft;
+use App\Models\User;
+use App\Support\DemandPublicationContinuation;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+final class PdfFormDraftTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const API = '/outils/formulaires/brouillons';
+    private const PDF = "%PDF-1.6\nTEST FORMULAIRE\n%%EOF";
+    private const META = ['name' => 'Exemple personnel.pdf', 'pages' => 12];
+
+    private function account(User $user, int $revision = 0): void
+    {
+        $this->actingAs($user)->withHeaders([
+            'Accept' => 'application/json',
+            'X-Form-Owner' => (string) $user->id, 'X-Form-Revision' => (string) $revision,
+        ]);
+    }
+
+    private function upload(string $url, string $bytes = self::PDF, int $part = 0, string $asset = 'source')
+    {
+        return $this->post($url.'/pieces', [
+            'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $bytes),
+            'asset' => $asset, 'part' => $part,
+        ]);
+    }
+
+    private function payload(int $page = 1): array
+    {
+        return ['payload' => json_encode([
+            'version' => 1, 'position' => ['page' => $page, 'serial' => 1, 'zoom' => 1, 'x' => 0, 'y' => .37],
+            'values' => [['field-1', 'Nom confidentiel']], 'colors' => [], 'formats' => [], 'marks' => [],
+            'assets' => ['source' => strlen(self::PDF)],
+        ])];
+    }
+
+    public function test_private_encrypted_sync_with_stale_version_and_other_account_isolation(): void
+    {
+        $this->getJson(self::API)->assertUnauthorized();
+        $this->postJson(self::API, self::META)->assertUnauthorized();
+        $owner = User::factory()->create();
+        $this->account($owner);
+        $this->getJson(self::API)->assertOk()->assertJsonCount(0, 'items');
+        $id = $this->postJson(self::API, self::META)->assertCreated()->json('id');
+        $url = self::API.'/'.$id;
+        $this->postJson($url, $this->payload())->assertUnprocessable();
+        $this->getJson(self::API)->assertJsonCount(0, 'items');
+        $this->upload($url, 'invalid')->assertUnprocessable();
+        $this->upload($url)->assertOk();
+        $this->postJson($url, $this->payload(12))->assertUnprocessable();
+        $this->postJson($url, $this->payload())->assertOk()->assertJsonPath('revision', 1);
+        $this->postJson($url, $this->payload())->assertConflict();
+        $this->deleteJson($url)->assertConflict();
+        $row = DB::table('pdf_form_drafts')->first();
+        $this->assertStringNotContainsString('confidentiel', $row->answers);
+        $this->assertStringNotContainsString('Exemple personnel', $row->name);
+        $this->assertStringNotContainsString('TEST FORMULAIRE', DB::table('pdf_form_parts')->value('content'));
+
+        $other = User::factory()->create();
+        $this->actingAs($other)->postJson(self::API, self::META)->assertForbidden();
+        $this->account($other, 1);
+        $this->getJson(self::API)->assertJsonCount(0, 'items');
+        $this->getJson($url)->assertNotFound();
+        $this->getJson($url.'/pieces/source')->assertNotFound();
+        $this->postJson($url, $this->payload())->assertNotFound();
+        $this->upload($url)->assertNotFound();
+        $this->deleteJson($url)->assertNotFound();
+
+        $this->account($owner, 1);
+        $this->getJson(self::API)->assertJsonPath('items.0.id', $id)->assertDontSee('confidentiel');
+        $this->getJson($url)->assertJsonPath('payload.values.0.1', 'Nom confidentiel')
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson($url.'/pieces/source')->assertStreamedContent(self::PDF);
+        $this->upload($url)->assertConflict();
+        $this->postJson($url, $this->payload(8))->assertOk()->assertJsonPath('revision', 2);
+        $this->account($owner, 2);
+        $this->deleteJson($url)->assertOk();
+        $this->assertDatabaseCount('pdf_form_parts', 0);
+        $this->assertDatabaseCount('pdf_form_drafts', 0);
+    }
+
+    public function test_partial_uploads_expire_and_completed_drafts_are_inaccessible_after_seven_days(): void
+    {
+        $owner = User::factory()->create();
+        $this->account($owner);
+        $url = self::API.'/'.$this->postJson(self::API, self::META)->json('id');
+        $this->upload($url)->assertOk();
+        $this->postJson($url, $this->payload())->assertOk();
+        $this->postJson(self::API, self::META)->assertCreated();
+        $this->travel(2)->hours();
+        PdfFormDraft::pruneExpired();
+        $this->assertDatabaseCount('pdf_form_drafts', 1);
+        $this->travel(7)->days();
+        $this->flushSession();
+        $this->account($owner, 1);
+        $this->getJson($url)->assertNotFound();
+        $this->getJson(self::API)->assertJsonCount(0, 'items');
+        PdfFormDraft::pruneExpired();
+        $this->assertDatabaseCount('pdf_form_parts', 0);
+    }
+
+    public function test_form_login_returns_to_a_fixed_tool_url(): void
+    {
+        $this->get(route('login', ['continue' => 'pdf-form', 'from_tool' => 'pdf-form']))->assertOk();
+        $this->actingAs(User::factory()->create());
+        $this->assertSame(route('tools.pdf-form'), DemandPublicationContinuation::destination(request()));
+    }
+
+    public function test_an_incomplete_update_cannot_replace_a_working_draft_or_expose_uncommitted_images(): void
+    {
+        $owner = User::factory()->create();
+        $this->account($owner);
+        $url = self::API.'/'.$this->postJson(self::API, self::META)->json('id');
+        $this->upload($url)->assertOk();
+        $this->postJson($url, $this->payload())->assertOk();
+        $this->account($owner, 1);
+        $image = 'afe7207c-c973-4d34-a276-0f129c36aa35';
+        $bytes = "\x89PNG\r\n\x1a\n".'test';
+        $this->upload($url, $bytes, 0, $image)->assertOk();
+        $this->getJson($url.'/pieces/'.$image)->assertNotFound();
+        $data = json_decode($this->payload()['payload'], true);
+        $data['assets'][$image] = 900;
+        $data['marks'][] = ['type' => 'photo', 'value' => $image, 'page' => 0];
+        $this->postJson($url, ['payload' => json_encode($data)])->assertUnprocessable();
+        $this->getJson($url)->assertJsonPath('revision', 1)->assertJsonPath('payload.marks', []);
+        $data['assets'][$image] = strlen($bytes);
+        $this->postJson($url, ['payload' => json_encode($data)])->assertOk();
+        $this->account($owner, 2);
+        $this->getJson($url.'/pieces/'.$image)->assertStreamedContent($bytes);
+        $this->upload($url, $bytes, 1, $image)->assertConflict();
+        $this->postJson($url, $this->payload())->assertOk();
+        $this->assertDatabaseCount('pdf_form_parts', 1);
+        DB::table('users')->where('id', $owner->id)->delete();
+        $this->assertDatabaseCount('pdf_form_drafts', 0);
+        $this->assertDatabaseCount('pdf_form_parts', 0);
+    }
+}

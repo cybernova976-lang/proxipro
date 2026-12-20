@@ -110,7 +110,7 @@ function store(next, group) {
     redo = [];
     state = next;
     if (drag) drafts.moved();
-    else drafts.save();
+    else drafts.changed();
 }
 function replace(m, patch, group) {
     if (m.native) {
@@ -942,7 +942,9 @@ function requestChange(input=null) {
     if (!dirty() && !drafts.active()) return input ? openFile(input) : reset();
     replacement=input;
     ui('unsaved-title').textContent=input ? 'Remplacer le document ?' : 'Retirer le document ?';
-    ui('unsaved-info').textContent=drafts.active()
+    ui('unsaved-info').textContent=drafts.online()
+        ? 'Cette action supprime le brouillon du compte sur tous vos appareils. Pour le conserver, choisissez « Continuer à remplir » puis « Pause ».'
+        : drafts.active()
         ? 'Cette action efface le brouillon de ce document. Pour le retrouver plus tard, choisissez « Continuer à remplir » puis « Pause ». Votre fichier d’origine restera intact.'
         : 'Les réponses non téléchargées seront perdues. Votre fichier d’origine restera intact.';
     ui('discard').textContent=input ? 'Remplacer' : 'Retirer';
@@ -1002,7 +1004,7 @@ async function openFile(input,draft) {
         error(reason+(file ? ' Votre document actuel est conservé.' : ''));
     } finally { loading(); }
 }
-// No storage or server transfer. Only the new editor tab receives a one-time copy.
+// The hand-off to the editor stays local, including for a synced draft.
 function endTransfer() {
     clearTimeout(transferTimer);
     transferChannel?.close();

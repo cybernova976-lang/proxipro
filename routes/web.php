@@ -429,7 +429,20 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/lost-items/{id}', [LostItemController::class, 'destroy'])->name('lost-items.destroy');
 });
 
-// Les outils de conversion restent locaux. Seuls les formulaires commerciaux enregistrent des données.
+// Les brouillons synchronisés passent par des routes privées distinctes des outils publics.
+Route::middleware(['auth', 'throttle:180,1,form-drafts:'])->prefix('outils/formulaires/brouillons')
+    ->name('form-drafts.')->controller(\App\Http\Controllers\PdfFormDraftController::class)
+    ->where(['draft' => '[a-f0-9-]{36}', 'asset' => 'source|[a-f0-9-]{36}'])
+    ->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'create')->name('create');
+        Route::get('/{draft}', 'show')->name('show');
+        Route::post('/{draft}/pieces', 'upload')->name('upload');
+        Route::get('/{draft}/pieces/{asset}', 'download')->name('download');
+        Route::post('/{draft}', 'save')->name('save');
+        Route::delete('/{draft}', 'destroy')->name('destroy');
+    });
+
 foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
     $controller = isset($page['kind'])
         ? [\App\Http\Controllers\ToolDocumentController::class, 'create']

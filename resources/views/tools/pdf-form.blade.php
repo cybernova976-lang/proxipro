@@ -10,10 +10,20 @@
     <noscript>Activez JavaScript pour remplir votre document sur cet appareil.</noscript>
     <div id="notice" role="alert" hidden></div>
     <div id="pf-welcome">
+        <section id="pf-account" class="card" data-api="{{ route('form-drafts.index', [], false) }}" data-member="{{ auth()->check() ? '1' : '0' }}">
+            <div class="pf-account-head">
+                <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="15" height="12" rx="2"/><path d="M6 20h6m-3-4v4"/><rect x="14" y="9" width="8" height="12" rx="1.5" fill="white"/><path d="M18 18h.1"/></svg>
+                <div><h2>Mes formulaires synchronisés</h2>
+                    <p id="pf-account-info">Commencez sur ordinateur, continuez sur téléphone avec le même compte Prokejem.</p>
+                </div>
+                <button type="button" class="secondary" id="pf-account-refresh">{{ auth()->check() ? 'Actualiser' : 'Se connecter' }}</button>
+            </div>
+            <div id="pf-online-list" class="pf-draft-rows"></div>
+        </section>
         <section id="pf-drafts" class="card" aria-labelledby="pf-drafts-title" hidden>
             <h2 id="pf-drafts-title">Reprendre mon travail</h2>
             <p>Brouillons de ce navigateur, sans compte. Ils expirent après 7 jours d’inactivité.</p>
-            <div id="pf-draft-list"></div>
+            <div id="pf-draft-list" class="pf-draft-rows"></div>
         </section>
         <section class="pf-hero card">
             <div class="pf-pitch">
@@ -51,7 +61,7 @@
             </div>
         </section>
         <p class="pf-private"><svg width="19" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4v5c0 6-5 10-9 11-4-1-9-5-9-11V6Z M8 12l3 3 5-6"/></svg>
-            Votre fichier reste sur votre appareil. Aucun envoi au serveur.</p>
+            Aucun envoi au serveur sans votre accord pour synchroniser ce formulaire.</p>
         <section class="pf-steps">
             <div><b>01</b><h2>Ouvrez le document</h2><p>Formulaire interactif, feuille scannée ou photo prise avec votre téléphone.</p></div>
             <div><b>02</b><h2>Remplissez les zones</h2><p>Suivez les repères violets ou touchez un espace libre. Réutilisez une réponse sur plusieurs pages.</p></div>
@@ -59,6 +69,10 @@
         </section>
         <section class="faq">
             <h2>Comment remplir un formulaire PDF en ligne ?</h2>
+            <details><summary>Comment passer de mon ordinateur à mon téléphone ?</summary>
+                <p>Dans le formulaire, choisissez « Synchroniser », connectez-vous et confirmez le compte. Le fichier, les réponses, les photos et les signatures sont transmis à Prokejem et chiffrés sur le serveur. Après confirmation, le brouillon du compte remplace le brouillon local.</p>
+                <p>Attendez « Synchronisé » ou choisissez « Pause ». Sur votre autre appareil, connectez-vous au même compte et ouvrez « Mes formulaires synchronisés » puis « Reprendre ». Une connexion Internet est nécessaire. Chaque compte peut conserver 10 brouillons, qui expirent après 7 jours sans modification. La suppression sur le compte s’applique à tous les appareils.</p>
+            </details>
             <details open><summary>Comment écrire sur un formulaire scanné ?</summary>
                 <p>Ouvrez votre fichier puis sélectionnez un repère. Pour compléter une zone non repérée, choisissez « Texte » et touchez le papier à l’endroit voulu. Déplacez la réponse avec sa poignée et ajustez sa largeur. Les repères ne figurent pas dans le PDF téléchargé.</p>
             </details>
@@ -81,7 +95,7 @@
                 <p>Choisissez « Date » pour insérer la date du jour ou saisir une autre date. Avec « Signer », tracez votre propre signature puis touchez son emplacement. La signature dessinée est une image, sans certificat numérique.</p>
             </details>
             <details><summary>Comment reprendre un formulaire après une pause ?</summary>
-                <p>Avec la sauvegarde automatique, attendez « Enregistré » avant de fermer l’onglet ou choisissez « Pause ». Revenez ici avec le même appareil et le même profil de navigateur, puis choisissez « Reprendre ». Aucun compte n’est nécessaire. Le brouillon comprend le fichier, les réponses, les photos et les signatures placées. Toute personne utilisant ce profil peut le rouvrir.</p>
+                <p>Avec la sauvegarde locale, attendez « Enregistré » avant de fermer l’onglet ou choisissez « Pause ». Revenez ici avec le même appareil et le même profil de navigateur, puis choisissez « Reprendre ». Aucun compte n’est nécessaire. Le brouillon local comprend le fichier, les réponses, les photos et les signatures placées. Toute personne utilisant ce profil peut le rouvrir.</p>
                 <p>Supprimez le brouillon après usage sur un appareil partagé. Les brouillons expirés sont effacés à la prochaine ouverture de l’outil. La navigation privée ou l’effacement des données du site peuvent les faire disparaître plus tôt. Téléchargez votre PDF pour garder une copie durable.</p>
             </details>
             <details><summary>Que devient mon fichier après la saisie ?</summary>
@@ -120,6 +134,7 @@
         </div>
         <div class="pf-savebar">
             <span id="pf-save-status" role="status"></span>
+            <button type="button" id="pf-sync">Synchroniser</button>
             <button type="button" id="pf-pause">Pause</button>
             <button type="button" id="pf-storage-options" aria-haspopup="dialog">Sauvegarde</button>
         </div>
@@ -244,7 +259,7 @@
                     <summary>Réutiliser une réponse</summary>
                     <div id="pf-values"></div>
                 </details>
-                <p class="pf-note">Le fichier reste sur cet appareil. Téléchargez la copie pour la conserver durablement. Les ajouts libres seront intégrés à la page.</p>
+                <p class="pf-note">Téléchargez la copie pour la conserver durablement. Les ajouts libres seront intégrés à la page.</p>
             </aside>
         </div>
     </section>
@@ -271,6 +286,15 @@
         <div class="pf-dialog-buttons">
             <button type="button" id="pf-cancel-transfer">Annuler</button>
             <a id="pf-editor" class="primary" href="{{ route('tools.pdf-editor') }}" target="_blank" rel="noopener noreferrer">Ouvrir l’éditeur</a>
+        </div>
+    </dialog>
+    <dialog id="pf-login-dialog" aria-labelledby="pf-login-title">
+        <h2 id="pf-login-title">Retrouver mon formulaire sur mes appareils</h2>
+        <p id="pf-login-info">Connectez-vous au même compte Prokejem sur vos deux appareils.</p>
+        <div class="pf-dialog-buttons">
+            <button type="button" id="pf-login-cancel">Fermer</button>
+            <a class="secondary" href="{{ route('register', ['continue'=>'pdf-form','from_tool'=>'pdf-form']) }}">Créer un compte</a>
+            <a class="primary" href="{{ route('login', ['continue'=>'pdf-form','from_tool'=>'pdf-form']) }}">Se connecter</a>
         </div>
     </dialog>
     <dialog id="pf-storage-dialog" aria-labelledby="pf-storage-title">

@@ -93,7 +93,7 @@
                     </details>
                     @isset($document)<form id="continue-document" method="post" hidden>@csrf</form>@endisset
                 @else
-                    @include('partials.guest-identify', ['toolAuthParams' => ['from_tool' => $tool]])
+                    @include('partials.guest-identify', ['toolAuthParams' => $tool === 'pdf-form' ? ['from_tool' => $tool, 'continue' => 'pdf-form'] : ['from_tool' => $tool]])
                 @endif
             @endauth
         </nav>
