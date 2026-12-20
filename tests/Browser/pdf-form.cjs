@@ -61,20 +61,38 @@ async function checkPagesAndDates(page) {
     const boxes=page.locator('.pf-native .pf-cells');
     await page.waitForSelector('.pf-native[title="Date de naissance"]');
     assert.equal(await page.locator('#pf-numbers button').count(),12);
-    for (const width of [1440,1024,820,390,320]) {
+    await page.waitForFunction(()=>document.querySelectorAll('#pf-numbers canvas').length===12);
+    const strip=page.locator('#pf-numbers');
+    assert(await strip.isVisible());
+    const previous=await strip.locator('canvas').last().evaluate(c=>c.toDataURL());
+    for (const width of [1560,1141,1041,1024,981,941,820,801,800,681,615,390,320]) {
         await page.setViewportSize({width,height:860});
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'page strip overflow at '+width);
+        assert(await page.locator('.pf-nav').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'clipped commands at '+width);
+        const rail=await strip.boundingBox(), paper=await page.locator('#pf-scroll').boundingBox();
+        assert(width>1040 ? rail.x+rail.width<=paper.x+1 : rail.y+rail.height<=paper.y+1,'preview placement at '+width);
     }
     await page.setViewportSize({width:1366,height:900});
+    await page.click('#pf-toggle-pages');
+    assert(await strip.isHidden());
+    await page.click('#pf-toggle-pages');
+    assert(await strip.isVisible());
     await page.fill('[title=Nom] input','Marie Dupont');
     await page.locator('[title=Nom] input').evaluate(n=>n.setSelectionRange(6,12));
-    await page.click('#pf-bold');
-    await page.click('#pf-italic');
+    await page.click('#pf-inline-bold');
+    await page.click('#pf-inline-italic');
     const spans=page.locator('[title=Nom] .pf-styled span');
     assert.deepEqual(await spans.evaluateAll(nodes=>nodes.map(n=>[n.textContent,n.style.fontWeight,n.style.fontStyle])),
         [['Marie ','400','normal'],['Dupont','700','italic']]);
-    await page.click('.pf-native[title="Date de naissance"]');
-    await page.fill('#pf-value','15-04-1990');
+    const direct=page.locator('.pf-native[title="Date de naissance"] input');
+    await direct.click();
+    assert(await direct.evaluate(input=>input===document.activeElement));
+    await page.keyboard.type('15-04-1990');
+    assert.equal(await direct.inputValue(),'15-04-1990');
+    assert.equal(await page.inputValue('#pf-value'),'15-04-1990');
+    await page.waitForFunction(before=>document.querySelector('#pf-numbers button:last-child canvas').toDataURL()!==before,previous);
+    await page.locator('[title=Nom] input').focus();
+    assert(await boxes.isVisible());
     assert.equal(await boxes.textContent(),'15041990');
     const original=await download(page);
     assert.equal(original.getPageCount(),12);
@@ -85,10 +103,15 @@ async function checkPagesAndDates(page) {
     const widget=original.getForm().getTextField('Nom').acroField.getWidgets()[0];
     const appearance=original.context.lookup(widget.getNormalAppearance());
     assert(appearance.dict.lookup(PDFName.of('Resources')).lookup(PDFName.of('Font')).has(PDFName.of('Helvetica-BoldOblique')));
-    await page.click('#pf-free');
+    await direct.click();
+    await page.click('#pf-inline-free');
+    assert(await direct.evaluate(input=>input===document.activeElement));
+    await page.keyboard.type('15-04-1990');
     assert.equal(await page.inputValue('#pf-value'),'15-04-1990');
     await page.click('#pf-undo');
+    await page.click('#pf-undo');
     assert.equal(await boxes.textContent(),'15041990');
+    await page.click('#pf-redo');
     await page.click('#pf-redo');
     await page.setViewportSize({width:375,height:844});
     await page.tap('#pf-overview');
@@ -99,6 +122,18 @@ async function checkPagesAndDates(page) {
     assert.equal(await page.inputValue('.pf-native input'),'15-04-1990');
     await page.tap('#pf-numbers button:first-child');
     await page.waitForSelector('[title=Nom] input');
+    await page.tap('#pf-numbers button:nth-child(2)');
+    await page.waitForFunction(()=>document.querySelector('#pf-page').value==='1');
+    await page.tap('#pf-numbers button:first-child');
+    await page.waitForSelector('[title=Nom] input');
+    await direct.tap();
+    assert(await direct.evaluate(input=>input===document.activeElement));
+    await page.tap('#pf-inline-free');
+    assert(await direct.evaluate(input=>input===document.activeElement));
+    await page.keyboard.type('16/04/1990');
+    assert.equal(await boxes.textContent(),'16041990');
+    await page.tap('#pf-inline-free');
+    await page.keyboard.type('15-04-1990');
     assert.equal(await page.locator('#pf-numbers .answered').count(),2);
     const copy=await download(page);
     const continuous=copy.getForm().getTextField('Date de naissance');
@@ -116,7 +151,7 @@ async function checkPrintedBoxes(page) {
         await sheet.click({position:{x:x*scale,y:y*scale}});
     };
     const fitted=async(types)=>{
-        const marks=await sheet.locator('.pf-answer').evaluateAll(nodes=>nodes.map(node=>{
+        const marks=await sheet.evaluate(paperNode=>Array.from(paperNode.querySelectorAll('.pf-answer'),node=>{
             const rect=node.getBoundingClientRect(), paper=node.parentElement.getBoundingClientRect();
             const ratio=600/paper.width;
             return {type:node.dataset.type,x:(rect.x-paper.x+rect.width/2)*ratio,
@@ -380,7 +415,8 @@ async function run(page) {
     await page.fill('#pf-value','Exemple');
     await page.click('.pf-guide[data-type=tick]');
     await page.click('.pf-guide[data-type=text]');
-    await page.fill('#pf-value','98765');
+    assert(await page.locator('.pf-answer.active input').evaluate(n=>n===document.activeElement));
+    await page.keyboard.type('98765');
     assert.equal(await page.textContent('.pf-cells'),'98765');
     await page.click('#pf-free');
     await page.fill('#pf-value','98-765');

@@ -2,20 +2,25 @@ import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {picture, attachPen} from '../pdf-editor/artwork.js';
 import {selectionLayer, selectionTools} from './selection.js';
 import {checkboxAt, detect, overlaps} from './detect.js';
-import {example, exportCopy, inspectFields, layout, markPath, project} from './document.js';
+import {example, exportCopy, inspectFields, layout, markPath, paintThumbnail, project} from './document.js';
 import {pageNavigation} from './pages.js';
-import {BOLD, ITALIC, boxValue, dateDisplay, editStyles, isBoxedDate, layoutStyles, runs, toggleStyle} from './text.js';
+import {BOLD, ITALIC, boxValue, dateDisplay, editStyles, isBoxedDate, isBoxedPhone, layoutStyles, runs, toggleStyle} from './text.js';
 
 const $ = id => document.getElementById(id);
 const ui = suffix => $('pf-'+suffix);
 const sheet = ui('sheet'), scroll = ui('scroll'), side = ui('value');
 const today = () => new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
 const modes = document.querySelectorAll('[data-place]');
-const mobile = () => matchMedia('(max-width:800px)').matches;
 const clamp = (n,low,high) => Math.max(low,Math.min(high,n));
 const names = {text:'Texte',tick:'Case à cocher',cross:'Croix',photo:'Photo',sign:'Signature',radio:'Choix',choice:'Liste'};
 const blank = () => ({values:new Map(),colors:new Map(),formats:new Map(),marks:[]});
-const navigation=pageNavigation(ui,showPage);
+const navigation=pageNavigation(ui,showPage,(index,target,base,view)=>{
+    const fields=form.pages[index].filter(m=>state.values.has(m.key)).map(m=>({
+        ...effective(views[index] ? m : project(m,view)),
+        value:visible(m) && valueOf(m),color:colorOf(m),prefilled:!!form.initial.get(m.key),
+    }));
+    paintThumbnail(target,base,view,[...fields,...state.marks.filter(m=>m.page===index && m.value)]);
+});
 let file, reader, form, canvas, page = 0, count = 0, views = [], hints = [], native = new Map();
 let started = false, busy = false, review = false, zoom = 1, mode = 'text', selected, serial = 0;
 let state = blank(), saved = state, undo = [], redo = [], merging, drag;
@@ -150,9 +155,9 @@ function controls() {
     ui('page').value = page;
     const filled=new Set(state.marks.filter(m=>m.value).map(m=>m.page));
     for (const [i,fields] of form.pages.entries()) {
-        if (fields.some(m=>state.values.has(m.key) && visible(m))) filled.add(i);
+        if (fields.some(visible)) filled.add(i);
     }
-    navigation.update(page,count,filled);
+    navigation.update(page,count,filled,state);
     ui('in').disabled = zoom>=4;
     ui('out').disabled = zoom<=1;
     ui('zoom').textContent = Math.round(zoom*100)+' %';
@@ -183,7 +188,9 @@ function controls() {
     else if (markMode(mode)) msg.textContent = 'Touchez les cases à remplir. Touchez à nouveau une case pour la vider.';
     else if (mode==='date') msg.textContent = 'Touchez le document pour placer la date du jour.';
     else if (current()?.type==='photo') msg.textContent='Changez la photo ici, ou déposez une nouvelle image sur celle-ci.';
-    else if (textField(current())) msg.textContent = 'Sélectionnez un passage pour changer son style. Sans sélection, le style s’applique à toute la réponse.';
+    else if (textField(current())) msg.textContent = current().cells
+        ? 'Écrivez directement sur la page. Les caractères se répartissent dans les cases quand vous quittez le champ.'
+        : 'Écrivez sur la page. Sélectionnez quelques mots pour les mettre en gras ou en italique.';
     else if (current()) msg.textContent = current().native ? 'Ce champ du PDF reste modifiable.' : 'Déplacez la réponse avec la poignée de gauche et ajustez sa taille à droite.';
     else msg.textContent = (available.length && $('guides').checked ? available.length+' zone'+(available.length>1?'s':'')+' sur cette page. Touchez un repère ou ' : 'Touchez ' )+'un espace libre pour écrire.';
     if (!review && mode==='text' && !current() && unused().some(g=>g.type==='photo') && $('guides').checked)
@@ -244,7 +251,7 @@ function styleText(node,m) {
     if (input) {
         input.style.height = (m.multiline && m.native ? '100%' : (1.16*fit.lines.length)+'em');
         input.style.textAlign = m.align || 'left';
-        const mixed=m.styles && new Set(m.styles).size>1;
+        const mixed=!m.cells && m.styles && new Set(m.styles).size>1;
         setTypeface(input,mixed ? 0 : m.styles?.[0]);
         const mirror=node.querySelector('.pf-styled');
         if (mixed) {
@@ -284,6 +291,12 @@ function reuse() {
         ui('values').append(button);
     }
 }
+const displayValue=m=>isBoxedDate(m) ? dateDisplay(valueOf(m)) : valueOf(m);
+function configureInput(input,m) {
+    input.inputMode=isBoxedDate(m) ? 'numeric' : isBoxedPhone(m) ? 'tel' : 'text';
+    // Let separators through before normalizing, including pasted dates and phones.
+    input.maxLength=m.cells===8 || isBoxedPhone(m) ? 3000 : m.max || 3000;
+}
 function fieldOptions(m) {
     const source=original(m);
     const limit=source.max || source.cells;
@@ -292,14 +305,15 @@ function fieldOptions(m) {
     ui('original').textContent=source.cells ? 'En cases' : 'Format PDF';
     ui('original').setAttribute('aria-pressed',String(!m.free));
     ui('free').setAttribute('aria-pressed',String(!!m.free));
+    ui('inline-free').disabled=!limit;
+    ui('inline-free').setAttribute('aria-pressed',String(!!m.free));
+    ui('inline-free').title=m.free ? 'Revenir au format du PDF' : 'Écrire sans cases dans le champ sélectionné';
     ui('rule').textContent=m.free
         ? 'Écriture continue dans la copie. Vérifiez le format demandé avant l’envoi.'
         : boxedDate ? 'Saisissez JJ/MM/AAAA ou JJ-MM-AAAA. Seuls les 8 chiffres vont dans les cases.'
         : source.cells ? limit+' cases · Un caractère par case.' : limit+' caractères maximum dans le PDF.';
     side.placeholder=boxedDate ? 'JJ/MM/AAAA' : 'Écrivez ici';
-    side.inputMode=boxedDate && !m.free ? 'numeric' : 'text';
-    // Let separators through before normalizing, including pasted dates.
-    side.maxLength=m.cells===8 ? 3000 : m.max || 3000;
+    configureInput(side,m);
 }
 let lastInput;
 document.addEventListener('focusin',e=>{
@@ -308,15 +322,17 @@ document.addEventListener('focusin',e=>{
 function selectedRange(m) {
     const target=lastInput?.isConnected && lastInput.closest('.pf-answer')?.dataset.id===m.id ? lastInput : side;
     const {selectionStart:start,selectionEnd:end}=target;
-    const index=n=>isBoxedDate(m) ? boxValue(target.value.slice(0,n),m).length : n;
+    const index=n=>boxValue(target.value.slice(0,n),m).length;
     return start===end ? [0,valueOf(m).length] : [index(start),index(end)];
 }
 function formatButtons(m) {
     const [start,end]=selectedRange(m);
     for (const [id,flag] of [['bold',BOLD],['italic',ITALIC]]) {
         const selectedStyles=m.styles?.slice(start,end);
-        ui(id).disabled=!valueOf(m);
-        ui(id).setAttribute('aria-pressed',String(!!selectedStyles && [...selectedStyles].every(s=>s & flag)));
+        for (const button of [ui(id),ui('inline-'+id)]) {
+            button.disabled=!valueOf(m);
+            button.setAttribute('aria-pressed',String(!!selectedStyles && [...selectedStyles].every(s=>s & flag)));
+        }
     }
 }
 function formatText(flag) {
@@ -328,13 +344,7 @@ function formatText(flag) {
     for (const field of answers().filter(a=>a.id===m.id || (m.native && a.key===m.key))) {
         styleText(ids(field.id),field);
     }
-    // A native input has no inline styles. Keep the range available in the
-    // side editor and show the formatted runs on the page at once.
-    if (lastInput!==side) {
-        lastInput=side;
-        side.setSelectionRange(start,end);
-        ids(m.id).querySelector('.pf-input')?.blur();
-    }
+    // Keep the selection in the originating input for subsequent commands.
     formatButtons(current());
     controls();
 }
@@ -344,7 +354,8 @@ function changeLayout(free) {
     const source=original(m);
     const before=valueOf(m);
     let value=before;
-    if (free && isBoxedDate(source)) value=dateDisplay(before,side.value.includes('-')?'-':'/');
+    if (free && m.cells && boxValue(side.value,m)===before) value=side.value;
+    if (free && isBoxedDate(source)) value=dateDisplay(value);
     if (!free) {
         value=boxValue(value,source);
         if (value.length>(source.max || source.cells) || (source.cells && /[\r\n]/.test(value))) {
@@ -364,6 +375,10 @@ function changeLayout(free) {
 function panel() {
     const m = current(), isText = textField(m);
     ui('panel').hidden = !m;
+    if (!isText) for (const button of ui('inline').children) {
+        button.disabled=true;
+        button.setAttribute('aria-pressed','false');
+    }
     ui('ink').hidden = review || mode==='select';
     showColor(isText ? colorOf(m) : ink);
     if (m) {
@@ -375,7 +390,7 @@ function panel() {
         ui('remove').textContent = m.native ? 'Vider le champ' : m.type==='photo' ? 'Retirer la photo' : 'Effacer la réponse';
         if (isText) {
             fieldOptions(m);
-            side.value = isBoxedDate(m) ? dateDisplay(valueOf(m)) : valueOf(m);
+            side.value=displayValue(m);
             formatButtons(m);
             ui('size').value = m.size;
             styleText(ids(m.id),m);
@@ -384,14 +399,17 @@ function panel() {
     controls();
     reuse();
 }
-function updateText(value,fromSide=false) {
+function updateText(value,origin=null) {
     const m = current();
     if (!textField(m)) return;
+    const typed=value;
     value=boxValue(value,m);
     if ((!m.multiline && m.native) || m.cells) value = value.replace(/[\r\n]+/g,' ');
     if (m.max && value.length>m.max) {
-        side.value=isBoxedDate(m) ? dateDisplay(valueOf(m)) : valueOf(m);
-        return error('Cette réponse dépasse la limite de '+m.max+' caractères. Vous pouvez choisir « Texte libre ».');
+        if (origin) origin.value=displayValue(m);
+        ui('fit').textContent='Ce champ accepte '+m.max+' caractères. Activez « Texte libre » pour en saisir davantage.';
+        ui('fit').hidden=false;
+        return;
     }
     error();
     if (value !== valueOf(m)) {
@@ -408,11 +426,14 @@ function updateText(value,fromSide=false) {
         }
         replace(m, patch, 'type-'+m.id);
     }
-    if (side.value!==value && !(fromSide && isBoxedDate(m))) side.value=isBoxedDate(m) ? dateDisplay(value) : value;
+    // Keep the caret and separators while editing. Only the normalized value
+    // is stored for the PDF, including other widgets sharing the same field.
+    const formatted=origin && m.cells ? typed.replace(/[\r\n]+/g,' ') : displayValue(current());
+    if (side.value!==formatted) side.value=formatted;
     for (const field of answers().filter(a=>a.id===m.id || (m.native && a.key===m.key))) {
         const node = ids(field.id);
         const input = node.querySelector('.pf-input');
-        if (input && input.value!==value) input.value=value;
+        if (input && input.value!==formatted) input.value=formatted;
         box(node,field);
         styleText(node,field);
     }
@@ -467,10 +488,9 @@ function choose(m,focus=false) {
     if (!m.native) {handle(node,m,true);handle(node,m,false);}
     panel();
     if (focus && textField(m)) {
-        const target = mobile() || m.cells ? side : node.querySelector('.pf-input');
+        const target = node.querySelector('.pf-input');
         target.focus({preventScroll:true});
         target.select();
-        if (target===side) side.scrollIntoView({block:'nearest'});
     }
 }
 function nextField(tab=false) {
@@ -513,21 +533,25 @@ function answerNode(m) {
             print.style.textAlign=m.align || 'left';
             styledPrint(print,value,m.styles);
             node.append(print);
-        } else if (m.cells) {
-            if (m.native) node.classList.add('pf-boxed');
-            const print = element('div','pf-print pf-cells');
-            for (let i=0;i<m.cells;i++) print.append(element('i',''));
-            node.append(print);
         } else {
-            const input = element(m.native && !m.multiline?'input':'textarea','pf-input',m.label || 'Votre réponse');
-            input.value = value;
+            const input = element(m.cells || (m.native && !m.multiline)?'input':'textarea','pf-input',m.label || 'Votre réponse');
+            input.value=displayValue(m);
             input.spellcheck = false;
             input.autocomplete = 'off';
-            input.maxLength = m.max || 3000;
+            configureInput(input,m);
+            if (m.x+m.w/2>view().width/2) input.classList.add('pf-right');
             if (input.tagName==='TEXTAREA') input.wrap = 'off';
             input.onfocus = ()=>{if (selected!==m.id) choose(m);};
-            input.oninput = ()=>updateText(input.value);
+            input.oninput = ()=>updateText(input.value,input);
             node.append(input);
+            if (m.cells) {
+                node.classList.add('pf-boxed');
+                if (isBoxedDate(m)) input.placeholder='JJ/MM/AAAA';
+                const print=element('div','pf-print pf-cells');
+                print.setAttribute('aria-hidden','true');
+                for (let i=0;i<m.cells;i++) print.append(element('i',''));
+                node.append(print);
+            }
         }
         styleText(node,m);
     } else if (choice) {
@@ -572,7 +596,7 @@ function answerNode(m) {
             lastAnswer=null;
             choose(m);
             updateText(value);
-        } else if (text && (mobile() || m.cells || e.target===node)) choose(current()?.id===m.id?current():m,true);
+        } else if (text && e.target===node) choose(current()?.id===m.id?current():m,true);
         else if (selected!==m.id) choose(m);
         else if (['tick','cross'].includes(m.type)) remove();
     };
@@ -580,6 +604,7 @@ function answerNode(m) {
 }
 function render() {
     const ratio = scale();
+    lastWidth=sheet.clientWidth;
     sheet.style.setProperty('--edge-inset',ratio+'px');
     sheet.replaceChildren(review ? previewPage : canvas);
     if (review) return panel();
@@ -1043,8 +1068,9 @@ ui('read').onclick=async()=>{
 ui('date').onclick=()=>{updateText(today());render();};
 ui('free').onclick=()=>changeLayout(true);
 ui('original').onclick=()=>changeLayout(false);
-ui('bold').onclick=()=>formatText(BOLD);
-ui('italic').onclick=()=>formatText(ITALIC);
+ui('inline-free').onclick=()=>changeLayout(!current()?.free);
+ui('bold').onclick=ui('inline-bold').onclick=()=>formatText(BOLD);
+ui('italic').onclick=ui('inline-italic').onclick=()=>formatText(ITALIC);
 document.addEventListener('selectionchange',()=>{
     if (document.activeElement===side || document.activeElement?.matches('.pf-input')) {
         const m=current();
@@ -1056,7 +1082,7 @@ ui('remove').onclick=remove;
 ui('done').onclick=()=>{deselect();render();};
 $('guides').onchange=()=>{deselect();render();};
 ui('review').onclick=()=>review ? setMode('text') : prepare(true);
-side.oninput=()=>updateText(side.value,true);
+side.oninput=()=>updateText(side.value,side);
 ui('size').onchange=()=>{
     const m=current();
     if (!m || m.native) return;
@@ -1123,7 +1149,16 @@ let lastWidth=0;
 new ResizeObserver(()=>{
     if (canvas && sheet.clientWidth && lastWidth!==sheet.clientWidth) {
         lastWidth=sheet.clientWidth;
-        render();
+        if (mode==='select') return render();
+        if (review) return;
+        // A responsive layout change must not destroy the live input or its caret.
+        const ratio=scale();
+        sheet.style.setProperty('--edge-inset',ratio+'px');
+        for (const field of answers()) {
+            const node=ids(field.id);
+            if (textField(field)) styleText(node,field);
+            if (field.type==='choice') node.querySelector('select').style.fontSize=ratio*field.size+'px';
+        }
     }
 }).observe(sheet);
 loading();

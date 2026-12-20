@@ -134,6 +134,11 @@ function inkImage(item) {
     canvas.height = Math.max(1,Math.ceil(item.h*factor));
     const ctx = canvas.getContext('2d');
     ctx.scale(canvas.width/item.w,canvas.height/item.h);
+    paintInk(ctx,item);
+    return canvas;
+}
+
+function paintInk(ctx,item) {
     ctx.strokeStyle = ctx.fillStyle = item.color;
     const {w,h} = item;
     if (item.type === 'text') {
@@ -163,7 +168,40 @@ function inkImage(item) {
         ctx.lineCap = ctx.lineJoin = 'round';
         ctx.stroke(new Path2D(markPath(item)));
     }
-    return canvas;
+}
+
+// Draw a small working preview without exporting a fresh PDF on every keypress.
+export function paintThumbnail(target,original,view,entries) {
+    const ctx=target.getContext('2d');
+    ctx.drawImage(original,0,0);
+    if (!view) return;
+    for (const item of entries) {
+        ctx.save();
+        ctx.scale(target.width/view.width,target.height/view.height);
+        ctx.translate(item.x,item.y);
+        ctx.rotate(item.angle*Math.PI/180);
+        const {w,h,type,value}=item;
+        if (item.native && (!item.cells || item.prefilled)) {
+            ctx.fillStyle='#fff';
+            ctx.fillRect(0,0,w,h);
+        }
+        if (value) {
+            ctx.beginPath();
+            ctx.rect(0,0,w,h);
+            ctx.clip();
+            if (type==='sign' || type==='photo') ctx.drawImage(value,0,0,w,h);
+            else if (type==='choice') {
+                const text=item.options.find(o=>o.value===value)?.label || value;
+                paintInk(ctx,{...item,type:'text',value:text});
+            } else if (type==='radio') {
+                ctx.fillStyle=item.color;
+                ctx.beginPath();
+                ctx.arc(w/2,h/2,Math.min(w,h)/3,0,Math.PI*2);
+                ctx.fill();
+            } else paintInk(ctx,item);
+        }
+        ctx.restore();
+    }
 }
 
 const png = canvas => new Promise((resolve,reject)=>canvas.toBlob(blob=>blob ? resolve(blob.arrayBuffer()) : reject(new Error('PNG')), 'image/png'));

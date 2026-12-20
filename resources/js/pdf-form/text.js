@@ -39,11 +39,16 @@ export function isBoxedDate(item) {
     return item.cells===8 && /date|naissance|jj.?mm.?aaaa|birth|dd.?mm.?yyyy/i.test((item.label || '')+' '+(item.name || ''));
 }
 
+export function isBoxedPhone(item) {
+    return !!item.cells && /t[ée]l[ée]phone|portable|mobile|phone|\bt[ée]l\b/i.test((item.label || '')+' '+(item.name || ''));
+}
+
 // Keep the actual eight digits in the PDF, even if a formatted date is
 // pasted into the editor. Never apply date parsing to arbitrary codes.
 export function boxValue(text, item) {
-    if (item.cells===8 && /^\d{2}[-/. ]\d{2}[-/. ]\d{4}$/.test(text)) return text.replace(/\D/g,'');
+    if (item.cells===8 && !item.native && /^\d{2}[-/. ]\d{2}[-/. ]\d{4}$/.test(text)) return text.replace(/\D/g,'');
     if (isBoxedDate(item) && /^[\d/. -]*$/.test(text)) return text.replace(/\D/g,'');
+    if (isBoxedPhone(item) && /^[\d().\s-]*$/.test(text)) return text.replace(/\D/g,'');
     return text;
 }
 

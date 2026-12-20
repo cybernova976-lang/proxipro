@@ -148,14 +148,14 @@ export class Reader {
     async thumbnail(i) {
         const page=await this.#pdf.getPage(i+1);
         this.signal.throwIfAborted();
-        const {width,height}=page.getViewport({scale:1});
-        const viewport=page.getViewport({scale:260/Math.max(width,height)});
+        const view=page.getViewport({scale:1});
+        const viewport=page.getViewport({scale:260/Math.max(view.width,view.height)});
         const canvas=document.createElement('canvas');
         canvas.width=Math.ceil(viewport.width);
         canvas.height=Math.ceil(viewport.height);
         await page.render({canvasContext:canvas.getContext('2d'),viewport,annotationMode:1}).promise;
         page.cleanup();
-        return canvas;
+        return {canvas,view};
     }
 
     // On a reopened form, restore the printed background underneath existing

@@ -16,6 +16,14 @@ test('Date fields keep eight PDF digits regardless of the typed separator',()=>{
     assert.equal(dateDisplay('1504'),'1504');
 });
 
+test('A telephone keyboard may insert separators, without changing unrelated codes',()=>{
+    const phone={native:true,cells:10,label:'Téléphone portable'};
+    assert.equal(boxValue('06 00 01 02 03',phone),'0600010203');
+    assert.equal(boxValue('06-00-01-02-03',phone),'0600010203');
+    assert.equal(boxValue('06.00.01.02.03',{...phone,cells:0}),'06.00.01.02.03');
+    assert.equal(boxValue('12-34-5678',{native:true,cells:8,label:'Référence'}),'12-34-5678');
+});
+
 test('Overlapping styles survive editing and undoable layout changes',()=>{
     const bold=toggleStyle('',8,0,4,BOLD);
     const both=toggleStyle(bold,8,2,6,ITALIC);

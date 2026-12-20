@@ -78,6 +78,8 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('id="signature-pad"', false)->assertSee('id="guides"', false)
             ->assertSee('id="pf-replace"', false)->assertSee('id="pf-close"', false)
             ->assertSee('id="pf-overview"', false)->assertSee('id="pf-numbers"', false)
+            ->assertSee('id="pf-toggle-pages"', false)->assertSee('id="pf-inline-free"', false)
+            ->assertSee('id="pf-inline-bold"', false)->assertSee('id="pf-inline-italic"', false)
             ->assertSee('id="pf-free"', false)->assertSee('id="pf-original"', false)
             ->assertSee('id="pf-bold"', false)->assertSee('id="pf-italic"', false)
             ->assertSee('Couleur du texte')->assertSee('data-place="select"', false)

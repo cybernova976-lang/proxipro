@@ -54,10 +54,10 @@
                 <p>Ouvrez votre fichier puis sélectionnez un repère. Pour compléter une zone non repérée, choisissez « Texte » et touchez le papier à l’endroit voulu. Déplacez la réponse avec sa poignée et ajustez sa largeur. Les repères ne figurent pas dans le PDF téléchargé.</p>
             </details>
             <details><summary>Comment remplir plusieurs pages ou un formulaire Cerfa ?</summary>
-                <p>Choisissez un numéro de page ou ouvrez la vue de toutes les pages. Un point vert indique les pages où vous avez saisi une réponse. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
+                <p>Les miniatures s’affichent à gauche du document ou au-dessus sur un petit écran. Touchez une page pour l’ouvrir. Un point vert indique la présence de réponses. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
             </details>
             <details><summary>Comment saisir une date ou écrire sans cases ?</summary>
-                <p>Dans un champ de date à huit cases, saisissez par exemple 15/04/1990. Les chiffres se placent dans les cases du document. Pour conserver des tirets ou écrire en continu, choisissez « Texte libre » dans la réponse. Vérifiez le format demandé par l’organisme avant l’envoi.</p>
+                <p>Cliquez sur le champ dans le document et écrivez par exemple 15/04/1990. Quand vous quittez le champ, les chiffres se placent dans les cases. Pour garder le texte en continu, activez « Texte libre » au-dessus du document. Vérifiez le format demandé par l’organisme avant l’envoi.</p>
             </details>
             <details><summary>Comment corriger une réponse et copier du texte ?</summary>
                 <p>Touchez une réponse pour la modifier ou choisir sa couleur. Sélectionnez quelques mots et choisissez « Gras » ou « Italique ». Pour reprendre du texte imprimé, choisissez « Sélectionner », surlignez le passage puis utilisez « Copier » ou « Insérer ». Sur une photo ou un scan, lancez la lecture du texte et vérifiez les mots reconnus.</p>
@@ -125,22 +125,36 @@
                         <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>Aperçu
                     </button>
                 </div>
-                <div id="pf-pages-bar" hidden>
-                    <button type="button" id="pf-overview" aria-haspopup="dialog">
-                        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-                        <span id="pf-overview-label"></span>
-                    </button>
-                    <div id="pf-numbers" role="group" aria-label="Accès direct aux pages"></div>
-                </div>
                 <div class="pf-nav">
-                    <button id="pf-prev" aria-label="Page précédente">‹ <span>Précédente</span></button>
-                    <label class="pf-pages"><select id="pf-page" aria-label="Page"></select> <span id="pf-count"></span></label>
-                    <button id="pf-next" aria-label="Page suivante"><span>Suivante</span> ›</button>
-                    <button id="pf-out" aria-label="Réduire le zoom">−</button>
-                    <button id="pf-zoom" title="Ajuster à la largeur">100 %</button>
-                    <button id="pf-in" aria-label="Agrandir">+</button>
+                    <div id="pf-pages-bar" hidden>
+                        <button type="button" id="pf-toggle-pages" aria-controls="pf-numbers" aria-expanded="true" aria-label="Masquer les miniatures" title="Masquer les miniatures">
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M9 3v18M5 8h1m-1 4h1m-1 4h1"/></svg>
+                        </button>
+                        <button type="button" id="pf-overview" aria-haspopup="dialog" title="Vue d’ensemble">
+                            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                            <span id="pf-overview-label"></span>
+                        </button>
+                    </div>
+                    <div class="pf-steppers">
+                        <button id="pf-prev" aria-label="Page précédente">‹</button>
+                        <label class="pf-pages"><select id="pf-page" aria-label="Page"></select> <span id="pf-count"></span></label>
+                        <button id="pf-next" aria-label="Page suivante">›</button>
+                    </div>
+                    <div id="pf-inline" role="group" aria-label="Saisie sur la page">
+                        <button type="button" id="pf-inline-bold" aria-label="Gras sur la page" aria-pressed="false" title="Gras (Ctrl + B)" disabled>G</button>
+                        <button type="button" id="pf-inline-italic" aria-label="Italique sur la page" aria-pressed="false" title="Italique (Ctrl + I)" disabled>I</button>
+                        <button type="button" id="pf-inline-free" aria-pressed="false" title="Écrire sans cases dans le champ sélectionné" disabled>Texte libre</button>
+                    </div>
+                    <div class="pf-zoom-controls">
+                        <button id="pf-out" aria-label="Réduire le zoom">−</button>
+                        <button id="pf-zoom" title="Ajuster à la largeur">100 %</button>
+                        <button id="pf-in" aria-label="Agrandir">+</button>
+                    </div>
                 </div>
-                <div id="pf-scroll"><div id="pf-sheet"></div><button id="pf-continue" class="secondary" type="button" hidden></button></div>
+                <div class="pf-view">
+                    <div id="pf-numbers" role="group" aria-label="Miniatures des pages" hidden></div>
+                    <div id="pf-scroll"><div id="pf-sheet"></div><button id="pf-continue" class="secondary" type="button" hidden></button></div>
+                </div>
             </div>
             <aside class="card pf-side">
                 <div class="pf-stat"><strong id="pf-total">0 réponse</strong><label><input id="guides" type="checkbox" checked> Repères</label></div>
