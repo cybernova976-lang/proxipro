@@ -13,7 +13,8 @@ const cases=[
     {name:'bois',photo:home('artisan-maison-1200'),x:.092,y:.558,diameter:66,label:'SERVICES',font:'900 56px "Arial Black", Arial',dark:true},
     {name:'vetement',photo:home('services-proximite-artisan-homme-1920'),x:.63,y:.625,diameter:52,label:'ATELIERS',font:'bold 52px Georgia'},
 ];
-if(banner) cases.push({name:'cheveux',photo:input(banner,'image/png'),x:.573,y:.157,diameter:45,label:'JARDINS',font:'bold 56px "Courier New"',dark:true});
+if(banner) cases.push({name:'cheveux',photo:input(banner,'image/png'),x:.46,y:.2,diameter:34,label:'JARDINS',font:'bold 56px "Courier New"',dark:true});
+if(banner) cases.push({name:'feuillage-dense',photo:input(banner,'image/png'),x:.954,y:.68,diameter:44,label:'JARDINS',font:'bold 56px "Courier New"',dark:true});
 if(banner) cases.push({name:'feuillage',photo:input(banner,'image/png'),x:.866,y:.676,diameter:62,label:'JARDINS',font:'bold 56px "Courier New"',dark:true});
 if(phone) cases.push({name:'papier',photo:input(phone,'image/jpeg'),x:.897,y:.245,diameter:55,label:'MISSIONS',font:'56px Impact'});
 async function check(browser,touch) {
