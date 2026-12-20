@@ -186,7 +186,7 @@ export function alignedError(target, bitmap, width, height) {
 
 // Compare the OCR line with rasterized candidate faces. Normalising both to
 // the same ink rectangle keeps the comparison independent of point size.
-export function matchStyle(page, box, ink, text) {
+export function matchStyle(page, box, ink, text, alternatives=null) {
     if (!ink || ink.h < 3 || ink.w < 3 || text.length > 200 || /[\r\n]/.test(text)) return null;
     const capitals = /^[\p{Lu}\p{N}\p{P} ]+$/u.test(text) && (text.match(/\p{Lu}/gu)?.length || 0) >= 5;
     const caps = capitals && ink.band?.h > ink.h*.48 && !ink.dark;
@@ -263,8 +263,14 @@ export function matchStyle(page, box, ink, text) {
             // and strokes of short samples more weight than the total ink.
             const fixed = globalWeight*error/target.length + densityWeight*density**2 +
                 aspectWeight*Math.log(ratio)**2 + (italic ? .008 : 0);
-            if (best && fixed >= best.score) continue;
+            if (best && fixed >= best.score && (!alternatives || fixed>.27)) continue;
             const score = fixed + (globalWeight === 1 ? 0 : (1-globalWeight)*alignedError(target,bitmap,width,height));
+            if(alternatives && score<=.27) {
+                // Several installed aliases can map to the same actual face.
+                // Keep one candidate per distinct ink pattern.
+                const key=Math.round(inkSum*16)+'/'+Math.round(error*16);
+                if(!alternatives.some(a=>a.key===key)) alternatives.push({key,style,score});
+            }
             if (!best || score < best.score) best = {style,score,m:cap,w,h,inkSum};
         }
     }
@@ -292,8 +298,10 @@ export function prepare(edit, ctx) {
     const lines = edit.text.replace(/\t/g, '    ').split(/\r?\n/);
     const {size,anchor} = edit;
     const scale = size/100;
+    const horizontal=scale*(edit.widthFactor||1);
     const capScale = lines.length === 1 ? anchor?.capScale || 1 : 1;
     ctx.font = cssFont(edit, 100);
+    if('letterSpacing' in ctx) ctx.letterSpacing=(edit.tracking||0)+'px';
     if (edit.anchor?.letters) {
         const layout=setLetters(edit,ctx);
         if (layout) return layout;
@@ -303,18 +311,18 @@ export function prepare(edit, ctx) {
         const m = ctx.measureText(line);
         up = Math.max(up, m.actualBoundingBoxAscent * scale * capScale);
         down = Math.max(down, m.actualBoundingBoxDescent * scale * capScale);
-        left = Math.max(left, (m.actualBoundingBoxLeft || 0) * scale);
-        right = Math.max(right, (m.actualBoundingBoxRight || m.width) * scale);
+        left = Math.max(left, (m.actualBoundingBoxLeft || 0) * horizontal);
+        right = Math.max(right, (m.actualBoundingBoxRight || m.width) * horizontal);
     }
     const first = ctx.measureText(lines[0]);
     const height = up + down + (lines.length - 1) * size * 1.18;
     const rule = dottedBaseline(edit, edit.rules || []);
-    const start = edit.x + (anchor?.left ?? 1.2) + (first.actualBoundingBoxLeft || 0) * scale;
+    const start = edit.x + (anchor?.left ?? 1.2) + (first.actualBoundingBoxLeft || 0) * horizontal;
     const baseline = rule ? rule.pos - .85 - down - (lines.length - 1) * size * 1.18
         : edit.y + (anchor?.baseline ?? ((edit.h - height) / 2 + up));
     const x = Math.min(edit.x, start-left-.45), y = Math.min(edit.y, baseline-up-.45);
     let continuation;
-    if (edit.cover && !edit.source && edit.prefix && lines.length === 1 && lines[0].startsWith(edit.prefix+' ')) {
+    if (!edit.tracking && (!edit.widthFactor || edit.widthFactor===1) && edit.cover && !edit.source && edit.prefix && lines.length === 1 && lines[0].startsWith(edit.prefix+' ')) {
         const tail = lines[0].slice(edit.prefix.length);
         const offset = ctx.measureText(edit.prefix).width;
         const metrics = ctx.measureText(tail);

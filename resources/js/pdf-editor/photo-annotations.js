@@ -9,7 +9,7 @@ const favoriteKey=tool=>'prokejem.photo.style.1.'+tool;
 function defaults(tool,unit) {
     const color=({highlight:'#ffda32',bubble:'#4f46e5',lens:'#2563eb'})[tool]||'#ed3144';
     return {tool,variant:Object.keys(variantNames(tool))[0],color,ink:'#ffffff',glowColor:'#101a35',
-        size:Math.max(1,Math.round(unit*5)),fill:false,number:1,zoom:2.5,
+        focus:0,gradient:false,endColor:'#6935ec',size:Math.max(1,Math.round(unit*5)),fill:false,number:1,zoom:2.5,
         font:'sans',fontSize:Math.max(6,Math.round(unit*24)),bold:true,italic:false,underline:false,
         align:'center',shadow:['arrow','step','bubble','lens'].includes(tool)?Math.round(unit*8):0,glow:0};
 }
@@ -33,6 +33,11 @@ function favorite(tool) {
             if(!Number.isFinite(saved[key])||saved[key]<+field.min||saved[key]>+field.max) return;
             style[key]=saved[key];
         }
+        if(/^#[a-f0-9]{6}$/i.test(saved.endColor)) {
+            style.gradient=saved.gradient===true;
+            style.endColor=saved.endColor;
+        }
+        if(Number.isFinite(saved.focus)) style.focus=clamp(saved.focus,0,90);
         return style;
     } catch { return; }
 }
@@ -108,7 +113,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             const variant=b.dataset.variant,c=b.firstChild,g=c.getContext('2d');
             b.setAttribute('aria-pressed',String(variant===art.variant));
             g.clearRect(0,0,c.width,c.height);g.save();
-            const style={...art,variant,size:6,shadow:3,glow:0,fontSize:23,ink:variant==='outline'?'#172041':'#ffffff'};
+            const style={...art,variant,focus:0,size:6,shadow:3,glow:0,fontSize:23,ink:variant==='outline'?'#172041':'#ffffff'};
             const a={x:21,y:54},z={x:131,y:21};
             const sample=makeObject(style,a,z,[a,z,{x:91,y:56},{x:64,y:43}],.3);
             if(art.tool==='arrow'||art.tool==='line') sample.art.points=sample.art.points.slice(0,2);
@@ -122,13 +127,16 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     }
     function fields(layer) {
         const {art,opacity}=layer,t=art.tool;
-        const values={...art,opacity:Math.round(opacity*100)};
+        const values={focus:0,gradient:false,endColor:'#6935ec',...art,opacity:Math.round(opacity*100)};
         if(input.value!==(layer.text||'')) input.value=layer.text||'';
         $('art-step').hidden=t!=='step';
         input.disabled=!layer.id;
         input.placeholder=layer.id?'Écrivez ici':'Placez l’objet sur la photo pour écrire';
         $('art-caption').hidden=$('art-ink').hidden=$('art-glow').hidden=!typed(t);
         $('art-glow-color').hidden=!typed(t)||!art.glow;
+        $('art-focus').hidden=!['rect','ellipse'].includes(t);
+        $('art-gradient').hidden=!['arrow','line','rect','ellipse','triangle','polygon','highlight','brace'].includes(t);
+        $('art-end').hidden=!values.gradient;
         $('art-fill').hidden=!closed(t);
         $('art-zoom').hidden=t!=='lens';
         $('art-size').hidden=['highlight','step'].includes(t)||(t==='bubble'&&art.variant!=='outline')||(closed(t)&&art.fill);
@@ -136,7 +144,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             const k=field.dataset.prop;
             if(field.type==='checkbox') field.checked=values[k];
             else if(String(values[k])!==field.value) field.value=values[k];
-            if(field.type==='range') field.parentNode.querySelector('output').textContent=values[k]+(k==='zoom'?' ×':k==='opacity'?' %':' px');
+            if(field.type==='range') field.parentNode.querySelector('output').textContent=values[k]+(k==='zoom'?' ×':(k==='opacity'||k==='focus')?' %':' px');
         }
         for(const b of all('[data-flag]')) b.setAttribute('aria-pressed',String(art[b.dataset.flag]));
         for(const b of all('[data-art-color]')) b.setAttribute('aria-pressed',String(b.dataset.artColor===art.color));
@@ -176,6 +184,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
               lens:'Touchez le détail à agrandir, puis placez la loupe.',
               bubble:'Touchez la photo ou tracez une bulle, puis écrivez dedans.'}[t]||
             'Glissez sur la photo pour tracer. Touchez une annotation pour la modifier.');
+        $('art-nudge').hidden=!obj;
         handlesFor(obj);
     }
     function patch(update) {
@@ -184,7 +193,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     function applyStyle(delta,remember=true) {
         const obj=selected(),base=obj||preset(tool);
         const {opacity=Math.round(base.opacity*100),...props}=delta;
-        const art={...base.art,...props};
+        const art={focus:0,endColor:'#6935ec',gradient:false,...base.art,...props};
         const style={art,opacity:opacity/100};
         if(remember) cache[art.tool]={...style,art:{...art,points:[]}};
         if(obj) patch(style);
@@ -198,7 +207,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         const value=()=>field.type==='checkbox'?field.checked:['number','range'].includes(field.type)?field.valueAsNumber:field.value;
         if(['range','color'].includes(field.type)) field.oninput=()=>{
             const obj=selected();
-            if(field.type==='range') field.parentNode.querySelector('output').textContent=value()+(k==='zoom'?' ×':k==='opacity'?' %':' px');
+            if(field.type==='range') field.parentNode.querySelector('output').textContent=value()+(k==='zoom'?' ×':(k==='opacity'||k==='focus')?' %':' px');
             if(!obj) return;
             range=true;
             compose(k==='opacity'?{...obj,opacity:value()/100}:{...obj,art:{...obj.art,[k]:value()}});
@@ -212,7 +221,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     for(const b of all('[data-flag]')) b.onclick=()=>applyStyle({[b.dataset.flag]:b.getAttribute('aria-pressed')!=='true'});
     for(const b of all('[data-art-color]')) b.onclick=()=>applyStyle({color:b.dataset.artColor});
     $('art-favorite').onclick=()=>{
-        const {art,opacity}=selected()||preset(tool);
+        const {art,opacity}=selected() || preset(tool);
         const {points,tool:t,number,...style}=art;
         try {
             localStorage.setItem(favoriteKey(t),JSON.stringify({...style,opacity:Math.round(opacity*100)}));
@@ -227,7 +236,13 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     function togglePanel(open) {
         $('art-properties').setAttribute('aria-expanded',String(open));
         panel.classList.toggle('expanded',open);
+        if(open && matchMedia('(max-width:820px)').matches) {
+            const inspector=panel.closest('.inspector');
+            inspector.scrollTop=0;
+            inspector.scrollIntoView({block:'nearest'});
+        }
     }
+    $('art-done').onclick=()=>togglePanel(false);
     $('art-properties').onclick=()=>togglePanel(!panel.classList.contains('expanded'));
     function editCaption() {
         const obj=selected();
@@ -264,7 +279,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         if(!obj) return;
         const data={text:value};
         if(obj.art.tool==='step') {
-            const w=value?Math.min(5400,Math.max(obj.w,obj.h*4)):obj.h;
+            const w=value?Math.min(8192,Math.max(obj.w,obj.h*4)):obj.h;
             data.w=w;
         }
         patch(data);
@@ -399,7 +414,9 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             const b=bounds(obj);
             dx=clamp(dx,Math.min(0,4-b.x-b.w),Math.max(0,source().width-4-b.x));
             dy=clamp(dy,Math.min(0,4-b.y-b.h),Math.max(0,source().height-4-b.y));
-            g.patch=g.handle?resizeObject(obj,g.handle,p):translateObject(obj,dx,dy);
+            // Keep the offset between the actual grip and the contact point.
+            const target=g.offset?{x:p.x+g.offset.x,y:p.y+g.offset.y}:p;
+            g.patch=g.handle?resizeObject(obj,g.handle,target):translateObject(obj,dx,dy);
             draft={...obj,...g.patch};
         } else if(tool!=='select') {
             if(shift && ['line','arrow'].includes(tool)) {
@@ -420,6 +437,10 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     }
     window.addEventListener('blur',()=>{clip=null;});
     $('photo-copy').addEventListener('click',()=>{clip=null;});
+    for(const b of all('[data-nudge]')) b.onclick=()=>{
+        const obj=selected();
+        if(obj) patch(translateObject(obj,...b.dataset.nudge.split(',').map(d=>Number(d)*Number($('art-increment').value))));
+    };
     function key(e) {
         if(!active()||e.target.closest('input,textarea,select,[contenteditable=true],dialog')||e.altKey) return;
         const obj=selected();
@@ -474,6 +495,10 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
                 if(obj.id!==id) choose('select',obj);
                 g.object=obj;
                 g.handle=key;
+                if(key && e.pointerType==='touch') {
+                    const grip=point(obj.matrix,handles(obj).find(h=>h.key===key));
+                    g.offset={x:grip.x-g.start.x,y:grip.y-g.start.y};
+                }
             } else if(id!=null) choose(tool==='step'?'step':'select');
         },
         move,

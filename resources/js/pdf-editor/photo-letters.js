@@ -145,6 +145,18 @@ export function setLetters(edit,ctx) {
     const {runs,sx,sy}=source;
     const chars=[...edit.text], parts=[];
     const scale=edit.size/100, capScale=edit.anchor.capScale || 1;
+    // Infer a width correction for missing glyphs from the actual word.
+    // Use the median so accents and very narrow stems cannot stretch the line.
+    const ratios=[];
+    for(const run of runs) {
+        if(!/[\p{L}\p{N}]/u.test(run.ch)) continue;
+        const m=ctx.measureText(run.ch);
+        const w=(m.actualBoundingBoxLeft+m.actualBoundingBoxRight)*scale*sx;
+        if(w>=4) ratios.push((run.end-run.start)/w);
+    }
+    const ratio=median(ratios);
+    const optical=ratios.length>=3 && median(ratios.map(n=>Math.abs(n-ratio)))<.16
+        ? Math.max(.74,Math.min(1.3,ratio)):1;
     const start=edit.x+source.left,baseline=edit.y+edit.anchor.baseline;
     let x=runs[0].start,spaces=0,matched=0,previous;
     let top=edit.y,bottom=edit.y+edit.h;
@@ -164,9 +176,9 @@ export function setLetters(edit,ctx) {
             matched++;
         } else {
             const m=ctx.measureText(ch);
-            const width=(m.actualBoundingBoxLeft+m.actualBoundingBoxRight)*scale;
+            const width=(m.actualBoundingBoxLeft+m.actualBoundingBoxRight)*scale*optical;
             if(!(width>0)) return null;
-            parts.push({ch,x:x/sx+m.actualBoundingBoxLeft*scale});
+            parts.push({ch,optical,x:x/sx+m.actualBoundingBoxLeft*scale*optical});
             x+=Math.round(width*sx);
             top=Math.min(top,baseline-m.actualBoundingBoxAscent*scale*capScale-.45);
             bottom=Math.max(bottom,baseline+m.actualBoundingBoxDescent*scale*capScale+.45);
@@ -201,13 +213,13 @@ function coloured(source,colour) {
 export function printLetters(ctx,edit) {
     const source=edit.anchor.letters, atlas=coloured(source,edit.color);
     const {letters,start,baseline,size,capScale}=edit.layout;
-    for(const {run,ch,x} of letters.parts) {
+    for(const {run,ch,x,optical=1} of letters.parts) {
         if(run) {
             ctx.drawImage(atlas,run.offset,0,run.width,source.h,start+x,edit.y+source.top,run.width/source.sx,source.h/source.sy);
         } else {
             ctx.save();
             ctx.translate(start+x,baseline);
-            ctx.scale(size/100,size*capScale/100);
+            ctx.scale(size*optical/100,size*capScale/100);
             if(edit.anchor.spread) {
                 ctx.lineJoin='round';
                 ctx.lineWidth=edit.anchor.spread;

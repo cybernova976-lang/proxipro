@@ -28,6 +28,17 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
         $('layer-opacity-value').textContent=Math.round(layer.opacity*100)+' %';
     }
 
+    const search=$('layer-search');
+    const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+    search.oninput=()=>{
+        const term=normalize(search.value.trim());
+        let shown=0;
+        for(const row of $('layer-list').children) {
+            row.hidden=!normalize(row.dataset.key).includes(term);
+            if(!row.hidden) shown++;
+        }
+        $('layer-empty').hidden=shown>0;
+    };
     function choose(id) {
         const list=items();
         const layer=list.find(l=>l.id===id) || list.at(-1);
@@ -37,13 +48,18 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
         $('layer-list').replaceChildren(...list.slice().reverse().map(l=>{
             const button=document.createElement('button');
             button.dataset.layer=l.id;
+            button.dataset.key=[l.name,l.text,l.art?.tool==='step'?l.art.number:''].join(' ');
             const badge=document.createElement('span');
             badge.textContent=l.visible ? ({image:'Image',draw:'Dessin',label:'Texte',annotation:'Objet'})[l.kind] : 'Masqué';
-            button.append(badge,l.kind==='label' ? l.text || 'Texte vide' : l.name);
+            const name=l.art?.tool==='step'?'Étape '+l.art.number:l.name;
+            button.append(badge,l.kind==='label'?l.text||'Texte vide':name+(l.art && l.text?' · '+l.text:''));
             button.setAttribute('aria-pressed',String(l.id===active));
             button.onclick=()=>choose(l.id);
             return button;
         }));
+        search.hidden=list.length<6;
+        if(search.hidden) search.value='';
+        search.oninput();
         $('layer-count').textContent=list.length+' / 64';
         for (const id of buttons) $(id).disabled=full() || !!pending;
         $('layer-up').disabled=index===list.length-1;
@@ -106,6 +122,7 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
     }
     function add(list,template=false) {
         const add=list.map(item=>({...item,id:++serial}));
+        search.value='';
         active=add.at(-1).id;
         save({add,template});
     }
@@ -190,7 +207,7 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
     };
 
     return {
-        init() { active=drawing=serial=0; editing=pending=null; },
+        init() { search.value='';active=drawing=serial=0; editing=pending=null; },
         load(list) { add(list,true); },
         restore(list) {
             serial=Math.max(...list.map(l=>l.id));

@@ -75,7 +75,7 @@ export class Reader {
         return count;
     }
 
-    async #draw(i, canvas, preview, editing = false, dpi = 300) {
+    async #draw(i, canvas, preview, editing = false, dpi = 300, highDefinition = false) {
         const page = await this.#pdf?.getPage(i + 1);
         this.signal.throwIfAborted();
         const rotation = (this.rotations[i] + (page?.rotate || 0)) % 360;
@@ -92,8 +92,9 @@ export class Reader {
         // A photo has pixels, but no reliable physical page size. Preserve
         // its proportions, cap its long edge at A4 and never upscale it.
         const pageScale = page || !editing ? 1 : Math.min(1, 842 / Math.max(width,height));
+        const hd=highDefinition && !page;
         const scale = editing
-            ? Math.min(page ? dpi / 72 : 1, 5400 / Math.max(width,height), Math.sqrt(10_000_000 / (width * height)))
+            ? Math.min(page ? dpi / 72 : 1, (hd?8192:5400) / Math.max(width,height), Math.sqrt((hd?16_000_000:10_000_000) / (width * height)))
             : Math.min(preview ? 1500/Math.max(width,height) : 3600/Math.max(width,height),
                 Math.sqrt(maxPixels / (width * height)), page ? 4 : 2);
         canvas.width = Math.max(1, Math.round(width * scale));
@@ -123,6 +124,18 @@ export class Reader {
         }
         this.signal.throwIfAborted();
         return page?.getViewport({scale: 1, rotation}) ?? {width:width*pageScale, height:height*pageScale};
+    }
+
+    // The single-image editor owns the rendered bitmap from here on.
+    // OCR only needs cropped canvases. PDF and conversion readers keep their source.
+    async editPhoto(highDefinition) {
+        const image=this.#photo;
+        const canvas=document.createElement('canvas');
+        const viewport=await this.#draw(0,canvas,false,true,300,highDefinition);
+        canvas.setAttribute('aria-label','Photo');
+        const originalSize=[image.naturalWidth,image.naturalHeight];
+        this.#photo=null;
+        return {canvas,viewport,originalSize};
     }
 
     async editPage(i, exporting = false, dpi = 300) {

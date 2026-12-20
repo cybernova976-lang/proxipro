@@ -89,9 +89,11 @@ class PhotoProjectTest extends TestCase
         for ($i = 4; $i <= 24; $i++) {
             $manifest['layers'][] = ['id' => $i] + $annotation;
         }
+        $manifest['layers'][4]['art'] = ['gradient' => true, 'endColor' => '#2574af', 'focus' => 35] + $annotation['art'];
         $this->actingAs($this->user);
         foreach ([
-            ['points' => []], ['points' => [['x' => 0, 'y' => []], ['x' => 0, 'y' => 2]]],
+            ['focus' => 91], ['gradient' => true], ['gradient' => 'off', 'endColor' => '#445522'],
+            ['gradient' => true, 'endColor' => 'invalid'], ['points' => []], ['points' => [['x' => 0, 'y' => []], ['x' => 0, 'y' => 2]]],
             ['zoom' => 900], ['color' => 'url(example)'], ['variant' => 'unknown'], ['html' => 'invalid'],
         ] as $invalid) {
             $bad = $manifest;
@@ -103,6 +105,8 @@ class PhotoProjectTest extends TestCase
         $this->post('/pro/creations', $body, ['Accept' => 'application/json'])->assertOk();
         $this->getJson('/pro/creations/'.PhotoProject::sole()->id)
             ->assertOk()->assertJsonCount(24, 'manifest.layers')
+            ->assertJsonPath('manifest.layers.4.art.endColor', '#2574af')
+            ->assertJsonPath('manifest.layers.4.art.focus', 35)
             ->assertJsonPath('manifest.layers.23.art.variant', 'fade')
             ->assertJsonPath('manifest.layers.23.art.points.1.x', 32);
     }

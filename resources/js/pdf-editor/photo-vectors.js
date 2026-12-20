@@ -50,8 +50,8 @@ export function resizeObject(layer,key,p) {
     if(key==='pin') return {art:{...art,points:[{x:q.x,y:q.y}]}};
     if(segmented(art.tool)) return geometry(layer,art.points.map((v,i)=>String(i)===key?q:v));
     const west=key.includes('w'),north=key.includes('n');
-    const width=Math.min(5400,Math.max(8,west?w-q.x:q.x));
-    const height=Math.min(5400,Math.max(8,north?h-q.y:q.y));
+    const width=Math.min(8192,Math.max(8,west?w-q.x:q.x));
+    const height=Math.min(8192,Math.max(8,north?h-q.y:q.y));
     if(art.tool==='step' && !layer.text) {
         const side=Math.max(width,height);
         return {w:side,h:side};
@@ -255,6 +255,23 @@ export function paintObject(ctx,layer,base) {
     const {art}=layer,{tool,variant,color,size,shadow}=art,path=outline(layer);
     ctx.lineJoin=ctx.lineCap='round';
     ctx.lineWidth=size;ctx.strokeStyle=ctx.fillStyle=color;
+    if(art.focus && (tool==='rect'||tool==='ellipse')) {
+        const mask=new Path2D(path);
+        mask.rect(-1e7,-1e7,2e7,2e7);
+        ctx.save();
+        ctx.fillStyle='#070d1d';
+        ctx.globalAlpha*=art.focus/100;
+        ctx.fill(mask,'evenodd');
+        ctx.restore();
+    }
+    const fade=tool==='arrow'&&variant==='fade';
+    if(art.gradient || fade) {
+        const [a,b]=['arrow','line'].includes(tool)?art.points:[{x:0,y:0},{x:layer.w,y:layer.h}];
+        const gradient=ctx.createLinearGradient(a.x,a.y,b.x,b.y);
+        gradient.addColorStop(0,fade?color+'22':color);
+        gradient.addColorStop(fade ? .82:1,art.gradient?art.endColor:color);
+        ctx.strokeStyle=ctx.fillStyle=gradient;
+    }
     if(shadow) {
         ctx.shadowBlur=shadow;ctx.shadowOffsetY=shadow*.36;ctx.shadowColor='rgba(15,23,42,.48)';
     }
@@ -262,12 +279,6 @@ export function paintObject(ctx,layer,base) {
     if(tool==='bubble') return bubble(ctx,layer,path);
     if(tool==='step') return step(ctx,layer);
     if(tool==='lens') return lens(ctx,layer,path,base);
-    if(tool==='arrow' && variant==='fade') {
-        const [a,b]=art.points;
-        const gradient=ctx.createLinearGradient(a.x,a.y,b.x,b.y);
-        gradient.addColorStop(0,color+'22');gradient.addColorStop(.82,color);
-        ctx.fillStyle=gradient;
-    }
     if(tool==='highlight'||(closed(tool)&&art.fill)||(tool==='arrow'&&['solid','fade'].includes(variant))) ctx.fill(path);
     else ctx.stroke(path);
 }

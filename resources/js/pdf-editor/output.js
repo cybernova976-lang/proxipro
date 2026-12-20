@@ -47,9 +47,10 @@ function lettering(ctx, edit) {
     ctx.font = cssFont(edit, 100);
     ctx.fillStyle = edit.color;
     if (edit.layout.letters) return printLetters(ctx,edit);
+    if(edit.tracking && 'letterSpacing' in ctx) ctx.letterSpacing=edit.tracking+'px';
     const lines = continuation ? [continuation.tail] : edit.layout.lines;
     ctx.translate(start, baseline);
-    ctx.scale(size / 100, size * (edit.layout.capScale || 1) / 100);
+    ctx.scale(size * (edit.widthFactor || 1) / 100, size * (edit.layout.capScale || 1) / 100);
     if (continuation) ctx.translate(continuation.offset, 0);
     if (edit.anchor?.spread) {
         ctx.strokeStyle = edit.color;

@@ -1,4 +1,5 @@
 import {photoPixels} from './output.js';
+import {precisionLoupe} from './photo-gestures.js';
 import {attachAnnotations} from './photo-annotations.js';
 import {attachRetouch} from './photo-retouch.js';
 import {attachLayers} from './photo-layers.js';
@@ -186,8 +187,8 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         const pad=rim+value('rim-space')+shadow*2;
         const width=source().width+pad*2,height=source().height+pad*2;
         const invalid=[...$('photo-frame-settings').querySelectorAll('input[type=number]')].some(el=>!el.value||!el.validity.valid)
-            ||width>5400||height>5400||width*height>10000000;
-        $('rim-size').textContent=invalid?'Vérifiez les dimensions. Maximum 5 400 px par côté et 10 mégapixels.':dimensions(width,height);
+            ||width>8192||height>8192||width*height>16000000;
+        $('rim-size').textContent=invalid?'Vérifiez les dimensions. Maximum 8 192 px par côté et 16 mégapixels.':dimensions(width,height);
         $('rim-add').disabled=invalid||(!radius&&!pad);
         return {type:'frame',rim,radius,shadow,pad,width,height,color:$('rim-color').value,
             paper:$('rim-clear').checked?null:$('rim-paper').value};
@@ -219,9 +220,9 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         const same = w === source().width && h === source().height;
         // The reader rounds both sides to whole pixels after scaling a photo.
         // Never flag its unchanged dimensions as an invalid resize request.
-        const invalid = !same && (!targetW.validity.valid || !targetH.validity.valid || w*h > 10000000);
+        const invalid = !same && (!targetW.validity.valid || !targetH.validity.valid || w*h > 16000000);
         $('photo-resize').disabled = invalid || same;
-        $('resize-info').textContent = invalid ? 'Entrez des nombres entiers de 1 à 5 400 px, dans la limite de 10 mégapixels.' :
+        $('resize-info').textContent = invalid ? 'Entrez des nombres entiers de 1 à 8 192 px, dans la limite de 16 mégapixels.' :
             w > source().width || h > source().height ? 'Agrandir une photo peut réduire sa netteté.' : '';
     }
     function refreshSize() {
@@ -229,6 +230,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         targetW.value = w;
         targetH.value = h;
         $('counter').textContent = dimensions(w,h);
+        $('photo-definition').textContent='Copie de travail · '+dimensions(w,h)+' · '+(w*h/1e6).toLocaleString('fr-FR',{maximumFractionDigits:2})+' Mpx';
         $('sheet').style.setProperty('--photo-ratio',w/h);
         checkSize();
         frameValues();
@@ -290,6 +292,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (mode === b.dataset.studioMode || locked() || layers.busy || !retouch.canLeave() || !leaveSelection()) return;
         switchMode(b.dataset.studioMode);
         if (mode === 'text') prepareText();
+        if (mode === 'retouch') retouch.showSettings();
     });
 
     function point(e) {
@@ -387,6 +390,11 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (gesture?.id !== e.pointerId) return;
         const p = point(e), {start,box:initial,mark} = gesture;
         const dx = p.x-start.x, dy = p.y-start.y;
+        if(e.pointerType==='touch' && e.type==='pointermove' && (gesture.handle || mode==='format' ||
+            (mode==='draw' && tool==='picker'))) {
+            const offset=gesture.offset;
+            precisionLoupe(state,offset?{x:p.x+offset.x,y:p.y+offset.y}:p,e);
+        }
         if (mode === 'annotate') annotations.move(gesture,p,e.shiftKey);
         else if (mode === 'retouch') retouch.move(gesture,p);
         else if (mode === 'layers') layers.move(gesture,p);
@@ -418,6 +426,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         }
     }
     function cancel() {
+        precisionLoupe();
         if (!gesture) return;
         if (mode === 'retouch') retouch.cancel();
         if (mode === 'layers') layers.cancel();
@@ -472,7 +481,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         get created() { return created; },
         open(page) {
             created = false;
-            state = photoState(page,$('photo-ink'));
+            state = photoState(page,$('photo-ink'),preview);
             state.reset();
             layers.init();
             annotations.init();
@@ -489,6 +498,11 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             lastFormat = undefined;
             lastTool = 'pen';
             refreshSize();
+            const [w,h]=page.originalSize||[];
+            if(w && (page.canvas.width<w || page.canvas.height<h)) {
+                message('Photo de '+dimensions(w,h)+' adaptée à '+dimensions(page.canvas.width,page.canvas.height)+
+                    ($('photo-hd').checked?'.':'. Pour garder plus de détails, activez « Haute définition » avant l’ouverture.'));
+            }
         },
         sync(log) {
             cancel();
@@ -503,6 +517,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             $('photo-fix-note').hidden = !result.corrections.length;
             return result;
         },
+        cancelGesture:cancel,
         key:annotations.key,
         paste(image) {
             if(locked()||layers.busy||!retouch.canLeave()||!leaveSelection()) return;

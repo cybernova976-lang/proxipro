@@ -24,8 +24,8 @@ class SavePhotoProject extends FormRequest
             'project.layers.*' => 'array:id,kind,w,h,matrix,opacity,visible,scale,asset,text,bold,color,align,name,art',
             'project.layers.*.id' => 'required|integer|min:0|max:1000000|distinct',
             'project.layers.*.kind' => 'required|in:draw,image,label,annotation',
-            'project.layers.*.w' => 'required|numeric|gt:0|max:5400',
-            'project.layers.*.h' => 'required|numeric|gt:0|max:5400',
+            'project.layers.*.w' => 'required|numeric|gt:0|max:8192',
+            'project.layers.*.h' => 'required|numeric|gt:0|max:8192',
             'project.layers.*.matrix' => 'required|array|list|size:6',
             'project.layers.*.matrix.*' => 'required|numeric|between:-10000000,10000000',
             'project.layers.*.opacity' => 'required|numeric|between:0,1',
@@ -39,7 +39,7 @@ class SavePhotoProject extends FormRequest
             'project.layers.*.align' => 'sometimes|in:left,center',
             'images' => 'required|array|max:17',
             'images.base' => 'required',
-            'images.*' => 'required|file|mimetypes:image/png|max:43008|dimensions:max_width=5400,max_height=5400',
+            'images.*' => 'required|file|mimetypes:image/png|max:65536|dimensions:max_width=8192,max_height=8192',
             'render' => 'required|file|mimetypes:image/jpeg|max:5120|dimensions:max_width=2400,max_height=2400',
         ];
     }
@@ -97,7 +97,7 @@ class SavePhotoProject extends FormRequest
             [$w, $h] = getimagesize($image->getRealPath());
             $pixels += $w * $h;
             $bytes += $image->getSize();
-            if ($w * $h > 10010000 || $pixels > 64000000 || $bytes > 64 * 1024 * 1024) {
+            if ($w * $h > 16010000 || $pixels > 64000000 || $bytes > 64 * 1024 * 1024) {
                 $this->invalidProject('Cette création est trop volumineuse. Réduisez ses dimensions ou le nombre d’images.');
             }
         }
@@ -132,6 +132,17 @@ class SavePhotoProject extends FormRequest
         $ranges = ['size' => [1, 400], 'number' => [1, 999], 'fontSize' => [6, 480],
             'zoom' => [1.25, 8], 'shadow' => [0, 100], 'glow' => [0, 60]];
         $flags = ['fill', 'bold', 'italic', 'underline'];
+        // Optional additions keep previously saved annotations readable.
+        if (array_key_exists('focus', $art)) {
+            $ranges['focus'] = [0, 90];
+        }
+        if (array_key_exists('gradient', $art) || array_key_exists('endColor', $art)) {
+            $flags[] = 'gradient';
+            $fields[] = 'endColor';
+            if (! is_string($art['endColor'] ?? null) || ! preg_match('/^#[a-f0-9]{6}$/iD', $art['endColor'])) {
+                $this->invalidProject();
+            }
+        }
         if (! in_array($tool, [...array_keys($variants), 'highlight', 'line', 'triangle', 'polygon', 'ellipse'], true)
             || ! in_array($art['variant'] ?? null, $variants[$tool] ?? ['plain', 'dash'], true)
             || ! in_array($art['font'] ?? null, ['sans', 'serif', 'round', 'mono', 'script'], true)

@@ -53,10 +53,11 @@
         @endforeach
     </div>
     <h2>Dimensions</h2>
+    <small id="photo-definition"></small>
     <div class="photo-dimensions">
-        <label>Largeur (px)<input id="photo-width" type="number" inputmode="numeric" min="1" max="5400" required></label>
+        <label>Largeur (px)<input id="photo-width" type="number" inputmode="numeric" min="1" max="8192" required></label>
         <span aria-hidden="true">×</span>
-        <label>Hauteur (px)<input id="photo-height" type="number" inputmode="numeric" min="1" max="5400" required></label>
+        <label>Hauteur (px)<input id="photo-height" type="number" inputmode="numeric" min="1" max="8192" required></label>
     </div>
     <label class="erase"><input id="photo-link" type="checkbox" checked> Conserver les proportions</label>
     <small id="resize-info" role="status"></small>

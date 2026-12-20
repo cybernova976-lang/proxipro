@@ -1,9 +1,17 @@
 <section class="studio-panel" id="annotation-settings" hidden>
     <div class="studio-heading">
         <h2 id="art-title">Annotations</h2>
+        <button id="art-done" type="button">Terminé</button>
         <button id="art-favorite" aria-label="Mémoriser ce style" title="Mémoriser ce style pour les prochains dessins">☆ Favori</button>
     </div>
     <small id="art-help">Touchez une annotation pour la modifier ou choisissez un outil.</small>
+    <div id="art-nudge" role="group" aria-label="Déplacer précisément" hidden>
+        <button data-nudge="-1,0" aria-label="Vers la gauche">←</button>
+        <button data-nudge="0,-1" aria-label="Vers le haut">↑</button>
+        <button data-nudge="0,1" aria-label="Vers le bas">↓</button>
+        <button data-nudge="1,0" aria-label="Vers la droite">→</button>
+        <select id="art-increment" aria-label="Pas de déplacement"><option value="1">1 px</option><option value="5">5 px</option><option value="10">10 px</option></select>
+    </div>
     <div id="art-options">
         <div id="art-variants" role="group" aria-label="Styles"></div>
         <div id="art-step">
@@ -47,6 +55,14 @@
             </div>
         @endforeach
         <label id="art-glow-color">Teinte de la lueur <input type="color" data-prop="glowColor"></label>
+        <div id="art-focus" hidden>
+            <label for="art-value-focus">Assombrir autour <output></output></label>
+            <input id="art-value-focus" type="range" min="0" max="90" value="0" data-prop="focus">
+        </div>
+        <div class="art-row" id="art-gradient">
+            <label><input type="checkbox" data-prop="gradient"> Dégradé</label>
+            <label id="art-end">Fin <input type="color" data-prop="endColor" value="#6935ec"></label>
+        </div>
         <button class="secondary" id="art-restore">Reprendre le style favori</button>
     </div>
     <small id="art-status" role="status"></small>

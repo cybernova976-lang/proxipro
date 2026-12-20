@@ -23,7 +23,10 @@ export function attachInline(sidebar, onInput, apply) {
         const top = layout ? (layout.baseline - frame.y) * scale - baseline : (frame.h * scale - height) / 2;
         const left = layout ? (layout.start - frame.x) * scale : scale;
         Object.assign(field.style, {
-            font:ctx.font, lineHeight:height + 'px', paddingLeft:Math.max(0, left) + 'px',
+            font:ctx.font, lineHeight:height + 'px', paddingLeft:Math.max(0, left)/(edit.widthFactor||1)+'px',
+            letterSpacing:(edit.tracking||0)*px/100+'px',
+            transformOrigin:'left top',transform:edit.widthFactor?'scaleX('+edit.widthFactor+')':'',
+            width:edit.widthFactor?100/edit.widthFactor+'%':'',
             paddingTop:Math.max(0, top) + 'px', caretColor:edit.color,
         });
         field.style.setProperty('--ink-color', edit.color);

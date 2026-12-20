@@ -106,6 +106,7 @@ export function captionStyle(caption,match,text,ctx) {
     if (!text || /[\r\n]/.test(text)) return match;
     const {glyphs}=caption;
     const style=match || {...caption.style,family:'sans',italic:false,confident:false};
+    if('letterSpacing' in ctx) ctx.letterSpacing='0px';
     ctx.font=cssFont(style,100);
     const m=ctx.measureText(text);
     const height=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;

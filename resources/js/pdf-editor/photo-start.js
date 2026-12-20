@@ -145,11 +145,12 @@ export function attachStart(open) {
     blank.onsubmit=e=>{
         e.preventDefault();
         const width=$('blank-w').valueAsNumber, height=$('blank-h').valueAsNumber;
-        if (!blank.checkValidity() || width*height>10000000) {
-            $('blank-info').textContent='Réduisez la largeur ou la hauteur pour rester sous 10 mégapixels.';
+        if (!blank.checkValidity() || width*height>16000000) {
+            $('blank-info').textContent='Réduisez la largeur ou la hauteur pour rester sous 16 mégapixels.';
             return;
         }
-        $('blank-info').textContent='10 mégapixels maximum';
+        $('blank-info').textContent='16 mégapixels maximum';
+        if(width*height>10000000 || Math.max(width,height)>5400) $('photo-hd').checked=true;
         const canvas=canvasOf(width,height);
         if (!transparent.checked) {
             const ctx=canvas.getContext('2d');

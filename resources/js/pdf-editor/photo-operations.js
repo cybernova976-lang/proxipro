@@ -145,9 +145,9 @@ function transformCanvas(source, change, alpha) {
 // History stores immutable commands and points, never a bitmap per brush stroke.
 // Text corrections remain editable until a coordinate change incorporates them
 // into the next base image. Undoing that change reopens those corrections.
-export function photoState(original, ink) {
+export function photoState(original, ink, proxy) {
     let page = original, steps = [], corrections = [];
-    const stack = layerStack(ink,paintMark,()=>corrections.length ? photoPixels(page,corrections) : page.canvas);
+    const stack = layerStack(ink,paintMark,()=>corrections.length ? photoPixels(page,corrections) : page.canvas,proxy);
     function reset() {
         if (page !== original) page.canvas.width = page.canvas.height = 0;
         page = original;

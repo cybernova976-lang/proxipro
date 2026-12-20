@@ -1,5 +1,7 @@
 <div id="layer-settings" class="studio-panel" hidden>
     <div class="studio-heading"><h2>Calques</h2><small id="layer-count"></small></div>
+    <input id="layer-search" type="search" placeholder="Rechercher un calque" aria-label="Rechercher un calque" hidden>
+    <small id="layer-empty" hidden>Aucun calque correspondant.</small>
     <div id="layer-list" aria-label="Calques, du premier plan au fond"></div>
     <div id="layer-order">
         <button id="layer-up" title="Monter d’un niveau" aria-label="Monter le calque">↑</button>

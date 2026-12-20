@@ -93,6 +93,15 @@ async function check(browser,touch) {
             assert.ok(detected);
             await click('#original-letters');
             assert.equal(await page.isChecked('#original-letters'),false);
+            if(name==='bois') {
+                await click('#font-fine summary');
+                const matches=await page.locator('#font-choices button').count();
+                assert.ok(matches>0 && matches<=3,'polices proches '+matches);
+                await click('#font-choices button:first-child');
+                await click('#font-reset');
+                if(await page.isChecked('#original-letters')) await click('#original-letters');
+                await click('#font-fine summary');
+            }
             await click('#original-letters');
             await page.fill('#inline-text',label.slice(0,-1));
             if(await page.isVisible('#review-check')) await click('#review-check');
@@ -163,10 +172,19 @@ async function check(browser,touch) {
             assert.equal(await page.getAttribute('#bold','aria-pressed'),'false');
             await page.fill('#size','31');
             await page.fill('#text','Création 42');
+            if(!await page.locator('#font-fine').evaluate(el=>el.open)) await click('#font-fine summary');
+            for(const [id,value] of [['font-width',93],['font-spacing',2]]) {
+                await page.locator('#'+id).evaluate((el,n)=>{
+                    el.value=n;
+                    el.dispatchEvent(new Event('input',{bubbles:true}));
+                },value);
+            }
             await capture('police-importee');
             await click('#apply');
             await click('#history button');
             assert.equal(await page.inputValue('#family'),name);
+            assert.equal(await page.inputValue('#font-width'),'93');
+            assert.equal(await page.inputValue('#font-spacing'),'2');
             await click('#cancel');
             const withFont=await download();
             await click('#history button');

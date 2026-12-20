@@ -26,10 +26,19 @@
         <small>Passez du flou à la mosaïque pour comparer. Tracer une autre zone valide la précédente. Pour masquer des données sensibles, utilisez un rectangle opaque.</small>
     </div>
     <div id="retouch-tones" class="photo-fields" hidden>
-        @foreach(['light'=>'Luminosité','contrast'=>'Contraste','saturation'=>'Saturation'] as $setting => $title)
+        <div class="photo-looks" role="group" aria-label="Styles photo">
+            @foreach(['clear'=>'Éclat','sun'=>'Soleil','ocean'=>'Océan','print'=>'Noir et blanc','film'=>'Vintage','night'=>'Nuit'] as $preset => $label)
+                <button data-look="{{ $preset }}" aria-pressed="false"><canvas width="156" height="90" aria-hidden="true"></canvas>{{ $label }}</button>
+            @endforeach
+        </div>
+        <div id="look-dose" hidden>
+            <label for="look-strength">Intensité du style <output id="look-value"></output></label>
+            <input id="look-strength" type="range" min="0" max="100" value="100">
+        </div>
+        @foreach(['light'=>'Luminosité','contrast'=>'Contraste','saturation'=>'Saturation','warmth'=>'Température','shadows'=>'Ombres','highlights'=>'Hautes lumières','vignette'=>'Vignettage','sharp'=>'Netteté'] as $setting => $title)
             <div>
                 <label for="tone-{{ $setting }}">{{ $title }} <output id="tone-{{ $setting }}-value" for="tone-{{ $setting }}"></output></label>
-                <input data-tone="{{ $setting }}" id="tone-{{ $setting }}" type="range" min="-100" max="100" value="0">
+                <input data-tone="{{ $setting }}" id="tone-{{ $setting }}" type="range" min="{{ in_array($setting, ['sharp','vignette']) ? 0 : -100 }}" max="100" value="0">
             </div>
         @endforeach
     </div>

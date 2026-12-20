@@ -43,6 +43,11 @@
                 <span class="drag-help">ou déposez votre fichier ici</span>
                 <small>{{ $photo ? 'JPG ou PNG · 20 Mo maximum · Jusqu’à 40 mégapixels' : 'PDF · 20 Mo maximum · Jusqu’à 20 pages par PDF' }}</small>
             </div>
+            @if($photo)
+                <label class="photo-hd-choice"><input type="checkbox" id="photo-hd">
+                    <span><b>Haute définition</b><small>Jusqu’à 16 Mpx au lieu de 10. Utilise plus de mémoire.</small></span>
+                </label>
+            @endif
             <div class="sample"><button type="button" id="sample" @unless($photo) data-url="{{ asset('exemples/exemple-scan.pdf') }}" @endunless disabled>Essayer avec un exemple</button></div>
             @if($photo)
                 </div>
@@ -104,7 +109,7 @@
             </details>
             <details>
                 <summary>Comment enregistrer la photo modifiée ?</summary>
-                <p>Appliquez vos modifications et choisissez le format avant de télécharger la copie. Le PNG et le WebP conservent les zones transparentes visibles sous forme de damier. En JPG et en PDF, ces zones deviennent blanches. L’éditeur limite la copie à 10 mégapixels et 5 400 pixels de côté.</p>
+                <p>Appliquez vos modifications et choisissez le format avant de télécharger la copie. Le PNG et le WebP conservent les zones transparentes visibles sous forme de damier. En JPG et en PDF, ces zones deviennent blanches. Activez « Haute définition » avant l’ouverture pour garder jusqu’à 16 mégapixels et 8 192 pixels de côté. En mode standard, les photos sont ramenées à 10 mégapixels et 5 400 pixels de côté au maximum.</p>
             </details>
             <details>
                 <summary>Comment ajouter un logo sur une image ?</summary>
@@ -197,6 +202,7 @@
         </div>
         <p id="feedback" role="status" hidden></p>
         @if($photo)
+            <canvas id="photo-precision" width="200" height="200" hidden aria-hidden="true"></canvas>
             @include('tools.photo-project')
         @endif
         <div class="desk">
@@ -351,6 +357,20 @@
                             <button type="button" class="text-button" id="font-import">Importer une police</button>
                             <input id="font-file" type="file" accept=".ttf,.otf,.woff,.woff2" hidden>
                             <small id="font-status" role="status"></small>
+                            <details id="font-fine">
+                                <summary>Comparer et ajuster les lettres</summary>
+                                <div id="font-suggestions" hidden>
+                                    <small>Polices proches du texte détecté</small>
+                                    <div id="font-choices"></div>
+                                </div>
+                                <label for="font-width">Largeur <output id="width-value"></output></label>
+                                <input id="font-width" type="range" min="65" max="145" value="100">
+                                <div id="font-tracking">
+                                    <label for="font-spacing">Espacement <output id="spacing-value"></output></label>
+                                    <input id="font-spacing" type="range" min="-8" max="30" value="0">
+                                </div>
+                                <button type="button" class="text-button" id="font-reset">Rétablir les proportions</button>
+                            </details>
                         </div>
                     @endif
                     <div id="scan-look">

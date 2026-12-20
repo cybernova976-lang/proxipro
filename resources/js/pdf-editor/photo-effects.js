@@ -1,3 +1,4 @@
+import {grade} from './photo-grading.js';
 import {continuePattern,directionalGuide,surroundings,texture} from './photo-inpaint.js';
 
 // Coordinates are in working pixels. Previews use the same commands scaled to
@@ -363,11 +364,7 @@ export function applyEffect(canvas,edit,source=canvas) {
     if (edit.type === 'cutout') cutout(ctx,edit,scale);
     else if (edit.type === 'repair') repair(ctx,edit.strokes,source.width/edit.width,source);
     else if (edit.type === 'adjust') {
-        for (let y=0;y<canvas.height;y+=128) {
-            const rows=ctx.getImageData(0,y,canvas.width,Math.min(128,canvas.height-y));
-            adjust(rows.data,edit);
-            ctx.putImageData(rows,0,y);
-        }
+        grade(ctx,edit,adjust);
     } else {
         const x=Math.floor(edit.box.x*scale),y=Math.floor(edit.box.y*scale);
         const w=Math.min(canvas.width-x,Math.max(1,Math.round(edit.box.w*scale)));

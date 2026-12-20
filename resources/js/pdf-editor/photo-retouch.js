@@ -1,3 +1,4 @@
+import {looks} from './photo-grading.js';
 import {applyEffect,detectSubject,paintMask} from './photo-effects.js';
 import {photoPixels} from './output.js';
 
@@ -20,6 +21,35 @@ export function attachRetouch({current,commit,locked,message,controls}) {
     let type = 'adjust', mask, strokes=[], removing=true, box, draft, pending, frame, before=false, base;
     const zoneEffect=t=>t==='blur' || t==='mosaic';
 
+    const filters=[...document.querySelectorAll('[data-look]')];
+    let preset;
+    function selectLook(key) {
+        preset=key;
+        $('look-dose').hidden=!key;
+        filters.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.look===key)));
+    }
+    function applyLook() {
+        const level=$('look-strength').valueAsNumber;
+        $('look-value').textContent=level+' %';
+        for(const field of tones) field.value=Math.round((looks[preset]?.[field.dataset.tone]||0)*level/100);
+        update();
+    }
+    function examples() {
+        const src=current().page.canvas;
+        for(const btn of filters) {
+            const c=btn.firstElementChild,ctx=c.getContext('2d',{willReadFrequently:true});
+            const f=Math.max(c.width/src.width,c.height/src.height);
+            ctx.clearRect(0,0,c.width,c.height);
+            ctx.drawImage(src,(c.width-f*src.width)/2,(c.height-f*src.height)/2,src.width*f,src.height*f);
+            applyEffect(c,{type:'adjust',width:c.width,light:0,contrast:0,saturation:0,...looks[btn.dataset.look]});
+        }
+    }
+    filters.forEach(btn=>btn.onclick=()=>{
+        selectLook(btn.dataset.look);
+        $('look-strength').value=100;
+        applyLook();
+    });
+    $('look-strength').oninput=applyLook;
     function clearSurface() {
         cancelAnimationFrame(frame);
         frame = null;
@@ -60,9 +90,17 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         $('cutout-remove').setAttribute('aria-pressed',String(remove));
         $('cutout-keep').setAttribute('aria-pressed',String(!remove));
     }
+    function showSettings() {
+        if(type!=='adjust' || !matchMedia('(max-width:820px)').matches) return;
+        const inspector=$('retouch-settings').closest('.inspector');
+        inspector.scrollTop=0;
+        inspector.scrollIntoView({block:'nearest'});
+    }
     function enter(next = type) {
         clear();
         type = next;
+        selectLook(null);
+        if(type==='adjust') examples();
         const unit = Math.max(current().page.canvas.width,current().page.canvas.height);
         size.max = Math.max(50,Math.round(unit/4));
         size.value = Math.max(6,Math.round(unit/26));
@@ -178,7 +216,8 @@ export function attachRetouch({current,commit,locked,message,controls}) {
     };
     buttons.forEach(b => b.onclick = () => {
         const next=b.dataset.effect;
-        if (next===type || locked()) return;
+        if (locked()) return;
+        if (next===type) return showSettings();
         // Compare blur and mosaic on the same original pixels. Switching
         // between these two previews should never stack the two effects.
         if (box && zoneEffect(type) && zoneEffect(next)) {
@@ -187,7 +226,10 @@ export function attachRetouch({current,commit,locked,message,controls}) {
             box=area;
             outline(box);
             update();
-        } else if (canLeave()) enter(next);
+        } else if (canLeave()) {
+            enter(next);
+            showSettings();
+        }
     });
     $('cutout-remove').onclick = () => brush(true);
     $('cutout-keep').onclick = () => brush(false);
@@ -209,10 +251,10 @@ export function attachRetouch({current,commit,locked,message,controls}) {
     }
     apply.onclick = applyDraft;
     size.oninput = values;
-    for (const input of [...tones,strength,edge]) input.oninput = update;
+    for (const input of [...tones,strength,edge]) input.oninput = ()=>{selectLook(null);update();};
 
     return {
-        enter,clear,canLeave,
+        enter,clear,canLeave,showSettings,
         takePreview() {
             const effect=draft;
             enter();

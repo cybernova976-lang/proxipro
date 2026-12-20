@@ -102,6 +102,10 @@ async function check(browser,touch) {
         await stroke([.07,.839],[.22,.839]);
         await click('[data-annotation=arrow]');
         await stroke([.22,.32],[.41,.2]);
+        if(touch) await click('#art-properties');
+        await click('[data-prop=gradient]');
+        await set('[data-prop=endColor]','#f9b132');
+        if(touch) await click('#art-properties');
         await click('[data-annotation=bubble]');
         await stroke([.56,.36],[.9,.51]);
         await page.fill('#art-inline','Votre projet');

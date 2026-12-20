@@ -1,5 +1,6 @@
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
+import {attachPhotoGestures} from './photo-gestures.js';
 import {attachStudio} from './photo-studio.js';
 import {attachStart} from './photo-start.js';
 import {attachProjects} from './photo-projects.js';
@@ -7,7 +8,7 @@ import {photoCaption,captionStyle,captionAt} from './photo-caption.js';
 import {readLetters} from './photo-letters.js';
 import {attachPhotoFonts} from './photo-fonts.js';
 import {encodeImage} from '../image-export.js';
-import {fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
+import {cssFont, fieldStyle, fits, inkBounds, matchStyle, prepare, readingText} from './typography.js';
 import {localProfile} from './texture.js';
 import {calibratePrint} from './calibration.js';
 import {sample, crop, handwritingCrop, invertedCrop, readStrip, printedReadings, pixels} from './scan.js';
@@ -74,12 +75,13 @@ function controls() {
 function magnify(value) {
     const scroller = $('scroll');
     const old = zoom || 1;
-    zoom = Math.min(4, Math.max(1, value));
+    const maximum=photoFormat?8:4;
+    zoom = Math.min(maximum, Math.max(1, value));
     $('sheet').style.width = (zoom * 100) + '%';
     if (photoFormat) $('sheet').style.setProperty('--photo-zoom',zoom);
     $('fit').textContent = Math.round(zoom * 100) + ' %';
     $('minus').disabled = zoom === 1;
-    $('plus').disabled = zoom === 4;
+    $('plus').disabled = zoom === maximum;
     for (const [dimension, offset] of [['clientWidth','scrollLeft'], ['clientHeight','scrollTop']]) {
         const half = scroller[dimension] / 2;
         scroller[offset] = (scroller[offset] + half) * zoom / old - half;
@@ -108,7 +110,7 @@ function showPage(next, deferText=false) {
 }
 
 async function display(i,deferText=false) {
-    const next = await reader.editPage(i);
+    const next = studio ? await reader.editPhoto($('photo-hd').checked) : await reader.editPage(i);
     if (page) page.canvas.width = page.canvas.height = 0;
     index = i;
     showPage(next,deferText);
@@ -199,7 +201,7 @@ function closeFile() {
     queue = Promise.resolve();
     resetSurface();
     clearSelection();
-    if (studio) studio.close();
+    if (studio) { resetGestures(); studio.close(); }
     else page.canvas.width = page.canvas.height = 0;
     page = reader = file = null;
     $('page-image').replaceChildren();
@@ -411,7 +413,11 @@ function preview() {
         profile:art || erase ? null : selection.profile, texture:Number($('texture').value),
         size:$('size').valueAsNumber, color:$('ink').value, paper:$('paper').value,
     };
-    if (photoFormat && edit.anchor?.letters) edit.useLetters=$('original-letters').checked;
+    if (photoFormat && !art) {
+        edit.widthFactor=$('font-width').valueAsNumber/100;
+        edit.tracking=$('font-spacing').valueAsNumber;
+        if(edit.anchor?.letters) edit.useLetters=$('original-letters').checked;
+    }
     if (source && !erase) edit.source = {...source, cover:true, paper:edit.paper, rules, profile:edit.profile, texture:edit.texture};
     if (source && erase) Object.assign(edit, {x:source.x, y:source.y, w:source.w, h:source.h});
     const valid = erase || !!graphic || (text.trim().length && edit.size >= 3 && edit.size <= 144);
@@ -504,6 +510,41 @@ function touched(origin) {
     preview();
 }
 
+function fontValues(style={}) {
+    $('font-width').value=Math.round((style.widthFactor||1)*100);
+    $('font-spacing').value=style.tracking||0;
+    $('width-value').textContent=$('font-width').value+' %';
+    $('spacing-value').textContent=$('font-spacing').value+' %';
+}
+function fontSuggestions(target,candidates) {
+    const choices=$('font-choices');
+    choices.replaceChildren();
+    const seen=new Set();
+    for(const {style} of candidates.sort((a,b)=>a.score-b.score)) {
+        if(seen.has(style.family)) continue;
+        const best=captionStyle(target.caption,style,target.readText,measure);
+        if(!best?.size) continue;
+        const b=document.createElement('button');
+        const sample=document.createElement('span');
+        sample.style.font=cssFont(style,18);
+        sample.textContent=target.readText;
+        const name=[...$('family').options].find(o=>o.value===style.family)?.text;
+        if(!name) continue;
+        b.type='button';
+        b.append(sample,name);
+        b.onclick=()=>{
+            if(selection!==target) return;
+            applyStyle({...best,useLetters:false,anchor:{...best.anchor,letters:target.anchor?.letters}},
+                'Dimensions ajustées au mot d’origine.');
+            target.prefix=null;
+            touched();
+        };
+        choices.append(b);
+        seen.add(style.family);
+        if(seen.size===3) break;
+    }
+    $('font-suggestions').hidden=!choices.childElementCount;
+}
 function changeStyle() {
     selection.uncertain = false;
     if (selection.anchor) selection.anchor = {...selection.anchor, spread:0, capScale:1, calibration:null,letters:null};
@@ -532,6 +573,7 @@ function applyStyle(style, label = '') {
     $('size').value = style.size;
     $('family').value = style.family || 'sans';
     if (photoFormat) {
+        fontValues(style);
         selection.lastFamily=$('family').value;
         $('original-letters-row').hidden=!style.anchor?.letters;
         $('original-letters').checked=style.useLetters!==false;
@@ -605,9 +647,11 @@ function original() {
         const result = raw && !manual && !field ? readingText(raw,ink) : raw;
         if (result) {
             if (!manual && !field) {
-                let match = matchStyle(page, box, ink, result);
+                const candidates=target.caption && result.length<=72?[]:null;
+                let match = matchStyle(page, box, ink, result,candidates);
                 if (target.caption) {
                     target.readText=result;
+                    if(candidates) fontSuggestions(target,candidates);
                     match=captionStyle(target.caption,match,result,measure);
                     if (match && !target.rules.length && !uncertain) {
                         const letters=readLetters(pixels(page,box),target.caption,result,measure);
@@ -675,6 +719,10 @@ function select(box, cover, previous = null, kind = 'print') {
         stroke:previous?.graphic, graphic:previous?.graphic, source:previous?.source, profile:previous?.profile,
         prefix:previous?.prefix, uncertain:previous?.uncertain ?? true};
     $('review-check').checked = false;
+    if(photoFormat) {
+        $('font-suggestions').hidden=true;
+        $('font-choices').replaceChildren();
+    }
     const values = previous || caption?.style || (cover ? sample(page, box, isGraphic(kind)) : {color:'#101820', size:12, paper:'#ffffff'});
     selection.reversed = !!values.reversed;
     $('kind').value = kind;
@@ -824,6 +872,12 @@ const studio = photoFormat ? attachStudio({
     },
 }) : null;
 
+const resetGestures=studio && attachPhotoGestures({
+    sheet:$('sheet'),scroller:$('scroll'),zoom:()=>zoom,magnify,
+    locked:()=>!file || busy || !!selection?.loading,
+    abort:()=>{ if(studio.active) studio.cancelGesture();else resetSurface(); },
+});
+
 const projects = studio ? attachProjects({
     snapshot() {
         if (!file || !leaveSelection() || !studio.readyForExport()) return;
@@ -957,7 +1011,23 @@ if (studio) document.addEventListener('click',e=>{
     leaveSelection();
 });
 for (const id of ['size','family']) $(id).oninput = changeStyle;
-if (photoFormat) $('original-letters').onchange = () => touched();
+if(photoFormat) {
+    $('font-tracking').hidden=!('letterSpacing' in measure);
+    $('original-letters').onchange=()=>{
+        if($('original-letters').checked) fontValues();
+        touched();
+    };
+    $('font-width').oninput=$('font-spacing').oninput=()=>{
+        $('original-letters').checked=false;
+        fontValues({widthFactor:$('font-width').valueAsNumber/100,tracking:$('font-spacing').valueAsNumber});
+        touched();
+    };
+    $('font-reset').onclick=()=>{
+        fontValues();
+        $('original-letters').checked=!!selection.anchor?.letters;
+        touched();
+    };
+}
 for (const id of ['ink','paper','keep-lines']) $(id).oninput = touched;
 function textureLabel() {
     const value = Number($('texture').value);

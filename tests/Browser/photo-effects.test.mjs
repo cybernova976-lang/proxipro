@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {adjust,flatBackground,obscure,reconstruct} from '../../resources/js/pdf-editor/photo-effects.js';
+import {grade,looks} from '../../resources/js/pdf-editor/photo-grading.js';
 import {bucketRuns} from '../../resources/js/pdf-editor/photo-operations.js';
 import {bounds,placedLayer} from '../../resources/js/pdf-editor/photo-stack.js';
 
@@ -186,4 +187,47 @@ test('Layer bounds follow a quarter turn and a mirror',()=>{
     assert.deepEqual(bounds(layer),{x:565,y:0,w:75,h:300});
     layer.matrix=[-2,0,0,1,640,0];
     assert.deepEqual(bounds(layer),{x:40,y:0,w:600,h:75});
+});
+
+function gradeFixture(source,settings) {
+    const {width,height}=source;
+    const dest=source.data.slice(),stride=width*4;
+    grade({
+        canvas:{width,height},
+        getImageData(x,y,w,h) {
+            assert.ok(h<=129);
+            return {data:dest.slice(y*stride,(y+h)*stride)};
+        },
+        putImageData(block,x,y,dx,dy,w,h) {
+            dest.set(block.data.subarray(0,h*stride),y*stride);
+        },
+    },{light:0,contrast:0,saturation:0,...settings},adjust);
+    return dest;
+}
+
+test('Sharpening has no seams across the 128-row tile boundaries and preserves alpha',()=>{
+    const photo=picture(5,266,[110,90,120,255]);
+    for(const y of [6,128,256]) {
+        photo.data.set([165,123,98,127],(y*5+2)*4);
+        photo.data.set([0,0,0,0],(y*5+3)*4);
+    }
+    const result=gradeFixture(photo,{sharp:80});
+    const rows=y=>result.slice((y-1)*20,(y+2)*20);
+    assert.deepEqual(rows(128),rows(6));
+    assert.deepEqual(rows(256),rows(6));
+    assert.equal(result[(128*5+2)*4+3],127);
+    assert.equal(result[(128*5+3)*4+3],0);
+    assert.equal(result[(128*5+4)*4],110);
+    assert.ok(result[(128*5+2)*4]>165);
+});
+
+test('All photo presets have distinct output and keep transparency',()=>{
+    const photo=picture(8,9,[123,89,61,195]);
+    photo.data[3]=0;
+    const results=Object.values(looks).map(style=>gradeFixture(photo,style));
+    assert.equal(new Set(results.map(r=>r.join(','))).size,6);
+    for(const result of results) {
+        assert.equal(result[3],0);
+        assert.equal(result[7],195);
+    }
 });

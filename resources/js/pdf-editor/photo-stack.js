@@ -57,7 +57,7 @@ export const placedLayer = (kind,x,y,w,h,props={}) => ({
     kind,w,h,visible:true,opacity:1,scale:100,matrix:[1,0,0,1,x,y],...props,
 });
 
-export function layerStack(ink,paintMark,corrected) {
+export function layerStack(ink,paintMark,corrected,proxy) {
     let layers=[];
     const drawing = id => layers.find(l => l.id===id && l.kind==='draw');
     function release(layer) {
@@ -72,31 +72,51 @@ export function layerStack(ink,paintMark,corrected) {
         ink.hidden=true;
         ink.width=ink.height=0;
     }
+    let reduced=false;
     function compose(source,preview) {
+        // Only transient gestures use the proxy. The saved stack, picker,
+        // comparison and export always consume the native-resolution ink.
+        const small=proxy && preview && source.width*source.height>3000000;
+        if(!small && reduced) {
+            proxy.hidden=true;
+            proxy.width=proxy.height=0;
+            ink.style.visibility='';
+            reduced=false;
+        }
         if (!preview && !layers.some(l => l.kind!=='draw' || l.image)) {
             if (ink.width) ink.getContext('2d').clearRect(0,0,ink.width,ink.height);
             ink.hidden=true;
             return;
         }
-        if (ink.width!==source.width || ink.height!==source.height) {
-            ink.width=source.width;
-            ink.height=source.height;
+        const dest=small?proxy:ink;
+        const ratio=small?Math.min(1,1800/Math.max(source.width,source.height)):1;
+        const w=Math.max(1,Math.round(source.width*ratio)),h=Math.max(1,Math.round(source.height*ratio));
+        if(dest.width!==w || dest.height!==h) {
+            dest.width=w;
+            dest.height=h;
+        }
+        if(small) {
+            reduced=true;
+            ink.style.visibility='hidden';
         }
         // Keep compositing stable when inspecting pixels (picker, export,
         // save) would otherwise switch the canvas between GPU and CPU.
-        const ctx=ink.getContext('2d',{willReadFrequently:true});
-        ctx.clearRect(0,0,ink.width,ink.height);
+        const ctx=dest.getContext('2d',{willReadFrequently:true});
+        ctx.save();
+        ctx.clearRect(0,0,w,h);
+        ctx.scale(w/source.width,h/source.height);
         let photo;
         const paint=item=>{
             if(item.art?.tool!=='lens' || !item.visible) return paintLayer(ctx,item);
             photo ??= corrected?.() || source;
             // "below" is sampled before any pixels of this loupe are drawn.
-            paintLayer(ctx,item,{photo,below:ink});
+            paintLayer(ctx,item,{photo,below:dest});
         };
         for (const layer of layers) paint(preview?.id===layer.id ? preview : layer);
         if(preview?.id===-1) paint(preview);
         if(photo && photo!==source) photo.width=photo.height=0;
-        ink.hidden=false;
+        ctx.restore();
+        dest.hidden=false;
     }
     function change({add,template,restore,id,patch,remove,shift}) {
         if (restore) {
