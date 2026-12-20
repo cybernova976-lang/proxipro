@@ -113,6 +113,10 @@ async function check(browser,touch) {
         await stroke([.17,.54]);
         await click('[data-annotation=lens]');
         await stroke([.54,.72]);
+        await click('#art-multi');
+        await stroke([.17,.54]);
+        await click('#art-group');
+        assert.equal(await page.textContent('#art-group'),'Dissocier');
         await mode('layers');
         const stack=await page.locator('#layer-list button').allTextContents();
         assert.ok(stack.some(row=>row.startsWith('Masqué') && row.includes('privé')));
@@ -154,6 +158,11 @@ async function check(browser,touch) {
         assert.deepEqual(await size(),[1080,1080]);
         assert.deepEqual(await page.locator('#layer-list button').allTextContents(),stack);
         assert.deepEqual(await fingerprint(),pixels);
+        await page.locator('#layer-list button').filter({hasText:'Loupe'}).click();
+        await click('#layer-annotate');
+        assert.equal(await page.textContent('#art-group'),'Dissocier');
+        assert.equal(await page.locator('#set-handles .set-part').count(),2);
+        await mode('layers');
         await page.locator('#layer-list button').filter({hasText:'Bulle'}).click();
         await click('#layer-annotate');
         if(touch) await click('#art-properties');

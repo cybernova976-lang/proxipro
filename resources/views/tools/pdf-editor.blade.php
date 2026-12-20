@@ -171,7 +171,13 @@
     </div>
     <section id="editor" aria-label="{{ $meta['name'] }}" @if($photo) data-studio="text" @endif hidden>
         <div class="edit-bar">
-            <div class="file-title"><strong id="filename" tabindex="-1"></strong><button id="close" class="text-button">Fermer</button></div>
+            <div class="file-title"><strong id="filename" tabindex="-1"></strong><button id="close" class="text-button">Fermer</button>
+                @if($photo)
+                    <button id="photo-full" aria-pressed="false" aria-keyshortcuts="F" title="Plein écran (F)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg><span>Plein écran</span>
+                    </button>
+                @endif
+            </div>
             <div class="edit-history">
                 <button id="undo" aria-label="Annuler la dernière modification" title="Annuler" disabled>↶</button>
                 <button id="redo" aria-label="Rétablir la modification" title="Rétablir" disabled>↷</button>
@@ -202,6 +208,11 @@
         </div>
         <p id="feedback" role="status" hidden></p>
         @if($photo)
+            <div id="workspace-controls" role="group" aria-label="Affichage du studio" hidden>
+                <button id="workspace-rail" aria-pressed="true" aria-controls="annotation-tools">Annotations</button>
+                <button id="workspace-panel" aria-pressed="true" aria-controls="photo-panel">Propriétés</button>
+                <button id="workspace-focus" aria-pressed="false">Photo seule</button>
+            </div>
             <canvas id="photo-precision" width="200" height="200" hidden aria-hidden="true"></canvas>
             @include('tools.photo-project')
         @endif
@@ -252,6 +263,9 @@
                             <canvas id="photo-ink" aria-hidden="true" hidden></canvas>
                             <canvas id="photo-preview" aria-hidden="true" hidden></canvas>
                             <div id="photo-surface" hidden>
+                                <span id="repair-marker" hidden aria-hidden="true"></span>
+                                <div id="photo-guides" aria-hidden="true"></div>
+                                <div id="set-handles"></div>
                                 <div id="art-handles" hidden></div>
                                 <span id="layer-target" hidden></span>
                                 <span id="retouch-target" hidden></span>
@@ -276,7 +290,7 @@
                     </div>
                 </div>
             </div>
-            <aside class="card inspector" aria-label="Réglages et corrections">
+            <aside class="card inspector" @if($photo) id="photo-panel" @endif aria-label="Réglages et corrections">
                 @if($photo)
                     @include('tools.photo-annotations')
                     @include('tools.photo-retouch')

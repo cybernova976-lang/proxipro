@@ -1,3 +1,4 @@
+import {attachSelection} from './photo-selection.js';
 import {tools,point,variantNames,makeObject,paintObject,handles,caption,hitObject,resizeObject,translateObject,closed} from './photo-vectors.js';
 import {bounds} from './photo-stack.js';
 
@@ -42,7 +43,7 @@ function favorite(tool) {
     } catch { return; }
 }
 
-export function attachAnnotations({current,commit,locked,layers,message,mode,activate}) {
+export function attachAnnotations({current,commit,locked,layers,message,mode,activate,guides}) {
     const rail=all('[data-annotation]'),actions=all('[data-art-action]'),props=all('[data-prop]');
     const overlay=$('art-handles'),inline=$('art-inline'),input=$('art-text'),menu=$('art-menu');
     const surface=$('photo-surface'),styles=$('art-variants'),panel=$('annotation-settings');
@@ -64,6 +65,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     }
     const compose=preview=>current().stack.compose(source(),preview);
     let id,tool,cache,clip,vertices=[],draft,range,frame,tap,firstNumber;
+    const set=attachSelection({items,source,guides,layers,commit,locked,ratio,compose,choose,sync,message});
     function preset(type) {
         if(!cache[type]) {
             const {opacity=type==='highlight'?42:100,...style}=favorite(type)||{};
@@ -77,7 +79,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     }
     function handlesFor(layer) {
         overlay.hidden=!layer;
-        if(!layer) return;
+        if(!layer) { overlay.replaceChildren();return; }
         const {width:w,height:h}=source();
         const nodes=handles(layer).map(handle=>{
             const p=point(layer.matrix,handle);
@@ -157,6 +159,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         for(const b of rail) b.setAttribute('aria-pressed',String(b.dataset.annotation===t));
         $('art-title').textContent=tools[t]||'Annotations';
         $('art-options').hidden=$('art-favorite').hidden=!enabled;
+        $('art-help').textContent='Touchez une annotation pour la modifier ou choisissez un outil.';
         $('art-help').hidden=enabled;
         $('art-finish').hidden=!vertices.length;
         $('art-finish').disabled=vertices.length<3;
@@ -186,6 +189,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             'Glissez sur la photo pour tracer. Touchez une annotation pour la modifier.');
         $('art-nudge').hidden=!obj;
         handlesFor(obj);
+        set.render();
     }
     function patch(update) {
         if(!locked() && selected()) commit({layerChange:{id,patch:update}});
@@ -304,6 +308,8 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     }
     function choose(t,object) {
         discard();
+        set.clear();
+        if(object?.group && items().some(o=>o!==object&&o.visible&&o.group===object.group)) return set.selectGroup(object);
         tool=t;id=object?.id;
         if(object) layers.select(id);
         $('art-status').textContent='';
@@ -332,6 +338,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         menu.hidden=true;
         const obj=selected();
         if(act==='paste' && clip) return duplicate(clip);
+        if(set.active) return set.action(act);
         if(!obj) return;
         if(act==='copy') { clip=obj;sync();return; }
         if(act==='duplicate') return duplicate(obj);
@@ -404,7 +411,8 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         }
         return {...item,opacity};
     }
-    function move(g,p,shift) {
+    function move(g,p,shift,free) {
+        if(g.collective) return set.move(g,p,free);
         if(tool==='polygon'&&!g.object) return;
         let dx=p.x-g.start.x,dy=p.y-g.start.y;
         if(Math.hypot(dx,dy)<ratio()*2 && !g.moved) return;
@@ -412,6 +420,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         if(g.object) {
             const obj=g.object;
             const b=bounds(obj);
+            if(!g.handle) ({dx,dy}=guides.snap([obj],dx,dy,free));
             dx=clamp(dx,Math.min(0,4-b.x-b.w),Math.max(0,source().width-4-b.x));
             dy=clamp(dy,Math.min(0,4-b.y-b.h),Math.max(0,source().height-4-b.y));
             // Keep the offset between the actual grip and the contact point.
@@ -438,34 +447,39 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     window.addEventListener('blur',()=>{clip=null;});
     $('photo-copy').addEventListener('click',()=>{clip=null;});
     for(const b of all('[data-nudge]')) b.onclick=()=>{
+        if(set.active) return set.nudge(...b.dataset.nudge.split(',').map(d=>Number(d)*Number($('art-increment').value)));
         const obj=selected();
         if(obj) patch(translateObject(obj,...b.dataset.nudge.split(',').map(d=>Number(d)*Number($('art-increment').value))));
     };
     function key(e) {
         if(!active()||e.target.closest('input,textarea,select,[contenteditable=true],dialog')||e.altKey) return;
         const obj=selected();
+        if(set.key(e)) {e.preventDefault();return true;}
         if(e.ctrlKey||e.metaKey) {
             const op=({c:'copy',d:'duplicate',v:'paste'})[e.key.toLowerCase()];
-            if(!op || (op==='paste'?!clip:!obj)) return;
+            if(!op || (op==='paste'?!clip:(!obj && !(set.active&&op==='duplicate')))) return;
             e.preventDefault();action(op);return true;
         }
         if(e.key==='Enter' && vertices.length>=3) {e.preventDefault();polygon();return true;}
-        if(!obj) return;
+        if(!obj && !set.active) return;
         if(['Backspace','Delete'].includes(e.key)) { e.preventDefault();action('remove');return true; }
         const arrow={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
         if(arrow) {
             e.preventDefault();
-            patch(translateObject(obj,...arrow.map(x=>x*(e.shiftKey?10:1))));
+            const delta=arrow.map(x=>x*(e.shiftKey?10:1));
+            if(set.active) set.nudge(...delta);
+            else patch(translateObject(obj,...delta));
             return true;
         }
     }
     return {
-        init() { cache={};tool='select';id=clip=tap=firstNumber=null;vertices=[]; },
+        init() { set.clear();cache={};tool='select';id=clip=tap=firstNumber=null;vertices=[]; },
         enter() {
             panel.hidden=$('annotation-actions').hidden=false;
             choose('select',items().find(l=>l.id===layers.active&&l.visible&&l.art));
         },
         leave() {
+            set.clear();
             discard();
             panel.hidden=$('annotation-actions').hidden=true;
             rail.forEach(b=>b.setAttribute('aria-pressed','false'));
@@ -487,7 +501,14 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             let obj;
             if(key) obj=selected();
             else if(tool==='select') obj=hit(g.start);
-            else if(tool==='step' && id!=null) {
+            if(tool==='select' || (e.shiftKey && selected())) {
+                if(key && selected()) obj=selected();
+                if(!obj && (set.picking||set.active||e.shiftKey||e.ctrlKey||e.metaKey)) {
+                    obj=items().findLast(l=>!l.art&&l.kind!=='draw'&&layers.hit(l,g.start));
+                }
+                if(set.start(g,e,obj,selected())) { g.collective=true;return; }
+            }
+            else if(!key && tool==='step' && id!=null) {
                 obj=items().findLast(l=>l.art?.tool==='step' && hitObject(ctx,l,g.start,0));
             }
             if(key && obj && tool==='step') g.nextTap=!hitObject(ctx,obj,g.start,0);
@@ -503,11 +524,13 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         },
         move,
         cancel() {
+            set.cancel();
             if(frame!=null) cancelAnimationFrame(frame);
             frame=null;
             if(draft) { draft=null;compose();handlesFor(selected()); }
         },
         end(g) {
+            if(g.collective) return set.end(g);
             if(g.object && (!g.nextTap||g.moved)) {
                 if(g.patch) return patch(g.patch);
                 if(tap?.id===id && performance.now()-tap.time<450) editCaption();

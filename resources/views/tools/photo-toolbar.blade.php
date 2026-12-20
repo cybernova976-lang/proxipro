@@ -44,6 +44,13 @@
     @endforeach
 </div>
 <div class="photo-ribbon" id="annotation-actions" hidden>
+    <button id="photo-magnet" aria-pressed="true" title="Alignement automatique. Maintenez Alt pour l’ignorer.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v9a7 7 0 1 0 14 0V4h-5v9a2 2 0 1 1-4 0V4ZM5 9h5m4 0h5"/></svg>Aimant
+    </button>
+    <button id="art-multi" aria-pressed="false" title="Sélection multiple · Maj + clic">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="2"/><path d="M9 15v6h12V9h-6"/></svg><span>Plusieurs</span>
+    </button>
+    <button id="art-group" class="primary" hidden>Grouper</button>
     <button id="art-finish" class="primary" hidden>Fermer le tracé</button>
     <button data-art-action="edit">Écrire</button>
     <button data-art-action="duplicate">Dupliquer</button>

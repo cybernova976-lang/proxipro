@@ -7,7 +7,7 @@ const buttons = ['layer-add-label','layer-add-draw','layer-add-image'];
 const limit = (x,min,max) => Math.min(max,Math.max(min,x));
 const matrixOf = ({a,b,c,d,e,f}) => [a,b,c,d,e,f];
 
-export function attachLayers({current,commit,show,locked,message,controls}) {
+export function attachLayers({current,commit,show,locked,message,controls,guides}) {
     const target=$('layer-target'), file=$('layer-file');
     const text=$('layer-text'), scale=$('layer-scale'), color=$('layer-color'), opacity=$('layer-opacity');
     const x=$('layer-x'), y=$('layer-y');
@@ -53,6 +53,7 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
             badge.textContent=l.visible ? ({image:'Image',draw:'Dessin',label:'Texte',annotation:'Objet'})[l.kind] : 'Masqué';
             const name=l.art?.tool==='step'?'Étape '+l.art.number:l.name;
             button.append(badge,l.kind==='label'?l.text||'Texte vide':name+(l.art && l.text?' · '+l.text:''));
+            if(l.group && list.some(o=>o!==l && o.group===l.group)) button.append(' · Groupe '+l.group);
             button.setAttribute('aria-pressed',String(l.id===active));
             button.onclick=()=>choose(l.id);
             return button;
@@ -231,6 +232,7 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
         get active() { return active; },
         select(id) { active=id; },
         addObject(item) { add([item]); },
+        addObjects:add,hit,
         paste:importImage,
         get drawing() { return drawing; },
         get busy() { return !!pending; },
@@ -242,12 +244,13 @@ export function attachLayers({current,commit,show,locked,message,controls}) {
             if (layer.id!==active) choose(layer.id);
             g.layer=layer;
         },
-        move(g,p) {
+        move(g,p,free) {
             if (!g.layer) return;
             const b=bounds(g.layer);
             const dx=p.x-g.start.x,dy=p.y-g.start.y;
             if (Math.hypot(dx,dy)<1) return;
-            g.patch=move(g.layer,b.x+dx,b.y+dy);
+            const delta=g.layer.kind==='draw'?{dx,dy}:guides.snap([g.layer],dx,dy,free);
+            g.patch=move(g.layer,b.x+delta.dx,b.y+delta.dy);
             preview(g.patch);
         },
         end(g) {

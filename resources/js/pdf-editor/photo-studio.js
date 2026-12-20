@@ -1,3 +1,4 @@
+import {attachGuides} from './photo-layout.js';
 import {photoPixels} from './output.js';
 import {precisionLoupe} from './photo-gestures.js';
 import {attachAnnotations} from './photo-annotations.js';
@@ -22,7 +23,8 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
     let state, mode = 'text', tool, lastTool, settings, crop, gesture, frame, lastFormat;
     let created = false;
     const source = () => state.page.canvas;
-    const shared = {current:() => state, commit, locked, message, controls};
+    const guides=attachGuides(()=>state);
+    const shared = {current:() => state,guides, commit, locked, message, controls};
     const retouch = attachRetouch(shared);
     const layers = attachLayers({...shared,show:switchMode});
     const annotations=attachAnnotations({...shared,layers,mode:()=>mode,activate:()=>{
@@ -264,6 +266,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         if (mode === 'layers') layers.leave();
         if (mode === 'annotate') annotations.leave();
         mode = next;
+        if(mode==='annotate'||mode==='layers') $(mode==='layers'?'layer-tools':'annotation-actions').prepend($('photo-magnet'));
         editor.dataset.studio = mode;
         modes.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.studioMode === mode)));
         $('photo-tools').hidden = $('photo-draw-settings').hidden = mode !== 'draw';
@@ -395,9 +398,9 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
             const offset=gesture.offset;
             precisionLoupe(state,offset?{x:p.x+offset.x,y:p.y+offset.y}:p,e);
         }
-        if (mode === 'annotate') annotations.move(gesture,p,e.shiftKey);
+        if (mode === 'annotate') annotations.move(gesture,p,e.shiftKey,e.altKey);
         else if (mode === 'retouch') retouch.move(gesture,p);
-        else if (mode === 'layers') layers.move(gesture,p);
+        else if (mode === 'layers') layers.move(gesture,p,e.altKey);
         else if (initial) {
             if (Math.hypot(e.clientX-gesture.clientX,e.clientY-gesture.clientY) < 3) return;
             if (gesture.move) {
@@ -426,6 +429,7 @@ export function attachStudio({commit, leaveSelection, resetSurface, prepareText,
         }
     }
     function cancel() {
+        guides.clear();
         precisionLoupe();
         if (!gesture) return;
         if (mode === 'retouch') retouch.cancel();

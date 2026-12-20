@@ -15,6 +15,17 @@
             <button id="cutout-keep" aria-pressed="false">Restaurer</button>
         </div>
     </div>
+    <div id="repair-options" hidden>
+        <div class="photo-pair">
+            <button id="repair-auto" aria-pressed="true">Automatique</button>
+            <button id="repair-pick" aria-pressed="false">Choisir le fond</button>
+        </div>
+        <small id="repair-help" role="status"></small>
+        <div class="photo-pair">
+            <button id="repair-paint" aria-pressed="true">Effacer</button>
+            <button id="repair-restore" aria-pressed="false" disabled>Restaurer</button>
+        </div>
+    </div>
     <div id="retouch-brush">
         <label for="retouch-width">Diamètre <output for="retouch-width" id="retouch-size"></output></label>
         <input id="retouch-width" type="range" min="2" max="250" value="45">

@@ -1,3 +1,4 @@
+import {attachWorkspace} from './photo-workspace.js';
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
 import {attachPhotoGestures} from './photo-gestures.js';
@@ -195,6 +196,7 @@ async function openFile(input, startPage=0, deferText=false) {
 
 function closeFile() {
     if (busy || (dirty() && !window.confirm('Fermer sans conserver les dernières modifications ?'))) return;
+    workspace?.exit();
     projects?.close();
     reader.close();
     handwriting.close();
@@ -878,6 +880,7 @@ const resetGestures=studio && attachPhotoGestures({
     abort:()=>{ if(studio.active) studio.cancelGesture();else resetSurface(); },
 });
 
+const workspace=studio && attachWorkspace($('editor'));
 const projects = studio ? attachProjects({
     snapshot() {
         if (!file || !leaveSelection() || !studio.readyForExport()) return;

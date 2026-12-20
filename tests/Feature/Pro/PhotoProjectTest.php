@@ -89,6 +89,8 @@ class PhotoProjectTest extends TestCase
         for ($i = 4; $i <= 24; $i++) {
             $manifest['layers'][] = ['id' => $i] + $annotation;
         }
+        $manifest['layers'][3]['group'] = 7;
+        $manifest['layers'][4]['group'] = 7;
         $manifest['layers'][4]['art'] = ['gradient' => true, 'endColor' => '#2574af', 'focus' => 35] + $annotation['art'];
         $this->actingAs($this->user);
         foreach ([
@@ -101,12 +103,20 @@ class PhotoProjectTest extends TestCase
             $body['manifest'] = json_encode($bad);
             $this->post('/pro/creations', $body, ['Accept' => 'application/json'])->assertUnprocessable();
         }
+        foreach ([0, -1, 1000001, 'abc'] as $invalidGroup) {
+            $bad = $manifest;
+            $bad['layers'][3]['group'] = $invalidGroup;
+            $body['manifest'] = json_encode($bad);
+            $this->post('/pro/creations', $body, ['Accept' => 'application/json'])->assertUnprocessable();
+        }
         $body['manifest'] = json_encode($manifest);
         $this->post('/pro/creations', $body, ['Accept' => 'application/json'])->assertOk();
         $this->getJson('/pro/creations/'.PhotoProject::sole()->id)
             ->assertOk()->assertJsonCount(24, 'manifest.layers')
             ->assertJsonPath('manifest.layers.4.art.endColor', '#2574af')
             ->assertJsonPath('manifest.layers.4.art.focus', 35)
+            ->assertJsonPath('manifest.layers.3.group', 7)
+            ->assertJsonPath('manifest.layers.4.group', 7)
             ->assertJsonPath('manifest.layers.23.art.variant', 'fade')
             ->assertJsonPath('manifest.layers.23.art.points.1.x', 32);
     }

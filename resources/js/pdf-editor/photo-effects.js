@@ -1,3 +1,4 @@
+import {recoverPattern,transplant} from './photo-pattern.js';
 import {grade} from './photo-grading.js';
 import {continuePattern,directionalGuide,surroundings,texture} from './photo-inpaint.js';
 
@@ -211,6 +212,7 @@ export function reconstruct(rgba,w,h,holes) {
         return true;
     }
     if (continuePattern(rgba,w,h,holes,rim)) return true;
+    if (textured && recoverPattern(rgba,w,h,holes,region)) return true;
     diffuse(rgba,w,h,holes);
     if (textured && contrast>7) directionalGuide(rgba,w,h,holes,active);
     if (textured) texture(rgba,w,h,holes,region);
@@ -257,7 +259,7 @@ function diffuse(rgba,w,h,holes) {
     }
 }
 
-function repair(ctx,strokes,scale,source) {
+function repair(ctx,{strokes,sample},scale,source) {
     const {width,height} = source;
     let x=width,y=height,right=0,bottom=0;
     for (const stroke of strokes) for (const p of stroke.points) {
@@ -295,7 +297,23 @@ function repair(ctx,strokes,scale,source) {
     pc.imageSmoothingEnabled=false;
     pc.drawImage(source,x,y,w,h,0,0,W,H);
     const pixels=pc.getImageData(0,0,W,H);
-    if (!reconstruct(pixels.data,W,H,covered)) throw new Error('Laissez un peu de fond visible autour de l’objet.');
+    if(sample) {
+        const first=strokes[0].points[0];
+        const dx=Math.round((sample.x-first.x)*scale),dy=Math.round((sample.y-first.y)*scale);
+        const sx=Math.round(dx*W/w),sy=Math.round(dy*H/h);
+        for(let i=0;i<covered.length;i++) if(covered[i]) {
+            const u=i%W+sx,v=Math.floor(i/W)+sy;
+            if(x+dx+i%W*w/W<0 || y+dy+Math.floor(i/W)*h/H<0 ||
+                x+dx+(i%W+1)*w/W>width || y+dy+(Math.floor(i/W)+1)*h/H>height ||
+                (u>=0&&v>=0&&u<W&&v<H&&covered[v*W+u])) {
+                mask.width=patch.width=0;
+                throw new Error('Choisissez une zone de référence plus éloignée de l’objet et des bords.');
+            }
+        }
+        pc.clearRect(0,0,W,H);
+        pc.drawImage(source,x+dx,y+dy,w,h,0,0,W,H);
+        transplant(pixels,pc.getImageData(0,0,W,H),W,H,covered);
+    } else if (!reconstruct(pixels.data,W,H,covered)) throw new Error('Laissez un peu de fond visible autour de l’objet.');
     pc.putImageData(pixels,0,0);
     // Replace the selected alpha as well as RGB. Drawing transparent
     // neighbourhoods over the object would leave the object visible.
@@ -362,7 +380,7 @@ export function applyEffect(canvas,edit,source=canvas) {
     const ctx = canvas.getContext('2d',{willReadFrequently:true});
     const scale=canvas.width/edit.width;
     if (edit.type === 'cutout') cutout(ctx,edit,scale);
-    else if (edit.type === 'repair') repair(ctx,edit.strokes,source.width/edit.width,source);
+    else if (edit.type === 'repair') repair(ctx,edit,source.width/edit.width,source);
     else if (edit.type === 'adjust') {
         grade(ctx,edit,adjust);
     } else {

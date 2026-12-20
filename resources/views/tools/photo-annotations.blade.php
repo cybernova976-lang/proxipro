@@ -12,6 +12,20 @@
         <button data-nudge="1,0" aria-label="Vers la droite">→</button>
         <select id="art-increment" aria-label="Pas de déplacement"><option value="1">1 px</option><option value="5">5 px</option><option value="10">10 px</option></select>
     </div>
+    <div id="set-arrange" hidden>
+        <strong>Aligner</strong>
+        <div class="art-arrange">
+            @foreach(['x-0'=>'Gauche','x-0.5'=>'Centre','x-1'=>'Droite','y-0'=>'Haut','y-0.5'=>'Milieu','y-1'=>'Bas'] as $action=>$title)
+                <button data-arrange="{{ $action }}">{{ $title }}</button>
+            @endforeach
+        </div>
+        <strong>Espacer régulièrement</strong>
+        <div class="photo-pair">
+            <button data-arrange="x-spread">↔ Horizontal</button>
+            <button data-arrange="y-spread">↕ Vertical</button>
+        </div>
+        <small>Pour répartir les espaces, sélectionnez au moins trois objets.</small>
+    </div>
     <div id="art-options">
         <div id="art-variants" role="group" aria-label="Styles"></div>
         <div id="art-step">

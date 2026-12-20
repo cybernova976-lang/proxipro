@@ -22,7 +22,41 @@ export function attachRetouch({current,commit,locked,message,controls}) {
     const zoneEffect=t=>t==='blur' || t==='mosaic';
 
     const filters=[...document.querySelectorAll('[data-look]')];
-    let preset;
+    let preset,sample,picking=false,restore=false;
+    const marker=$('repair-marker');
+    function repairTools() {
+        const automatic=!picking&&!sample;
+        $('repair-auto').setAttribute('aria-pressed',String(automatic));
+        $('repair-pick').setAttribute('aria-pressed',String(!automatic));
+        $('repair-paint').setAttribute('aria-pressed',String(!restore));
+        $('repair-restore').setAttribute('aria-pressed',String(restore));
+        $('repair-restore').disabled=!strokes.length;
+        marker.hidden=!sample || type!=='repair';
+        if(sample) {
+            marker.style.left=sample.x/current().page.canvas.width*100+'%';
+            marker.style.top=sample.y/current().page.canvas.height*100+'%';
+        }
+        $('repair-help').textContent=picking?'Touchez une zone propre pour y prélever le fond.':
+            restore?'Passez sur les détails à conserver pour les rétablir.':
+            sample?'Le repère indique la source du premier coup de pinceau. Vous pouvez la changer.':
+            'Pour les textures complexes, prélevez le fond dans une zone voisine.';
+    }
+    $('repair-auto').onclick=()=>{
+        sample=null;
+        picking=restore=false;
+        repairTools();
+        update();
+    };
+    $('repair-pick').onclick=()=>{
+        picking=!picking;
+        restore=false;
+        repairTools();
+    };
+    for(const id of ['repair-paint','repair-restore']) $(id).onclick=()=>{
+        picking=false;
+        restore=id==='repair-restore';
+        repairTools();
+    };
     function selectLook(key) {
         preset=key;
         $('look-dose').hidden=!key;
@@ -64,6 +98,9 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         pending = mask = box = draft = null;
         before = false;
         strokes = [];
+        sample=null;
+        marker.hidden=true;
+        picking=restore=false;
         status.textContent = '';
         auto.textContent = 'Supprimer l’arrière-plan';
         auto.disabled = false;
@@ -113,6 +150,8 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         apply.textContent = {cutout:'Appliquer',repair:'Effacer l’objet',blur:'Flouter',mosaic:'Pixéliser',adjust:'Appliquer'}[type];
         $('instruction').textContent = tips[type];
         $('retouch-cutout').hidden = type !== 'cutout';
+        $('repair-options').hidden=type!=='repair';
+        if(type==='repair') repairTools();
         $('retouch-brush').hidden = !['cutout','repair'].includes(type);
         $('retouch-zone').hidden = !zoneEffect(type);
         $('retouch-tones').hidden = type !== 'adjust';
@@ -176,8 +215,12 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         const tone = Object.fromEntries(tones.map(t => [t.dataset.tone,t.valueAsNumber]));
         draft = mask || strokes.length || box || Object.values(tone).some(Boolean) ? {
             type, width:current().page.canvas.width, mask, edge:edge.valueAsNumber,
-            strokes:[...strokes], box, strength:strength.valueAsNumber, ...tone,
+            strokes:[...strokes],sample,box, strength:strength.valueAsNumber, ...tone,
         } : null;
+        if(type==='repair') {
+            if(!strokes.length) restore=false;
+            repairTools();
+        }
         $('retouch-back').disabled = !strokes.length;
         frame ??= requestAnimationFrame(render);
     }
@@ -265,9 +308,10 @@ export function attachRetouch({current,commit,locked,message,controls}) {
         start(g) {
             if (pending || type === 'adjust') return;
             showBefore(false);
-            if (zoneEffect(type)) g.zone = true;
+            if(type==='repair' && picking) g.sample=g.start;
+            else if (zoneEffect(type)) g.zone = true;
             else {
-                g.stroke = {points:[g.start],size:size.valueAsNumber,remove:type==='cutout' && removing};
+                g.stroke = {points:[g.start],size:size.valueAsNumber,remove:type==='repair'?restore:removing};
                 const ref = original();
                 const ratio=Math.min(1,1500/Math.max(ref.width,ref.height));
                 overlay.width = Math.max(1,Math.round(ref.width*ratio));
@@ -276,7 +320,8 @@ export function attachRetouch({current,commit,locked,message,controls}) {
             }
         },
         move(g,p) {
-            if (g.zone) {
+            if (g.sample) g.sample=p;
+            else if (g.zone) {
                 g.area = {x:Math.min(g.start.x,p.x),y:Math.min(g.start.y,p.y),
                     w:Math.abs(p.x-g.start.x),h:Math.abs(p.y-g.start.y)};
                 outline(g.area);
@@ -287,13 +332,16 @@ export function attachRetouch({current,commit,locked,message,controls}) {
                 paintMask(ctx,[{...g.stroke,remove:false}],overlay.width/current().page.canvas.width);
                 ctx.save();
                 ctx.globalCompositeOperation = 'source-in';
-                ctx.fillStyle = type==='repair' ? '#6d46f5b5' : !removing ? '#0ab887ad' : '#f43f5eab';
+                ctx.fillStyle = type==='repair' ? (restore?'#0ab887ad':'#6d46f5b5') : !removing ? '#0ab887ad' : '#f43f5eab';
                 ctx.fillRect(0,0,overlay.width,overlay.height);
                 ctx.restore();
             }
         },
         end(g) {
-            if (g.stroke) strokes.push(g.stroke);
+            if(g.sample) {
+                sample=g.sample;
+                picking=false;
+            } else if (g.stroke) strokes.push(g.stroke);
             else if (g.zone) {
                 // A completed second gesture starts a new edit. A cancelled
                 // drag or a blur/mosaic comparison must leave this one alone.

@@ -112,13 +112,18 @@ export function layerStack(ink,paintMark,corrected,proxy) {
             // "below" is sampled before any pixels of this loupe are drawn.
             paintLayer(ctx,item,{photo,below:dest});
         };
-        for (const layer of layers) paint(preview?.id===layer.id ? preview : layer);
+        const set=Array.isArray(preview)?new Map(preview.map(l=>[l.id,l])):null;
+        for (const layer of layers) paint(set?.get(layer.id) || (preview?.id===layer.id ? preview : layer));
         if(preview?.id===-1) paint(preview);
         if(photo && photo!==source) photo.width=photo.height=0;
         ctx.restore();
         dest.hidden=false;
     }
-    function change({add,template,restore,id,patch,remove,shift}) {
+    function change({add,template,restore,id,patch,remove,shift,batch}) {
+        if(batch) {
+            for(const step of batch) change(step);
+            return;
+        }
         if (restore) {
             // The baseline in history is immutable. A brush stroke, clear,
             // transform or undo may mutate a drawing but never the snapshot.

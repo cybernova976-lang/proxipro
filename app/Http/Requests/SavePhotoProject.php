@@ -21,7 +21,8 @@ class SavePhotoProject extends FormRequest
             'project' => 'required|array:format,layers',
             'project.format' => 'required|in:1',
             'project.layers' => 'required|array|list|min:1|max:64',
-            'project.layers.*' => 'array:id,kind,w,h,matrix,opacity,visible,scale,asset,text,bold,color,align,name,art',
+            'project.layers.*' => 'array:id,kind,w,h,matrix,opacity,visible,scale,asset,text,bold,color,align,name,art,group',
+            'project.layers.*.group' => 'nullable|integer|between:1,1000000',
             'project.layers.*.id' => 'required|integer|min:0|max:1000000|distinct',
             'project.layers.*.kind' => 'required|in:draw,image,label,annotation',
             'project.layers.*.w' => 'required|numeric|gt:0|max:8192',
@@ -54,6 +55,12 @@ class SavePhotoProject extends FormRequest
         foreach ($layers as $index => &$layer) {
             $layer['id'] = (int) $layer['id'];
             $layer['visible'] = (bool) $layer['visible'];
+            if (isset($layer['group'])) {
+                if ($layer['kind'] === 'draw') {
+                    $this->invalidProject();
+                }
+                $layer['group'] = (int) $layer['group'];
+            }
             $layer['matrix'] = array_map('floatval', $layer['matrix']);
             foreach (['w', 'h', 'scale', 'opacity'] as $field) {
                 $layer[$field] = (float) $layer[$field];

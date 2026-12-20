@@ -167,6 +167,21 @@ export function texture(a,w,h,holes,{active:area,contrast,rim}) {
     // depends on the length of the rim, not just the selected area.
     const structured=rim.length>=24 && rim.length<=600 && area<=32000 && rim.every(i=>a[i*4+3]===255);
     const split=structured && contrast>7 && guideColourBoundary(a,w,holes,rim);
+    // A flat patch is an easy match to a diffused guide. On fine textures,
+    // also compare horizontal and vertical detail against the intact rim.
+    let gx=0,gy=0,nx=0,ny=0;
+    const detail=(i,j)=>Math.min(64,(Math.abs(a[4*i]-a[4*j])+2*Math.abs(a[4*i+1]-a[4*j+1])+Math.abs(a[4*i+2]-a[4*j+2]))/4);
+    if(contrast>2 && area<=48000) for(const i of rim) {
+        const col=i%w;
+        for(const d of [-1,1]) {
+            if(col+d>=0 && col+d<w && !holes[i+d]) {gx+=detail(i,i+d);nx++;}
+            if(i+d*w>=0 && i+d*w<holes.length && !holes[i+d*w]) {gy+=detail(i,i+d*w);ny++;}
+        }
+    }
+    gx/=nx||1;gy/=ny||1;
+    // Along a strong colour boundary, preserve grain only if there is detail
+    // on both axes. A lone ridge should still follow the structural guide.
+    const grain=nx>12 && ny>12 && Math.max(gx,gy)>1.8 && (!split || Math.min(gx,gy)>5);
     const guide=a.slice();
     const votes=new Float32Array(w*h);
     const stride=Math.max(1,Math.floor(step/4));
@@ -199,6 +214,17 @@ export function texture(a,w,h,holes,{active:area,contrast,rim}) {
                 score+=weights[k]*(dr*dr+2*dg*dg+db*db+da*da);
                 if(score>=best) return;
             }
+            if(grain) {
+                let xEnergy=0,yEnergy=0,count=0;
+                for(let v=top+my;v<bottom+my-1;v+=2) for(let u=left+mx;u<right+mx-1;u+=2) {
+                    const j=v*w+u;
+                    xEnergy+=detail(j,j+1);
+                    yEnergy+=detail(j,j+w);
+                    count++;
+                }
+                if(count) score+=total*9*((xEnergy/count-gx)**2+(yEnergy/count-gy)**2);
+                if(score>=best) return;
+            }
             best=score; dx=mx;dy=my;
         }
         // Try coherent translations before the coarse search.
@@ -227,7 +253,7 @@ export function texture(a,w,h,holes,{active:area,contrast,rim}) {
             if(!holes[j]) continue;
             // Blend overlapping patches across four pixels to hide block boundaries.
             const dist=Math.max(Math.abs(u+.5-(x+x1)/2),Math.abs(v+.5-(y+y1)/2))-step/2;
-            const weight=Math.max(.015,Math.min(1,.5-dist/4));
+            const weight=Math.max(.015,Math.min(1,.5-dist/(grain?2:4)));
             votes[j]+=weight;
             for(let k=0;k<4;k++) {
                 const b=j*4+k,c=b+offset*4;
