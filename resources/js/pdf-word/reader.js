@@ -145,6 +145,15 @@ export class Reader {
         return {canvas, viewport};
     }
 
+    // Reserve the correct space for mixed sizes and rotations without rasterizing pages.
+    async pageView(i) {
+        const page=await this.#pdf.getPage(i+1);
+        this.signal.throwIfAborted();
+        const view=page.getViewport({scale:1,rotation:(this.rotations[i]+page.rotate)%360});
+        if (!(view.width>0 && view.height>0)) throw new ConversionError('Cette page a des dimensions invalides.');
+        return view;
+    }
+
     async thumbnail(i) {
         const page=await this.#pdf.getPage(i+1);
         this.signal.throwIfAborted();

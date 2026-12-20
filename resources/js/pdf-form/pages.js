@@ -1,13 +1,13 @@
 // Small, sequential renders keep the first page interactive even on long scans.
 // The strip and the overview share the same render of each PDF page.
-export function pageNavigation(ui,showPage,paint) {
+export function pageNavigation(ui,showPage,paint,resize) {
     const dialog=ui('overview-dialog'), grid=ui('thumbnails'), numbers=ui('numbers');
-    const scroll=ui('scroll'), sheet=ui('sheet'), toggle=ui('toggle-pages');
+    const scroll=ui('scroll'), toggle=ui('toggle-pages');
     let active=0, source, frame, refreshTimer, lastState;
     const previews=[];
     function open(index) {
         if (dialog.open) dialog.close();
-        if (index!==active) showPage(index);
+        showPage(index);
     }
     function reveal() {
         const button=numbers.children[active];
@@ -22,7 +22,7 @@ export function pageNavigation(ui,showPage,paint) {
         frame=requestAnimationFrame(()=>{
             const marker=numbers.children[active]?.querySelector('.pf-window');
             if (!marker || numbers.hidden) return;
-            const paper=sheet.getBoundingClientRect(), area=scroll.getBoundingClientRect();
+            const paper=ui('sheet').getBoundingClientRect(), area=scroll.getBoundingClientRect();
             if (!paper.width || !paper.height) return;
             const pct=n=>Math.min(100,Math.max(0,100*n))+'%';
             marker.style.inset=[
@@ -34,9 +34,9 @@ export function pageNavigation(ui,showPage,paint) {
         });
     }
     scroll.addEventListener('scroll',viewport,{passive:true});
-    const resize=new ResizeObserver(()=>{reveal();viewport();});
-    resize.observe(scroll);
-    resize.observe(sheet);
+    const observer=new ResizeObserver(()=>{reveal();viewport();});
+    observer.observe(scroll);
+    observer.observe(ui('stack'));
     function expand(expanded) {
         numbers.hidden=!expanded;
         toggle.setAttribute('aria-expanded',String(expanded));
@@ -44,7 +44,7 @@ export function pageNavigation(ui,showPage,paint) {
         toggle.setAttribute('aria-label',toggle.title);
         if (expanded) {reveal();viewport();}
     }
-    toggle.onclick=()=>expand(numbers.hidden);
+    toggle.onclick=()=>resize(()=>expand(numbers.hidden));
     function repaint(index) {
         const preview=previews[index];
         if (!preview) return;
@@ -111,8 +111,6 @@ export function pageNavigation(ui,showPage,paint) {
     function update(page,count,filled,state) {
         const changed=active!==page;
         active=page;
-        ui('continue').hidden=page+1>=count;
-        ui('continue').textContent='Continuer à la page '+(page+2)+' sur '+count+' →';
         for (const container of [numbers,grid]) {
             Array.from(container.children).forEach((btn,i)=>{
                 const label='Page '+(i+1)+(filled.has(i)?' · Avec réponse':'');
@@ -130,11 +128,10 @@ export function pageNavigation(ui,showPage,paint) {
             refreshTimer=setTimeout(()=>previews.forEach((_,i)=>repaint(i)),140);
         }
     }
-    ui('continue').onclick=()=>open(active+1);
     ui('overview-close').onclick=()=>dialog.close();
     ui('overview').onclick=()=>{
         dialog.showModal();
         grid.children[active]?.focus();
     };
-    return {reset,update};
+    return {reset,update,expand};
 }

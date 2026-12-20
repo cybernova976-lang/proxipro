@@ -10,10 +10,19 @@
     <noscript>Activez JavaScript pour remplir votre document sur cet appareil.</noscript>
     <div id="notice" role="alert" hidden></div>
     <div id="pf-welcome">
+        <section id="pf-drafts" class="card" aria-labelledby="pf-drafts-title" hidden>
+            <h2 id="pf-drafts-title">Reprendre mon travail</h2>
+            <p>Brouillons de ce navigateur, sans compte. Ils expirent après 7 jours d’inactivité.</p>
+            <div id="pf-draft-list"></div>
+        </section>
         <section class="pf-hero card">
             <div class="pf-pitch">
                 <h1>Remplir un formulaire <span>PDF</span></h1>
                 <p>Écrivez sur les lignes, cochez les cases et signez directement sur le document, même à partir d’une photo.</p>
+                <div class="pf-storage">
+                    <label><input id="pf-auto" type="checkbox" checked> Sauvegarde automatique sans compte</label>
+                    <small id="pf-storage-hint">Le fichier et vos réponses restent 7 jours dans ce navigateur après votre dernière activité. Sur un appareil partagé, décochez cette option.</small>
+                </div>
                 <div id="drop" class="pf-drop">
                     <input type="file" id="document-file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
                     <button class="primary" type="button" id="browse" disabled>
@@ -54,7 +63,7 @@
                 <p>Ouvrez votre fichier puis sélectionnez un repère. Pour compléter une zone non repérée, choisissez « Texte » et touchez le papier à l’endroit voulu. Déplacez la réponse avec sa poignée et ajustez sa largeur. Les repères ne figurent pas dans le PDF téléchargé.</p>
             </details>
             <details><summary>Comment remplir plusieurs pages ou un formulaire Cerfa ?</summary>
-                <p>Les miniatures s’affichent à gauche du document ou au-dessus sur un petit écran. Touchez une page pour l’ouvrir. Un point vert indique la présence de réponses. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
+                <p>Faites défiler le document pour passer d’une page à l’autre ou touchez une miniature pour y aller directement. Un point vert indique la présence de réponses. Utilisez le bouton du panneau pour agrandir la zone de travail. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
             </details>
             <details><summary>Comment saisir une date ou écrire sans cases ?</summary>
                 <p>Cliquez sur le champ dans le document et écrivez par exemple 15/04/1990. Quand vous quittez le champ, les chiffres se placent dans les cases. Pour garder le texte en continu, activez « Texte libre » au-dessus du document. Vérifiez le format demandé par l’organisme avant l’envoi.</p>
@@ -71,8 +80,12 @@
             <details><summary>Puis-je dater et signer le PDF sur mon téléphone ?</summary>
                 <p>Choisissez « Date » pour insérer la date du jour ou saisir une autre date. Avec « Signer », tracez votre propre signature puis touchez son emplacement. La signature dessinée est une image, sans certificat numérique.</p>
             </details>
+            <details><summary>Comment reprendre un formulaire après une pause ?</summary>
+                <p>Avec la sauvegarde automatique, attendez « Enregistré » avant de fermer l’onglet ou choisissez « Pause ». Revenez ici avec le même appareil et le même profil de navigateur, puis choisissez « Reprendre ». Aucun compte n’est nécessaire. Le brouillon comprend le fichier, les réponses, les photos et les signatures placées. Toute personne utilisant ce profil peut le rouvrir.</p>
+                <p>Supprimez le brouillon après usage sur un appareil partagé. Les brouillons expirés sont effacés à la prochaine ouverture de l’outil. La navigation privée ou l’effacement des données du site peuvent les faire disparaître plus tôt. Téléchargez votre PDF pour garder une copie durable.</p>
+            </details>
             <details><summary>Que devient mon fichier après la saisie ?</summary>
-                <p>Les réponses, signatures et fichiers sont traités dans votre navigateur. Téléchargez votre copie avant de fermer l’outil. Les éléments ajoutés librement sont intégrés à la page. Pour modifier un texte déjà imprimé, ouvrez l’<a href="{{ route('tools.pdf-editor') }}">éditeur de PDF scanné</a>.</p>
+                <p>Les réponses, signatures et fichiers sont traités dans votre navigateur. Les éléments ajoutés librement sont intégrés au PDF téléchargé et restent modifiables dans le brouillon. Pour modifier un texte déjà imprimé, ouvrez l’<a href="{{ route('tools.pdf-editor') }}">éditeur de PDF scanné</a>.</p>
             </details>
         </section>
         <div class="related">
@@ -94,12 +107,21 @@
                 </button>
             </div>
             <div class="pf-actions">
+                <button type="button" class="secondary" id="pf-toggle-side" aria-controls="pf-side" aria-expanded="true" aria-label="Masquer le panneau" title="Masquer le panneau">
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M15 4v16m-8-11 3 3-3 3"/></svg>
+                    <span>Masquer le panneau</span>
+                </button>
                 <button type="button" class="secondary" id="pf-undo" title="Annuler (Ctrl + Z)" aria-label="Annuler" disabled>↶</button>
                 <button type="button" class="secondary" id="pf-redo" title="Rétablir (Ctrl + Y)" aria-label="Rétablir" disabled>↷</button>
                 <button type="button" class="primary" id="download" disabled>
                     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Télécharger le PDF
                 </button>
             </div>
+        </div>
+        <div class="pf-savebar">
+            <span id="pf-save-status" role="status"></span>
+            <button type="button" id="pf-pause">Pause</button>
+            <button type="button" id="pf-storage-options" aria-haspopup="dialog">Sauvegarde</button>
         </div>
         <div class="pf-desk">
             <div class="pf-canvas card">
@@ -153,10 +175,12 @@
                 </div>
                 <div class="pf-view">
                     <div id="pf-numbers" role="group" aria-label="Miniatures des pages" hidden></div>
-                    <div id="pf-scroll"><div id="pf-sheet"></div><button id="pf-continue" class="secondary" type="button" hidden></button></div>
+                    <div id="pf-scroll" tabindex="0" role="region" aria-label="Pages du document">
+                        <div id="pf-stack"></div>
+                    </div>
                 </div>
             </div>
-            <aside class="card pf-side">
+            <aside class="card pf-side" id="pf-side" aria-label="Options de remplissage">
                 <div class="pf-stat"><strong id="pf-total">0 réponse</strong><label><input id="guides" type="checkbox" checked> Repères</label></div>
                 <div id="pf-ink" role="group" aria-label="Couleur du texte">
                     <span>Couleur du texte</span>
@@ -220,7 +244,7 @@
                     <summary>Réutiliser une réponse</summary>
                     <div id="pf-values"></div>
                 </details>
-                <p class="pf-note">Le fichier reste sur cet appareil. Téléchargez la copie avant de quitter. Les ajouts libres seront intégrés à la page.</p>
+                <p class="pf-note">Le fichier reste sur cet appareil. Téléchargez la copie pour la conserver durablement. Les ajouts libres seront intégrés à la page.</p>
             </aside>
         </div>
     </section>
@@ -249,9 +273,17 @@
             <a id="pf-editor" class="primary" href="{{ route('tools.pdf-editor') }}" target="_blank" rel="noopener noreferrer">Ouvrir l’éditeur</a>
         </div>
     </dialog>
+    <dialog id="pf-storage-dialog" aria-labelledby="pf-storage-title">
+        <h2 id="pf-storage-title">Sauvegarde sur cet appareil</h2>
+        <p id="pf-storage-description"></p>
+        <div class="pf-dialog-buttons">
+            <button type="button" id="pf-storage-cancel">Annuler</button>
+            <button type="button" class="primary" id="pf-storage-confirm"></button>
+        </div>
+    </dialog>
     <dialog id="pf-unsaved" aria-labelledby="pf-unsaved-title">
         <h2 id="pf-unsaved-title">Retirer le document ?</h2>
-        <p>Les réponses non téléchargées seront perdues. Votre fichier d’origine restera sur votre appareil.</p>
+        <p id="pf-unsaved-info"></p>
         <div class="pf-dialog-buttons">
             <button type="button" id="pf-stay">Continuer à remplir</button>
             <button type="button" class="primary" id="pf-discard">Retirer sans enregistrer</button>

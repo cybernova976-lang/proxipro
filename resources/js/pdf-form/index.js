@@ -4,30 +4,47 @@ import {selectionLayer, selectionTools} from './selection.js';
 import {checkboxAt, detect, overlaps} from './detect.js';
 import {example, exportCopy, inspectFields, layout, markPath, paintThumbnail, project} from './document.js';
 import {pageNavigation} from './pages.js';
+import {continuousPages} from './continuous.js';
+import {formDrafts} from './drafts.js';
 import {BOLD, ITALIC, boxValue, dateDisplay, editStyles, isBoxedDate, isBoxedPhone, layoutStyles, runs, toggleStyle} from './text.js';
 
 const $ = id => document.getElementById(id);
 const ui = suffix => $('pf-'+suffix);
-const sheet = ui('sheet'), scroll = ui('scroll'), side = ui('value');
+const stack = ui('stack'), scroll = ui('scroll'), side = ui('value');
+let sheet;
 const today = () => new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
 const modes = document.querySelectorAll('[data-place]');
 const clamp = (n,low,high) => Math.max(low,Math.min(high,n));
 const names = {text:'Texte',tick:'Case à cocher',cross:'Croix',photo:'Photo',sign:'Signature',radio:'Choix',choice:'Liste'};
 const blank = () => ({values:new Map(),colors:new Map(),formats:new Map(),marks:[]});
+const papers=continuousPages(scroll,stack,{
+    load:loadSheet, draw:drawSheet, change:activateSheet,
+    locked:()=>busy || drag || ui('sign-dialog').open,
+});
 const navigation=pageNavigation(ui,showPage,(index,target,base,view)=>{
     const fields=form.pages[index].filter(m=>state.values.has(m.key)).map(m=>({
         ...effective(views[index] ? m : project(m,view)),
         value:visible(m) && valueOf(m),color:colorOf(m),prefilled:!!form.initial.get(m.key),
     }));
     paintThumbnail(target,base,view,[...fields,...state.marks.filter(m=>m.page===index && m.value)]);
-});
-let file, reader, form, canvas, page = 0, count = 0, views = [], hints = [], native = new Map();
+},papers.resize);
+let file, reader, form, canvas, page = 0, count = 0, views = [], pageViews = [], hints = [], native = new Map();
 let started = false, busy = false, review = false, zoom = 1, mode = 'text', selected, serial = 0;
 let state = blank(), saved = state, undo = [], redo = [], merging, drag;
-let previewReader, previewPage, previewFile;
+let previewReader, previewFile;
 let replacement, textPages=[], scanWords=[];
 let transferFile, transferChannel, transferTimer;
 let placement, signature, pending, lastAnswer, defaultSize = 11, ink = '#172443';
+const drafts=formDrafts(ui,{
+    snapshot:()=>file && sheet && ({
+        state,file,count,
+        position:{page,zoom,serial,ink,defaultSize,selected,sideHidden:ui('side').hidden,
+            guides:$('guides').checked,railHidden:ui('numbers').hidden,...papers.position()},
+    }),
+    resume:draft=>openFile(draft.file,draft),
+    pause:()=>{reset();ui('welcome').scrollIntoView({block:'start'});},
+    notify:error,
+});
 
 const view = () => views[page];
 const scale = () => sheet.getBoundingClientRect().width/view().width;
@@ -37,7 +54,7 @@ function effective(m) {
     if (!format) return m;
     return {...m,...format,...(format.free ? {max:0,cells:0} : {})};
 }
-const answers = () => [...form.pages[page].map(effective),...state.marks.filter(m=>m.page===page)];
+const answers = (index=page) => [...form.pages[index].map(effective),...state.marks.filter(m=>m.page===index)];
 const original = m => m.native ? native.get(m.key) : hints[m.page].find(h=>h.id===m.guide) || m;
 const valueOf = m => m.native ? (state.values.get(m.key) ?? form.initial.get(m.key)) : m.value;
 const current = () => selected && answers().find(m=>m.id===selected);
@@ -55,7 +72,7 @@ const element = (tag, cls, label) => {
     return node;
 };
 
-const selection=selectionTools(sheet, value=>{
+const selection=selectionTools(stack, value=>{
     setMode('text');
     lastAnswer=value;
     ui('hint').textContent='Touchez un champ ou un espace libre pour insérer le texte.';
@@ -82,6 +99,7 @@ function loading(text='') {
     ui('progress').hidden = !busy;
     $('browse').disabled = $('sample').disabled = ui('work').inert = busy;
     if (busy) ui('progress').scrollIntoView({block:'nearest'});
+    else papers.invalidate();
 }
 function store(next, group) {
     if (!group || group !== merging) {
@@ -91,6 +109,8 @@ function store(next, group) {
     merging = group;
     redo = [];
     state = next;
+    if (drag) drafts.moved();
+    else drafts.save();
 }
 function replace(m, patch, group) {
     if (m.native) {
@@ -119,6 +139,7 @@ function travel(from, to) {
     abandonEmpty();
     selected = merging = null;
     render();
+    drafts.save();
 }
 
 function showColor(color) {
@@ -136,6 +157,7 @@ function pickColor(color) {
         for (const field of answers().filter(a=>a.id===m.id || (m.native && a.key===m.key))) {
             styleText(ids(field.id),field);
         }
+        redrawLinked(m);
         controls();
     }
     showColor(color);
@@ -166,7 +188,7 @@ function controls() {
     $('guides').disabled = review || mode==='select';
     ui('selection').hidden = mode!=='select';
     ui('read').hidden = !!scanWords[page]?.length || !!textPages[page]?.length;
-    sheet.classList.toggle('pf-selecting',mode==='select');
+    stack.classList.toggle('pf-selecting',mode==='select');
     for (const button of modes) {
         button.setAttribute('aria-pressed',String(mode===button.dataset.place && !review));
     }
@@ -211,12 +233,11 @@ function guided(m) {
 function activeHints() {
     return [...form.pages[page].map(effective),...hints[page].filter(g=>!g.reserved)].sort((a,b)=>Math.abs(a.y-b.y)<5 ? a.x-b.x : a.y-b.y);
 }
-function unused() {
-    const items = state.marks.filter(a=>a.page===page);
-    return hints[page].filter(g=>!g.reserved && !items.some(m=>m.guide===g.id || overlaps(g,m)));
+function unused(index=page) {
+    const items = state.marks.filter(a=>a.page===index);
+    return hints[index].filter(g=>!g.reserved && !items.some(m=>m.guide===g.id || overlaps(g,m)));
 }
-function box(node,m) {
-    const v = view();
+function box(node,m,v=view()) {
     Object.assign(node.style, {left:100*m.x/v.width+'%',top:100*m.y/v.height+'%',
         width:100*m.w/v.width+'%',height:100*m.h/v.height+'%',transform:'rotate('+m.angle+'deg)'});
 }
@@ -232,9 +253,8 @@ function styledPrint(node,value,styles) {
         return span;
     }));
 }
-function styleText(node,m) {
+function styleText(node,m,ratio=scale()) {
     const text = valueOf(m), fit = layout(m,text);
-    const ratio = scale();
     node.style.color = colorOf(m);
     node.style.fontSize = fit.size*ratio+'px';
     node.style.setProperty('--edge-inset',ratio+'px');
@@ -344,6 +364,7 @@ function formatText(flag) {
     for (const field of answers().filter(a=>a.id===m.id || (m.native && a.key===m.key))) {
         styleText(ids(field.id),field);
     }
+    redrawLinked(m);
     // Keep the selection in the originating input for subsequent commands.
     formatButtons(current());
     controls();
@@ -399,6 +420,9 @@ function panel() {
     controls();
     reuse();
 }
+function redrawLinked(m) {
+    if (m.native) papers.redraw(i=>i!==page && form.pages[i].some(f=>f.key===m.key));
+}
 function updateText(value,origin=null) {
     const m = current();
     if (!textField(m)) return;
@@ -437,6 +461,7 @@ function updateText(value,origin=null) {
         box(node,field);
         styleText(node,field);
     }
+    redrawLinked(m);
     formatButtons(current());
     controls();
 }
@@ -471,7 +496,7 @@ function handle(node,m,move) {
         box(node,current());
         if (textField(m)) styleText(node,current());
     };
-    b.onlostpointercapture=()=>{if (drag) {drag=merging=null;render();}};
+    b.onlostpointercapture=()=>{if (drag) {drag=merging=null;render();drafts.save();}};
     node.append(b);
 }
 function choose(m,focus=false) {
@@ -487,6 +512,7 @@ function choose(m,focus=false) {
     node.classList.add('active');
     if (!m.native) {handle(node,m,true);handle(node,m,false);}
     panel();
+    drafts.moved();
     if (focus && textField(m)) {
         const target = node.querySelector('.pf-input');
         target.focus({preventScroll:true});
@@ -506,7 +532,7 @@ function nextField(tab=false) {
     const filled = state.marks.find(a=>a.guide===g.id);
     const target = filled || g;
     const center = (target.y + target.h/2)*scale();
-    scroll.scrollTop = center-scroll.clientHeight/2;
+    scroll.scrollTop += sheet.getBoundingClientRect().top-scroll.getBoundingClientRect().top+center-scroll.clientHeight/2;
     scroll.scrollLeft = target.x*scale()-scroll.clientWidth*.25;
     if (filled) choose(filled,true);
     else if (g.native) choose(g,true);
@@ -516,7 +542,7 @@ function nextField(tab=false) {
     }
     return true;
 }
-function answerNode(m) {
+function answerNode(m,v,ratio) {
     const text = textField(m), choice = m.type==='choice';
     const node = element(text || choice ? 'div':'button','pf-target pf-answer',m.label || names[m.type]);
     node.dataset.id = m.id;
@@ -525,7 +551,7 @@ function answerNode(m) {
         node.classList.add('pf-native');
         if (!review && $('guides').checked) node.classList.add('reveal');
     }
-    box(node,m);
+    box(node,m,v);
     if (text) {
         const value = valueOf(m);
         if (mode==='select') {
@@ -539,7 +565,7 @@ function answerNode(m) {
             input.spellcheck = false;
             input.autocomplete = 'off';
             configureInput(input,m);
-            if (m.x+m.w/2>view().width/2) input.classList.add('pf-right');
+            if (m.x+m.w/2>v.width/2) input.classList.add('pf-right');
             if (input.tagName==='TEXTAREA') input.wrap = 'off';
             input.onfocus = ()=>{if (selected!==m.id) choose(m);};
             input.oninput = ()=>updateText(input.value,input);
@@ -553,14 +579,14 @@ function answerNode(m) {
                 node.append(print);
             }
         }
-        styleText(node,m);
+        styleText(node,m,ratio);
     } else if (choice) {
         const select = element('select','',m.label);
         const options = m.options.slice();
         if (!options.some(o=>o.value==='')) options.unshift({value:'',label:' '});
         for (const opt of options) select.add(new Option(opt.label,opt.value));
         select.value = valueOf(m);
-        select.style.fontSize = scale()*m.size+'px';
+        select.style.fontSize = ratio*m.size+'px';
         select.disabled = review || mode==='select';
         select.onchange=()=>{replace(m,{value:select.value});selected=m.id;render();};
         select.onfocus=()=>choose(m);
@@ -602,17 +628,16 @@ function answerNode(m) {
     };
     return node;
 }
-function render() {
-    const ratio = scale();
-    lastWidth=sheet.clientWidth;
-    sheet.style.setProperty('--edge-inset',ratio+'px');
-    sheet.replaceChildren(review ? previewPage : canvas);
-    if (review) return panel();
-    if (mode==='select') sheet.append(selectionLayer(scanWords[page] || textPages[page],view(),ratio));
-    else if ($('guides').checked) for (const m of unused()) {
+function drawSheet({node,index,canvas,preview}) {
+    const v=views[index], ratio=node.getBoundingClientRect().width/v.width;
+    node.style.setProperty('--edge-inset',ratio+'px');
+    node.replaceChildren(review ? preview : canvas);
+    if (review) return;
+    if (mode==='select') node.append(selectionLayer(scanWords[index] || textPages[index],v,ratio));
+    else if ($('guides').checked) for (const m of unused(index)) {
         const btn = element('button','pf-target pf-guide',m.label || names[m.type]);
         btn.dataset.type = m.type;
-        box(btn,m);
+        box(btn,m,v);
         if (m.type==='sign') btn.textContent='Signer';
         if (m.type==='photo') {
             const plus=element('span','');
@@ -622,9 +647,13 @@ function render() {
             photoTarget(btn,m);
         }
         btn.onclick=()=>place(m);
-        sheet.append(btn);
+        node.append(btn);
     }
-    for (const m of answers()) sheet.append(answerNode(m));
+    for (const m of answers(index)) node.append(answerNode(m,v,ratio));
+}
+function render() {
+    lastWidth=stack.clientWidth;
+    papers.redraw();
     if (current()) choose(current());
     else panel();
 }
@@ -640,6 +669,7 @@ function remove() {
 function abandonEmpty() {
     if (!state.marks.some(m=>!m.value)) return;
     state = {...state,marks:state.marks.filter(m=>m.value)};
+    drafts.moved();
 }
 function deselect() {
     selection.clear();
@@ -648,8 +678,9 @@ function deselect() {
     abandonEmpty();
 }
 function closePreview() {
+    if (review) papers.review(null);
     previewReader?.close();
-    previewReader=previewPage=previewFile=null;
+    previewReader=previewFile=null;
     review=false;
 }
 function setMode(type) {
@@ -784,19 +815,20 @@ function place(target) {
     render();
     if (text) choose(m,true);
 }
-function sheetPoint(e) {
-    const rect=sheet.getBoundingClientRect(), ratio=rect.width/view().width;
+function sheetPoint(e,paper=sheet) {
+    const rect=paper.getBoundingClientRect(), ratio=rect.width/views[paper.dataset.index].width;
     return {x:(e.clientX-rect.left)/ratio,y:(e.clientY-rect.top)/ratio};
 }
 
 // Mobile browsers can retarget a tap to a neighbouring button, including a
 // previously filled box. Use the original tap, but only commit on a real click.
 let touchPoint;
-sheet.onpointerdown = e=>{
-    touchPoint=e.isPrimary && e.pointerType==='touch' ? sheetPoint(e) : null;
+stack.onpointerdown = e=>{
+    const paper=e.target.closest('.pf-page:not([aria-busy])');
+    touchPoint=paper && views[paper.dataset.index] && e.isPrimary && e.pointerType==='touch' ? sheetPoint(e,paper) : null;
 };
-sheet.onpointercancel = ()=>{touchPoint=null;};
-sheet.addEventListener('click',e=>{
+stack.onpointercancel = ()=>{touchPoint=null;};
+stack.addEventListener('click',e=>{
     const tap=touchPoint;
     touchPoint=null;
     if (busy || review || drag || !e.detail || (e.target!==sheet && !e.target.closest('.pf-checked,.pf-guide[data-type=tick]'))) return;
@@ -809,7 +841,7 @@ sheet.addEventListener('click',e=>{
     e.stopImmediatePropagation();
     toggleBox(square);
 },true);
-sheet.onclick = e=>{
+stack.onclick = e=>{
     if (busy || review || mode==='select' || drag || e.target!==sheet) return;
     const {x,y} = sheetPoint(e);
     const snap = $('guides').checked && unused().find(m=>x>=m.x-2 && x<=m.x+m.w+2 && y>=m.y-2 && y<=m.y+m.h+3);
@@ -817,14 +849,10 @@ sheet.onclick = e=>{
 };
 function zoomTo(amount) {
     if (!canvas || !view()) return;
-    const old = zoom;
     zoom = clamp(amount,1,4);
-    const x = (scroll.scrollLeft+scroll.clientWidth/2)/old;
-    const y = (scroll.scrollTop+scroll.clientHeight/2)/old;
-    sheet.style.width = (100*zoom)+'%';
-    render();
-    scroll.scrollLeft = zoom*x-scroll.clientWidth/2;
-    scroll.scrollTop = zoom*y-scroll.clientHeight/2;
+    papers.resize(()=>{stack.style.width = (100*zoom)+'%';});
+    controls();
+    drafts.moved();
 }
 async function readPage(source,documentForm,index,known=false) {
     const {canvas,viewport} = await source.editPage(index,false,180);
@@ -838,46 +866,54 @@ async function readPage(source,documentForm,index,known=false) {
     return {canvas,viewport,labels,projected,list};
 }
 
-function displayPage(index,result) {
-    if (result.viewport) {
+function rememberPage(index,result) {
+    if (!views[index]) {
         hints[index]=result.list.map((m,i)=>({...m,id:'guide-'+index+'-'+i}));
         form.pages[index]=result.projected;
-        views[index]=result.viewport;
+        views[index]=pageViews[index]=result.viewport;
         textPages[index]=result.labels;
     }
-    page=index;
-    canvas=result.canvas;
-    deselect();
-    ui('work').hidden=false;
-    ui('welcome').hidden=true;
-    sheet.style.width=100*zoom+'%';
-    render();
-    scroll.scrollTo(0,0);
+}
+async function loadSheet(p,preview) {
+    const source=reader, index=p.index;
+    let base=p.canvas;
+    if (!base) {
+        const result=await readPage(source,form,index,!!views[index]);
+        if (reader!==source) return;
+        rememberPage(index,result);
+        base=result.canvas;
+    }
+    return {canvas:base,preview:preview && (await preview.editPage(index,false,145)).canvas};
+}
+function activateSheet(p) {
+    selection.clear();
+    selected=merging=lastInput=null;
+    abandonEmpty();
+    sheet=p.node;
+    page=p.index;
+    canvas=p.canvas;
+    panel();
+    drafts.save();
 }
 
 async function showPage(index) {
     if (busy || index<0 || index>=count) return;
     error();
-    loading('Ouverture de la page '+(index+1)+'…');
-    try {
-        const result=await readPage(reader,form,index,!!views[index]);
-        if (review) previewPage = (await previewReader.editPage(index,false,145)).canvas;
-        displayPage(index,result);
-    } catch (e) {
-        if (!canvas) throw e;
+    if (await papers.go(index)===false) {
         ui('page').value=page;
         error('Impossible d’afficher cette page. Vos autres réponses sont conservées.');
-    } finally { loading(); }
+    }
 }
 
 function reset() {
+    drafts.stop();
     endTransfer();
     closePreview();
     navigation.reset();
     reader?.close();
     file = reader = form = canvas = drag = placement = signature = null;
     native = new Map();
-    undo=[]; redo=[]; views=[]; hints=[]; textPages=[]; scanWords=[];
+    undo=[]; redo=[]; views=[]; pageViews=[]; hints=[]; textPages=[]; scanWords=[];
     replacement=null;
     selection.clear();
     saved=state=blank();
@@ -893,8 +929,9 @@ function reset() {
     ui('picture').value=$('document-file').value='';
     ui('sign-ok').disabled=true;
     clearSignature();
-    sheet.classList.remove('pf-selecting');
-    sheet.replaceChildren();
+    stack.classList.remove('pf-selecting');
+    papers.reset();
+    sheet=null;
     ui('welcome').hidden=false;
     ui('work').hidden=true;
     loading();
@@ -902,13 +939,16 @@ function reset() {
 }
 function requestChange(input=null) {
     if (busy) return;
-    if (!dirty()) return input ? openFile(input) : reset();
+    if (!dirty() && !drafts.active()) return input ? openFile(input) : reset();
     replacement=input;
     ui('unsaved-title').textContent=input ? 'Remplacer le document ?' : 'Retirer le document ?';
-    ui('discard').textContent=input ? 'Remplacer sans enregistrer' : 'Retirer sans enregistrer';
+    ui('unsaved-info').textContent=drafts.active()
+        ? 'Cette action efface le brouillon de ce document. Pour le retrouver plus tard, choisissez « Continuer à remplir » puis « Pause ». Votre fichier d’origine restera intact.'
+        : 'Les réponses non téléchargées seront perdues. Votre fichier d’origine restera intact.';
+    ui('discard').textContent=input ? 'Remplacer' : 'Retirer';
     ui('unsaved').showModal();
 }
-async function openFile(input) {
+async function openFile(input,draft) {
     if (busy || !input) return;
     loading('Lecture du formulaire sur votre appareil…');
     error();
@@ -919,18 +959,39 @@ async function openFile(input) {
         const type=await inspect(nextFile);
         const pages=await source.open(nextFile);
         const nextForm=type==='pdf' ? await inspectFields(nextFile,pages) : {pages:[[]],initial:new Map(),photo:true};
-        const first=await readPage(source,nextForm,0);
+        const position=draft?.row;
+        const initial=position?.page || 0;
+        const first=await readPage(source,nextForm,initial);
+        const sizes=await Promise.all(nextForm.pages.map((_,i)=>i!==initial ? source.pageView(i).catch(()=>null) : first.viewport));
+        if (draft?.state.marks.some(m=>!sizes[m.page])) throw new ConversionError('Impossible de restaurer les pages annotées. Le brouillon est conservé.');
+        if (file) await drafts.discard().catch(()=>{throw new ConversionError('Impossible de retirer le brouillon. Vérifiez les autres onglets.');});
         reset();
         file=nextFile;
         reader=source;
         form=nextForm;
         count=pages;
+        pageViews=sizes;
+        if (draft) {
+            state=draft.state;
+            ({zoom,serial,ink,defaultSize}=position);
+            $('guides').checked=position.guides;
+            setSideHidden(position.sideHidden);
+        }
         for (const m of form.pages.flat()) native.set(m.key,m);
         ui('name').textContent=file.name;
         ui('page').replaceChildren(...Array.from({length:count},(_,i)=>new Option('Page '+(i+1),i)));
         ui('count').textContent='sur '+count;
+        ui('work').hidden=false;
+        ui('welcome').hidden=true;
         navigation.reset(reader,count);
-        displayPage(0,first);
+        if (position?.railHidden) navigation.expand(false);
+        rememberPage(initial,first);
+        papers.reset(sizes.map(v=>v || first.viewport),first.canvas,position);
+        if (position?.selected) {
+            const field=answers().find(m=>m.id===position.selected);
+            if (field) choose(field);
+        }
+        drafts.start(draft);
         ui('work').scrollIntoView({block:'start'});
     } catch (e) {
         if (source===reader) reset();
@@ -975,7 +1036,8 @@ async function prepare(preview=false,transfer=false) {
     if (busy) return;
     error();
     const bad=state.marks.find(m=>textField(m) && m.value && !layout(m,m.value).fits) ||
-        form.pages.flat().filter(m=>m.w && state.formats.get(m.key)?.free).map(effective)
+        form.pages.flat().filter(m=>state.formats.get(m.key)?.free && pageViews[m.page])
+            .map(m=>effective(views[m.page] ? m : project(m,pageViews[m.page])))
             .find(m=>valueOf(m) && !layout(m,valueOf(m)).fits);
     if (bad) {
         closePreview();
@@ -992,7 +1054,7 @@ async function prepare(preview=false,transfer=false) {
         // Preview the exact PDF that will be downloaded, including native widget appearances.
         if (!previewFile && started) $('pdf-form').dispatchEvent(new Event('form-process'));
         const output=previewFile || new File([
-            await exportCopy(file,form.photo ? canvas : null,views,native,state)
+            await exportCopy(file,form.photo ? canvas : null,pageViews,native,state)
         ],'copie.pdf',{type:'application/pdf'});
         if (!previewFile && started) $('pdf-form').dispatchEvent(new Event('form-ready'));
         if (transfer) {
@@ -1006,9 +1068,10 @@ async function prepare(preview=false,transfer=false) {
             deselect();
             previewReader=new Reader();
             await previewReader.open(output);
-            previewPage=(await previewReader.editPage(page,false,145)).canvas;
+            const previewPage=(await previewReader.editPage(page,false,145)).canvas;
             previewFile=output;
             review=true;
+            papers.review(previewReader,previewPage);
             render();
             return;
         }
@@ -1080,7 +1143,7 @@ document.addEventListener('selectionchange',()=>{
 ui('jump').onclick=()=>nextField();
 ui('remove').onclick=remove;
 ui('done').onclick=()=>{deselect();render();};
-$('guides').onchange=()=>{deselect();render();};
+$('guides').onchange=()=>{deselect();render();drafts.moved();};
 ui('review').onclick=()=>review ? setMode('text') : prepare(true);
 side.oninput=()=>updateText(side.value,side);
 ui('size').onchange=()=>{
@@ -1098,6 +1161,18 @@ ui('down').onclick=()=>nudge(.5);
 ui('page').onchange=e=>showPage(Number(e.target.value));
 ui('prev').onclick=()=>showPage(page-1);
 ui('next').onclick=()=>showPage(page+1);
+const sideToggle=ui('toggle-side');
+sideToggle.onmousedown=e=>{if (e.button===0) e.preventDefault();};
+function setSideHidden(hidden) {
+    const aside=ui('side');
+    aside.hidden=hidden;
+    sideToggle.title=aside.hidden ? 'Afficher le panneau' : 'Masquer le panneau';
+    sideToggle.querySelector('span').textContent=sideToggle.title;
+    sideToggle.setAttribute('aria-label',sideToggle.title);
+    sideToggle.setAttribute('aria-expanded',String(!aside.hidden));
+}
+sideToggle.onclick=()=>papers.resize(()=>{setSideHidden(!ui('side').hidden);drafts.moved();});
+ui('toggle-pages').addEventListener('click',drafts.moved);
 ui('in').onclick=()=>zoomTo(zoom+.25);
 ui('out').onclick=()=>zoomTo(zoom-.25);
 ui('zoom').onclick=()=>zoomTo(1);
@@ -1107,11 +1182,15 @@ ui('close').onclick=()=>requestChange();
 ui('replace').onclick=()=>$('document-file').click();
 ui('stay').onclick=()=>ui('unsaved').close();
 ui('unsaved').onclose=()=>{replacement=null;};
-ui('discard').onclick=()=>{
+ui('discard').onclick=async()=>{
     const input=replacement;
     ui('unsaved').close();
     if (input) openFile(input);
-    else reset();
+    else {
+        loading('Retrait du document…');
+        try {await drafts.discard();reset();}
+        catch {loading();error('Impossible de retirer le brouillon. Vérifiez les autres onglets.');}
+    }
 };
 $('browse').onclick=()=>$('document-file').click();
 $('document-file').onchange=e=>{
@@ -1129,7 +1208,7 @@ $('drop').ondrop=e=>{
     if (e.dataTransfer.files.length!==1) return error('Ouvrez un seul formulaire à la fois.');
     openFile(e.dataTransfer.files[0]);
 };
-window.addEventListener('beforeunload',event=>{if (dirty()) {event.preventDefault();event.returnValue=true;}});
+window.addEventListener('beforeunload',event=>{if (dirty() && !drafts.saved(state)) {event.preventDefault();event.returnValue=true;}});
 window.addEventListener('keydown',e=>{
     if (!file || busy || review || e.isComposing || document.querySelector('.pf dialog[open]')) return;
     const editing=e.target.matches('input,textarea,select');
@@ -1147,10 +1226,11 @@ window.addEventListener('keydown',e=>{
 });
 let lastWidth=0;
 new ResizeObserver(()=>{
-    if (canvas && sheet.clientWidth && lastWidth!==sheet.clientWidth) {
-        lastWidth=sheet.clientWidth;
+    if (canvas && stack.clientWidth && lastWidth!==stack.clientWidth) {
+        lastWidth=stack.clientWidth;
         if (mode==='select') return render();
         if (review) return;
+        papers.redraw(index=>index!==page);
         // A responsive layout change must not destroy the live input or its caret.
         const ratio=scale();
         sheet.style.setProperty('--edge-inset',ratio+'px');
@@ -1160,5 +1240,5 @@ new ResizeObserver(()=>{
             if (field.type==='choice') node.querySelector('select').style.fontSize=ratio*field.size+'px';
         }
     }
-}).observe(sheet);
+}).observe(stack);
 loading();

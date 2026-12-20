@@ -44,6 +44,183 @@ async function printedBoxes() {
     return {name:'cases.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())};
 }
 
+async function removeDocument(page) {
+    await page.click('#pf-close');
+    await page.click('#pf-discard');
+    await page.waitForSelector('#pf-welcome:not([hidden])');
+}
+
+async function checkDrafts(page) {
+    const url=origin+'/outils/remplir-formulaire-pdf';
+    const saved='#pf-save-status[data-state=saved]';
+    await page.goto(url);
+    await page.setInputFiles('#document-file',await interactive());
+    await page.fill('#pf-sheet .pf-native input','Clara');
+    await page.click('#pf-next');
+    await page.fill('#pf-sheet [title=Code] input','75001');
+    await page.click('#pf-toggle-side');
+    await page.click('#pf-in');
+    await page.click('#pf-pause');
+    await page.waitForSelector('#pf-drafts .primary');
+    assert.match(await page.textContent('#pf-draft-list'),/Page 2 sur 3/);
+    await page.click('#pf-drafts .primary');
+    await page.waitForSelector('#pf-sheet[data-index="1"]');
+    assert(await page.isHidden('#pf-side'));
+    assert.match(await page.innerText('#pf-zoom'),/125/);
+    assert.equal(await page.inputValue('#pf-sheet [title=Code] input'),'75001');
+    await page.click('#pf-next');
+    await page.locator('#pf-sheet[data-index="2"]').click({position:{x:120,y:110}});
+    await page.fill('#pf-sheet .pf-input','À conserver');
+    await page.selectOption('#pf-page','0');
+    await page.waitForSelector('#pf-sheet[data-index="0"]');
+    await page.waitForSelector(saved);
+    await page.reload();
+    await page.click('#pf-drafts .primary');
+    await page.waitForSelector(saved);
+    const pdf=await download(page);
+    assert.equal(pdf.getForm().getTextField('Prénom').getText(),'Clara');
+    assert.equal(pdf.getForm().getTextField('Code').getText(),'75001');
+    assert(pdf.getPage(2).node.Resources().lookup(PDFName.of('XObject')).keys().length>0);
+    await page.click('#pf-pause');
+    await page.click('#sample');
+    await page.waitForSelector(saved);
+    await page.click('#pf-pause');
+    await page.waitForFunction(()=>document.querySelectorAll('#pf-draft-list .primary').length===2);
+    await page.click('#pf-draft-list button:last-child');
+    await page.click('#pf-storage-confirm');
+    await page.waitForFunction(()=>document.querySelectorAll('#pf-draft-list .primary').length===1);
+    await page.click('#pf-drafts .primary');
+    await page.waitForSelector(saved);
+    // A second tab takes over this draft. Editing in the first must not
+    // overwrite it, and an independent copy can be saved on request.
+    const other=await page.context().newPage();
+    await other.goto(url);
+    await other.click('#pf-drafts .primary');
+    await other.waitForSelector(saved);
+    await other.close();
+    await page.fill('#pf-sheet .pf-native input','Ana');
+    await page.waitForSelector('#pf-save-status[data-state=error]');
+    await page.click('#pf-storage-options');
+    await page.click('#pf-storage-confirm');
+    await page.waitForSelector(saved);
+    assert.equal(await page.inputValue('#pf-sheet .pf-native input'),'Ana');
+    await page.click('#pf-storage-options');
+    await page.click('#pf-storage-confirm');
+    await page.waitForSelector('#pf-save-status[data-state=off]');
+    await page.reload();
+    await page.waitForSelector('#browse:enabled');
+    assert(!await page.isChecked('#pf-auto'));
+    await page.waitForSelector('#pf-draft-list .primary');
+    assert.equal(await page.locator('#pf-draft-list .primary').count(),1);
+    await page.addInitScript(()=>{
+        const now=Date.now.bind(Date);
+        Date.now=()=>now()+8*86400000;
+    });
+    await page.click('#sample');
+    await page.waitForSelector('#pf-save-status[data-state=off]');
+    await page.reload();
+    await page.waitForSelector('#browse:enabled');
+    await page.evaluate(()=>new Promise((resolve,reject)=>{
+        const request=indexedDB.open('prokejem-formulaires');
+        request.onerror=()=>reject(request.error);
+        request.onsuccess=()=>{
+            const db=request.result;
+            const tx=db.transaction([...db.objectStoreNames]);
+            for (const name of db.objectStoreNames) {
+                const count=tx.objectStore(name).count();
+                count.onsuccess=()=>{if (count.result) reject(new Error('Expired '+name));};
+            }
+            tx.oncomplete=()=>{db.close();resolve();};
+        };
+    }));
+    assert(await page.isHidden('#pf-drafts'));
+    await page.check('#pf-auto');
+    await page.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw new Error('blocked');}}));
+    await page.reload();
+    await page.click('#sample');
+    await page.waitForSelector('#pf-save-status[data-state=error]');
+    await page.click('.pf-guide[title=Ville]');
+    await page.fill('#pf-value','Test');
+    assert.equal((await download(page)).getPageCount(),1);
+    console.log('OK pause, draft recovery, rotated annotation, separate drafts, deletion, opt-out and blocked storage');
+}
+
+async function checkContinuous(page) {
+    const scroll=page.locator('#pf-scroll');
+    const active=index=>page.waitForFunction(i=>document.querySelector('#pf-sheet')?.dataset.index===String(i) &&
+        document.querySelector('#pf-page').value===String(i) &&
+        document.querySelectorAll('#pf-numbers button')[i]?.getAttribute('aria-current')==='page',index);
+    const field=page.locator('.pf-page[data-index="1"] [title=Ville] input');
+    const name=page.locator('[title=Nom] input');
+    const position=()=>scroll.evaluate(s=>{
+        const page=document.querySelector('#pf-sheet').getBoundingClientRect();
+        return (s.getBoundingClientRect().top+s.clientHeight/2-page.top)/page.height;
+    });
+    assert.equal(await page.locator('#pf-stack .pf-page').count(),12);
+    await field.waitFor();
+    const width=(await scroll.boundingBox()).width;
+    await name.fill('Camille');
+    await name.evaluate(n=>n.setSelectionRange(2,5));
+    await page.click('#pf-toggle-side');
+    assert(await page.isHidden('#pf-side'));
+    assert.equal(await page.getAttribute('#pf-toggle-side','aria-expanded'),'false');
+    assert((await scroll.boundingBox()).width>width+250);
+    assert.deepEqual(await name.evaluate(n=>[n===document.activeElement,n.selectionStart,n.selectionEnd]),[true,2,5]);
+    // Both pages are visible. The second page must accept input on the first click.
+    await scroll.evaluate(s=>{s.scrollTop=s.querySelector('[data-index="1"]').offsetTop-s.querySelector('.pf-page').offsetTop-s.clientHeight*.59;});
+    await active(0);
+    await field.click();
+    await active(1);
+    await page.keyboard.type('Lyon');
+    assert.equal(await field.inputValue(),'Lyon');
+    await scroll.hover();
+    await page.mouse.wheel(0,720);
+    await page.waitForFunction(()=>document.querySelector('#pf-sheet').getBoundingClientRect().top<document.querySelector('#pf-scroll').getBoundingClientRect().top-50);
+    const center=await position();
+    await page.click('#pf-toggle-side');
+    assert(await page.isVisible('#pf-side'));
+    assert(Math.abs(await position()-center)<.005);
+    await page.click('#pf-in');
+    assert(Math.abs(await position()-center)<.005);
+    await page.click('#pf-zoom');
+    await scroll.hover();
+    await page.mouse.wheel(0,-1000);
+    await active(0);
+    assert.equal(await name.inputValue(),'Camille');
+    await scroll.evaluate(s=>{s.scrollTop=s.scrollHeight;});
+    await active(11);
+    assert(await page.locator('.pf-page>canvas').count()<=4);
+    await page.setViewportSize({width:390,height:844});
+    await page.tap('#pf-toggle-side');
+    assert(await page.isHidden('#pf-side'));
+    await page.selectOption('#pf-page','6');
+    await active(6);
+    await page.waitForFunction(()=>document.querySelector('.pf-page[data-index="7"] canvas'));
+    await page.setViewportSize({width:844,height:390});
+    await page.waitForFunction(()=>{
+        const area=document.querySelector('#pf-scroll').getBoundingClientRect();
+        const paper=document.querySelector('.pf-page[data-index="6"]').getBoundingClientRect();
+        return paper.top<area.top+area.height/2 && paper.bottom>area.top+area.height/2;
+    });
+    await active(6);
+    await page.tap('#pf-toggle-side');
+    await page.setViewportSize({width:1366,height:900});
+    await page.selectOption('#pf-page','11');
+    await active(11);
+    await page.click('#pf-review');
+    await page.waitForSelector('.pf-review');
+    await scroll.evaluate(s=>{s.scrollTop=0;});
+    await active(0);
+    await page.waitForSelector('.pf-page[data-index="1"] canvas');
+    assert.equal(await scroll.locator('.pf-input').count(),0);
+    await page.click('#pf-review');
+    assert.equal(await field.inputValue(),'Lyon');
+    await field.fill('');
+    await page.click('#pf-numbers button:first-child');
+    await active(0);
+    console.log('OK continuous scroll, adjacent input, reversible sidebar, zoom, page 12 and preview');
+}
+
 async function checkPagesAndDates(page) {
     const pdf=await PDFDocument.create();
     const pages=Array.from({length:12},(_,i)=>{
@@ -57,6 +234,7 @@ async function checkPagesAndDates(page) {
     date.enableCombing();
     for (const sheet of [pages[0],pages[11]]) date.addToPage(sheet,{x:65,y:600,width:160,height:20});
     form.createTextField('Nom').addToPage(pages[0],{x:65,y:655,width:250,height:22});
+    form.createTextField('Ville').addToPage(pages[1],{x:65,y:690,width:250,height:22});
     await page.setInputFiles('#document-file',{name:'demande.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
     const boxes=page.locator('.pf-native .pf-cells');
     await page.waitForSelector('.pf-native[title="Date de naissance"]');
@@ -73,6 +251,7 @@ async function checkPagesAndDates(page) {
         assert(width>1040 ? rail.x+rail.width<=paper.x+1 : rail.y+rail.height<=paper.y+1,'preview placement at '+width);
     }
     await page.setViewportSize({width:1366,height:900});
+    await checkContinuous(page);
     await page.click('#pf-toggle-pages');
     assert(await strip.isHidden());
     await page.click('#pf-toggle-pages');
@@ -118,14 +297,14 @@ async function checkPagesAndDates(page) {
     await page.waitForFunction(()=>document.querySelectorAll('#pf-thumbnails canvas').length===12);
     await page.tap('#pf-thumbnails button:last-child');
     await page.waitForFunction(()=>document.querySelector('#pf-page').value==='11');
-    assert(await page.isHidden('#pf-continue'));
+    assert(await page.isVisible('#pf-sheet[data-index="11"]'));
     assert.equal(await page.inputValue('.pf-native input'),'15-04-1990');
     await page.tap('#pf-numbers button:first-child');
-    await page.waitForSelector('[title=Nom] input');
+    await page.waitForSelector('#pf-sheet [title=Nom] input');
     await page.tap('#pf-numbers button:nth-child(2)');
     await page.waitForFunction(()=>document.querySelector('#pf-page').value==='1');
     await page.tap('#pf-numbers button:first-child');
-    await page.waitForSelector('[title=Nom] input');
+    await page.waitForSelector('#pf-sheet [title=Nom] input');
     await direct.tap();
     assert(await direct.evaluate(input=>input===document.activeElement));
     await page.tap('#pf-inline-free');
@@ -139,7 +318,7 @@ async function checkPagesAndDates(page) {
     const continuous=copy.getForm().getTextField('Date de naissance');
     assert(!continuous.isCombed());
     assert.equal(continuous.getText(),'15-04-1990');
-    await page.click('#pf-close');
+    await removeDocument(page);
     await page.setViewportSize({width:1366,height:900});
     console.log('OK 12 pages, thumbnails, date separators, free text, partial bold/italic and editable PDF fields');
 }
@@ -206,7 +385,7 @@ async function checkPrintedBoxes(page) {
     await page.waitForSelector('.pf-review');
     const result=await download(page);
     assert.equal(result.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,3);
-    await page.click('#pf-close');
+    await removeDocument(page);
     console.log('OK small and large boxes, free typing, toggling, zoom and export');
 }
 
@@ -296,6 +475,9 @@ async function run(page) {
     for(const [x,y] of [[85,48],[63,90],[142,65],[195,80]]) await page.mouse.move(pad.x+x,pad.y+y,{steps:5});
     await page.mouse.up();
     await page.click('#pf-sign-ok');
+    await page.click('#pf-pause');
+    await page.click('#pf-drafts .primary');
+    await page.waitForSelector('#pf-sheet .pf-answer[data-type=sign] canvas');
     await page.click('#pf-close');
     await page.click('#pf-stay');
     await page.click('#pf-review');
@@ -374,9 +556,9 @@ async function run(page) {
     await page.selectOption('.pf-native select','Lyon');
     await page.locator('.pf-native[data-type=radio]').last().click();
     await page.click('#pf-next');
-    await page.waitForSelector('.pf-native[title=Code]');
-    assert.equal(await page.inputValue('.pf-native[title="Prénom"] input'),'Élodie');
-    assert.equal(await page.locator('.pf-native').count(),2);
+    await page.waitForSelector('#pf-sheet .pf-native[title=Code]');
+    assert.equal(await page.inputValue('#pf-sheet .pf-native[title="Prénom"] input'),'Élodie');
+    assert.equal(await page.locator('#pf-sheet .pf-native').count(),2);
     await page.fill('.pf-native[title=Code] input','75001');
     await page.click('#pf-next');
     await page.waitForFunction(()=>document.querySelector('#pf-page').value==='2');
@@ -401,7 +583,7 @@ async function run(page) {
     assert.equal(form.getRadioGroup('Horaire').getSelected(),'Soir');
     assert.equal(form.getTextField('Référence').getText(),'A57');
     assert(form.getTextField('Référence').isReadOnly());
-    await page.click('#pf-close');
+    await removeDocument(page);
     console.log('OK native text, repeated fields, check, dropdown, radio, locked field and rotated pages');
 
     await open(await printedBoxes());
@@ -441,17 +623,24 @@ async function run(page) {
     const photo=await download(page);
     assert.equal(photo.getPageCount(),1);
     assert.equal(photo.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,5);
-    await page.click('#pf-close');
+    await page.waitForSelector('#pf-save-status[data-state=saved]');
+    await page.reload();
+    await page.click('#pf-drafts .primary');
+    await page.waitForSelector('#pf-sheet .pf-answer[data-type=photo] canvas');
+    assert.equal((await download(page)).getPageCount(),1);
+    await removeDocument(page);
     await page.setInputFiles('#document-file',{name:'bad.pdf',mimeType:'application/pdf',buffer:Buffer.from('x')});
     await page.waitForSelector('#notice:not([hidden])');
     assert(await page.isEnabled('#browse'));
+    await checkDrafts(page);
     assert.deepEqual(problems,[]);
     console.log('OK slanted photo, checkbox, letter boxes, embedded image and invalid input');
 }
 
 (async()=>{
     const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true});
-    const page=await browser.newPage({locale:'fr-FR',serviceWorkers:'block',hasTouch:true});
+    const context=await browser.newContext({locale:'fr-FR',serviceWorkers:'block',hasTouch:true});
+    const page=await context.newPage();
     try { await run(page); }
     catch (error) {
         console.error(await page.locator('#notice').textContent({timeout:1500}).catch(()=>''));
