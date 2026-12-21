@@ -162,7 +162,7 @@ class CreditNotesAndDepositsTest extends TestCase
 
         // La facture du devis reste possible, et annonce la déduction dès le brouillon.
         $this->get(route('pro.invoices.create', ['quoteId' => $quote->id]))->assertOk();
-        $this->post(route('pro.invoices.store'), ['quote_id' => $quote->id, 'client_name' => 'Client Exemple', 'client_type' => 'individual',
+        $this->post(route('pro.invoices.store'), \Tests\Support\CommercialExample::fields() + ['due_date' => today()->toDateString(), 'quote_id' => $quote->id, 'client_name' => 'Client Exemple', 'client_type' => 'individual',
             'subject' => 'Travaux de peinture', 'operation_type' => 'services', 'service_date' => now()->format('Y-m-d'),
             'items' => [['description' => 'Peinture', 'quantity' => 1, 'unit_price' => 1000]], 'tax_rate' => 20,
             'payment_terms' => 'Paiement à réception.', 'early_payment_discount' => 'Néant'])->assertSessionHasNoErrors();
@@ -213,6 +213,7 @@ class CreditNotesAndDepositsTest extends TestCase
         $this->get(route('pro.quotes.show', $quote))->assertOk()->assertSee('Facturer l’acompte');
 
         $final = ProInvoice::create(['user_id' => $pro->id, 'quote_id' => $quote->id, 'invoice_number' => 'BROUILLON-FAC-X',
+            'seller_snapshot' => \Tests\Support\CommercialExample::snapshot(), 'client_address' => 'Rue du test', 'due_date' => today(),
             'client_name' => 'Client Exemple', 'client_type' => 'individual', 'subject' => 'Travaux', 'operation_type' => 'services',
             'service_date' => now(), 'items' => [['description' => 'Peinture', 'quantity' => 1, 'unit_price' => 1000, 'total' => 1000]],
             'subtotal' => 1000, 'tax_rate' => 20, 'tax_amount' => 200, 'total' => 1200, 'status' => 'draft',
@@ -262,6 +263,7 @@ class CreditNotesAndDepositsTest extends TestCase
         $number++;
 
         return ProQuote::create(array_merge(['user_id' => $user->id, 'quote_number' => 'DEV-ACOMPTE-'.$number,
+            'seller_snapshot' => \Tests\Support\CommercialExample::snapshot(), 'client_address' => 'Rue du test',
             'client_name' => 'Client Exemple', 'client_email' => 'client@example.test',
             'subject' => 'Travaux de peinture', 'operation_type' => 'services', 'currency' => 'EUR', 'is_free' => true,
             'deposit_percentage' => 30,

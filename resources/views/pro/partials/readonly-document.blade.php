@@ -13,6 +13,13 @@
     @endif
 </div>
 <p>Votre essai de 7 jours est terminé. Vos documents sont conservés.</p>
+@if(isset($invoice) && $invoice->finalized_at)
+    @if($invoice->canRecordPayment() || $invoice->canBeCredited())
+        <p>Vous pouvez encore enregistrer un règlement ou émettre un avoir sur cette facture.</p>
+    @endif
+    @include('pro.partials.record-payment')
+    @include('pro.partials.invoice-adjustments')
+@endif
 @if($proSubscriptionsEnabled ?? false)
     <a class="btn btn-pro-primary mb-3" href="{{ route('pro.subscription') }}">Choisir mon abonnement</a>
 @else

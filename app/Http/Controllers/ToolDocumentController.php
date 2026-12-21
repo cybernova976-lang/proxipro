@@ -49,19 +49,45 @@ class ToolDocumentController extends Controller
         return $response;
     }
 
+    public function companies(Request $request): Response
+    {
+        $name = $request->validate(['name' => 'required|string|min:3|max:100'])['name'];
+        $companies = [];
+        try {
+            $response = \Illuminate\Support\Facades\Http::acceptJson()->connectTimeout(3)->timeout(7)
+                ->withoutRedirecting()->get('https://recherche-entreprises.api.gouv.fr/search', ['q' => $name, 'per_page' => 5]);
+            if ($response->successful()) {
+                foreach ((array) $response->json('results') as $company) {
+                    $office = $company['siege'] ?? [];
+                    if (($company['etat_administratif'] ?? null) === 'A' && ($office['etat_administratif'] ?? null) === 'A'
+                        && \App\Support\FrenchRegistration::valid((string) ($company['siren'] ?? '')) && ! empty($company['nom_complet'])) {
+                        $companies[] = ['name' => $company['nom_complet'], 'address' => $office['adresse'] ?? '', 'id' => $company['siren']];
+                    }
+                }
+            }
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            // La saisie manuelle reste disponible.
+        }
+
+        return response()->json(compact('companies'), 200, ['Cache-Control' => 'private, no-store']);
+    }
+
     public function company(string $siret): Response
     {
         $result = null;
+        if (! \App\Support\FrenchRegistration::valid($siret)) {
+            return response()->json(['company' => null], 200, ['Cache-Control' => 'private, no-store']);
+        }
         try {
             $response = \Illuminate\Support\Facades\Http::acceptJson()->connectTimeout(3)->timeout(7)
                 ->withoutRedirecting()->get('https://recherche-entreprises.api.gouv.fr/search', ['q' => $siret, 'per_page' => 1]);
             $company = $response->successful() ? $response->json('results.0') : null;
             if (is_array($company) && ($company['siren'] ?? null) === substr($siret, 0, 9)
                 && ($company['etat_administratif'] ?? null) === 'A') {
-                $office = collect($company['matching_etablissements'] ?? [])->push($company['siege'] ?? [])
+                $office = strlen($siret) === 9 ? ($company['siege'] ?? []) : collect($company['matching_etablissements'] ?? [])->push($company['siege'] ?? [])
                     ->first(fn ($item) => ($item['siret'] ?? null) === $siret);
                 if ($office && ($office['etat_administratif'] ?? null) === 'A') {
-                    $result = ['name' => $company['nom_complet'] ?? '', 'address' => $company['siege']['adresse'] ?? $office['adresse'] ?? ''];
+                    $result = ['name' => $company['nom_complet'] ?? '', 'address' => $office['adresse'] ?? $company['siege']['adresse'] ?? ''];
                 }
             }
         } catch (\Illuminate\Http\Client\ConnectionException) {
@@ -290,13 +316,15 @@ class ToolDocumentController extends Controller
         $user = $request->user();
         $record = DB::transaction(function () use ($document, $user) {
             $locked = ToolDocument::where('user_id', $user->id)->lockForUpdate()->findOrFail($document->id);
-            abort_unless($locked->canDownload() && isset($locked->payload['automatic_number']), 403);
+            abort_unless($locked->canDownload() && isset($locked->payload['automatic_number'], $locked->payload['number']), 403);
+            abort_if($locked->kind !== 'invoice' && DocumentAccess::for($user)['readonly'], 403);
             $query = $locked->kind === 'invoice' ? $user->proInvoices() : $user->proQuotes();
             if ($existing = $query->where('tool_document_id', $locked->id)->first()) {
                 return $existing;
             }
             $record = $this->record($locked);
             $record->forceFill([
+                'pro_client_id' => \App\Services\DocumentClient::resolve($user, $locked->payload)->id,
                 'user_id' => $user->id, 'tool_document_id' => $locked->id,
                 'status' => 'sent', 'sent_at' => now(), 'reminder_enabled' => false,
             ])->save();

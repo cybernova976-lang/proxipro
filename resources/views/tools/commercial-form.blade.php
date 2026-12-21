@@ -175,7 +175,9 @@
                     </label>
                     <label>Conditions de paiement<input name="payment_terms" maxlength="1000" required value="{{ $value('payment_terms') }}"></label>
                     <label>Escompte<input name="early_payment_discount" maxlength="255" required value="{{ $value('early_payment_discount') }}"></label>
-                    <label id="penalty">Pénalités de retard annuelles (%)<input type="number" name="late_penalty_rate" min="0.01" max="100" step="0.01" value="{{ $value('late_penalty_rate', 12) }}"></label>
+                    <label id="penalty">Pénalités de retard annuelles
+                        @include('commercial.penalty', ['percent' => $value('late_penalty_rate', 12)])
+                    </label>
                 </div>
             @endif
             <details @if($errorsList->any() || $terms) open @endif>

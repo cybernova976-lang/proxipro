@@ -22,7 +22,7 @@ class FreeCommercialDocumentsTest extends TestCase
         $this->actingAs($member)->get(route('pro.quotes'))->assertOk()
             ->assertSee('7 jours gratuits sans carte')->assertSee(route('pro.quotes.create'), false);
         $this->get(route('pro.quotes.create'))->assertOk()
-            ->assertSee('Aucun SIRET n’est renseigné : aucun numéro d’immatriculation n’y figurera.');
+            ->assertSee('Indiquez le SIRET de votre établissement avant l’émission.');
         $this->assertDatabaseCount('document_trials', 0);
         $start = now();
         foreach (range(1, 3) as $i) {
@@ -50,7 +50,7 @@ class FreeCommercialDocumentsTest extends TestCase
         $this->assertDatabaseCount('transactions', 0);
     }
 
-    public function test_free_documents_are_issued_and_downloaded_without_inventing_a_registration_number(): void
+    public function test_free_documents_are_issued_and_downloaded_with_the_supplied_registration_number(): void
     {
         Mail::fake();
         $member = $this->privateMember();
@@ -61,14 +61,13 @@ class FreeCommercialDocumentsTest extends TestCase
         $quote->refresh();
         $this->assertSame('sent', $quote->status);
         $this->assertStringStartsWith('DEV-', $quote->quote_number);
-        $this->assertNull($quote->seller_snapshot['siret']);
+        $this->assertSame('73282932000074', $quote->seller_snapshot['siret']);
 
         $pdf = $this->get(route('pro.quotes.download', $quote))->assertOk();
         $this->assertStringContainsString('Devis_'.$quote->quote_number.'.pdf', (string) $pdf->headers->get('content-disposition'));
         $html = view('pro.quote-pdf', ['user' => $member, 'quote' => $quote])->render();
-        // Le nom est échappé dans le HTML (un nom tiré au hasard peut contenir une apostrophe).
-        $this->assertStringContainsString(e($member->name), $html);
-        $this->assertStringNotContainsString('SIRET', $html);
+        $this->assertStringContainsString('Atelier Test', $html);
+        $this->assertStringContainsString('73282932000074', $html);
 
         $this->post(route('pro.invoices.store'), $this->invoicePayload());
         $invoice = ProInvoice::sole();
@@ -76,7 +75,7 @@ class FreeCommercialDocumentsTest extends TestCase
         $invoice->refresh();
         $this->assertSame('sent', $invoice->status);
         $this->assertStringStartsWith('FAC-', $invoice->invoice_number);
-        $this->assertStringNotContainsString('SIRET', view('pro.invoice-pdf', ['user' => $member, 'invoice' => $invoice])->render());
+        $this->assertStringContainsString('73282932000074', view('pro.invoice-pdf', ['user' => $member, 'invoice' => $invoice])->render());
         $this->get(route('pro.invoices.download', $invoice))->assertOk();
     }
 
@@ -106,7 +105,7 @@ class FreeCommercialDocumentsTest extends TestCase
     {
         $pro = User::factory()->completeForVerification()->create([
             'account_type' => 'professionnel', 'user_type' => 'professionnel', 'business_type' => 'entreprise',
-            'is_service_provider' => true, 'identity_verified' => true, 'company_name' => 'Entreprise Test', 'siret' => '12345678900012',
+            'is_service_provider' => true, 'identity_verified' => true, 'company_name' => 'Entreprise Test', 'siret' => '73282932000074',
             'pro_terms_accepted_at' => now(), 'pro_terms_version' => config('legal.pro_terms_version'),
         ]);
         $this->assertTrue($pro->canIssueCommercialDocuments());
@@ -115,7 +114,7 @@ class FreeCommercialDocumentsTest extends TestCase
         $this->actingAs($pro)->get(route('pro.quotes.create'))->assertOk();
         $this->put(route('pro.quotes.status', $drafts[0]), ['status' => 'sent'])->assertRedirect(route('pro.quotes'));
         $this->assertSame('sent', $drafts[0]->fresh()->status);
-        $this->assertStringContainsString('12345678900012', view('pro.quote-pdf', ['user' => $pro, 'quote' => $drafts[0]->fresh()])->render());
+        $this->assertStringContainsString('73282932000074', view('pro.quote-pdf', ['user' => $pro, 'quote' => $drafts[0]->fresh()])->render());
 
         $this->travel(8)->days();
         $this->flushSession()->actingAs($pro);
@@ -182,6 +181,8 @@ class FreeCommercialDocumentsTest extends TestCase
     private function draftQuote(User $user, array $overrides = []): ProQuote
     {
         return ProQuote::create(array_merge([
+            'seller_snapshot' => \Tests\Support\CommercialExample::snapshot(), 'client_address' => 'Rue du test',
+            'operation_type' => 'services', 'valid_until' => now()->addMonth(),
             'user_id' => $user->id, 'quote_number' => 'BROUILLON-DEV-'.uniqid(), 'client_name' => 'Client Test', 'subject' => 'Peinture',
             'items' => [['description' => 'Peinture', 'quantity' => 1, 'unit_price' => 100, 'total' => 100]],
             'subtotal' => 100, 'tax_rate' => 20, 'tax_amount' => 20, 'total' => 120, 'status' => 'draft',
@@ -200,7 +201,7 @@ class FreeCommercialDocumentsTest extends TestCase
     /** @return array<string, mixed> */
     private function quotePayload(): array
     {
-        return [
+        return \Tests\Support\CommercialExample::fields() + [
             'client_name' => 'Client Exemple', 'client_email' => 'client@example.test', 'client_address' => '1 rue du Client',
             'subject' => 'Travaux de peinture', 'operation_type' => 'services',
             'items' => [['description' => 'Peinture', 'quantity' => 2, 'unit_price' => 50]],
@@ -211,7 +212,7 @@ class FreeCommercialDocumentsTest extends TestCase
     /** @return array<string, mixed> */
     private function invoicePayload(): array
     {
-        return [
+        return \Tests\Support\CommercialExample::fields() + [
             'client_name' => 'Client Exemple', 'client_email' => 'client@example.test', 'client_type' => 'individual',
             'subject' => 'Travaux de peinture', 'operation_type' => 'services', 'service_date' => now()->format('Y-m-d'),
             'items' => [['description' => 'Peinture', 'quantity' => 2, 'unit_price' => 50]],

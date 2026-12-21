@@ -12,6 +12,23 @@ class ProDocumentNumber
             ->where('document_type', $kind)->where('year', now()->year)->value('last_number');
     }
 
+    // Conserver le numéro invité tel quel. Seul un compte sans série peut en reprendre le compteur.
+    public static function adoptGuest(int $userId, string $kind, string $number): void
+    {
+        $prefix = $kind === 'quote' ? 'DEV' : 'FAC';
+        if (preg_match('/^'.$prefix.'-'.now()->year.'-G[A-F0-9]{12}-(\d{4,9})$/D', $number, $parts)) {
+            self::initialize($userId, $kind, now()->year, (int) $parts[1]);
+        }
+    }
+
+    private static function initialize(int $userId, string $kind, int $year, int $previous): void
+    {
+        DB::table('pro_document_sequences')->insertOrIgnore([
+            'user_id' => $userId, 'document_type' => $kind, 'year' => $year,
+            'last_number' => $previous, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     public static function next(int $userId, string $documentType, int $previous = 0): string
     {
         $type = match ($documentType) {
@@ -24,15 +41,7 @@ class ProDocumentNumber
         $year = (int) now()->format('Y');
 
         $number = DB::transaction(function () use ($userId, $documentType, $year, $previous): int {
-            DB::table('pro_document_sequences')->insertOrIgnore([
-                'user_id' => $userId,
-                'document_type' => $documentType,
-                'year' => $year,
-                // Only the winning insert may initialise the sequence.
-                'last_number' => $previous,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            self::initialize($userId, $documentType, $year, $previous);
 
             $sequence = DB::table('pro_document_sequences')
                 ->where('user_id', $userId)

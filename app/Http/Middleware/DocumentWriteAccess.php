@@ -18,9 +18,12 @@ final class DocumentWriteAccess
         $pro = $request->routeIs('pro.quotes.*', 'pro.invoices.*', 'pro.quote-templates.*');
         $write = $pro
             ? (! $request->isMethodSafe() || $request->routeIs('*.create', '*.edit'))
-            : $request->routeIs('tool-documents.store', 'tool-documents.draft', 'tool-documents.track',
+            : $request->routeIs('pro.clients.attach-document', 'tool-documents.store', 'tool-documents.draft', 'tool-documents.track',
                 'tool-documents.activate', 'tool-documents.trial', 'tool-documents.edit');
         if ($write && DocumentAccess::for($request->user())['readonly']) {
+            if ($this->settlesExistingInvoice($request)) {
+                return $next($request);
+            }
             $notice = 'Votre essai de 7 jours est terminé. Vos devis et factures restent disponibles en lecture seule.';
             if ($request->expectsJson()) {
                 return response()->json(['message' => $notice], 403);
@@ -31,5 +34,23 @@ final class DocumentWriteAccess
         }
 
         return $next($request);
+    }
+
+    private function settlesExistingInvoice(Request $request): bool
+    {
+        if ($request->routeIs('tool-documents.track')) {
+            $document = $request->route('document');
+
+            return $document instanceof \App\Models\ToolDocument && $document->user_id === $request->user()->id
+                && $document->kind === 'invoice' && $document->canDownload()
+                && isset($document->payload['automatic_number'], $document->payload['number']);
+        }
+        $payment = $request->routeIs('pro.invoices.status') && $request->input('status') === 'paid';
+        if (! $payment && ! $request->routeIs('pro.invoices.credit-note')) {
+            return false;
+        }
+        $invoice = $request->user()->proInvoices()->whereNotNull('finalized_at')->find($request->route('id'));
+
+        return $invoice && ($payment ? $invoice->canRecordPayment() : $invoice->canBeCredited());
     }
 }

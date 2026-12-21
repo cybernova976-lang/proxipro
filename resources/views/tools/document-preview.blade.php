@@ -29,6 +29,10 @@
             @if(!empty($data['reference']))<small>Réf. {{ $data['reference'] }}</small>@endif
             <p>{{ $data['subject'] }}<br>{{ $data['client_name'] }}</p>
             <strong>Total TTC · {{ $money($data['total']) }}</strong>
+            @if(!$invoice && ($data['deposit_percentage'] ?? 0) > 0)
+                @php($depositTtc = \App\Support\DocumentTotals::depositTotal($data['items'], (float) ($data['tax_rate'] ?? 0), (float) $data['deposit_percentage']))
+                <p>Acompte TTC · {{ $money($depositTtc) }}<br>Solde après acompte · {{ $money($data['total'] - $depositTtc) }}</p>
+            @endif
             @if($ready)
                 <p>Vous pouvez le télécharger à nouveau sans frais.</p>
                 <a class="primary" href="{{ route('tool-documents.download', $document) }}">Télécharger {{ $invoice ? 'ma facture' : 'mon devis' }} en PDF</a>
@@ -44,10 +48,10 @@
                         @php($tracked = ($invoice ? auth()->user()->proInvoices() : auth()->user()->proQuotes())->where('tool_document_id', $document->id)->value('id'))
                         @if($tracked)
                             <a class="secondary" href="{{ route($invoice ? 'pro.invoices.show' : 'pro.quotes.show', $tracked) }}">Ouvrir le suivi dans mon espace pro</a>
-                        @elseif(!($access['readonly'] ?? false))
+                        @elseif($invoice || !($access['readonly'] ?? false))
                             <form method="post" action="{{ route('tool-documents.track', $document) }}">
                                 @csrf
-                                <button class="secondary" type="submit">Marquer comme envoyé et suivre {{ $invoice ? 'le règlement' : 'la réponse' }}</button>
+                                <button class="secondary" type="submit">{{ ($access['readonly'] ?? false) ? 'Suivre le règlement de cette facture remise au client' : 'Marquer comme envoyé et suivre '.($invoice ? 'le règlement' : 'la réponse') }}</button>
                                 <small>À utiliser après remise au client. Aucun e-mail ne sera envoyé.</small>
                             </form>
                         @endif

@@ -15,7 +15,7 @@
             <div><strong>Objet :</strong> {{ $invoice->subject }}</div>
             <div><strong>Date d’émission :</strong> {{ ($invoice->finalized_at ?? $invoice->created_at)->format('d/m/Y') }}</div>
             @if($invoice->due_date)<div><strong>Échéance :</strong> {{ $invoice->due_date->format('d/m/Y') }}</div>@endif
-            <div style="margin-top:12px;font-size:20px;color:#312e81;"><strong>{{ $invoice->isCreditNote() ? 'Montant de l’avoir' : 'Total TTC' }} : {{ number_format($invoice->total, 2, ',', ' ') }} €</strong></div>
+            <div style="margin-top:12px;font-size:20px;color:#312e81;"><strong>{{ $invoice->isCreditNote() ? 'Montant de l’avoir' : 'Reste à payer TTC' }} : {{ number_format($invoice->isCreditNote() ? $invoice->total : max(0, $invoice->netTotal()), 2, ',', ' ') }} €</strong></div>
         </div>
         <p style="font-size:13px;color:#64748b;">Le document complet est joint au format PDF. Pour toute question, contactez directement l’émetteur.</p>
     </div>

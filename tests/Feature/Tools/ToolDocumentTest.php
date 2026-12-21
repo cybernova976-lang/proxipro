@@ -32,7 +32,7 @@ class ToolDocumentTest extends TestCase
     {
         return [
             'reference' => $number, 'date' => today()->toDateString(), 'valid_until' => today()->addMonth()->toDateString(),
-            'siret' => '12345678901234', 'legal_form' => 'SAS', 'capital' => 10000, 'register_city' => 'Mamoudzou',
+            'siret' => '73282932000074', 'legal_form' => 'SAS', 'capital' => 10000, 'register_city' => 'Mamoudzou',
             'territory' => 'france', 'vat_regime' => 'standard', 'tva_number' => 'FR00123456789',
             'seller_name' => 'Atelier démo', 'seller_address' => 'Rue du test',
             'client_name' => 'Exemple privé', 'client_address' => '2 rue du test',
@@ -42,7 +42,7 @@ class ToolDocumentTest extends TestCase
                 ['description' => 'Matériel', 'quantity' => 1, 'unit_price' => 100, 'tax_rate' => '5.50'],
             ],
             'service_date' => '2026-12-17', 'due_date' => today()->addWeek()->toDateString(), 'payment_method' => 'virement',
-            'client_type' => 'individual', 'early_payment_discount' => 'Aucun', 'payment_terms' => 'À réception',
+            'client_type' => 'individual', 'early_payment_discount' => 'Aucun', 'payment_terms' => 'Paiement à 7 jours',
             'is_free' => 1, 'paid_at' => now()->toDateString(), 'total' => 1, 'user_id' => 12,
         ];
     }
@@ -318,7 +318,7 @@ class ToolDocumentTest extends TestCase
             $prefix = 'pro.'.$kind.'s.';
             $this->post(route($prefix.'store'), $fields)->assertSessionHasNoErrors();
             $draft = $register->where('status', 'draft')->sole();
-            $this->get(route($prefix.'edit', $draft))->assertOk()->assertSee('12345678901234');
+            $this->get(route($prefix.'edit', $draft))->assertOk()->assertSee('73282932000074');
             $this->put(route($prefix.'status', $draft), ['status' => 'sent'])->assertSessionHasNoErrors();
             $this->assertStringEndsWith('-0045', $draft->fresh()->{$kind.'_number'});
             $this->assertSame('SAS', $draft->fresh()->seller_snapshot['commercial']['legal_form']);
@@ -331,11 +331,12 @@ class ToolDocumentTest extends TestCase
     public function test_local_vat_identity_and_payment_requirements_on_both_editors(): void
     {
         $this->actingAs(User::factory()->create());
+        $this->travelTo('2026-12-17 10:00:00');
         $fields = $this->fields('Mayotte');
         $fields['territory'] = 'mayotte';
         $fields['vat_regime'] = 'local';
         $fields['client_type'] = 'business';
-        $fields['client_registration_number'] = '123456789';
+        $fields['client_registration_number'] = '732829320';
         $fields['late_penalty_rate'] = 12;
         $fields['tax_rate'] = 20;
         $url = route('tool-documents.store', 'invoice');
@@ -360,13 +361,126 @@ class ToolDocumentTest extends TestCase
         }
     }
 
+    public function test_issued_guest_number_survives_login_and_only_seeds_a_new_series(): void
+    {
+        $user = User::factory()->create();
+        $fields = $this->fields('Initial') + ['previous_number' => 42];
+        $this->post(route('tool-documents.store', 'invoice'), $fields)->assertStatus(303);
+        $guest = ToolDocument::sole();
+        $number = $guest->payload['number'];
+        $this->assertStringEndsWith('-0043', $number);
+        $this->actingAs($user)->post(route('tool-documents.continue', [$guest, 'login']))->assertRedirect($guest->dashboardUrl());
+        $this->assertSame($number, $guest->refresh()->payload['number']);
+        $this->post(route('tool-documents.store', 'invoice'), $fields)->assertRedirect(route('tool-documents.show', $guest));
+        $next = $this->make('invoice', 'Après connexion');
+        $this->assertStringEndsWith('-0044', $next->payload['number']);
+        \App\Support\ProDocumentNumber::adoptGuest($user->id, 'invoice', str_replace('-0043', '-0099', $number));
+        $this->assertSame(44, \App\Support\ProDocumentNumber::last($user->id, 'invoice'));
+    }
+
+    public function test_registration_payment_terms_and_semester_changes_are_checked_before_issue(): void
+    {
+        $this->travelTo('2026-12-29 10:00:00');
+        $this->assertSame(8.25, \App\Support\CommercialIdentity::penaltyFloor());
+        $url = route('tool-documents.store', 'invoice');
+        $fields = $this->fields('Contrôles');
+        $fields['client_type'] = 'business';
+        $fields['client_registration_number'] = '552100554';
+        $fields['late_penalty_rate'] = 8.25;
+        foreach (['siret' => '73282932000075', 'client_registration_number' => '552100553',
+            'late_penalty_rate' => 8.24, 'payment_terms' => 'Paiement comptant'] as $name => $bad) {
+            $this->post($url, [$name => $bad] + $fields)->assertStatus(422);
+        }
+        $this->assertDatabaseCount('tool_documents', 0);
+        $this->actingAs(User::factory()->create());
+        $this->post(route('pro.invoices.store'), $fields)->assertSessionHasNoErrors();
+        $draft = \App\Models\ProInvoice::sole();
+        $this->travelTo('2027-01-02 10:00:00');
+        $this->flushSession()->actingAs(User::sole());
+        config(['commercial.legal_interest.2027-S1' => null]);
+        $this->assertNull(\App\Support\CommercialIdentity::penaltyFloor());
+        $draft->update(['due_date' => today()->addWeek()]);
+        $this->put(route('pro.invoices.status', $draft), ['status' => 'sent'])->assertSessionHasErrors('late_penalty_rate');
+        $this->assertNull($draft->refresh()->finalized_at);
+        $fields['due_date'] = today()->addWeek()->toDateString();
+        $this->post($url, ['late_penalty_rate' => '0.01'] + $fields)->assertStatus(422);
+        unset($fields['late_penalty_rate']);
+        $this->post($url, ['foreign_register' => '1', 'client_registration_number' => 'BE-TEST'] + $fields)->assertStatus(303);
+        $this->post(route('tool-documents.track', ToolDocument::sole()))->assertRedirect();
+        $invoice = \App\Models\ProInvoice::where('status', 'sent')->sole();
+        $html = view('pro.invoice-pdf', ['invoice' => $invoice, 'user' => auth()->user()])->render();
+        $this->assertStringContainsString('trois fois le taux d’intérêt légal', $html);
+        $this->assertStringNotContainsString('0,01 %', $html);
+    }
+
+    public function test_expired_member_can_only_settle_or_correct_existing_invoices(): void
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner);
+        $quote = $this->make('quote', 'Devis');
+        $this->post(route('tool-documents.track', $quote));
+        $tool = $this->make('invoice', 'Facture');
+        $this->post(route('pro.invoices.store'), $this->fields('Brouillon'))->assertSessionHasNoErrors();
+        $draft = $owner->proInvoices()->sole();
+        $this->travel(8)->days();
+        $this->flushSession()->actingAs($owner);
+        $this->get(route('pro.invoices.create'))->assertRedirect();
+        $payment = ['status' => 'paid', 'payment_method' => 'virement'];
+        $this->putJson(route('pro.invoices.status', $draft), $payment)->assertForbidden();
+        $this->post(route('tool-documents.track', $tool))->assertRedirect();
+        $issued = $owner->proInvoices()->where('status', 'sent')->sole();
+        $this->assertSame($owner->proQuotes()->sole()->pro_client_id, $issued->pro_client_id);
+        $this->assertTrue($issued->client->invoices->contains($issued));
+        $this->assertSame(1, $issued->client->quotes()->count());
+        $this->get(route('pro.invoices.show', $issued))->assertOk()->assertSee('Marquer payée')->assertSee('Émettre l’avoir');
+        $this->putJson(route('pro.invoices.status', $issued), ['status' => 'overdue'])->assertForbidden();
+        $this->put(route('pro.invoices.status', $issued), $payment)->assertSessionHas('success');
+        $this->assertSame('paid', $issued->refresh()->status);
+        $this->putJson(route('pro.invoices.status', $issued), $payment)->assertForbidden();
+        $credit = ['confirm' => '1', 'reason' => 'Correction', 'scope' => 'partial', 'amount_ht' => '10'];
+        $this->postJson(route('pro.invoices.credit-note', $draft), $credit)->assertForbidden();
+        $this->post(route('pro.invoices.credit-note', $issued), $credit)->assertSessionHas('success');
+        $this->assertTrue($issued->refresh()->credited_total > 0);
+        $this->assertTrue(\App\Services\DocumentAccess::for($owner)['readonly']);
+        $this->get(route('pro.invoices.download', $issued))->assertOk();
+        $this->assertNull($draft->refresh()->finalized_at);
+        $this->assertDatabaseCount('transactions', 0);
+    }
+
+    public function test_quote_shows_the_same_discounted_mixed_vat_deposit_as_the_deposit_invoice(): void
+    {
+        $owner = User::factory()->create();
+        $fields = $this->fields('Acompte') + ['deposit_percentage' => '30'];
+        $this->actingAs($owner)->post(route('tool-documents.store', 'quote'), $fields)->assertStatus(303);
+        $this->post(route('tool-documents.track', ToolDocument::sole()))->assertRedirect();
+        $quote = $owner->proQuotes()->sole();
+        $quote->update(['status' => 'accepted', 'accepted_at' => now()]);
+        $invoice = app(\App\Services\InvoiceAdjustments::class)->draftDepositInvoice($owner, $quote);
+        $this->assertSame(96.45, $quote->depositTotal());
+        $this->assertSame($quote->depositTotal(), (float) $invoice->total);
+        $html = view('pro.quote-pdf', ['quote' => $quote, 'user' => $owner])->render();
+        $this->assertStringContainsString('96,45 € TTC', $html);
+        $this->assertStringContainsString('225,05 € TTC', $html);
+    }
+
+    public function test_search_by_name_filters_closed_companies_and_invalid_registrations(): void
+    {
+        $company = ['siren' => '732829320', 'nom_complet' => 'Atelier Test', 'etat_administratif' => 'A',
+            'siege' => ['siret' => '73282932000074', 'adresse' => 'Rue Test', 'etat_administratif' => 'A']];
+        \Illuminate\Support\Facades\Http::fake(['recherche-entreprises.api.gouv.fr/*' => \Illuminate\Support\Facades\Http::response([
+            'results' => [$company, ['siren' => '000000000'] + $company, ['etat_administratif' => 'C'] + $company],
+        ])]);
+        $this->getJson(route('tool-documents.companies', ['name' => 'Atelier']))
+            ->assertExactJson(['companies' => [['name' => 'Atelier Test', 'address' => 'Rue Test', 'id' => '732829320']]]);
+    }
+
     public function test_search_returns_only_the_requested_active_establishment(): void
     {
         \Illuminate\Support\Facades\Http::fake(['recherche-entreprises.api.gouv.fr/*' => \Illuminate\Support\Facades\Http::response([
-            'results' => [['siren' => '123456789', 'nom_complet' => 'Atelier Test', 'etat_administratif' => 'A',
-                'siege' => ['siret' => '12345678901234', 'adresse' => 'Rue Test', 'etat_administratif' => 'A']]],
+            'results' => [['siren' => '732829320', 'nom_complet' => 'Atelier Test', 'etat_administratif' => 'A',
+                'siege' => ['siret' => '73282932000074', 'adresse' => 'Rue Test', 'etat_administratif' => 'A']]],
         ])]);
-        $this->getJson(route('tool-documents.company', '12345678901234'))->assertExactJson(['company' => [
+        $this->getJson(route('tool-documents.company', '73282932000074'))->assertExactJson(['company' => [
             'name' => 'Atelier Test', 'address' => 'Rue Test',
         ]]);
         $this->getJson(route('tool-documents.company', '12345678909999'))->assertExactJson(['company' => null]);

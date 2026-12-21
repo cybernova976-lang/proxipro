@@ -41,7 +41,14 @@
         @endif
         <br><strong>Escompte pour paiement anticipé :</strong> {{ $pkDiscount }}.
         @if($invoice->client_type === 'business')
-        <br><strong>Retard :</strong> pénalités au taux annuel de {{ number_format($invoice->late_penalty_rate ?? 0, 2, ',', ' ') }} %@if(isset($invoice->seller_snapshot['commercial'])), au minimum trois fois le taux d’intérêt légal en vigueur,@endif et indemnité forfaitaire de 40 € pour frais de recouvrement.
+            @php
+                $legalRate = 'trois fois le taux d’intérêt légal en vigueur';
+                $annualRate = $invoice->late_penalty_rate === null
+                    ? $legalRate
+                    : number_format($invoice->late_penalty_rate, 2, ',', ' ').' %'
+                        .(isset($invoice->seller_snapshot['commercial']) ? ', au minimum '.$legalRate.',' : '');
+            @endphp
+            <br><strong>Retard :</strong> pénalités au taux annuel de {{ $annualRate }} et indemnité forfaitaire de 40 € pour frais de recouvrement.
         @endif
     </div>
     @endif

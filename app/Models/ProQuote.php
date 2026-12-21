@@ -68,6 +68,11 @@ class ProQuote extends Model
         return \App\Support\ProDocumentNumber::next((int) $userId, 'quote');
     }
 
+    public function depositTotal(): float
+    {
+        return \App\Support\DocumentTotals::depositTotal($this->items ?? [], (float) $this->tax_rate, (float) $this->deposit_percentage);
+    }
+
     public function isEditable(): bool
     {
         return $this->status === 'draft' && $this->issued_at === null;

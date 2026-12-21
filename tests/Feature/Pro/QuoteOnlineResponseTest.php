@@ -101,7 +101,7 @@ class QuoteOnlineResponseTest extends TestCase
     {
         Mail::fake();
         $pro = $this->professional();
-        $quote = $this->quote($pro, ['status' => 'draft', 'issued_at' => null, 'sent_at' => null, 'quote_number' => 'BROUILLON-1']);
+        $quote = $this->quote($pro, ['status' => 'draft', 'issued_at' => null, 'sent_at' => null, 'seller_snapshot' => \Tests\Support\CommercialExample::snapshot(), 'quote_number' => 'BROUILLON-1']);
 
         $this->actingAs($pro)->post(route('pro.quotes.sendEmail', $quote), ['email' => 'client@example.test'])
             ->assertSessionHas('success');

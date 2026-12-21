@@ -111,6 +111,31 @@ class InvoiceFollowUpAndLogoTest extends TestCase
         $this->put(route('pro.invoices.reminder', $due), ['enabled' => '1'])->assertSessionHas('error');
     }
 
+    public function test_reminders_use_the_net_balance_and_ignore_settled_or_negative_balances(): void
+    {
+        Mail::fake();
+        Notification::fake();
+        $pro = $this->professional();
+        $this->subscribe($pro);
+        $base = ['sent_to_email' => 'client@example.test', 'reminder_enabled' => true,
+            'due_date' => today()->subDays(5), 'deposit_deducted' => 36];
+        $open = $this->invoice($pro, $base + ['credited_total' => 4]);
+        $closed = $this->invoice($pro, $base + ['credited_total' => 84]);
+        $negative = $this->invoice($pro, $base + ['credited_total' => 90]);
+        $service = app(InvoiceFollowUpService::class);
+        $this->assertSame([$open->id], $service->due()->pluck('id')->all());
+        $this->assertSame(1, $service->run()['sent']);
+        $html = view('emails.invoice', ['invoice' => $open, 'user' => $pro, 'customMessage' => null])->render();
+        $this->assertStringContainsString('80,00 €', $html);
+        $this->assertStringNotContainsString('120,00 €', $html);
+        foreach ([$closed, $negative] as $document) {
+            $this->assertFalse($service->canPlan($document));
+            $this->assertNull($service->plannedFor($document));
+            $this->assertNull($document->refresh()->reminder_sent_at);
+            $this->assertSame('sent', $document->status);
+        }
+    }
+
     public function test_follow_up_is_scheduled_hourly_and_never_at_night(): void
     {
         $eventAt = function (string $utc) {
@@ -207,6 +232,8 @@ class InvoiceFollowUpAndLogoTest extends TestCase
         $number++;
 
         return ProInvoice::create(array_merge(['user_id' => $user->id, 'invoice_number' => 'FAC-TEST-'.$number,
+            'seller_snapshot' => \Tests\Support\CommercialExample::snapshot(), 'client_type' => 'individual', 'client_address' => 'Rue du test',
+            'payment_terms' => 'Selon contrat', 'early_payment_discount' => 'Néant', 'operation_type' => 'services', 'service_date' => today(),
             'client_name' => 'Client Exemple', 'client_email' => 'client@example.test', 'subject' => 'Travaux de peinture',
             'items' => [['description' => 'Peinture', 'quantity' => 2, 'unit_price' => 50, 'total' => 100]],
             'subtotal' => 100, 'tax_rate' => 20, 'tax_amount' => 20, 'total' => 120, 'status' => 'sent',

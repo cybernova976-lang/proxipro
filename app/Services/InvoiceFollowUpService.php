@@ -8,6 +8,7 @@ use App\Notifications\InvoiceReminderSentNotification;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -34,6 +35,9 @@ class InvoiceFollowUpService
     {
         return ProInvoice::query()
             ->where('status', 'sent')
+            ->whereNull('paid_at')
+            ->where('kind', '!=', ProInvoice::KIND_CREDIT_NOTE)
+            ->whereRaw(ProInvoice::NET_TOTAL_SQL.' >= 0.005')
             ->whereNotNull('due_date')
             ->where('due_date', '<', now()->toDateString())
             ->update(['status' => 'overdue']);
@@ -43,6 +47,9 @@ class InvoiceFollowUpService
     {
         return ProInvoice::query()
             ->whereIn('status', ['sent', 'overdue'])
+            ->whereRaw(ProInvoice::NET_TOTAL_SQL.' >= 0.005')
+            ->whereNull('paid_at')
+            ->where('kind', '!=', ProInvoice::KIND_CREDIT_NOTE)
             ->where('reminder_enabled', true)
             ->whereNull('reminder_sent_at')
             ->whereNotNull('sent_to_email')
@@ -54,20 +61,18 @@ class InvoiceFollowUpService
     /** Date prévue du rappel, ou null si aucun rappel ne partira. */
     public function plannedFor(ProInvoice $invoice): ?Carbon
     {
-        if (! in_array($invoice->status, ['sent', 'overdue'], true) || ! $invoice->reminder_enabled
-            || $invoice->reminder_sent_at || ! $invoice->sent_to_email || ! $invoice->due_date) {
+        if (! $invoice->reminder_enabled || ! $this->canPlan($invoice)) {
             return null;
         }
 
-        return $invoice->due_date->lessThan(now()->subDays(self::GIVE_UP_AFTER_DAYS)->startOfDay())
-            ? null
-            : Carbon::parse($invoice->due_date)->addDays(self::DELAY_DAYS);
+        return Carbon::parse($invoice->due_date)->addDays(self::DELAY_DAYS);
     }
 
     /** Le rappel peut-il encore être demandé pour cette facture ? */
     public function canPlan(ProInvoice $invoice): bool
     {
         return in_array($invoice->status, ['sent', 'overdue'], true) && $invoice->sent_to_email
+            && ! $invoice->isCreditNote() && ! $invoice->paid_at && $invoice->netTotal() > 0
             && $invoice->due_date && ! $invoice->reminder_sent_at
             && ! $invoice->due_date->lessThan(now()->subDays(self::GIVE_UP_AFTER_DAYS)->startOfDay());
     }
@@ -77,17 +82,28 @@ class InvoiceFollowUpService
     {
         $result = ['overdue' => $this->markOverdue(), 'sent' => 0, 'failed' => 0];
 
-        foreach ($this->due()->with('user')->lazyById(50) as $invoice) {
-            $owner = $invoice->user;
-            if (! $owner instanceof User || ! $owner->is_active || ! $owner->hasActiveProSubscription()) {
-                continue;
-            }
-
+        foreach ($this->due()->select('id')->lazyById(50) as $candidate) {
             try {
-                $this->send($invoice, $owner);
-                $invoice->update(['reminder_sent_at' => now()]);
-                $owner->notify(new InvoiceReminderSentNotification($invoice));
+                // Même verrou que les règlements et avoirs. Ne jamais rejouer un envoi SMTP.
+                $invoice = DB::transaction(function () use ($candidate) {
+                    $current = $this->due()->lockForUpdate()->find($candidate->id);
+                    if (! $current || ! $this->canPlan($current)) {
+                        return null;
+                    }
+                    $owner = $current->user;
+                    if (! $owner?->is_active || ! $owner->hasActiveProSubscription()) {
+                        return null;
+                    }
+                    $this->send($current, $owner);
+                    $current->update(['reminder_sent_at' => now()]);
+
+                    return $current;
+                });
+                if (! $invoice) {
+                    continue;
+                }
                 $result['sent']++;
+                $invoice->user->notify(new InvoiceReminderSentNotification($invoice));
             } catch (\Throwable $exception) {
                 report($exception);
                 $result['failed']++;
@@ -100,8 +116,8 @@ class InvoiceFollowUpService
     private function send(ProInvoice $invoice, User $owner): void
     {
         $sender = $owner->company_name ?: $owner->name;
-        $message = 'Rappel : la facture '.$invoice->invoice_number.', d’un montant de '
-            .number_format((float) $invoice->total, 2, ',', ' ').' € TTC, était à régler pour le '
+        $message = 'Le solde de la facture '.$invoice->invoice_number.', soit '
+            .number_format($invoice->netTotal(), 2, ',', ' ').' € TTC, était à régler pour le '
             .$invoice->due_date->format('d/m/Y').'. Ceci est un rappel unique, envoyé automatiquement à la demande de '
             .$sender.'. Si votre règlement est déjà parti, vous pouvez ignorer ce message.';
 

@@ -87,6 +87,11 @@
             </label>
         @endif
         <label class="ce-check" data-for="foreign_register"><input type="checkbox" name="foreign_register" value="1" @checked($get('foreign_register'))> Registre étranger pour le client professionnel</label>
+        <div class="ce-wide" data-client-search hidden>
+            <button type="button" class="ce-reuse" data-client-lookup>Rechercher le client dans l’annuaire</button>
+            <small>À partir du SIREN, du SIRET ou du nom d’entreprise saisi dans la partie client.</small>
+            <div class="ce-found" data-client-results role="status" hidden></div>
+        </div>
         <label class="ce-check" data-for="vat_debits"><input type="checkbox" name="vat_debits" value="1" @checked($get('vat_debits'))> Option pour le paiement de la taxe d’après les débits</label>
         <small class="ce-wide" data-tax-hint></small>
         @unless($isInvoice)

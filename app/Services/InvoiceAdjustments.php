@@ -34,7 +34,7 @@ class InvoiceAdjustments
             /** @var ProInvoice $invoice */
             $invoice = ProInvoice::whereKey($invoice->id)->where('user_id', $user->id)->lockForUpdate()->firstOrFail();
 
-            if (! $invoice->canBeCredited()) {
+            if (! $invoice->canBeCredited() || (! $invoice->finalized_at && DocumentAccess::for($user)['readonly'])) {
                 throw new DomainException('Un avoir ne peut être émis que sur une facture émise, non annulée, dont il reste un montant à annuler.');
             }
             if ($balance = $this->balanceInvoiceDeducting($invoice)) {
@@ -107,7 +107,7 @@ class InvoiceAdjustments
                 'credited_total' => $credited,
                 // Une facture impayée entièrement annulée n'est plus due : plus de rappel.
                 'status' => $fullyCredited && ! $wasPaid ? 'cancelled' : $invoice->status,
-                'reminder_enabled' => $fullyCredited ? false : $invoice->reminder_enabled,
+                'reminder_enabled' => $credited + (float) $invoice->deposit_deducted >= (float) $invoice->total ? false : $invoice->reminder_enabled,
             ]);
 
             // Le montant encaissé auprès de ce client diminue de l'avoir.
@@ -180,7 +180,7 @@ class InvoiceAdjustments
             // Mêmes valeurs de départ que l'écran de création : elles se relisent avant l'émission.
             'payment_terms' => 'Acompte payable à la commande.',
             'early_payment_discount' => 'Néant',
-            'late_penalty_rate' => $business ? 12 : null,
+            'late_penalty_rate' => $business && ($floor = \App\Support\CommercialIdentity::penaltyFloor()) ? max(12, $floor) : null,
             'vat_exemption_reason' => DocumentTotals::hasZeroRate($totals['items'], $rate) ? ($quote->seller_snapshot['commercial']['vat_exemption_reason'] ?? 'TVA non applicable, art. 293 B du CGI') : null,
         ]);
     }

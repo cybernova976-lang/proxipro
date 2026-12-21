@@ -63,7 +63,7 @@ class ProCommercialDocumentsFeatureTest extends TestCase
      * Changement de règle du 24/11/2026 : l'immatriculation n'est plus exigée pour émettre un
      * des documents offerts. Le devis reçoit son numéro et ne porte aucun SIRET inventé.
      */
-    public function test_professional_issues_a_free_quote_before_registration_is_complete(): void
+    public function test_professional_can_save_but_cannot_issue_a_quote_without_issuer_information(): void
     {
         Mail::fake();
         $user = $this->professional(['siret' => null, 'identity_verified' => false]);
@@ -83,12 +83,14 @@ class ProCommercialDocumentsFeatureTest extends TestCase
 
         $this->actingAs($user)->post(route('pro.quotes.sendEmail', $quote), [
             'email' => 'client@example.test',
-        ])->assertRedirect(route('pro.quotes.show', $quote));
+        ])->assertSessionHasErrors('siret');
 
         $quote->refresh();
-        $this->assertSame('sent', $quote->status);
-        $this->assertStringStartsWith('DEV-', $quote->quote_number);
-        $this->assertNull($quote->seller_snapshot['siret']);
+        $this->assertSame('draft', $quote->status);
+        $this->assertStringStartsWith('BROUILLON-DEV-', $quote->quote_number);
+        $this->assertNull($quote->issued_at);
+        $this->assertDatabaseCount('pro_document_sequences', 0);
+        Mail::assertNothingSent();
     }
 
     public function test_client_selection_is_scoped_to_the_authenticated_professional(): void
@@ -108,6 +110,29 @@ class ProCommercialDocumentsFeatureTest extends TestCase
         $this->assertDatabaseCount('pro_quotes', 0);
     }
 
+    public function test_manually_linking_an_old_invoice_is_scoped_and_preserves_the_original(): void
+    {
+        $owner = $this->professional();
+        $other = $this->professional();
+        $client = $owner->proClients()->create(['name' => 'Client A']);
+        $foreign = $other->proClients()->create(['name' => 'Client A']);
+        $invoice = $owner->proInvoices()->create([
+            'invoice_number' => 'FAC-2026-001', 'client_name' => 'Client historique', 'subject' => 'Mission',
+            'items' => [['description' => 'Pose', 'quantity' => 1, 'unit_price' => 100, 'total' => 100]],
+            'subtotal' => 100, 'tax_rate' => 20, 'tax_amount' => 20, 'total' => 120, 'deposit_deducted' => 20,
+            'credited_total' => 10, 'status' => 'paid', 'paid_at' => today(), 'finalized_at' => now(),
+        ]);
+        $url = route('pro.clients.attach-document', ['invoice', $invoice]);
+        $this->actingAs($owner)->post($url, ['client_id' => $foreign->id])->assertSessionHasErrors('client_id');
+        $this->assertNull($invoice->refresh()->pro_client_id);
+        $this->post($url, ['client_id' => $client->id])->assertSessionHas('success');
+        $this->assertSame('Client historique', $invoice->refresh()->client_name);
+        $this->assertSame($client->id, $invoice->pro_client_id);
+        $this->post($url, ['client_id' => $client->id])->assertNotFound();
+        $this->get(route('pro.clients'))->assertOk()->assertViewHas('clients', fn ($list) =>
+            $list->first()->settled_count === 1 && (float) $list->first()->settled_total === 90.0);
+    }
+
     public function test_invoice_gets_final_number_on_send_and_is_then_immutable(): void
     {
         Mail::fake();
@@ -117,6 +142,7 @@ class ProCommercialDocumentsFeatureTest extends TestCase
             'pro_terms_version' => config('legal.pro_terms_version'),
         ]);
 
+        $this->travelTo('2026-12-17 10:00:00');
         $this->actingAs($user)->post(route('pro.invoices.store'), $this->invoicePayload())
             ->assertRedirect(route('pro.invoices'));
 
@@ -133,7 +159,7 @@ class ProCommercialDocumentsFeatureTest extends TestCase
         $this->assertStringStartsWith('FAC-'.now()->year.'-'.str_pad((string) $user->id, 6, '0', STR_PAD_LEFT).'-', $invoice->invoice_number);
         $this->assertNotNull($invoice->finalized_at);
         $this->assertNotNull($invoice->sent_at);
-        $this->assertSame($user->company_name, $invoice->seller_snapshot['company_name']);
+        $this->assertSame($user->company_name, $invoice->seller_snapshot['name']);
 
         $this->get(route('pro.invoices.edit', $invoice))
             ->assertRedirect(route('pro.invoices.show', $invoice));
@@ -219,7 +245,10 @@ class ProCommercialDocumentsFeatureTest extends TestCase
             'client_email' => 'client@example.test',
             'client_address' => '1 rue du Client',
             'client_type' => 'business',
-            'client_registration_number' => '987654321',
+            'client_registration_number' => '552100554',
+            'seller_name' => 'Entreprise Test', 'seller_address' => '1 rue du test', 'legal_form' => 'EI',
+            'siret' => '73282932000074', 'territory' => 'france', 'vat_regime' => 'standard',
+            'tva_number' => 'FR44732829320',
             'subject' => 'Travaux de peinture',
             'operation_type' => 'services',
             'service_date' => now()->format('Y-m-d'),

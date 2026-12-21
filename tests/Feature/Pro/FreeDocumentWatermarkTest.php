@@ -181,7 +181,7 @@ class FreeDocumentWatermarkTest extends TestCase
         $this->actingAs($member);
 
         // Devis accepté avec acompte : facture d'acompte, puis facture du devis.
-        $quote = $this->quote($member, ['status' => 'accepted', 'accepted_at' => now(), 'deposit_percentage' => 30, 'issued_with_premium' => true]);
+        $quote = $this->quote($member, ['seller_snapshot' => \Tests\Support\CommercialExample::snapshot(), 'status' => 'accepted', 'accepted_at' => now(), 'deposit_percentage' => 30, 'issued_with_premium' => true]);
         $this->post(route('pro.quotes.deposit-invoice', $quote))->assertSessionHas('success');
         $deposit = ProInvoice::where('kind', ProInvoice::KIND_DEPOSIT)->sole();
         $this->assertFalse($deposit->issued_with_premium, 'Le brouillon d’acompte n’est pas encore émis.');
@@ -543,7 +543,7 @@ class FreeDocumentWatermarkTest extends TestCase
     /** @return array<string, mixed> */
     private function quotePayload(): array
     {
-        return [
+        return \Tests\Support\CommercialExample::fields() + [
             'client_name' => 'Client Exemple', 'client_email' => 'client@example.test', 'client_address' => '1 rue du Client',
             'subject' => 'Travaux de peinture', 'operation_type' => 'services',
             'items' => [['description' => 'Peinture', 'quantity' => 2, 'unit_price' => 50]],
@@ -554,7 +554,7 @@ class FreeDocumentWatermarkTest extends TestCase
     /** @return array<string, mixed> */
     private function invoicePayload(): array
     {
-        return [
+        return \Tests\Support\CommercialExample::fields() + [
             'client_name' => 'Client Exemple', 'client_email' => 'client@example.test', 'client_type' => 'individual',
             'subject' => 'Travaux de peinture', 'operation_type' => 'services', 'service_date' => now()->format('Y-m-d'),
             'items' => [['description' => 'Peinture', 'quantity' => 2, 'unit_price' => 50]],

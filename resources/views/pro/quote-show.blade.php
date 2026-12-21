@@ -2,6 +2,7 @@
 @section('title', 'Devis ' . $quote->quote_number . ' - Espace Pro')
 
 @section('content')
+@include('pro.partials.attach-client', ['record' => $quote])
 <div class="pro-content-header">
     <div>
         <nav aria-label="breadcrumb">

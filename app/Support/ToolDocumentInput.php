@@ -34,7 +34,7 @@ final class ToolDocumentInput
             'payment_terms' => 'required|string|max:1000',
             'early_payment_discount' => 'required|string|max:255',
             'payment_method' => 'required|in:virement,cheque,especes,carte,other',
-            'late_penalty_rate' => 'nullable|required_if:client_type,business|'.$percent,
+            'late_penalty_rate' => CommercialIdentity::penaltyRule(),
             'purchase_order_number' => 'nullable|string|max:100',
             'delivery_address' => 'nullable|string|max:255',
         ] : [

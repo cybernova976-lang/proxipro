@@ -5,7 +5,11 @@
         <p data-output="client_name"></p>
         <p data-output="subject"></p>
         <div class="ce-preview-lines" data-rows></div>
+        <div class="ce-preview-lines" data-vat-lines></div>
         <div class="ce-top"><small>Montant TTC</small><strong data-output="amount"></strong></div>
+        @unless($isInvoice)
+            <p data-deposit-preview hidden></p>
+        @endunless
     </div>
     <details class="ce-audit" open>
         <summary><span data-progress aria-live="polite">Vérifications</span></summary>

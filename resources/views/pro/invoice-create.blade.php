@@ -175,7 +175,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Pénalités de retard (%)</label>
-                        <input type="number" name="late_penalty_rate" class="form-control" min="0" max="100" step="0.01" value="{{ old('late_penalty_rate', 12) }}" style="border-radius: 10px;">
+                        @include('commercial.penalty', ['percent' => old('late_penalty_rate', 12)])
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Mention d’exonération de TVA</label>

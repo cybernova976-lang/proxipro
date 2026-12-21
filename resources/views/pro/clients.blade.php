@@ -31,8 +31,8 @@
                         <th>Client</th>
                         <th>Contact</th>
                         <th>Ville</th>
-                        <th>Projets</th>
-                        <th class="pk-col-amount">CA généré</th>
+                        <th>Factures réglées</th>
+                        <th class="pk-col-amount">Encaissé TTC</th>
                         <th>Statut</th>
                         <th class="pk-col-actions"><span class="visually-hidden">Actions</span></th>
                     </tr>
@@ -58,8 +58,8 @@
                             @if($client->phone)<div>{{ $client->phone }}</div>@endif
                         </td>
                         <td class="pk-col-date" data-label="Ville">@if($client->city){{ $client->city }}@endif</td>
-                        <td class="pk-col-due" data-label="Projets">{{ $client->total_projects ?? 0 }}</td>
-                        <td class="pk-col-amount">{{ \App\Support\Money::eur($client->total_revenue ?? 0, 0) }}</td>
+                        <td class="pk-col-due" data-label="Factures réglées">{{ $client->settled_count }}</td>
+                        <td class="pk-col-amount">{{ \App\Support\Money::eur($client->settled_total ?? 0) }}</td>
                         <td class="pk-col-status"><span class="pro-status pro-status-{{ $client->getStatusColor() }}">{{ $client->getStatusLabel() }}</span></td>
                         <td class="pk-col-actions">
                             <div class="dropdown">

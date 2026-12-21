@@ -29,12 +29,12 @@ class ProClient extends Model
 
     public function quotes()
     {
-        return $this->hasMany(ProQuote::class, 'client_id');
+        return $this->hasMany(ProQuote::class, 'pro_client_id');
     }
 
     public function invoices()
     {
-        return $this->hasMany(ProInvoice::class, 'client_id');
+        return $this->hasMany(ProInvoice::class, 'pro_client_id');
     }
 
     public function getStatusLabel(): string

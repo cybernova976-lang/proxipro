@@ -174,6 +174,15 @@ class ToolDocument extends Model
             if ($document->user_id === null) {
                 $document->user_id = $request->user()->id;
                 if ($document->is_draft || $document->canDownload()) {
+                    if ($document->canDownload() && isset($document->payload['automatic_number'], $document->payload['number'])) {
+                        $data = $document->payload;
+                        ProDocumentNumber::adoptGuest($document->user_id, $document->kind, $data['number']);
+                        unset($data['number']);
+                        $memberKey = self::fingerprint($document->kind, $document->browser_hash, $document->user_id, $data);
+                        if (! self::where('fingerprint', $memberKey)->exists()) {
+                            $document->fingerprint = $memberKey;
+                        }
+                    }
                     $document->save();
                     if ($document->is_free) {
                         self::claim($document->kind, $document->browser_hash, $document->user_id);

@@ -577,6 +577,12 @@
 
         <!-- Contenu de la page -->
         <div class="container-fluid">
+            @if(request()->routeIs('admin.dashboard','admin.index','admin.tools*'))
+                @php($period = \App\Support\CommercialIdentity::semester(today()->addDays(15)))
+                @unless(config('commercial.legal_interest.'.$period))
+                    <div class="alert alert-warning" role="status">Factures professionnelles · Vérifiez le taux d’intérêt légal pour {{ $period }} dans le Journal officiel. En l’absence de taux confirmé pour le semestre en cours, les nouvelles factures appliquent automatiquement trois fois le taux légal.</div>
+                @endunless
+            @endif
             @yield('content')
         </div>
     </div>

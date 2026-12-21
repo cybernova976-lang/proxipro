@@ -2,6 +2,7 @@
 @section('title', $invoice->documentLabel() . ' ' . $invoice->invoice_number . ' - Espace Pro')
 
 @section('content')
+@include('pro.partials.attach-client', ['record' => $invoice])
 @push('head')
 <link rel="stylesheet" href="{{ asset('css/pro-document-sheet.css') }}?v={{ @filemtime(public_path('css/pro-document-sheet.css')) }}">
 @endpush
@@ -30,14 +31,7 @@
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <span class="pro-status pro-status-{{ $invoice->getStatusColor() }}" style="font-size: 0.88rem; padding: 8px 16px;">{{ $invoice->getStatusLabel() }}</span>
-        @if(in_array($invoice->status, ['draft', 'sent', 'overdue']))
-            <form method="POST" action="{{ route('pro.invoices.status', $invoice->id) }}" class="d-inline">
-                @csrf @method('PUT')
-                <input type="hidden" name="status" value="paid">
-                <input type="hidden" name="payment_method" value="other">
-                <button class="btn btn-pro-primary btn-sm"><i class="fas fa-check me-1"></i> Marquer payée</button>
-            </form>
-        @endif
+        @include('pro.partials.record-payment')
     </div>
 </div>
 

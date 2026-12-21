@@ -451,7 +451,8 @@ foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
 }
 Route::prefix('outils/documents')->name('tool-documents.')->middleware(\App\Http\Middleware\DocumentWriteAccess::class)
     ->controller(\App\Http\Controllers\ToolDocumentController::class)->group(function () {
-        Route::get('/entreprise/{siret}', 'company')->where('siret', '[0-9]{14}')
+        Route::get('/entreprise', 'companies')->middleware('throttle:10,1,document.siret:')->name('companies');
+        Route::get('/entreprise/{siret}', 'company')->where('siret', '[0-9]{9}(?:[0-9]{5})?')
             ->middleware('throttle:10,1,document.siret:')->name('company');
         Route::post('/brouillon/{kind}/{action}', 'draft')->whereIn('kind', ['quote', 'invoice'])
             ->whereIn('action', ['login', 'register'])->middleware('throttle:10,1,document.draft:')->name('draft');
@@ -673,6 +674,8 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 
     // Clients
     Route::get('/clients', [$ctrl, 'clients'])->name('clients');
+    Route::post('/clients/rattacher/{kind}/{id}', [$ctrl, 'attachDocumentClient'])
+        ->whereIn('kind', ['quote', 'invoice'])->whereNumber('id')->name('clients.attach-document');
     Route::post('/clients', [$ctrl, 'storeClient'])->name('clients.store');
     Route::put('/clients/{id}', [$ctrl, 'updateClient'])->name('clients.update');
     Route::delete('/clients/{id}', [$ctrl, 'deleteClient'])->name('clients.delete');

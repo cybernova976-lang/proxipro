@@ -145,6 +145,12 @@ class ProInvoice extends Model
             && $this->creditableTotal() > 0;
     }
 
+    public function canRecordPayment(): bool
+    {
+        return ! $this->isCreditNote() && in_array($this->status, ['sent', 'overdue'], true)
+            && ! $this->paid_at && $this->netTotal() > 0;
+    }
+
     public function isEditable(): bool
     {
         return $this->status === 'draft' && $this->finalized_at === null;

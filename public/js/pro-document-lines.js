@@ -18,7 +18,7 @@
   var advanced = root.querySelector('[data-pk-lines-advanced]');
   var nextIndex = parseInt(root.getAttribute('data-next-index'), 10) || 1;
 
-  function round2(value) { return Math.round((value + Number.EPSILON) * 100) / 100; }
+  function round2(value) { return Math.round((value + Number.EPSILON * value) * 100) / 100; }
   function number(input) { return input ? parseFloat(input.value || 0) || 0 : 0; }
   function euros(value) { return value.toFixed(2).replace('.', ',') + '€'; }
   function setText(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
@@ -30,10 +30,6 @@
       var box = row.querySelector('[data-pk-line-advanced]');
       if (!box) return;
       box.hidden = !on;
-      if (!on) {
-        // Champs masqués : ils ne doivent plus peser sur le calcul.
-        box.querySelectorAll('input').forEach(function (input) { input.value = ''; });
-      }
     });
   }
 
@@ -66,7 +62,9 @@
 
     var tax = 0;
     var rates = Object.keys(bases);
-    rates.forEach(function (rate) { tax += round2(round2(bases[rate]) * parseFloat(rate) / 100); });
+    rates.forEach(function (rate) {
+      tax += Math.round(Math.round(bases[rate] * 100) * Math.round(parseFloat(rate) * 100) / 10000) / 100;
+    });
     subtotal = round2(subtotal);
     tax = round2(tax);
 

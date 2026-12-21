@@ -51,10 +51,21 @@ final class CommercialIdentity
         return [];
     }
 
-    /** 26 June 2026 decree, other claims. The PDF also specifies the floating legal floor. */
-    public static function penaltyFloor(): float
+    public static function semester(\DateTimeInterface $date): string
     {
-        return today()->between('2026-07-01', '2026-12-31') ? 8.25 : 0.01;
+        return $date->format('Y').'-S'.((int) $date->format('m') <= 6 ? 1 : 2);
+    }
+
+    public static function penaltyFloor(): ?float
+    {
+        $rate = config('commercial.legal_interest.'.self::semester(today()).'.0');
+
+        return is_int($rate) && $rate > 0 ? 3 * $rate / 100 : null;
+    }
+
+    public static function penaltyRule(): string
+    {
+        return self::penaltyFloor() === null ? 'prohibited' : 'nullable|required_if:client_type,business|numeric|decimal:0,2|min:0|max:100';
     }
 
     public static function defaults(?User $user): array
@@ -89,7 +100,12 @@ final class CommercialIdentity
             'legal_form' => ['required', Rule::in(array_keys(self::FORMS))],
             'legal_detail' => 'nullable|required_if:legal_form,other|string|max:70',
             'capital' => 'nullable|required_if:legal_form,'.implode(',', self::COMPANIES).'|numeric|decimal:0,2|min:0.01|max:999999999999',
-            'register_city' => 'nullable|required_if:legal_form,'.implode(',', self::COMPANIES).'|string|max:100', 'siret' => ['required', 'regex:/^\d{14}$/'],
+            'register_city' => 'nullable|required_if:legal_form,'.implode(',', self::COMPANIES).'|string|max:100',
+            'siret' => ['bail', 'required', 'string', 'regex:/^\d{14}$/D', static function ($attribute, $value, $fail) {
+                if (! FrenchRegistration::valid($value)) {
+                    $fail('SIRET invalide. Vérifiez les 14 chiffres de votre établissement.');
+                }
+            }],
             'seller_billing_address' => 'nullable|string|max:400', 'client_billing_address' => 'nullable|string|max:400',
             'client_type' => 'required|in:individual,business',
             'foreign_register' => 'nullable|boolean',
@@ -149,12 +165,28 @@ final class CommercialIdentity
             $errors['vat_exemption_reason'] = 'Précisez la raison de l’exonération pour les lignes à 0 % de TVA.';
         }
         $registration = preg_replace('/\s+/', '', (string) ($data['client_registration_number'] ?? ''));
-        if ($business && empty($data['foreign_register']) && ! preg_match('/^\d{9}(?:\d{5})?$/D', $registration)) {
-            $errors['client_registration_number'] = 'Le SIREN français contient 9 chiffres, le SIRET 14. Cochez « Registre étranger » si nécessaire.';
+        if ($business && empty($data['foreign_register']) && ! FrenchRegistration::valid($registration)) {
+            $errors['client_registration_number'] = 'SIREN ou SIRET client invalide. Vérifiez les 9 ou 14 chiffres.';
+        }
+        if ($invoice && ! empty($data['due_date'])) {
+            $terms = mb_strtolower(trim((string) ($data['payment_terms'] ?? '')));
+            $delay = null;
+            if (preg_match('/^(?:(?:paiement|règlement)\s+)?(?:à réception(?: de (?:la )?facture)?|comptant|immédiat)[. !]*$/u', $terms)) {
+                $delay = 0;
+            } elseif (preg_match('/^(?:(?:paiement|règlement)\s+)?(?:à\s+)?(\d{1,3})\s+jours?(?:\s+(?:nets?|à compter de la date d[’\x27]émission))?[. !]*$/u', $terms, $match)) {
+                $delay = (int) $match[1];
+            }
+            $issued = \Illuminate\Support\Carbon::parse($data['date'] ?? today());
+            if ($delay !== null && ! $issued->addDays($delay)->isSameDay($data['due_date'])) {
+                $errors['due_date'] = 'L’échéance ne correspond pas aux conditions de paiement. Vérifiez le délai ou choisissez des conditions personnalisées.';
+            }
         }
         if ($invoice && $business) {
-            if ((float) ($data['late_penalty_rate'] ?? 0) < self::penaltyFloor()) {
-                $errors['late_penalty_rate'] = 'Indiquez au minimum '.number_format(self::penaltyFloor(), 2, ',', ' ').' % pour ce client professionnel.';
+            $floor = self::penaltyFloor();
+            if ($floor === null && filled($data['late_penalty_rate'] ?? null)) {
+                $errors['late_penalty_rate'] = 'Le semestre a changé. Rouvrez ce brouillon pour appliquer la formule légale.';
+            } elseif ($floor !== null && (float) ($data['late_penalty_rate'] ?? 0) < $floor) {
+                $errors['late_penalty_rate'] = 'Indiquez au minimum '.number_format($floor, 2, ',', ' ').' % pour ce client professionnel.';
             }
             $date = \Illuminate\Support\Carbon::parse($data['date'] ?? today());
             if (! empty($data['due_date']) && \Illuminate\Support\Carbon::parse($data['due_date'])->gt($date->addDays(60))) {
@@ -203,16 +235,31 @@ final class CommercialIdentity
     {
         $details = $document->seller_snapshot['commercial'] ?? null;
         if (! $details) {
-            // The pre-existing member flow permits documents before registration.
-            return;
+            throw ValidationException::withMessages([
+                'siret' => 'Complétez le brouillon avant de l’émettre. Vérifiez l’émetteur, son SIRET, le client et le régime de TVA.',
+            ]);
         }
         $invoice = $document instanceof ProInvoice;
         $end = $invoice ? $document->due_date : $document->valid_until;
         if (! $end || $end->lt(today())) {
             throw ValidationException::withMessages(['date' => 'Mettez à jour l’échéance ou la date de validité dans le brouillon.']);
         }
-        $current = $document->toArray() + $details;
-        Validator::make($current, self::rules(), self::messages())->validate();
+        $current = $document->attributesToArray() + $details;
+        $current[$invoice ? 'due_date' : 'valid_until'] = $end->toDateString();
+        $current['date'] = today()->toDateString();
+        $rules = self::rules() + [
+            'client_name' => 'required|string', 'client_address' => 'required|string',
+            'subject' => 'required|string', 'operation_type' => 'required|in:services,goods,mixed',
+            'items' => 'required|array|min:1', 'items.*.description' => 'required|string',
+            'items.*.quantity' => 'required|numeric|gt:0', 'items.*.unit_price' => 'required|numeric|min:0',
+            'items.*.tax_rate' => 'nullable|numeric|between:0,100',
+            'items.*.discount_percent' => 'nullable|numeric|between:0,100',
+        ];
+        if ($invoice) {
+            $rules += ['service_date' => 'required|date', 'payment_terms' => 'required|string',
+                'early_payment_discount' => 'required|string'];
+        }
+        Validator::make($current, $rules, self::messages())->validate();
         $errors = self::problems($current, $invoice);
         if ($errors) {
             throw ValidationException::withMessages($errors);

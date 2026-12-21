@@ -16,7 +16,7 @@ class ProInvoiceAdjustmentsController extends Controller
     /** Émet un avoir, total ou partiel, sur une facture émise. */
     public function storeCreditNote(Request $request, int $id, InvoiceAdjustments $adjustments)
     {
-        // La même règle d’accès en écriture s’applique aux avoirs et aux factures.
+        // Après l'essai, les corrections de factures déjà émises restent accessibles.
         $user = $request->user();
         $invoice = $user->proInvoices()->findOrFail($id);
 
@@ -42,7 +42,7 @@ class ProInvoiceAdjustmentsController extends Controller
         }
 
         return redirect()->route('pro.invoices.show', $creditNote->id)
-            ->with('success', 'Avoir '.$creditNote->invoice_number.' émis. Téléchargez-le ou envoyez-le à votre client.');
+            ->with('success', 'Avoir '.$creditNote->invoice_number.' émis. Téléchargez le PDF pour le remettre à votre client.');
     }
 
     /** Prépare la facture d'acompte d'un devis accepté, en brouillon. */

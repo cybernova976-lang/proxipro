@@ -51,7 +51,7 @@ final class CommercialDashboard
         ]))->concat($entries)->sortByDesc('date')->take(12)->values();
 
         $net = ProInvoice::NET_TOTAL_SQL;
-        $pending = $user->proInvoices()->whereIn('status', ['sent', 'overdue']);
+        $pending = $user->proInvoices()->whereIn('status', ['sent', 'overdue'])->whereRaw("$net >= 0.005");
         $outstanding = (clone $pending)->selectRaw("COUNT(*) AS qty, COALESCE(SUM($net),0) AS amount")->first();
         $late = $pending->where(fn ($query) => $query->where('status', 'overdue')
             ->orWhere('due_date', '<', today()->toDateString()))->whereRaw("$net > 0");
@@ -77,6 +77,6 @@ final class CommercialDashboard
 
     private static function late(ProInvoice $invoice): bool
     {
-        return $invoice->status === 'overdue' || ($invoice->status === 'sent' && $invoice->due_date?->lt(today()));
+        return $invoice->netTotal() > 0 && ($invoice->status === 'overdue' || ($invoice->status === 'sent' && $invoice->due_date?->lt(today())));
     }
 }

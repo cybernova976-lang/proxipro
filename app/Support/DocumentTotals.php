@@ -116,6 +116,16 @@ class DocumentTotals
         return $bases;
     }
 
+    public static function depositTotal(array $items, float $rate, float $percentage): float
+    {
+        $total = 0;
+        foreach (self::depositBases($items, $rate, $percentage) as $vat => $base) {
+            $total += $base + round($base * (float) $vat / 100, 2);
+        }
+
+        return round($total, 2);
+    }
+
     /** Le document mêle-t-il plusieurs taux de TVA ? */
     public static function hasSeveralRates(?array $items, float $defaultRate): bool
     {

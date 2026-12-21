@@ -22,7 +22,7 @@
         @elseif($access['readonly'])
             <div>
                 <h2>Essai terminé · Lecture seule</h2>
-                <p>Vos documents restent consultables et les PDF déjà émis restent téléchargeables. Un abonnement permet de reprendre la création et les modifications.</p>
+                <p>Vos documents restent consultables et les PDF déjà émis restent téléchargeables. Vous pouvez encore enregistrer les règlements et établir des avoirs sur les factures émises. Un abonnement permet de reprendre la création et les modifications.</p>
             </div>
             @if(\App\Support\PlatformFeatures::proSubscriptionsEnabled())
                 <a class="dt-button" href="{{ route('pro.subscription') }}">Choisir mon abonnement</a>

@@ -112,31 +112,9 @@ class ProDashboardController extends Controller
         );
     }
 
-    private function resolveProClient($user, array $validated): ?ProClient
+    private function resolveProClient(User $user, array $validated): ProClient
     {
-        if (! empty($validated['client_id'])) {
-            return $user->proClients()->findOrFail($validated['client_id']);
-        }
-
-        $query = $user->proClients();
-        $existing = filled($validated['client_email'] ?? null)
-            ? $query->where('email', $validated['client_email'])->first()
-            : $query->where('name', $validated['client_name'])->first();
-
-        if ($existing) {
-            return $existing;
-        }
-
-        return $user->proClients()->create([
-            'name' => $validated['client_name'],
-            'email' => $validated['client_email'] ?? null,
-            'phone' => $validated['client_phone'] ?? null,
-            'address' => $validated['client_address'] ?? null,
-            'company' => $validated['client_company'] ?? null,
-            'status' => 'active',
-            'source' => 'commercial_document',
-            'last_interaction_at' => now(),
-        ]);
+        return \App\Services\DocumentClient::resolve($user, $validated);
     }
 
     private function issueQuote(ProQuote $quote, $user): void
@@ -526,9 +504,27 @@ class ProDashboardController extends Controller
     public function clients()
     {
         $user = $this->ensurePro();
-        $clients = $user->proClients()->latest('last_interaction_at')->paginate(15);
+        $paid = fn ($q) => $q->where('user_id', $user->id)->where('status', 'paid');
+        $clients = $user->proClients()->withCount(['invoices as settled_count' => $paid])
+            ->withSum(['invoices as settled_total' => $paid], DB::raw(ProInvoice::NET_TOTAL_SQL))
+            ->latest('last_interaction_at')->paginate(15);
 
         return view('pro.clients', compact('user', 'clients'));
+    }
+
+    public function attachDocumentClient(Request $request, string $kind, int $id)
+    {
+        $user = $this->ensurePro();
+        $input = $request->validate(['client_id' => ['nullable', $this->proClientRule($user->id)]]);
+        DB::transaction(function () use ($user, $kind, $id, $input) {
+            $document = ($kind === 'quote' ? $user->proQuotes() : $user->proInvoices())
+                ->whereNull('pro_client_id')->lockForUpdate()->findOrFail($id);
+            $client = $this->resolveProClient($user, $input + $document->only('client_name', 'client_email', 'client_address', 'client_phone', 'client_company'));
+            $document->timestamps = false;
+            $document->update(['pro_client_id' => $client->id]);
+        }, 3);
+
+        return back()->with('success', 'Document rattaché à votre fiche client. Le PDF reste inchangé.');
     }
 
     public function storeClient(Request $request)
@@ -1090,7 +1086,7 @@ class ProDashboardController extends Controller
             'payment_terms' => 'required|string|max:1000',
             'vat_exemption_reason' => 'nullable|string|max:255',
             'early_payment_discount' => 'required|string|max:255',
-            'late_penalty_rate' => 'nullable|required_if:client_type,business|numeric|min:0|max:100',
+            'late_penalty_rate' => CommercialIdentity::penaltyRule(),
         ]);
         $identity = CommercialIdentity::proDraft($request, $validated, true);
         if ($identity && isset($identity['commercial']['vat_exemption_reason'])) {
@@ -1224,7 +1220,7 @@ class ProDashboardController extends Controller
         }
 
         // Rappel unique d'une facture impayée (Premium), à l'adresse réellement utilisée.
-        $reminder = ! $invoice->isCreditNote() && $request->boolean('auto_reminder') && $user->hasActiveProSubscription()
+        $reminder = ! $invoice->isCreditNote() && $invoice->netTotal() > 0 && $request->boolean('auto_reminder') && $user->hasActiveProSubscription()
             && $invoice->due_date !== null && $invoice->reminder_sent_at === null;
         $invoice->update(['sent_to_email' => $validated['email'], 'reminder_enabled' => $reminder]);
 
@@ -1264,6 +1260,9 @@ class ProDashboardController extends Controller
             'payment_method' => 'nullable|required_if:status,paid|string|max:50',
         ]);
         $target = $request->string('status')->toString();
+        if (DocumentAccess::for($user)['readonly']) {
+            abort_unless($target === 'paid' && $invoice->finalized_at && $invoice->canRecordPayment(), 403);
+        }
         $allowedTransitions = [
             'draft' => ['sent', 'paid'],
             'sent' => ['paid', 'overdue'],
@@ -1286,7 +1285,11 @@ class ProDashboardController extends Controller
             $updateData['sent_at'] = now();
         }
         if ($target === 'paid') {
+            if ($invoice->netTotal() <= 0 || $invoice->isCreditNote() || $invoice->paid_at) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['status' => 'Aucun règlement ne reste à enregistrer.']);
+            }
             $updateData['paid_at'] = now();
+            $updateData['reminder_enabled'] = false;
             $updateData['payment_method'] = $request->payment_method ?? 'other';
 
             // Update client revenue
@@ -1360,7 +1363,7 @@ class ProDashboardController extends Controller
             // Mêmes exigences qu'à la création pour les mentions de facture.
             'vat_exemption_reason' => 'sometimes|nullable|string|max:255',
             'early_payment_discount' => 'sometimes|required|string|max:255',
-            'late_penalty_rate' => 'sometimes|nullable|required_if:client_type,business|numeric|min:0|max:100',
+            'late_penalty_rate' => 'sometimes|'.CommercialIdentity::penaltyRule(),
         ]);
         $identity = CommercialIdentity::proDraft($request, $validated, true, $invoice->seller_snapshot);
         if ($identity && isset($identity['commercial']['vat_exemption_reason'])) {
@@ -1385,6 +1388,9 @@ class ProDashboardController extends Controller
         $this->requireVatExemptionReason($totals['items'], $taxRate,
             array_key_exists('vat_exemption_reason', $extra) ? $extra['vat_exemption_reason'] : $invoice->vat_exemption_reason);
 
+        if (CommercialIdentity::penaltyFloor() === null) {
+            $extra['late_penalty_rate'] = null;
+        }
         $invoice->update($extra + [
             'seller_snapshot' => $identity,
             'pro_client_id' => $this->resolveProClient($user, $validated)?->id,
@@ -2179,18 +2185,11 @@ class ProDashboardController extends Controller
         $paidInvoices = $user->proInvoices()->where('status', 'paid')->count();
         $paymentRate = $totalInvoices > 0 ? round(($paidInvoices / $totalInvoices) * 100, 1) : 0;
 
-        // Clients classés par montant de devis facturés et payés. L'alias ne doit
-        // pas porter le nom d'une colonne de pro_clients : avec « total_revenue »,
-        // PostgreSQL refusait le tri (colonne ambiguë) et la page répondait 500.
         $topClients = $user->proClients()
-            ->withSum(['quotes as paid_quotes_total' => function ($q) {
-                $q->whereHas('invoice', function ($iq) {
-                    $iq->where('status', 'paid');
-                });
-            }], 'total')
+            ->withSum(['invoices as paid_quotes_total' => fn ($q) => $q->where('user_id', $user->id)->where('status', 'paid')], DB::raw(ProInvoice::NET_TOTAL_SQL))
+            ->whereHas('invoices', fn ($q) => $q->where('user_id', $user->id)->where('status', 'paid'))
             ->orderByDesc('paid_quotes_total')
-            ->take(5)
-            ->get();
+            ->take(5)->get();
 
         // Summary stats
         $stats = [

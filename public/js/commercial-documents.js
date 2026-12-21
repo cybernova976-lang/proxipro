@@ -31,7 +31,7 @@
         }
         // DocumentTotals rounds each discounted line, then applies VAT to each rate's base.
         let tax = 0;
-        groups.forEach((base, rate) => { tax += cents((base / 100) * rate / 100); });
+        groups.forEach((base, rate) => { tax += Math.round(base * Math.round(rate * 100) / 10000); });
         const deposit = form.querySelector('#deposit-total');
         if (deposit) {
             const contract = subtotal + tax;

@@ -52,8 +52,10 @@
             <div><span>TVA ({{ \App\Support\DocumentTotals::formatRate($pkVat['rate']) }} %)@if($pkSeveralRates) sur {{ number_format($pkVat['base'], 2, ',', ' ') }} €@endif</span><span>{{ number_format($pkVat['tax'], 2, ',', ' ') }} €</span></div>
             @endforeach
             <div class="pk-quote__total"><span>Total TTC</span><span>{{ number_format((float) $quote->total, 2, ',', ' ') }} €</span></div>
-            @if($quote->deposit_percentage !== null)
-                <div><span>Acompte demandé</span><span>{{ rtrim(rtrim(number_format((float) $quote->deposit_percentage, 2, ',', ' '), '0'), ',') }} %</span></div>
+            @if((float) $quote->deposit_percentage > 0)
+                @php($depositTtc = $quote->depositTotal())
+                <div><span>Acompte demandé ({{ \App\Support\DocumentTotals::formatRate((float) $quote->deposit_percentage) }} %)</span><span>{{ number_format($depositTtc, 2, ',', ' ') }} € TTC</span></div>
+                <div><span>Solde après acompte</span><span>{{ number_format($quote->total - $depositTtc, 2, ',', ' ') }} € TTC</span></div>
             @endif
         </div>
         @if($quote->conditions)<p class="pk-quote__text"><strong>Conditions :</strong> {{ $quote->conditions }}</p>@endif

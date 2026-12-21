@@ -40,8 +40,10 @@
                 <tr><td class="k">Lieu :</td><td class="v">{{ $quote->execution_location }}</td></tr>
                 @endif
                 <tr><td class="k">Établissement du devis :</td><td class="v">{{ $quote->is_free ? 'gratuit' : 'payant' }}</td></tr>
-                @if($quote->deposit_percentage !== null)
-                <tr><td class="k">Acompte :</td><td class="v">{{ \App\Support\DocumentTotals::formatRate((float) $quote->deposit_percentage) }} %</td></tr>
+                @if((float) $quote->deposit_percentage > 0)
+                @php($depositTtc = $quote->depositTotal())
+                <tr><td class="k">Acompte de {{ \App\Support\DocumentTotals::formatRate((float) $quote->deposit_percentage) }} %</td><td class="v">{{ number_format($depositTtc, 2, ',', ' ') }} € TTC</td></tr>
+                <tr><td class="k">Solde après acompte</td><td class="v">{{ number_format($quote->total - $depositTtc, 2, ',', ' ') }} € TTC</td></tr>
                 @endif
             </table>
         </td>
