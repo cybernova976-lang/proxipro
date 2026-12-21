@@ -11,7 +11,7 @@ use Throwable;
 final class Exchange
 {
     public const REASONS = [
-        'DOUBLON' => 'Facture en double', 'DEST_ERR' => 'Mauvais destinataire',
+        'DOUBLE_FACT' => 'Prestation ou livraison déjà facturée', 'DEST_ERR' => 'Mauvais destinataire',
         'MONTANTTOTAL_ERR' => 'Montant incorrect', 'TRANSAC_INC' => 'Opération inconnue',
         'TX_TVA_ERR' => 'Taux de TVA incorrect', 'CMD_ERR' => 'Bon de commande incorrect',
     ];

@@ -193,7 +193,7 @@ final class EInvoicingTest extends TestCase
         $this->assertSame('fr:213', $sale->fresh()->state);
         $in = $this->sample('supplier');
         $this->post(route('pro.einvoices.act', $in), ['action' => 'refuse'])->assertSessionHas('error');
-        $this->post(route('pro.einvoices.act', $in), ['action' => 'refuse', 'reason' => 'DOUBLON'])->assertSessionHas('success');
+        $this->post(route('pro.einvoices.act', $in), ['action' => 'refuse', 'reason' => 'DOUBLE_FACT'])->assertSessionHas('success');
         $this->assertSame('fr:210', $in->fresh()->state);
         $this->assertDatabaseCount('pro_invoices', 0);
         Http::assertNothingSent();
@@ -281,6 +281,24 @@ final class EInvoicingTest extends TestCase
         $this->assertSame('fr:205', $supplier->fresh()->state);
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/invoices?external_id=')
             && $r->hasHeader('Content-Type', 'application/pdf') && $r->body() === $doc->bytes());
+    }
+
+    public function test_buyer_refusal_sends_the_buyer_reason_and_blocks_a_second_response(): void
+    {
+        $this->configure('sandbox', [
+            self::API.'invoice_events' => Http::response(['invoice_id' => 28, 'id' => 91, 'status_code' => 'fr:210']),
+        ]);
+        $doc = app(Archive::class)->receive($this->member, ['id' => 28], '<Invoice/>', 'xml');
+        $url = route('pro.einvoices.act', $doc);
+        $this->post($url, ['action' => 'refuse', 'reason' => 'DOUBLON'])->assertSessionHas('error');
+        Http::assertNothingSent();
+        $this->assertSame('incoming', $doc->fresh()->state);
+        $this->post($url, ['action' => 'refuse', 'reason' => 'DOUBLE_FACT'])->assertSessionHas('success');
+        $this->assertSame('fr:210', $doc->fresh()->state);
+        Http::assertSent(fn (Request $r) => $r->url() === self::API.'invoice_events'
+            && $r['status_code'] === 'fr:210' && $r['invoice_id'] === 28 && $r['details'] === [['reason' => 'DOUBLE_FACT']]);
+        $this->post($url, ['action' => 'approve'])->assertSessionHas('error');
+        Http::assertSentCount(3);
     }
 
     private function configurePair(bool $wrongCompany = false): void
