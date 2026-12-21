@@ -88,6 +88,7 @@ final class Exchange
             'payment' => $data['reporting']['event'], 'refuse' => [['reason' => $reason]], default => [],
         };
         if (in_array($action, ['report', 'collection'], true)) {
+            $api?->checkReporting();
             $payload['external_id'] = $document->reference.'-'.$action;
         }
         if ($action === 'submit') {

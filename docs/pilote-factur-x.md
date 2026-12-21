@@ -25,14 +25,19 @@ Par défaut, ouvrir **Essais** pour tester localement une facture entre entrepri
 | --- | --- |
 | `SUPERPDP_TEST_USER_ID` | Identifiant du seul compte Prokejem pilote |
 | `SUPERPDP_TEST_COMPANY_ID` | Identifiant numérique de l’entreprise SUPER PDP de test |
+| `SUPERPDP_TEST_BUYER_COMPANY_ID` | Identifiant numérique de l’autre entreprise préconfigurée. Laisser vide pour un bac à sable utilisant des SIREN conventionnels. |
 | `SUPERPDP_TEST_CLIENT_ID` et `SUPERPDP_TEST_CLIENT_SECRET` | Identifiants OAuth du bac à sable |
-| `SUPERPDP_TEST_SELLER_SIREN` et `SUPERPDP_TEST_BUYER_SIREN` | Deux SIREN fictifs distincts de neuf chiffres |
+| `SUPERPDP_TEST_SELLER_SIREN` et `SUPERPDP_TEST_BUYER_SIREN` | Deux numéros de test distincts de neuf chiffres, avec les zéros initiaux. Pour les entreprises préconfigurées, reprendre les numéros fictifs indiqués sur leurs fiches. |
 | `SUPERPDP_TEST_AUTO_SYNC` | Facultatif, désactivé par défaut. Activer après le premier essai manuel pour relever les factures et les événements à 06 h 20, heure de Mayotte. |
 
 3. Après chargement de la configuration, vérifier le libellé **Bac à sable SUPER PDP**. Chaque connexion contrôle l’environnement et l’identifiant d’entreprise fournis par `companies/me`. Un environnement de production bloque le traitement. Aucun paramètre ne permet d’activer l’envoi de factures personnelles.
-4. Consulter l’annuaire, sélectionner une adresse active, puis déposer l’exemple. Une nouvelle lecture de l’annuaire et le contrôle de format précèdent le dépôt. Rapprocher la référence locale et l’identifiant partenaire. L’accusé de dépôt technique ne prouve ni la réception ni le paiement.
+4. Utiliser **Vérifier le destinataire de test** pour les deux entreprises préconfigurées. Prokejem contrôle la ligne Peppol de l’émetteur et compare les deux numéros et les deux adresses à ceux de l’exemple SUPER PDP. Toute différence bloque l’envoi. Les adresses de réponse sont exclues. Avec des SIREN conventionnels, utiliser l’annuaire de test. Vérifier l’adresse, puis préparer et déposer l’exemple. Un nouveau contrôle du destinataire et du format précède le dépôt. Rapprocher la référence locale et l’identifiant partenaire. L’accusé technique de dépôt ne prouve ni la réception ni le paiement.
 5. Pour tester la réception, faire envoyer un exemple à l’entreprise de test par un autre compte fictif. Ouvrir **Fournisseurs**, relever les documents par lots de dix, contrôler l’original, approuver ou refuser avec un motif. Les originaux sont limités à 8 Mio par fichier.
-6. Dans **Essais**, transmettre la vente fictive et le règlement fictif séparément. Ces remises unitaires ne déclenchent aucune déclaration fiscale définitive.
+6. Dans SUPER PDP, ouvrir la fiche de l’émetteur fictif et choisir un régime de TVA compatible avec l’exemple de services, par exemple le réel normal mensuel sans option sur les débits. Dans **Essais**, transmettre la vente fictive et le règlement fictif séparément. Le statut `pending` indique la prise en compte dans le bac à sable et ne vaut pas validation fiscale.
+
+Les deux entreprises préconfigurées utilisent des identifiants fictifs qui échouent aux contrôles de saisie d’un SIREN réel. Leur traitement est limité aux exemples créés en mémoire, sans identifiant de facture ni rattachement à un client Prokejem. Les documents émis par les membres conservent leurs contrôles de validité.
+
+Pour interrompre les essais, retirer `SUPERPDP_TEST_USER_ID` de la configuration du service, redéployer et vérifier le retour à la simulation locale. En cas de rotation des accès, remplacer les deux identifiants confidentiels dans le gestionnaire de secrets et vérifier à nouveau l’environnement et le destinataire.
 
 La commande `php artisan einvoices:sync-sandbox` effectue une relève et rapproche jusqu’à vingt dossiers par exécution. Elle ne soumet aucune facture. Pour un dépôt sans accusé, la recherche s’appuie sur la référence externe dans les cent premières factures sortantes. Si aucun résultat n’est retrouvé, vérifier la référence directement chez le partenaire. Une opération ambiguë reste bloquée pour éviter une seconde remise. Les données de déclaration nécessitent un rapprochement manuel en cas de réponse ambiguë.
 

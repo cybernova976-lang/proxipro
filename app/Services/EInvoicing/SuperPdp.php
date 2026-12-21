@@ -15,11 +15,13 @@ final class SuperPdp
 
     private ?PendingRequest $session = null;
 
+    private bool $canReport = false;
+
     public static function enabled(User $user): bool
     {
         $test = config('einvoicing.sandbox');
 
-        return $user->exists && (string) $test['user_id'] === (string) $user->id
+        return $user->exists && (int) $user->id > 0 && (string) $test['user_id'] === (string) $user->id
             && ctype_digit((string) $test['company_id']) && (int) $test['company_id'] > 0
             && filled($test['client_id']) && filled($test['secret'])
             && preg_match('/^\d{9}$/D', (string) $test['seller'])
@@ -44,10 +46,12 @@ final class SuperPdp
     public function connect(User $user): self
     {
         $this->session = null;
+        $this->canReport = false;
         if (! self::enabled($user)) {
             throw new DomainException('Aucun compte de test associé.');
         }
         $cfg = config('einvoicing.sandbox');
+        $pair = SandboxPair::configured();
         $token = $this->json($this->http()->asForm()->post(self::HOST.'/oauth2/token', [
             'grant_type' => 'client_credentials', 'client_id' => $cfg['client_id'], 'client_secret' => $cfg['secret'],
         ]))['access_token'] ?? null;
@@ -57,9 +61,12 @@ final class SuperPdp
         $session = $this->http()->withToken($token)->baseUrl(self::HOST.'/v1.beta');
         $company = $this->json($session->get('companies/me'));
         if (($company['env'] ?? null) !== 'sandbox' || ($company['id'] ?? null) !== (int) $cfg['company_id']
-            || (($company['number_scheme'] ?? null) === 'fr_siren' && ($company['number'] ?? null) !== $cfg['seller'])) {
+            || ($pair && (($company['number_scheme'] ?? null) !== 'sandbox' || ($company['number'] ?? null) !== $pair->seller))
+            || (! $pair && (($company['number_scheme'] ?? null) !== 'fr_siren' || ($company['number'] ?? null) !== $cfg['seller']))) {
             throw new DomainException('Connexion bloquée. Vérifiez l’environnement et l’entreprise de test.');
         }
+        $this->canReport = in_array($company['vat_regime'] ?? null, ['monthly', 'quarterly', 'simplified'], true)
+            && ! ($company['has_vat_on_debits'] ?? false);
         $this->session = $session;
 
         return $this;
@@ -72,10 +79,27 @@ final class SuperPdp
 
     public function directory(string $siren): array
     {
+        if ($pair = SandboxPair::configured()) {
+            // The token only sees its own Peppol entries. Cross-check the other endpoint against the platform's example.
+            $entries = $this->json($this->api()->get('directory_entries'));
+            $active = collect($entries['data'] ?? [])->contains(fn ($row) => ($row['identifier'] ?? null) === $pair->sender
+                && ($row['directory'] ?? null) === 'peppol' && ($row['status'] ?? null) === 'created'
+                && ! ($row['is_replyto'] ?? false));
+            if (! $active || $siren !== $pair->buyer) {
+                throw new DomainException('Adresse émettrice ou destinataire de test non confirmé.');
+            }
+            $sample = $this->json($this->api()->get('invoices/generate_test_invoice', ['format' => 'en16931']));
+            if (! $pair->matches($sample)) {
+                throw new DomainException('Le destinataire proposé par SUPER PDP ne correspond pas au pilote. Aucun dépôt effectué.');
+            }
+
+            return [$pair->recipient];
+        }
+
         $list = $this->json($this->api()->get('french_directory/entries', ['number' => $siren]));
 
         return collect($list['data'] ?? [])->filter(fn ($row) => ($row['is_active'] ?? false) === true
-            && data_get($row, 'company.number') === $siren
+            && ! ($row['is_replyto'] ?? false) && data_get($row, 'company.number') === $siren
             && preg_match('/^0225:'.$siren.'[A-Za-z0-9._-]{0,80}$/D', $row['identifier'] ?? ''))
             ->pluck('identifier')->unique()->values()->all();
     }
@@ -172,11 +196,19 @@ final class SuperPdp
 
     public function report(array $payload, bool $payment): array
     {
+        $this->checkReporting();
         $result = $this->json($this->api()->post($payment ? 'b2c_payments' : 'b2c_transactions', ['data' => [$payload]]));
         if (! data_get($result, 'data.0.id')) {
             throw new DomainException('Remise à vérifier sur la plateforme de test.');
         }
 
         return $result;
+    }
+
+    public function checkReporting(): void
+    {
+        if (! $this->canReport) {
+            throw new DomainException('Vérifiez le régime de TVA de l’entreprise fictive dans SUPER PDP. Cet exemple de services exige la TVA sur les encaissements.');
+        }
     }
 }

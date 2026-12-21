@@ -20,6 +20,10 @@ final class Example
         $studio = 'Studio Démonstration';
         $paris = '10 rue de la Simulation, 75001 Paris';
         $lyon = '8 place de l’Exemple, 69002 Lyon';
+        if ($sandbox && ($pair = SandboxPair::configured())) {
+            [$atelier, $paris] = $pair->company($seller);
+            [$studio, $lyon] = $pair->company($buyer);
+        }
         if ($incoming) {
             [$seller, $buyer, $atelier, $studio, $paris, $lyon] = [$buyer, $seller, $studio, $atelier, $lyon, $paris];
         }

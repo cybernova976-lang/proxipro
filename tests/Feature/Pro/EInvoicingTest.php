@@ -10,6 +10,7 @@ use App\Services\EInvoicing\Cii;
 use App\Services\EInvoicing\Example;
 use App\Services\EInvoicing\Reporting;
 use App\Services\EInvoicing\Routing;
+use App\Services\EInvoicing\SandboxPair;
 use App\Services\EInvoicing\SuperPdp;
 use DomainException;
 use DOMDocument;
@@ -53,7 +54,8 @@ final class EInvoicingTest extends TestCase
         ]]);
         Http::fake($responses + [
             'https://api.superpdp.tech/oauth2/token' => Http::response(['access_token' => 'fake-token']),
-            self::API.'companies/me' => Http::response(['id' => 42, 'env' => $environment]),
+            self::API.'companies/me' => Http::response(['id' => 42, 'env' => $environment,
+                'number_scheme' => 'fr_siren', 'number' => '999999998', 'vat_regime' => 'monthly']),
             self::API.'french_directory/entries*' => Http::response(['data' => [
                 ['company' => ['number' => '999999980'], 'identifier' => '0225:999999980', 'is_active' => true],
                 ['company' => ['number' => '999999980'], 'identifier' => '0225:999999980_OLD', 'is_active' => false],
@@ -281,6 +283,73 @@ final class EInvoicingTest extends TestCase
             && $r->hasHeader('Content-Type', 'application/pdf') && $r->body() === $doc->bytes());
     }
 
+    private function configurePair(bool $wrongCompany = false): void
+    {
+        $party = fn ($number, $id) => [
+            'legal_registration_identifier' => ['scheme' => '0002', 'value' => $number],
+            'electronic_address' => ['scheme' => '0225', 'value' => '315143296_'.$id],
+        ];
+        $sample = ['seller' => $party('000000002', 42), 'buyer' => $party('000000001', 43)];
+        $this->configure('sandbox', [
+            self::API.'companies/me' => Http::response(['id' => 42, 'env' => 'sandbox',
+                'number_scheme' => 'sandbox', 'number' => $wrongCompany ? '000000001' : '000000002']),
+            self::API.'directory_entries' => Http::response(['data' => [
+                ['directory' => 'peppol', 'status' => 'created', 'identifier' => '0225:315143296_42'],
+                ['directory' => 'peppol', 'status' => 'created', 'identifier' => '0225:315143296_42_replyto', 'is_replyto' => true],
+            ]]),
+            self::API.'invoices/generate_test_invoice?format=en16931' => Http::sequence()
+                ->push($sample)->push(['buyer' => $party('000000001', 44)] + $sample)->push($sample),
+            self::API.'invoices?external_id=*' => Http::response(['id' => 71, 'company_id' => 42, 'direction' => 'out']),
+        ]);
+        config(['einvoicing.sandbox.buyer_company_id' => '43', 'einvoicing.sandbox.seller' => '000000002',
+            'einvoicing.sandbox.buyer' => '000000001']);
+    }
+
+    public function test_preconfigured_sandbox_uses_both_pinned_addresses_and_rechecks_before_sending(): void
+    {
+        $this->configurePair();
+        $address = '0225:315143296_43';
+        $this->post(route('pro.einvoices.directory'))->assertSessionHas('fx_addresses', [$address]);
+        $this->post(route('pro.einvoices.sample'), ['scenario' => 'sale', 'address' => $address.'_replyto'])->assertSessionHas('error');
+        $this->post(route('pro.einvoices.sample'), ['scenario' => 'sale', 'address' => $address])->assertRedirect();
+        $doc = Document::firstOrFail();
+        $this->assertSame('000000002', $doc->metadata['seller']);
+        $this->assertSame('000000001', $doc->metadata['buyer']);
+        $this->assertStringContainsString('schemeID="0225">315143296_42<', $doc->xml);
+        $this->assertStringContainsString('schemeID="0225">315143296_43<', $doc->xml);
+        $this->assertStringContainsString('schemeID="0002">000000001<', $doc->xml);
+        $url = route('pro.einvoices.act', $doc);
+        $this->post($url, ['action' => 'submit'])->assertSessionHas('error');
+        $this->assertSame('prepared', $doc->fresh()->state);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/invoices?') || str_ends_with($r->url(), '/validation_reports'));
+        $this->post($url, ['action' => 'submit'])->assertSessionHas('success');
+        $this->assertSame(71, $doc->fresh()->remote_id);
+        $consumer = $this->sample('consumer');
+        $this->assertNull($consumer->metadata['buyer']);
+        $this->assertStringNotContainsString('315143296_43', $consumer->xml);
+        $this->assertFalse(SuperPdp::enabled(User::factory()->create()));
+    }
+
+    public function test_test_numbers_never_replace_registration_checks_or_allow_a_different_sender(): void
+    {
+        $this->configurePair(true);
+        $this->post(route('pro.einvoices.directory'))->assertSessionHas('error');
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'directory_entries'));
+        $this->assertNull(Cii::siren('000000002'));
+        $this->assertNull(Cii::siren('000000001'));
+        $this->expectException(DomainException::class);
+        app(Cii::class)->build(Example::invoice('sale', true), 'france', '0225:315143296_43');
+    }
+
+    public function test_pair_cannot_override_the_identity_of_a_persisted_invoice(): void
+    {
+        $this->configurePair();
+        $invoice = Example::invoice('sale', true);
+        $invoice->exists = true;
+        $this->expectException(DomainException::class);
+        app(Cii::class)->build($invoice, 'france', '0225:315143296_43', SandboxPair::configured());
+    }
+
     public function test_rejected_sandbox_validation_never_uploads_or_changes_state(): void
     {
         $this->configure('sandbox', [self::API.'validation_reports' => Http::response(['data' => [['is_valid' => false]]])]);
@@ -317,6 +386,17 @@ final class EInvoicingTest extends TestCase
         Http::assertSent(fn (Request $r) => $r->url() === self::API.'b2c_transactions' && $r['data'][0]['tax_total'] === '50.00'
             && ! str_contains($r->body(), 'Client fictif'));
         Http::assertSent(fn (Request $r) => $r->url() === self::API.'b2c_payments' && $r['data'][0]['subtotals'][0]['amount'] === '300.00');
+    }
+
+    public function test_missing_company_vat_settings_do_not_lock_the_test_sale_or_create_a_remote_transaction(): void
+    {
+        $this->configurePair();
+        $doc = $this->sample('consumer');
+        $this->post(route('pro.einvoices.act', $doc), ['action' => 'report'])
+            ->assertSessionHas('error', fn ($error) => str_contains($error, 'régime de TVA'));
+        $this->assertSame('prepared', $doc->fresh()->state);
+        $this->assertSame(1, $doc->events()->count());
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/b2c_'));
     }
 
     public function test_ambiguous_remote_outcome_does_not_trigger_a_second_post(): void

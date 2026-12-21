@@ -13,9 +13,9 @@ final class FacturX
     public function __construct(private Cii $cii) {}
 
     /** @return array{pdf:string,xml:string} */
-    public function generate(ProInvoice $invoice, string $destination, ?string $address = null): array
+    public function generate(ProInvoice $invoice, string $destination, ?string $address = null, ?SandboxPair $pair = null): array
     {
-        $xml = $this->cii->build($invoice, $destination, $address);
+        $xml = $this->cii->build($invoice, $destination, $address, $pair);
         $user = $invoice->exists ? $invoice->user : new User;
         $html = view('pro.invoice-pdf', [
             'user' => $user, 'invoice' => $invoice, 'toolExport' => ! $invoice->exists,

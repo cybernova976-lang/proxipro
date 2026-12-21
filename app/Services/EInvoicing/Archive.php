@@ -61,12 +61,14 @@ final class Archive
     {
         $member = $scope === 'member';
         $incoming = $slot === 'supplier';
-        $files = $this->generator->generate($invoice, $route['destination'], $address);
+        $pair = $scope === self::sandboxScope() ? SandboxPair::configured() : null;
+        $files = $this->generator->generate($invoice, $route['destination'], $address, $pair);
         $meta = [
             'number' => $invoice->invoice_number, 'counterparty' => $incoming ? $invoice->seller_snapshot['name'] : ($invoice->client_company ?: $invoice->client_name),
             'total' => $invoice->total, 'currency' => $invoice->currency, 'address' => $address,
             'route' => $route, 'reporting' => $incoming ? [] : Reporting::prepare($invoice, $route, ! $member),
-            'seller' => Cii::siren($invoice->seller_snapshot['siret']), 'buyer' => Cii::siren($invoice->client_registration_number),
+            'seller' => $pair?->seller ?? Cii::siren($invoice->seller_snapshot['siret']),
+            'buyer' => $invoice->client_type === 'business' ? ($pair?->buyer ?? Cii::siren($invoice->client_registration_number)) : null,
             'xml_digest' => hash('sha256', $files['xml']),
         ];
 

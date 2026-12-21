@@ -25,20 +25,24 @@
     <section class="fx-card fx-tint">
         <div class="fx-kicker">{{ $sandbox ? 'Bac à sable SUPER PDP' : 'Simulation locale' }}</div>
         <h2>{{ $tab === 'demo' ? 'Tester le parcours' : 'Boîte de réception de test' }}</h2>
-        <p>{{ $sandbox ? 'Seuls les exemples fictifs peuvent être transmis au compte de test configuré.' : 'Aucune donnée ne quitte Prokejem. Les documents fictifs sont séparés de votre chiffre d’affaires.' }}</p>
+        @if($sandbox && config('einvoicing.sandbox.buyer_company_id'))
+            <p>Les deux entreprises sont fictives. Vos factures et vos clients restent dans Prokejem.</p>
+        @else
+            <p>{{ $sandbox ? 'Seuls les exemples fictifs peuvent être transmis au compte de test configuré.' : 'Aucune donnée ne quitte Prokejem. Les documents fictifs sont séparés de votre chiffre d’affaires.' }}</p>
+        @endif
         @unless($readonly)
             <div class="fx-actions">
             @if($tab === 'demo')
                 @if($sandbox)
                     <form method="post" action="{{ route('pro.einvoices.directory') }}">@csrf
-                        <button class="fx-btn alt">Consulter l’annuaire de test</button>
+                        <button class="fx-btn alt">{{ config('einvoicing.sandbox.buyer_company_id') ? 'Vérifier le destinataire de test' : 'Consulter l’annuaire de test' }}</button>
                     </form>
                 @endif
                 @if(! $sandbox || $addresses)
                     <form method="post" action="{{ route('pro.einvoices.sample') }}">@csrf
                         @if($sandbox)
-                            <label>Adresse active<select required name="address">
-                                <option value="">Choisir une adresse</option>
+                            <label>Adresse de test<select required name="address">
+                                @if(count($addresses) > 1)<option value="">Choisir une adresse</option>@endif
                                 @foreach($addresses as $address)<option>{{ $address }}</option>@endforeach
                             </select></label>
                         @endif

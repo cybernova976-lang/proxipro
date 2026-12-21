@@ -73,9 +73,6 @@ final class Cii
         }
         $this->address($party, $address, $country);
         if ($routing && $siren) {
-            if (! preg_match('/^0225:'.$siren.'[A-Za-z0-9._-]{0,80}$/D', $routing)) {
-                throw new DomainException('Adresse de facturation incompatible avec le SIREN.');
-            }
             $this->node($this->node($party, 'URIUniversalCommunication'), 'URIID', substr($routing, 5), ['schemeID' => '0225']);
         }
         if ($taxRegistration && ! $vat) {
@@ -110,8 +107,9 @@ final class Cii
         }
     }
 
-    public function check(ProInvoice $invoice): array
+    public function check(ProInvoice $invoice, ?SandboxPair $pair = null, ?string $routing = null): array
     {
+        $pair?->checkExample($invoice, $routing);
         $seller = $invoice->seller_snapshot;
         $regime = $seller['commercial']['vat_regime'] ?? null;
         if (! $invoice->isIssued() || $invoice->status === 'cancelled' || blank($invoice->invoice_number)
@@ -119,7 +117,7 @@ final class Cii
             || ! in_array($invoice->operation_type, ['services', 'goods', 'mixed'], true)) {
             throw new DomainException('Sélectionnez une facture émise en euros, non annulée et sans avoir déjà déduit.');
         }
-        if (! self::siren($seller['siret'] ?? null) || blank($seller['name'] ?? null) || blank($seller['address'] ?? null)
+        if ((! $pair && ! self::siren($seller['siret'] ?? null)) || blank($seller['name'] ?? null) || blank($seller['address'] ?? null)
             || ! isset(Routing::COUNTRIES[$seller['commercial']['territory'] ?? '']) || ! $regime
             || blank($invoice->client_address) || blank($invoice->client_name)
             || ! in_array($invoice->client_type, ['business', 'individual'], true)) {
@@ -158,14 +156,17 @@ final class Cii
         return $totals['breakdown'];
     }
 
-    public function build(ProInvoice $invoice, string $destination, ?string $routing = null): string
+    public function build(ProInvoice $invoice, string $destination, ?string $routing = null, ?SandboxPair $pair = null): string
     {
-        $groups = $this->check($invoice);
+        $groups = $this->check($invoice, $pair, $routing);
         $seller = $invoice->seller_snapshot;
         $commercial = $seller['commercial'];
         $regime = $commercial['vat_regime'];
-        $sellerId = self::siren($seller['siret']);
-        $buyerId = $invoice->client_type === 'business' ? self::siren($invoice->client_registration_number) : null;
+        $sellerId = $pair?->seller ?? self::siren($seller['siret']);
+        $buyerId = $invoice->client_type === 'business' ? ($pair?->buyer ?? self::siren($invoice->client_registration_number)) : null;
+        if (! $pair && $routing && (! $buyerId || ! preg_match('/^0225:'.$buyerId.'[A-Za-z0-9._-]{0,80}$/D', $routing))) {
+            throw new DomainException('Adresse de facturation incompatible avec le SIREN.');
+        }
         if (! isset(Routing::COUNTRIES[$destination]) || ! empty($commercial['foreign_register'])
             || ($invoice->client_type === 'business' && ! $buyerId)) {
             throw new DomainException('Ce pilote nécessite un territoire français identifié et le SIREN des clients professionnels.');
@@ -223,7 +224,7 @@ final class Cii
         }
         $agreement = $this->node($transaction, 'ApplicableHeaderTradeAgreement');
         $this->party($agreement, 'Seller', $seller['name'], $seller['address'], Routing::COUNTRIES[$commercial['territory']],
-            $sellerId, $regime === 'local' ? null : ($seller['tva_number'] ?? null), '0225:'.$sellerId, $regime !== 'local');
+            $sellerId, $regime === 'local' ? null : ($seller['tva_number'] ?? null), $pair?->sender ?? '0225:'.$sellerId, $regime !== 'local');
         $this->party($agreement, 'Buyer', $invoice->client_company ?: $invoice->client_name, $invoice->client_address,
             Routing::COUNTRIES[$destination], $buyerId, $regime === 'local' ? null : $invoice->client_vat_number, $routing);
         if ($invoice->purchase_order_number) {

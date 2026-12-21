@@ -104,7 +104,7 @@ final class EInvoiceController extends Controller
             $request->session()->put('fx_addresses', $addresses);
 
             return to_route('pro.einvoices.index', ['tab' => 'demo'])->with('success',
-                $addresses ? 'Sélectionnez une adresse active du destinataire de test.' : 'Aucune adresse active pour cette entreprise de test.');
+                $addresses ? 'Vérifiez l’adresse proposée avant de préparer la facture fictive.' : 'Aucune adresse active pour cette entreprise de test.');
         });
     }
 
