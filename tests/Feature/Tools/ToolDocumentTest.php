@@ -474,6 +474,19 @@ class ToolDocumentTest extends TestCase
             ->assertExactJson(['companies' => [['name' => 'Atelier Test', 'address' => 'Rue Test', 'id' => '732829320']]]);
     }
 
+    public function test_company_name_search_cannot_exhaust_the_registration_lookup_limit(): void
+    {
+        \Illuminate\Support\Facades\Http::fake(['recherche-entreprises.api.gouv.fr/*' => \Illuminate\Support\Facades\Http::response([
+            'results' => [],
+        ])]);
+        $name = route('tool-documents.companies', ['name' => 'Atelier']);
+        for ($i = 0; $i < 10; $i++) {
+            $this->getJson($name)->assertOk();
+        }
+        $this->getJson($name)->assertStatus(429);
+        $this->getJson(route('tool-documents.company', '73282932000074'))->assertOk();
+    }
+
     public function test_search_returns_only_the_requested_active_establishment(): void
     {
         \Illuminate\Support\Facades\Http::fake(['recherche-entreprises.api.gouv.fr/*' => \Illuminate\Support\Facades\Http::response([

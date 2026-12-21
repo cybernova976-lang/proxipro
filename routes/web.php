@@ -451,7 +451,7 @@ foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
 }
 Route::prefix('outils/documents')->name('tool-documents.')->middleware(\App\Http\Middleware\DocumentWriteAccess::class)
     ->controller(\App\Http\Controllers\ToolDocumentController::class)->group(function () {
-        Route::get('/entreprise', 'companies')->middleware('throttle:10,1,document.siret:')->name('companies');
+        Route::get('/entreprise', 'companies')->middleware('throttle:10,1,document.company-name:')->name('companies');
         Route::get('/entreprise/{siret}', 'company')->where('siret', '[0-9]{9}(?:[0-9]{5})?')
             ->middleware('throttle:10,1,document.siret:')->name('company');
         Route::post('/brouillon/{kind}/{action}', 'draft')->whereIn('kind', ['quote', 'invoice'])
