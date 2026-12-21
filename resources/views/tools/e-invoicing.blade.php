@@ -15,7 +15,7 @@
         </div>
         @include('tools.invoicing-illustration')
     </header>
-    <p class="guide-byline">Par Prokejem · Mis à jour le <time datetime="{{ $meta['updated'] }}">18 décembre 2026</time></p>
+    <p class="guide-byline">Par Prokejem · Mis à jour le <time datetime="{{ $meta['updated'] }}">21 décembre 2026</time></p>
     <section>
         <h2>Qui est concerné par la réforme ?</h2>
         <p>La facturation électronique concerne les ventes de biens et les prestations entre entreprises assujetties à la TVA établies en France, pour les opérations qui entrent dans le champ de la TVA française. Les micro-entrepreneurs en franchise en base sont également concernés.</p>
@@ -47,6 +47,7 @@
     </section>
     <section>
         <h2>Comment préparer et transmettre votre facture ?</h2>
+        <p>Un fichier Factur-X réunit la facture lisible en PDF et ses données XML dans un seul fichier. Dans l’espace Pro, vous pouvez préparer ce format pour les factures compatibles et vérifier les montants. Les envois sont réservés aux essais sur des exemples fictifs.</p>
         <ol>
             <li><strong>Choisissez une plateforme agréée</strong> pour recevoir vos factures et les émettre à l’échéance qui vous concerne. Vérifiez son statut dans la <a href="https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees">liste officielle des plateformes agréées</a>.</li>
             <li><strong>Vérifiez les données du client</strong> et préparez les lignes, les montants et la TVA. Prokejem vous aide à les calculer et à produire un document PDF.</li>
@@ -54,6 +55,7 @@
         </ol>
         <div class="guide-actions">
             <a class="primary" href="{{ route('tools.create-invoice') }}">Créer une facture PDF <span aria-hidden="true">→</span></a>
+            <a class="secondary" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Essayer Factur-X dans l’espace Pro</a>
             <a class="secondary" href="{{ route('tools.create-quote') }}">Créer un devis</a>
         </div>
     </section>

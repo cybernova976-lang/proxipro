@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Services\EInvoicing;
+
+use App\Models\ElectronicDocument as Document;
+use App\Models\ProInvoice;
+use App\Models\User;
+use DomainException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+final class Archive
+{
+    public function __construct(private FacturX $generator) {}
+
+    public function member(User $user, int $id, string $destination, bool $public, ?string $address, ?string $operation = null): Document
+    {
+        $invoice = $user->proInvoices()->findOrFail($id);
+        $route = Routing::diagnose($invoice, $destination, $public, $operation);
+        if ($route['route'] !== 'invoice') {
+            $address = null;
+        }
+        if (! in_array($route['route'], ['invoice', 'consumer', 'outside'], true)) {
+            throw new DomainException($route['advice']);
+        }
+        if ($route['route'] === 'invoice' && blank($address)) {
+            throw new DomainException('Confirmez l’adresse de facturation du client.');
+        }
+
+        return $this->issue($user, $invoice, $route, $address, 'member', 'invoice-'.$id);
+    }
+
+    public function sample(User $user, string $scenario, array $addresses, ?string $selected): Document
+    {
+        $sandbox = SuperPdp::enabled($user);
+        if ($scenario === 'supplier' && $sandbox) {
+            throw new DomainException('Relevez la boîte de réception du compte de test.');
+        }
+        $invoice = Example::invoice($scenario, $sandbox);
+        $address = null;
+        if ($scenario !== 'consumer') {
+            $address = '0225:'.$invoice->client_registration_number;
+            if ($sandbox) {
+                if (! $selected || ! in_array($selected, $addresses, true)) {
+                    throw new DomainException('Consultez l’annuaire et choisissez une adresse active.');
+                }
+                $address = $selected;
+            }
+        }
+
+        return $this->issue($user, $invoice, Routing::diagnose($invoice, 'france'), $address,
+            $sandbox ? self::sandboxScope() : 'demo', $scenario);
+    }
+
+    public static function sandboxScope(): string
+    {
+        return 'sandbox:'.config('einvoicing.sandbox.company_id');
+    }
+
+    private function issue(User $user, ProInvoice $invoice, array $route, ?string $address, string $scope, string $slot): Document
+    {
+        $member = $scope === 'member';
+        $incoming = $slot === 'supplier';
+        $files = $this->generator->generate($invoice, $route['destination'], $address);
+        $meta = [
+            'number' => $invoice->invoice_number, 'counterparty' => $incoming ? $invoice->seller_snapshot['name'] : ($invoice->client_company ?: $invoice->client_name),
+            'total' => $invoice->total, 'currency' => $invoice->currency, 'address' => $address,
+            'route' => $route, 'reporting' => $incoming ? [] : Reporting::prepare($invoice, $route, ! $member),
+            'seller' => Cii::siren($invoice->seller_snapshot['siret']), 'buyer' => Cii::siren($invoice->client_registration_number),
+            'xml_digest' => hash('sha256', $files['xml']),
+        ];
+
+        return $this->store($user, $scope, $slot, $incoming ? 'in' : 'out', $meta, $files['pdf'], 'pdf', $files['xml'], $invoice);
+    }
+
+    public function receive(User $user, array $record, string $file, string $format): Document
+    {
+        $data = $record['en_invoice'] ?? [];
+        $meta = ['number' => $data['number'] ?? 'Document '.$record['id'],
+            'counterparty' => data_get($data, 'seller.name', 'Fournisseur'),
+            'total' => data_get($data, 'totals.total_with_vat'), 'currency' => $data['currency_code'] ?? null];
+
+        return $this->store($user, self::sandboxScope(), 'in-'.$record['id'], 'in', $meta, $file, $format, null, null, $record);
+    }
+
+    private function store(User $user, string $scope, string $slot, string $direction, array $metadata,
+        string $file, string $format, ?string $xml, ?ProInvoice $invoice, array $record = []): Document
+    {
+        return DB::transaction(function () use ($user, $scope, $slot, $direction, $metadata, $file, $format, $xml, $invoice, $record) {
+            // Serialize first storage, including concurrent browser tabs. No network calls under a DB lock.
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $existing = Document::where('user_id', $user->id)->where(compact('scope', 'slot'))->first();
+            if ($existing) {
+                return $existing;
+            }
+            if ($invoice?->exists) {
+                $current = $user->proInvoices()->lockForUpdate()->findOrFail($invoice->id);
+                if ($invoice->getRawOriginal() !== $current->getRawOriginal()) {
+                    throw new DomainException('La facture a changé. Actualisez le diagnostic avant de poursuivre.');
+                }
+            }
+            $state = $direction === 'in' ? 'incoming' : 'prepared';
+            $document = Document::create(compact('scope', 'slot', 'direction', 'format', 'metadata', 'xml', 'state') + [
+                'user_id' => $user->id, 'pro_invoice_id' => $invoice?->id, 'remote_id' => $record['id'] ?? null,
+                'reference' => (string) Str::uuid(), 'circuit' => $direction === 'in' ? 'supplier' : $metadata['route']['route'],
+                'original' => base64_encode($file), 'digest' => hash('sha256', $file),
+            ]);
+            self::log($document, 'original', $state, ['sha256' => $document->digest, 'source' => $record,
+                'xml_sha256' => $metadata['xml_digest'] ?? null, 'address' => $metadata['address'] ?? null]);
+
+            return $document;
+        });
+    }
+
+    public static function log(Document $document, string $token, string $code, array $proof = [], ?int $remote = null): bool
+    {
+        return $document->events()->firstOrCreate(compact('token'), [
+            'code' => $code, 'proof' => $proof, 'remote_id' => $remote,
+        ])->wasRecentlyCreated;
+    }
+
+    /** Payment and credit evidence never replaces the archived document. */
+    public static function reconcile(ProInvoice $invoice): void
+    {
+        $id = $invoice->isCreditNote() ? $invoice->parent_invoice_id : $invoice->id;
+        if (! $id || ! $invoice->isIssued() || (! $invoice->isCreditNote() && ! $invoice->paid_at)) {
+            return;
+        }
+        $document = Document::where('user_id', $invoice->user_id)->where('pro_invoice_id', $id)->first(['id']);
+        if ($document) {
+            self::log($document, 'ledger-'.$invoice->id, $invoice->isCreditNote() ? 'credited' : 'recorded', [
+                'number' => $invoice->invoice_number, 'amount' => $invoice->netTotal(),
+                'date' => ($invoice->paid_at ?? $invoice->finalized_at)->toDateString(),
+            ]);
+        }
+    }
+}

@@ -652,6 +652,20 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     Route::get('/', [$ctrl, 'dashboard'])->name('dashboard');
     Route::get('/opportunities', [$ctrl, 'opportunities'])->name('opportunities');
 
+    Route::prefix('facturation-electronique')->name('einvoices.')
+        ->controller(\App\Http\Controllers\EInvoiceController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/preparer/{id}', 'prepare')->whereNumber('id')->name('prepare');
+            Route::post('/preparer/{id}', 'generate')->whereNumber('id')->middleware('throttle:10,1,fx.generate:')->name('generate');
+            Route::post('/exemple', 'sample')->middleware('throttle:10,1,fx.sample:')->name('sample');
+            Route::post('/annuaire', 'directoryLookup')->middleware('throttle:8,1,fx.directory:')->name('directory');
+            Route::post('/reception', 'receive')->middleware('throttle:5,1,fx.receive:')->name('receive');
+            Route::get('/dossier/{id}', 'show')->whereNumber('id')->name('show');
+            Route::post('/dossier/{id}', 'act')->whereNumber('id')->middleware('throttle:15,1,fx.action:')->name('act');
+            Route::get('/dossier/{id}/{file}', 'download')->whereNumber('id')->where('file', 'original|xml|journal|reporting')
+                ->middleware('throttle:40,1,fx.download:')->name('download');
+        });
+
     Route::prefix('creations')->name('creations.')->controller(\App\Http\Controllers\PhotoProjectController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/session', 'session')->name('session');

@@ -41,7 +41,7 @@ final class ToolCatalog
             'short' => 'Préparez les mentions de la facturation électronique et calculez la TVA.',
         ],
         'e-invoicing' => [
-            'path' => '/outils/facturation-electronique', 'updated' => '2026-12-18',
+            'path' => '/outils/facturation-electronique', 'updated' => '2026-12-21',
             'name' => 'Facturation électronique',
             'title' => 'Facturation électronique en France – Calendrier 2026 et 2027 | Prokejem',
             'description' => 'Vérifiez les dates de réception et d’émission selon votre entreprise, les quatre nouvelles mentions et le rôle des plateformes agréées. Cas de Mayotte inclus.',

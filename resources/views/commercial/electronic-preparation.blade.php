@@ -8,7 +8,7 @@
         <li data-check="debits">Option de TVA sur les débits si vous l’avez choisie.</li>
     </ul>
     <div>
-        <strong>Prokejem génère un PDF.</strong> Pour les opérations soumises à la réforme, l’émission d’une facture électronique structurée et sa transmission via une plateforme agréée restent à effectuer séparément.
+        <strong>Prokejem génère un PDF.</strong> Pour une facture compatible enregistrée dans votre espace Pro, vous pouvez aussi <a href="{{ route('pro.einvoices.index') }}" target="_blank" rel="noopener">préparer un fichier Factur-X</a>. La transmission réglementaire via une plateforme agréée reste à effectuer séparément.
         <p data-local-note hidden>Les entreprises établies à Mayotte ou en Guyane sont hors du champ de la facturation électronique. Certaines opérations peuvent toutefois nécessiter une transmission de données.</p>
         <p><a href="{{ route('tools.e-invoicing') }}" target="_blank" rel="noopener">Facturation électronique selon mon entreprise</a></p>
         <a href="https://entreprendre.service-public.gouv.fr/vosdroits/F31808" target="_blank" rel="noopener noreferrer">Vérifier les mentions sur Service Public</a>

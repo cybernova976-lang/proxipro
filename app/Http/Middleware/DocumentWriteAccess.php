@@ -15,7 +15,7 @@ final class DocumentWriteAccess
         if (! $request->user()) {
             return $next($request);
         }
-        $pro = $request->routeIs('pro.quotes.*', 'pro.invoices.*', 'pro.quote-templates.*');
+        $pro = $request->routeIs('pro.quotes.*', 'pro.invoices.*', 'pro.quote-templates.*', 'pro.einvoices.*');
         $write = $pro
             ? (! $request->isMethodSafe() || $request->routeIs('*.create', '*.edit'))
             : $request->routeIs('pro.clients.attach-document', 'tool-documents.store', 'tool-documents.draft', 'tool-documents.track',

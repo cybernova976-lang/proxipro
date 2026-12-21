@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Models;
+
+use DomainException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+final class ElectronicDocument extends Model
+{
+    public const STATES = [
+        'prepared' => 'Factur-X prêt', 'incoming' => 'Reçue', 'request' => 'Demande enregistrée',
+        'pending' => 'En cours', 'uncertain' => 'Retour à vérifier', 'directory' => 'Adresse vérifiée',
+        'validation' => 'Fichier validé', 'report' => 'Vente remise au partenaire',
+        'collection' => 'Encaissement remis au partenaire', 'download' => 'Téléchargement',
+        'api:uploaded' => 'Fichier déposé', 'api:validated' => 'Validée', 'api:sent' => 'Transmise',
+        'api:invalid' => 'Fichier invalide', 'api:received' => 'Reçue', 'api:rejected' => 'Rejetée',
+        'fr:200' => 'Déposée', 'fr:201' => 'Émise', 'fr:202' => 'Reçue', 'fr:203' => 'Mise à disposition',
+        'fr:204' => 'Prise en charge', 'fr:205' => 'Approuvée', 'fr:206' => 'Approuvée en partie',
+        'fr:207' => 'En litige', 'fr:208' => 'Suspendue', 'fr:209' => 'Complétée', 'fr:210' => 'Refusée',
+        'fr:211' => 'Paiement transmis', 'fr:212' => 'Encaissée', 'fr:213' => 'Rejetée', 'fr:501' => 'Irrecevable',
+        'credited' => 'Avoir émis', 'recorded' => 'Règlement enregistré dans Prokejem',
+    ];
+
+    public const ALERTS = ['uncertain', 'api:invalid', 'api:rejected', 'fr:207', 'fr:208', 'fr:210', 'fr:213', 'fr:501'];
+
+    protected $guarded = ['id'];
+
+    protected $casts = ['metadata' => 'encrypted:array', 'original' => 'encrypted', 'xml' => 'encrypted'];
+
+    protected $hidden = ['original', 'xml', 'metadata'];
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(ElectronicEvent::class);
+    }
+
+    public function source(): string
+    {
+        return match ($this->scope) {
+            'member' => 'Mes factures', 'demo' => 'Simulation locale', default => 'SUPER PDP · test',
+        };
+    }
+
+    public function bytes(): string
+    {
+        $raw = base64_decode($this->getAttribute('original'), true);
+        if ($raw === false || ! hash_equals($this->digest, hash('sha256', $raw))) {
+            throw new DomainException('Intégrité de l’original non confirmée. Téléchargement bloqué.');
+        }
+
+        return $raw;
+    }
+}

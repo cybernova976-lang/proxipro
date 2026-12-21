@@ -1,0 +1,109 @@
+@extends('pro.einvoices.layout')
+@section('workspace')
+@php
+    $tabs = ['prepare' => 'À préparer', 'archive' => 'Mes Factur-X', 'inbox' => 'Fournisseurs', 'demo' => 'Essais', 'alerts' => 'À vérifier'];
+    $hints = [
+        'prepare' => 'Choisissez une facture émise pour vérifier son circuit et préparer son PDF avec les données XML intégrées.',
+        'archive' => 'Retrouvez chaque original généré, son fichier XML et le journal des opérations.',
+        'inbox' => 'Consultez les documents fournisseurs et donnez votre réponse dans l’environnement de test.',
+        'demo' => 'Essayez le dépôt et la déclaration d’une vente sans toucher à votre comptabilité.',
+        'alerts' => 'Ouvrez le dossier concerné pour examiner le retour et la prochaine action.',
+    ];
+@endphp
+<div class="fx-head">
+    <div><h1>Facturation électronique</h1><p>Préparez vos Factur-X et suivez chaque dossier.</p></div>
+    @if($tab !== 'demo')<a class="fx-btn" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Essayer avec un exemple <span aria-hidden="true">→</span></a>@endif
+</div>
+<nav aria-label="Dossiers de facturation" class="fx-tabs">
+    @foreach($tabs as $name => $label)
+        <a href="{{ route('pro.einvoices.index', ['tab' => $name]) }}" @if($tab === $name) aria-current="page" @endif>
+            <span>{{ $label }}</span><strong>{{ $counts[$name] }}</strong>
+        </a>
+    @endforeach
+</nav>
+@if(in_array($tab, ['demo','inbox']))
+    <section class="fx-card fx-tint">
+        <div class="fx-kicker">{{ $sandbox ? 'Bac à sable SUPER PDP' : 'Simulation locale' }}</div>
+        <h2>{{ $tab === 'demo' ? 'Tester le parcours' : 'Boîte de réception de test' }}</h2>
+        <p>{{ $sandbox ? 'Seuls les exemples fictifs peuvent être transmis au compte de test configuré.' : 'Aucune donnée ne quitte Prokejem. Les documents fictifs sont séparés de votre chiffre d’affaires.' }}</p>
+        @unless($readonly)
+            <div class="fx-actions">
+            @if($tab === 'demo')
+                @if($sandbox)
+                    <form method="post" action="{{ route('pro.einvoices.directory') }}">@csrf
+                        <button class="fx-btn alt">Consulter l’annuaire de test</button>
+                    </form>
+                @endif
+                @if(! $sandbox || $addresses)
+                    <form method="post" action="{{ route('pro.einvoices.sample') }}">@csrf
+                        @if($sandbox)
+                            <label>Adresse active<select required name="address">
+                                <option value="">Choisir une adresse</option>
+                                @foreach($addresses as $address)<option>{{ $address }}</option>@endforeach
+                            </select></label>
+                        @endif
+                        <button class="fx-btn" name="scenario" value="sale">Facture entre entreprises</button>
+                    </form>
+                @endif
+                <form method="post" action="{{ route('pro.einvoices.sample') }}">@csrf
+                    <button class="fx-btn alt" name="scenario" value="consumer">Vente à un particulier</button>
+                </form>
+            @endif
+            @if($sandbox)
+                <form method="post" action="{{ route('pro.einvoices.receive') }}">@csrf
+                    <button class="fx-btn alt">Relever les factures de test</button>
+                </form>
+            @else
+                <form method="post" action="{{ route('pro.einvoices.sample') }}">@csrf
+                    <button class="fx-btn alt" name="scenario" value="supplier">Recevoir une facture fictive</button>
+                </form>
+            @endif
+            </div>
+        @endunless
+    </section>
+@endif
+<section class="fx-card">
+    <h2>{{ $tabs[$tab] }}</h2>
+    <p>{{ $hints[$tab] }}</p>
+    @forelse($items as $item)
+        @php
+            $new = $tab === 'prepare';
+            $meta = $new ? [] : $item->metadata;
+            $name = $new ? ($item->client_company ?: $item->client_name) : $meta['counterparty'];
+            $number = $new ? $item->invoice_number : $meta['number'];
+            $amount = $new ? $item->total : $meta['total'];
+            $currency = $new ? $item->currency : $meta['currency'];
+        @endphp
+        <a class="fx-row" href="{{ route($new ? 'pro.einvoices.prepare' : 'pro.einvoices.show', $item->id) }}">
+            <span class="fx-file" aria-hidden="true"><svg width="23" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h6"/></svg></span>
+            <span><strong>{{ $name }}</strong><small>{{ $number }} · {{ ($new ? $item->finalized_at : $item->created_at)->format('d/m/Y') }}</small></span>
+            <span>
+                @if($new)
+                    <small>{{ \App\Support\CommercialIdentity::TERRITORIES[$item->seller_snapshot['commercial']['territory'] ?? ''] ?? 'Territoire à préciser' }}</small>
+                @else
+                    <small>{{ $item->source() }}</small>
+                    <b>{{ \App\Models\ElectronicDocument::STATES[$item->state] ?? $item->state }}</b>
+                @endif
+            </span>
+            <strong>@if(is_numeric($amount)){{ number_format($amount, 2, ',', ' ') }} {{ $currency === 'EUR' ? '€' : $currency }}@endif</strong>
+            <span class="fx-next">{{ $new ? 'Vérifier' : 'Ouvrir' }} →</span>
+        </a>
+    @empty
+        <div class="fx-empty">
+            @if($tab === 'prepare')
+                <strong>Aucune facture en attente</strong>
+                <span>Une fois émises, vos factures apparaissent ici.</span>
+                <a href="{{ route('pro.invoices') }}">Retrouver mes factures →</a>
+            @elseif($tab === 'archive')
+                <strong>Votre premier Factur-X apparaîtra ici.</strong>
+                <a href="{{ route('pro.einvoices.index') }}">Préparer un fichier →</a>
+            @elseif($tab === 'alerts')
+                <strong>Aucun retour en attente de vérification.</strong>
+            @else
+                <span>Aucun document dans cette rubrique pour le moment.</span>
+            @endif
+        </div>
+    @endforelse
+    {{ $items->links() }}
+</section>
+@endsection

@@ -25,7 +25,7 @@ class ProSpaceNavigation
         // plus de cadenas ni de « Statut professionnel requis ».
         $quotesItem = self::item($request, 'quotes', 'Devis', 'fas fa-file-lines', route('pro.quotes'), ['pro.quotes*', 'pro.quote-templates*']);
         $unpaidInvoices = $user->proInvoices()->whereIn('status', ['sent', 'overdue'])->count();
-        $invoicesItem = self::item($request, 'invoices', 'Factures', 'fas fa-file-invoice', route('pro.invoices'), ['pro.invoices*'],
+        $invoicesItem = self::item($request, 'invoices', 'Factures', 'fas fa-file-invoice', route('pro.invoices'), ['pro.invoices*', 'pro.einvoices.*'],
             badge: $unpaidInvoices > 0 ? (string) $unpaidInvoices : null, tone: 'alert');
         $subscription = $user->proSubscription;
         $creations = self::item($request, 'creations', 'Mes créations', 'fas fa-layer-group', route('pro.creations.index'), ['pro.creations.*']);

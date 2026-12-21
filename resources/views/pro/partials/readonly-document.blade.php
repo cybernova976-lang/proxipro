@@ -14,6 +14,7 @@
 </div>
 <p>Votre essai de 7 jours est terminé. Vos documents sont conservés.</p>
 @if(isset($invoice) && $invoice->finalized_at)
+    <a class="btn btn-pro-outline mb-2" href="{{ route('pro.einvoices.prepare', $invoice) }}">Factur-X et suivi</a>
     @if($invoice->canRecordPayment() || $invoice->canBeCredited())
         <p>Vous pouvez encore enregistrer un règlement ou émettre un avoir sur cette facture.</p>
     @endif

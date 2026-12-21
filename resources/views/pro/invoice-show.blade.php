@@ -30,6 +30,9 @@
         <h1>{{ $invoice->documentLabel() }} {{ $invoice->invoice_number }}</h1>
     </div>
     <div class="d-flex gap-2 flex-wrap">
+        @if($invoice->isIssued())
+            <a class="btn btn-pro-outline" href="{{ route('pro.einvoices.prepare', $invoice) }}">Factur-X et suivi</a>
+        @endif
         <span class="pro-status pro-status-{{ $invoice->getStatusColor() }}" style="font-size: 0.88rem; padding: 8px 16px;">{{ $invoice->getStatusLabel() }}</span>
         @include('pro.partials.record-payment')
     </div>

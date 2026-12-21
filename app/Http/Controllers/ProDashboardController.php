@@ -1305,6 +1305,7 @@ class ProDashboardController extends Controller
         }
 
         $invoice->update($updateData);
+        \App\Services\EInvoicing\Archive::reconcile($invoice);
 
         return redirect()->route('pro.invoices')->with('success', 'Statut de la facture mis à jour.');
     }

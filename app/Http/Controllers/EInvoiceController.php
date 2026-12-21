@@ -1,0 +1,223 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ElectronicDocument as Document;
+use App\Models\User;
+use App\Services\DocumentAccess;
+use App\Services\EInvoicing\Archive;
+use App\Services\EInvoicing\Cii;
+use App\Services\EInvoicing\Exchange;
+use App\Services\EInvoicing\Reporting;
+use App\Services\EInvoicing\Routing;
+use App\Services\EInvoicing\SuperPdp;
+use App\Support\CommercialIdentity;
+use DomainException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+final class EInvoiceController extends Controller
+{
+    private function screen(User $user, string $view, array $data)
+    {
+        return response()->view('pro.einvoices.'.$view, $data + [
+            'readonly' => DocumentAccess::for($user)['readonly'], 'sandbox' => SuperPdp::enabled($user),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function own(Request $request, int $id): Document
+    {
+        return Document::where('user_id', $request->user()->id)->findOrFail($id);
+    }
+
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        $tab = $request->query('tab', 'prepare');
+        abort_unless(in_array($tab, ['prepare', 'archive', 'inbox', 'demo', 'alerts'], true), 404);
+        $all = Document::where('user_id', $user->id);
+        $pending = $user->proInvoices()->whereNotNull('finalized_at')->where('status', '!=', 'draft')
+            ->whereNotIn('id', (clone $all)->whereNotNull('pro_invoice_id')->select('pro_invoice_id'));
+        $queries = [
+            'prepare' => $pending, 'archive' => (clone $all)->where('scope', 'member'),
+            'inbox' => (clone $all)->where('direction', 'in'),
+            'demo' => (clone $all)->where('scope', '!=', 'member')->where('direction', 'out'),
+            'alerts' => (clone $all)->whereIn('state', Document::ALERTS),
+        ];
+        $counts = array_map(fn ($query) => (clone $query)->count(), $queries);
+        $items = $queries[$tab]->orderByDesc('id')->paginate(10, $tab === 'prepare' ? ['*'] : [
+            'id', 'direction', 'scope', 'state', 'circuit', 'metadata', 'created_at',
+        ])->appends(['tab' => $tab]);
+        $addresses = $request->session()->get('fx_addresses', []);
+
+        return $this->screen($user, 'index', compact('tab', 'counts', 'items', 'addresses'));
+    }
+
+    public function prepare(Request $request, int $id, Cii $cii)
+    {
+        $user = $request->user();
+        $invoice = $user->proInvoices()->findOrFail($id);
+        $existing = Document::where('user_id', $user->id)->where('pro_invoice_id', $id)->first(['id']);
+        if ($existing) {
+            return to_route('pro.einvoices.show', $existing);
+        }
+        $data = $request->validate([
+            'destination' => ['nullable', Rule::in(array_keys(CommercialIdentity::TERRITORIES))], 'public' => 'nullable|boolean',
+            'operation' => ['nullable', Rule::in(array_keys(CommercialIdentity::TERRITORIES))],
+        ]);
+        $destination = $data['destination'] ?? null;
+        $public = $request->boolean('public');
+        $route = Routing::diagnose($invoice, $destination, $public, $data['operation'] ?? null);
+        $problem = null;
+        try {
+            $cii->check($invoice);
+        } catch (DomainException $e) {
+            $problem = $e->getMessage();
+        }
+
+        return $this->screen($user, 'prepare', compact('invoice', 'destination', 'public', 'route', 'problem'));
+    }
+
+    public function generate(Request $request, int $id, Archive $archive)
+    {
+        $data = $request->validate([
+            'destination' => ['required', Rule::in(array_keys(CommercialIdentity::TERRITORIES))],
+            'operation' => ['required', Rule::in(array_keys(CommercialIdentity::TERRITORIES))],
+            'public' => 'nullable|boolean', 'address' => 'nullable|string|max:94',
+        ]);
+
+        return $this->attempt(function () use ($request, $data, $id, $archive) {
+            $doc = $archive->member($request->user(), $id, $data['destination'], $request->boolean('public'), $data['address'] ?? null, $data['operation']);
+
+            return to_route('pro.einvoices.show', $doc)->with('success', 'Factur-X conservé dans votre espace. Aucun envoi externe.');
+        });
+    }
+
+    public function directoryLookup(Request $request, Exchange $exchange)
+    {
+        $request->session()->forget('fx_addresses');
+
+        return $this->attempt(function () use ($request, $exchange) {
+            $addresses = $exchange->directory($request->user());
+            $request->session()->put('fx_addresses', $addresses);
+
+            return to_route('pro.einvoices.index', ['tab' => 'demo'])->with('success',
+                $addresses ? 'Sélectionnez une adresse active du destinataire de test.' : 'Aucune adresse active pour cette entreprise de test.');
+        });
+    }
+
+    public function sample(Request $request, Archive $archive)
+    {
+        $data = $request->validate(['scenario' => 'required|in:sale,supplier,consumer', 'address' => 'nullable|string|max:94']);
+
+        return $this->attempt(function () use ($request, $data, $archive) {
+            $doc = $archive->sample($request->user(), $data['scenario'], $request->session()->get('fx_addresses', []), $data['address'] ?? null);
+
+            return to_route('pro.einvoices.show', $doc);
+        });
+    }
+
+    public function receive(Request $request, Exchange $exchange)
+    {
+        return $this->attempt(function () use ($request, $exchange) {
+            $n = $exchange->receive($request->user());
+
+            return to_route('pro.einvoices.index', ['tab' => 'inbox'])->with('success', $n
+                ? "$n document(s) de test reçu(s).".($n === 10 ? ' Relancez la relève pour la suite.' : '')
+                : 'Aucun nouveau document sur le compte de test.');
+        });
+    }
+
+    private function reporting(Request $request, Document $doc): array
+    {
+        if ($doc->scope !== 'member') {
+            return $doc->metadata['reporting'] ?? [];
+        }
+        $invoice = $request->user()->proInvoices()->find($doc->pro_invoice_id);
+
+        return $invoice ? Reporting::prepare($invoice, $doc->metadata['route']) : [];
+    }
+
+    public function show(Request $request, int $id)
+    {
+        $doc = $this->own($request, $id);
+        $events = $doc->events()->latest('id')->paginate(15);
+        $reporting = $this->reporting($request, $doc);
+        $user = $request->user();
+        $connected = SuperPdp::enabled($user) && $doc->scope === Archive::sandboxScope();
+        $actions = $connected || $doc->scope === 'demo' ? Exchange::actions($doc) : [];
+
+        return $this->screen($user, 'show', compact('doc', 'events', 'reporting', 'connected', 'actions'));
+    }
+
+    public function act(Request $request, int $id, Exchange $exchange)
+    {
+        $doc = $this->own($request, $id);
+        $data = $request->validate(['action' => 'required|string|max:15', 'reason' => 'nullable|string|max:25']);
+        $action = $data['action'];
+
+        return $this->attempt(function () use ($request, $doc, $exchange, $data, $action) {
+            if ($action === 'refresh') {
+                $exchange->refresh($request->user(), $doc);
+            } else {
+                $exchange->perform($request->user(), $doc, $action, $data['reason'] ?? null);
+            }
+
+            return to_route('pro.einvoices.show', $doc)->with('success', $doc->scope === 'demo'
+                ? 'Simulation enregistrée. Aucun envoi externe.' : 'Journal du compte de test actualisé.');
+        });
+    }
+
+    public function download(Request $request, int $id, string $file)
+    {
+        $doc = $this->own($request, $id);
+
+        return $this->attempt(function () use ($request, $doc, $file) {
+            $original = $doc->bytes();
+            if ($file === 'original') {
+                $content = $original;
+                $extension = $doc->format;
+            } elseif ($file === 'xml') {
+                abort_unless($doc->xml, 404);
+                $content = $doc->xml;
+                if (! hash_equals($doc->metadata['xml_digest'], hash('sha256', $content))) {
+                    throw new DomainException('Intégrité du fichier XML non confirmée.');
+                }
+                $extension = 'xml';
+            } else {
+                $data = $file === 'journal' ? [
+                    'reference' => $doc->reference, 'source' => $doc->source(), 'sha256' => $doc->digest,
+                    'events' => $doc->events()->orderBy('id')->get()->map(fn ($event) => [
+                        'at' => $event->created_at, 'code' => $event->code, 'proof' => $event->proof,
+                    ]),
+                ] : $this->reporting($request, $doc);
+                abort_unless($data, 404);
+                $content = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                $extension = 'json';
+            }
+            Archive::log($doc, 'download-'.Str::uuid(), 'download', ['file' => $file, 'sha256' => hash('sha256', $content)]);
+
+            return response($content, 200, [
+                'Content-Type' => $extension === 'pdf' ? 'application/pdf' : 'application/octet-stream',
+                'Content-Disposition' => 'attachment; filename="prokejem-'.$doc->id.'-'.$file.'.'.$extension.'"',
+                'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+                'Content-Security-Policy' => "default-src 'none'; sandbox",
+            ]);
+        });
+    }
+
+    private function attempt(callable $work)
+    {
+        try {
+            return $work();
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (ConnectionException) {
+            return back()->with('error', 'Plateforme de test indisponible. Vérifiez le journal avant de réessayer.');
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return back()->with('error', 'Impossible de vérifier l’archive. Téléchargement bloqué.');
+        }
+    }
+}

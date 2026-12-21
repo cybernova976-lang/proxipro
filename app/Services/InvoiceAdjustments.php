@@ -115,6 +115,8 @@ class InvoiceAdjustments
                 $client->update(['total_revenue' => max(0, round((float) $client->total_revenue - $total, 2))]);
             }
 
+            \App\Services\EInvoicing\Archive::reconcile($creditNote);
+
             return $creditNote;
         });
     }
