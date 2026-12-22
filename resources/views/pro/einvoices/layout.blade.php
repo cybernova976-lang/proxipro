@@ -18,7 +18,8 @@
         <p class="fx-notice">Votre essai est terminé. Vous pouvez consulter vos dossiers et télécharger vos copies.</p>
     @endif
     @yield('workspace')
-    <footer>Ce pilote vous aide à préparer vos fichiers. L’envoi réglementaire et l’archivage légal ne sont pas activés.
+    <footer>@if(empty($ready) || config('einvoicing.partner.send') !== true || $readonly)Le dépôt réel est désactivé pour ce compte. @endif
+        Pensez à conserver vos originaux. Ce service ne fournit pas d’archivage légal.
         <a href="https://www.impots.gouv.fr/professionnel/je-decouvre-la-facturation-electronique" target="_blank" rel="noopener noreferrer">Guide de la DGFiP ↗</a>
     </footer>
 </div>

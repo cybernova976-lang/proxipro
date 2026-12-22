@@ -37,7 +37,7 @@
         <section class="fx-card fx-tint">
             <h2>{{ \App\Services\EInvoicing\Routing::LABELS[$doc->circuit] ?? 'Traitement fournisseur' }}</h2>
             @if($member)
-                <p>{{ $meta['route']['advice'] }} Cette copie reste dans votre espace.</p>
+                @if($doc->state === 'prepared')<p>{{ $meta['route']['advice'] }}</p>@endif
                 <small>Client · {{ \App\Support\CommercialIdentity::TERRITORIES[$meta['route']['destination']] }}<br>Opération · {{ \App\Support\CommercialIdentity::TERRITORIES[$meta['route']['operation']] }}</small>
                 @if($doc->pro_invoice_id)<a href="{{ route('pro.invoices.show', $doc->pro_invoice_id) }}">Consulter la facture et ses règlements →</a>@endif
             @elseif($alert)
@@ -48,8 +48,11 @@
                 <p>Consultez le détail des étapes dans le journal.</p>
             @endif
             @if(!empty($meta['address']))
-                <small>{{ $member ? 'Adresse indiquée, non vérifiée' : 'Adresse de test' }}</small>
+                <small>{{ $member ? 'Adresse sur le document' : 'Adresse de test' }}</small>
                 <code>{{ $meta['address'] }}</code>
+            @endif
+            @if($member && $doc->circuit === 'invoice')
+                @include('pro.einvoices.delivery')
             @endif
             @unless($readonly)
                 <div class="fx-actions">

@@ -1,6 +1,13 @@
 <?php
 
 return [
+    // Independent from client_credentials. No live access by default, even with a test secret installed.
+    'partner' => [
+        'client_id' => env('SUPERPDP_OAUTH_CLIENT_ID'),
+        'secret' => env('SUPERPDP_OAUTH_CLIENT_SECRET'),
+        'pilot_ids' => array_map('trim', explode(',', (string) env('SUPERPDP_OAUTH_PILOT_IDS', ''))),
+        'send' => env('SUPERPDP_OAUTH_SEND', false),
+    ],
     'auto_sync' => env('SUPERPDP_TEST_AUTO_SYNC', false),
     // Only the designated tester can reach the external sandbox.
     'sandbox' => [

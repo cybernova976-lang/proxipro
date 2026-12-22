@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class ElectronicDocument extends Model
 {
     public const STATES = [
+        'replaced' => 'Ancienne copie · remplacée',
         'prepared' => 'Factur-X prêt', 'incoming' => 'Reçue', 'request' => 'Demande enregistrée',
         'pending' => 'En cours', 'uncertain' => 'Retour à vérifier', 'directory' => 'Adresse vérifiée',
         'validation' => 'Fichier validé', 'report' => 'Vente remise au partenaire',
@@ -38,7 +39,7 @@ final class ElectronicDocument extends Model
     public function source(): string
     {
         return match ($this->scope) {
-            'member' => 'Mes factures', 'demo' => 'Simulation locale', default => 'SUPER PDP · test',
+            'member' => $this->remote_id ? 'SUPER PDP · entreprise' : 'Mes factures', 'demo' => 'Simulation locale', default => 'SUPER PDP · test',
         };
     }
 

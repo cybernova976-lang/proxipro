@@ -40,17 +40,30 @@
         @if($problem)
             <p class="fx-notice">{{ $problem }}</p>
         @elseif($destination && ! $readonly && in_array($route['route'], ['invoice', 'consumer', 'outside']))
+            @if($route['route'] === 'invoice' && $ready)
+                <form class="fx-stack" method="post" action="{{ route('pro.einvoices.partner.directory', $invoice) }}">@csrf
+                    <input type="hidden" name="destination" value="{{ $destination }}">
+                    <input type="hidden" name="operation" value="{{ $route['operation'] }}">
+                    <button class="fx-btn">{{ $entries === null ? 'Rechercher dans l’annuaire' : 'Actualiser l’annuaire' }}</button>
+                </form>
+                <small>Recherche avec le SIREN du client, sans transmettre le fichier.</small>
+                @if($entries === [])<p class="fx-notice">Aucune adresse active trouvée. Vérifiez le SIREN avec votre client. Vous pouvez conserver une copie locale.</p>@endif
+            @endif
             <form class="fx-stack" method="post" action="{{ route('pro.einvoices.generate', $invoice) }}">@csrf
                 <input type="hidden" name="destination" value="{{ $destination }}">
                 <input type="hidden" name="operation" value="{{ $route['operation'] }}">
                 @if($route['route'] === 'invoice')
-                    <label>Adresse de facturation électronique
-                        <input name="address" maxlength="94" required value="0225:{{ \App\Services\EInvoicing\Cii::siren($invoice->client_registration_number) }}" aria-describedby="fx-address-help">
-                    </label>
-                    <small id="fx-address-help">Adresse proposée d’après le SIREN, à confirmer avec votre client. L’annuaire de test est réservé aux exemples.</small>
+                    @if($ready && $entries)
+                        @include('pro.einvoices.addresses', ['options' => $entries])
+                    @else
+                        <label>Adresse de facturation électronique
+                            <input name="address" maxlength="94" required value="0225:{{ \App\Services\EInvoicing\Cii::siren($invoice->client_registration_number) }}" aria-describedby="fx-address-help">
+                        </label>
+                        <small id="fx-address-help">Proposition d’après le SIREN, à confirmer avec votre client. Cette saisie seule ne permet aucun envoi.</small>
+                    @endif
                 @endif
                 <p>Vérifiez ces informations avant de figer la copie. Aucun envoi externe.</p>
-                <button class="fx-btn">Créer et conserver le Factur-X</button>
+                <button class="fx-btn">Créer le Factur-X</button>
             </form>
         @endif
     </section>

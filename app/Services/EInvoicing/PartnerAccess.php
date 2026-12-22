@@ -1,0 +1,240 @@
+<?php
+
+namespace App\Services\EInvoicing;
+
+use App\Models\SuperPdpConnection as Link;
+use App\Models\User;
+use App\Services\DocumentAccess;
+use DomainException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+
+final class PartnerAccess
+{
+    private const ATTEMPT = 'superpdp.authorize';
+
+    private static function callback(): string
+    {
+        return rtrim(config('app.url'), '/').route('pro.einvoices.partner.callback', [], false);
+    }
+
+    public static function enabled(User $user): bool
+    {
+        $config = config('einvoicing.partner');
+
+        return $user->exists && $user->id > 0 && in_array((string) $user->id, $config['pilot_ids'], true)
+            && filled($config['client_id']) && filled($config['secret'])
+            && $config['client_id'] !== config('einvoicing.sandbox.client_id')
+            && (str_starts_with(self::callback(), 'https://') || app()->environment('testing'));
+    }
+
+    public static function siren(User $user): ?string
+    {
+        $siret = preg_replace('/\s+/', '', (string) $user->siret);
+
+        return $user->isProfessionnel() && strlen($siret) === 14 ? Cii::siren($siret) : null;
+    }
+
+    public static function link(User $user): ?Link
+    {
+        return Link::where('user_id', $user->id)->first();
+    }
+
+    public static function ready(User $user, ?Link $link): bool
+    {
+        return $link?->verified() && (int) $link->user_id === (int) $user->id && self::enabled($user)
+            && $link->siren === self::siren($user) && $link->client_id === config('einvoicing.partner.client_id');
+    }
+
+    private function eligible(User $user): string
+    {
+        if (! self::enabled($user) || ! ($siren = self::siren($user)) || DocumentAccess::for($user)['readonly']) {
+            throw new DomainException('Connexion indisponible. Vérifiez votre accès professionnel et le SIRET de votre entreprise.');
+        }
+
+        return $siren;
+    }
+
+    /** Serialize token rotation, revocation and deposits across all web replicas. */
+    private function exclusive(User $user, callable $work): mixed
+    {
+        $lock = Cache::store('database')->lock('superpdp:company:'.$user->id, 180);
+        if (! $lock->get()) {
+            throw new DomainException('Une vérification est déjà en cours. Actualisez dans quelques instants.');
+        }
+        try {
+            return $work();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function authorize(Request $request, bool $reception): string
+    {
+        $user = $request->user();
+        $siren = $this->eligible($user);
+        if (self::link($user)) {
+            throw new DomainException('Une entreprise est déjà associée à votre compte.');
+        }
+        $state = Str::random(64);
+        $verifier = Str::random(80);
+        $client = config('einvoicing.partner.client_id');
+        $request->session()->put(self::ATTEMPT, [
+            'user' => $user->id, 'siren' => $siren, 'client' => $client, 'reception' => $reception,
+            'digest' => hash('sha256', $state), 'verifier' => $verifier, 'until' => now()->addMinutes(15)->timestamp,
+        ]);
+
+        return PartnerApi::HOST.'/oauth2/authorize?'.http_build_query([
+            'client_id' => $client, 'response_type' => 'code', 'state' => $state, 'redirect_uri' => self::callback(),
+            'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='),
+            'code_challenge_method' => 'S256', 'superpdp_company_number' => $siren,
+            'superpdp_company_number_scheme' => 'fr_siren', 'superpdp_send_and_receive' => $reception ? 'any' : 'send',
+        ], '', '&', PHP_QUERY_RFC3986);
+    }
+
+    public function complete(Request $request): Link
+    {
+        $user = $request->user();
+        $attempt = $request->session()->pull(self::ATTEMPT);
+        $state = $request->query('state');
+        if (! $attempt || ! is_string($state) || ! hash_equals($attempt['digest'], hash('sha256', $state))
+            || $attempt['user'] !== $user->id || $attempt['until'] <= now()->timestamp
+            || $attempt['client'] !== config('einvoicing.partner.client_id')
+            || $attempt['siren'] !== $this->eligible($user)
+            || ! Cache::store('database')->add('superpdp:used:'.$attempt['digest'], true, 960)) {
+            throw new DomainException('Ce lien a expiré ou votre compte a changé. Relancez la connexion depuis Prokejem.');
+        }
+        $code = $request->query('code');
+        if ($request->has('error') || ! is_string($code) || blank($code) || strlen($code) > 4096) {
+            throw new DomainException('Connexion annulée ou refusée. Votre entreprise n’a pas été reliée.');
+        }
+
+        return $this->exclusive($user, function () use ($user, $attempt, $code) {
+            if (self::link($user)) {
+                throw new DomainException('Une entreprise est déjà associée à votre compte.');
+            }
+            $link = new Link(['user_id' => $user->id, 'client_id' => $attempt['client'],
+                'siren' => $attempt['siren'], 'request_reception' => $attempt['reception']]);
+            $this->rotate($link, ['grant_type' => 'authorization_code', 'code' => $code,
+                'code_verifier' => $attempt['verifier'], 'redirect_uri' => self::callback()]);
+            $this->verify($link, true);
+
+            return $link;
+        });
+    }
+
+    private function rotate(Link $link, #[\SensitiveParameter] array $params): void
+    {
+        $response = PartnerApi::oauth('token', $params);
+        if ($link->exists && $response->json('error') === 'invalid_grant') {
+            $link->update(['disabled_at' => now()]);
+            throw new DomainException('Autorisation expirée. Déconnectez puis reconnectez votre entreprise.');
+        }
+        $data = PartnerApi::data($response);
+        foreach (['refresh_token', 'access_token'] as $key) {
+            if (! is_string($data[$key] ?? null) || blank($data[$key]) || preg_match('/\s/', $data[$key])) {
+                throw new DomainException('Autorisation SUPER PDP incomplète. Relancez la connexion.');
+            }
+        }
+        if (! is_numeric($data['expires_in'] ?? null) || $data['expires_in'] <= 60
+            || strtolower($data['token_type'] ?? 'bearer') !== 'bearer') {
+            throw new DomainException('Durée ou type d’autorisation invalide.');
+        }
+        // Persist the rotated pair before the next request, even if a subsequent check times out.
+        $link->tokens = ['access' => $data['access_token'], 'refresh' => $data['refresh_token']];
+        $link->expires_at = now()->addSeconds(min(86400, (int) $data['expires_in']));
+        $link->save();
+    }
+
+    public function inspect(User $user, ?callable $work = null): mixed
+    {
+        return $this->exclusive($user, function () use ($user, $work) {
+            $link = self::link($user);
+            if (! $link || $link->disabled_at || $link->client_id !== config('einvoicing.partner.client_id')
+                || $link->siren !== $this->eligible($user)) {
+                throw new DomainException('Reconnectez l’entreprise de votre profil avant de poursuivre.');
+            }
+            if ($link->expires_at->lte(now()->addMinute())) {
+                $this->rotate($link, ['grant_type' => 'refresh_token', 'refresh_token' => $link->tokens['refresh']]);
+            }
+            $api = $this->verify($link, ! $work);
+            if (! $work) {
+                return $link;
+            }
+            if (! $api || ! self::ready($user, $link)) {
+                throw new DomainException('SUPER PDP doit confirmer votre identité et votre entreprise avant cette opération.');
+            }
+
+            return $work($api, $link);
+        });
+    }
+
+    private function verify(Link $link, bool $checkReception): ?PendingRequest
+    {
+        $api = PartnerApi::session($link->tokens['access']);
+        // companies/me can return 403 as long as the user's authority is being reviewed.
+        $response = (clone $api)->get('oauth2_sessions/me');
+        if ($response->unauthorized() || $response->forbidden()) {
+            $link->update(['disabled_at' => now(), 'addresses' => null]);
+        }
+        $session = PartnerApi::data($response);
+        if (($session['client_id'] ?? null) !== $link->client_id) {
+            $this->reject($link);
+        }
+        $status = static fn ($value) => is_string($value) && isset(Link::LABELS[$value]) ? $value : 'not_verified';
+        $link->identity_status = $status($session['user_identity_verification_status'] ?? null);
+        $link->company_status = $status($session['company_verification_status'] ?? null);
+        $link->checked_at = now();
+        if ($link->company_status !== 'verified' || $link->identity_status !== 'verified') {
+            $link->addresses = null;
+            $link->save();
+
+            return null;
+        }
+        $company = PartnerApi::data((clone $api)->get('companies/me'));
+        if (($company['env'] ?? null) !== 'production' || ($company['number_scheme'] ?? null) !== 'fr_siren'
+            || ($company['number'] ?? null) !== $link->siren || ! is_int($company['id'] ?? null) || $company['id'] <= 0
+            || ($link->company_id && $link->company_id !== $company['id'])) {
+            $this->reject($link);
+        }
+        try {
+            $link->update(['verified_siren' => $link->siren, 'company_id' => $company['id'],
+                'company_name' => (string) ($company['formal_name'] ?? '')]);
+        } catch (UniqueConstraintViolationException) {
+            $this->reject($link);
+        }
+
+        if ($checkReception) {
+            $link->update(['addresses' => null]);
+            $link->update(['addresses' => PartnerDirectory::reception($api, $link)]);
+        }
+
+        return $api;
+    }
+
+    private function reject(Link $link): never
+    {
+        $link->refresh()->update(['disabled_at' => now(), 'addresses' => null]);
+        throw new DomainException('Association bloquée. Vérifiez le compte SUPER PDP, le SIREN et l’entreprise déjà associée.');
+    }
+
+    public function revoke(User $user): void
+    {
+        $this->exclusive($user, function () use ($user) {
+            $link = self::link($user);
+            if (! $link) {
+                return;
+            }
+            // Stop local use immediately. Keep the encrypted grant only to allow a failed revocation to be retried.
+            $link->update(['disabled_at' => now(), 'addresses' => null]);
+            if ($link->client_id !== config('einvoicing.partner.client_id') || blank(config('einvoicing.partner.secret'))
+                || ! PartnerApi::oauth('revoke', ['token' => $link->tokens['refresh'], 'token_type_hint' => 'refresh_token'])->successful()) {
+                throw new DomainException('Accès suspendu dans Prokejem. Réessayez la révocation ou contactez le support.');
+            }
+            $link->delete();
+        });
+    }
+}

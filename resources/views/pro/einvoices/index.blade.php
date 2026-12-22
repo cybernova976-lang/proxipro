@@ -14,6 +14,16 @@
     <div><h1>Facturation électronique</h1><p>Préparez vos Factur-X et suivez chaque dossier.</p></div>
     @if($tab !== 'demo')<a class="fx-btn" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Essayer avec un exemple <span aria-hidden="true">→</span></a>@endif
 </div>
+@if(in_array($tab, ['prepare', 'archive']))
+    <div class="fx-company">
+        <span class="fx-company-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V4a1 1 0 0 1 1-1h11v18M15 9h6v12M1 21h22M7 7h1m3 0h.5M7 11h1m3 0h.5M7 21v-6h4v6"/></svg></span>
+        <div>
+            <strong>{{ $ready ? $partner->company_name : 'Mon entreprise et SUPER PDP' }}</strong>
+            <small>{{ $ready ? (config('einvoicing.partner.send') === true && ! $readonly ? 'Entreprise vérifiée · envoi disponible' : 'Entreprise vérifiée · dépôt réel fermé') : ($partner ? 'Vérifications à compléter' : 'Identité, autorisation et adresse de réception') }}</small>
+        </div>
+        <a class="fx-btn alt" href="{{ route('pro.einvoices.partner.index') }}">{{ $partner ? 'Gérer ma connexion' : 'Préparer mon entreprise' }} →</a>
+    </div>
+@endif
 <nav aria-label="Dossiers de facturation" class="fx-tabs">
     @foreach($tabs as $name => $label)
         <a href="{{ route('pro.einvoices.index', ['tab' => $name]) }}" @if($tab === $name) aria-current="page" @endif>

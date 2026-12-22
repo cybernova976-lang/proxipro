@@ -1,0 +1,448 @@
+<?php
+
+namespace Tests\Feature\Pro;
+
+use App\Models\ElectronicDocument as Document;
+use App\Models\ProInvoice;
+use App\Models\SuperPdpConnection as Link;
+use App\Models\User;
+use App\Services\EInvoicing\Archive;
+use App\Services\EInvoicing\Example;
+use App\Services\EInvoicing\PartnerApi;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+final class SuperPdpPartnerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private array $company;
+
+    private array $sessionStatus = ['client_id' => 'partner', 'company_verification_status' => 'verified',
+        'user_identity_verification_status' => 'verified'];
+
+    private array $buyerAddresses = ['0225:999999980', '0225:999999980_LYON'];
+
+    private bool $valid = true;
+
+    private int $revokeStatus = 200;
+
+    private array $uploads = [];
+
+    private bool $lost = false;
+
+    private bool $wrongReceipt = false;
+
+    private bool $rotateFails = false;
+
+    private bool $remoteRevoked = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->owner = $this->professional(Example::invoice('sale')->seller_snapshot['siret']);
+        $this->actingAs($this->owner);
+        config(['einvoicing.partner' => ['client_id' => 'partner', 'secret' => 'fake-secret',
+            'pilot_ids' => [(string) $this->owner->id], 'send' => true]]);
+        $this->company = ['id' => 51, 'env' => 'production', 'number' => '999999998',
+            'number_scheme' => 'fr_siren', 'formal_name' => 'Atelier Test'];
+        Http::preventStrayRequests();
+        Http::fake([PartnerApi::HOST.'/*' => function (Request $request) {
+            $path = parse_url($request->url(), PHP_URL_PATH);
+            if ($path === '/oauth2/token') {
+                $refresh = $request['grant_type'] === 'refresh_token';
+                if ($refresh && $this->rotateFails) {
+                    return Http::response(['error' => 'invalid_grant'], 400);
+                }
+                $key = $refresh ? 'second' : 'first';
+
+                return Http::response(['access_token' => 'access-'.$key, 'refresh_token' => 'refresh-'.$key, 'expires_in' => 1800]);
+            }
+            if ($path === '/oauth2/revoke') {
+                return Http::response('', $this->revokeStatus);
+            }
+            if ($path === '/v1.beta/invoices' && $request->method() === 'POST') {
+                parse_str(parse_url($request->url(), PHP_URL_QUERY), $params);
+                $row = ['id' => 451, 'external_id' => $params['external_id'], 'company_id' => 51, 'direction' => 'out'];
+                $this->uploads[] = $row;
+                if ($this->lost) {
+                    return Http::response('', 504);
+                }
+
+                return Http::response($this->wrongReceipt ? ['company_id' => 99] + $row : $row);
+            }
+
+            if ($path === '/v1.beta/oauth2_sessions/me' && $this->remoteRevoked) {
+                return Http::response([], 401);
+            }
+
+            return Http::response(match ($path) {
+                '/v1.beta/oauth2_sessions/me' => $this->sessionStatus,
+                '/v1.beta/companies/me' => $this->company,
+                '/v1.beta/directory_entries' => ['data' => [
+                    ['company' => $this->company, 'directory' => 'ppf', 'identifier' => $this->company['number'], 'status' => 'created'],
+                    ['company' => $this->company, 'directory' => 'ppf', 'identifier' => $this->company['number'].'_SUD', 'status' => 'created', 'effective_date' => today()->addWeek()->toDateString()],
+                    ['company' => $this->company, 'directory' => 'peppol', 'identifier' => '0225:999999998_OLD', 'status' => 'created'],
+                ]],
+                '/v1.beta/french_directory/entries' => ['data' => $this->directory($request['number'])],
+                '/v1.beta/validation_reports' => ['data' => [['is_valid' => $this->valid]]],
+                '/v1.beta/invoices' => ['data' => $this->uploads, 'has_before' => false],
+                default => throw new \LogicException('Unexpected '.$path),
+            });
+        }]);
+    }
+
+    private function professional(string $siret): User
+    {
+        return User::factory()->completeForVerification()->create(['account_type' => 'professionnel',
+            'siret' => $siret, 'company_name' => 'Entreprise Test', 'identity_verified' => true]);
+    }
+
+    private function directory(string $siren): array
+    {
+        $base = ['company' => ['number' => $siren, 'formal_name' => 'Entreprise fictive'], 'is_active' => true];
+        $ids = $siren === '999999980' ? $this->buyerAddresses : ['0225:'.$siren];
+
+        return array_merge(array_map(fn ($id) => ['identifier' => $id] + $base, $ids), [
+            ['identifier' => '0225:'.$siren.'_OLD', 'is_active' => false] + $base,
+            ['identifier' => '0225:'.$siren.'_TECH', 'is_replyto' => true] + $base,
+            ['identifier' => '0225:'.$siren.'_BAD', 'company' => ['number' => '000000000']] + $base,
+            ['identifier' => '0225:123456789'] + $base,
+        ]);
+    }
+
+    private function url(string $action, mixed $id = []): string
+    {
+        return route('pro.einvoices.partner.'.$action, $id);
+    }
+
+    private function start(bool $receive = false): array
+    {
+        $result = $this->post($this->url('start'), ['consent' => 'on', 'reception' => (int) $receive]);
+        $result->assertRedirect()->assertSessionMissing('error');
+        $url = $result->headers->get('location');
+        $this->assertStringStartsWith(PartnerApi::HOST.'/oauth2/authorize?', $url);
+        $this->assertStringNotContainsString('fake-secret', $url);
+        parse_str(parse_url($url, PHP_URL_QUERY), $params);
+
+        return $params;
+    }
+
+    private function returnFromPartner(string $state)
+    {
+        return $this->get($this->url('callback', ['state' => $state, 'code' => 'dummy-code']));
+    }
+
+    private function connect(): Link
+    {
+        $this->returnFromPartner($this->start()['state'])->assertRedirectToRoute('pro.einvoices.partner.index')->assertSessionHas('success');
+
+        return Link::where('user_id', auth()->id())->firstOrFail();
+    }
+
+    private function invoice(): ProInvoice
+    {
+        $invoice = Example::invoice('sale');
+        $invoice->client_email = 'client@example.test';
+        $invoice->user_id = $this->owner->id;
+        $invoice->save();
+
+        return $invoice->fresh();
+    }
+
+    private function issued(): Document
+    {
+        return app(Archive::class)->member($this->owner, $this->invoice()->id, 'france', false, '0225:999999980');
+    }
+
+    private function review(Document $doc): array
+    {
+        $this->post($this->url('review', $doc))->assertSessionHas('partner_review')->assertSessionMissing('error');
+
+        return ['nonce' => session('partner_review.nonce'), 'confirm' => 'on'];
+    }
+
+    public function test_private_rollout_consent_state_and_account_are_required(): void
+    {
+        $this->post($this->url('start'))->assertSessionHasErrors('consent');
+        $params = $this->start();
+        $this->assertSame('send', $params['superpdp_send_and_receive']);
+        $this->assertSame('999999998', $params['superpdp_company_number']);
+        $this->returnFromPartner('wrong')->assertSessionHas('error');
+        $this->returnFromPartner($params['state'])->assertSessionHas('error');
+        $params = $this->start();
+        $this->travel(16)->minutes();
+        $this->returnFromPartner($params['state'])->assertSessionHas('error');
+        $params = $this->start();
+        $this->actingAs($this->professional('73282932000074'));
+        $this->returnFromPartner($params['state'])->assertSessionHas('error');
+        $this->post($this->url('start'), ['consent' => 'yes'])->assertSessionHas('error');
+        $this->get($this->url('index'))->assertOk()->assertSee('entreprises pilotes')->assertDontSee('Continuer sur SUPER PDP');
+        Http::assertNothingSent();
+    }
+
+    public function test_authorization_and_reception_are_bound_to_the_verified_company_and_refresh_rotates_credentials(): void
+    {
+        $params = $this->start(true);
+        $this->assertSame('any', $params['superpdp_send_and_receive']);
+        $this->returnFromPartner($params['state'])->assertSessionHas('success')->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->returnFromPartner($params['state'])->assertSessionHas('error');
+        $link = Link::sole();
+        $this->assertTrue($link->verified());
+        $this->assertSame(['0225:999999998' => 'active', '0225:999999998_SUD' => 'pending'], $link->addresses);
+        $this->assertStringNotContainsString('refresh-first', $link->getRawOriginal('tokens'));
+        $this->assertStringNotContainsString('access-first', $link->toJson());
+        Http::assertSent(fn ($r) => ($r['grant_type'] ?? null) === 'authorization_code' && $r['client_secret'] === 'fake-secret'
+            && $r['redirect_uri'] === $params['redirect_uri']
+            && rtrim(strtr(base64_encode(hash('sha256', $r['code_verifier'], true)), '+/', '-_'), '=') === $params['code_challenge']);
+        $this->get($this->url('index'))->assertOk()->assertSee('Adresse active')->assertDontSee('access-first');
+        $link->update(['expires_at' => now()->subMinute()]);
+        $this->post($this->url('check'))->assertSessionHas('success');
+        $this->assertSame('refresh-second', $link->fresh()->tokens['refresh']);
+        Http::assertSent(fn ($r) => ($r['grant_type'] ?? null) === 'refresh_token' && $r['refresh_token'] === 'refresh-first');
+        Http::assertSent(fn ($r) => $r->hasHeader('Authorization', 'Bearer access-second'));
+        $this->post($this->url('disconnect'), ['confirm' => 1])->assertSessionHas('success');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/oauth2/revoke') && $r['token'] === 'refresh-second');
+        $this->assertDatabaseCount('super_pdp_connections', 0);
+    }
+
+    public function test_verifications_are_rechecked_and_block_any_business_request_until_both_pass(): void
+    {
+        $this->sessionStatus['company_verification_status'] = 'needs_review';
+        $link = $this->connect();
+        $this->assertFalse($link->verified());
+        $this->get($this->url('index'))->assertOk()->assertSee('En cours d’examen');
+        $this->sessionStatus['company_verification_status'] = 'verified';
+        unset($this->sessionStatus['user_identity_verification_status']);
+        $this->post($this->url('review', $this->issued()))->assertSessionHas('error');
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'companies/me') || str_contains($r->url(), 'directory'));
+        $this->sessionStatus['user_identity_verification_status'] = 'verified';
+        $this->post($this->url('check'))->assertSessionHas('success');
+        $this->assertTrue($link->fresh()->verified());
+        $this->sessionStatus['user_identity_verification_status'] = 'failed';
+        $this->post($this->url('check'))->assertSessionHas('success');
+        $this->assertFalse($link->fresh()->verified());
+        $this->get($this->url('index'))->assertSee('Refusée');
+    }
+
+    public function test_sandbox_or_changed_provider_id_cannot_be_used_with_member_invoices(): void
+    {
+        $this->company['env'] = 'sandbox';
+        $this->returnFromPartner($this->start()['state'])->assertSessionHas('error');
+        $this->assertNotNull(Link::sole()->disabled_at);
+        $this->post($this->url('disconnect'), ['confirm' => 1]);
+        $this->company['env'] = 'production';
+        $link = $this->connect();
+        $this->company['id']++;
+        $this->post($this->url('review', $this->issued()))->assertSessionHas('error');
+        $this->assertFalse($link->fresh()->verified());
+        $this->assertSame([], $this->uploads);
+    }
+
+    public function test_two_companies_can_connect_without_cross_access_or_duplicate_registration(): void
+    {
+        $this->connect();
+        $doc = $this->issued();
+        $second = $this->professional('73282932000074');
+        $third = $this->professional('73282932000074');
+        config(['einvoicing.partner.pilot_ids' => array_map('strval', [$this->owner->id, $second->id, $third->id])]);
+        $this->actingAs($second);
+        $this->company['number'] = '732829320';
+        $this->company['id'] = 77;
+        $this->assertTrue($this->connect()->verified());
+        foreach (['review', 'send', 'reconcile', 'reroute'] as $action) {
+            $this->post($this->url($action, $doc))->assertNotFound();
+        }
+        $this->post($this->url('directory', $doc->pro_invoice_id))->assertNotFound();
+        $this->actingAs($third);
+        $this->returnFromPartner($this->start()['state'])->assertSessionHas('error');
+        $this->assertSame(2, Link::whereNotNull('verified_siren')->count());
+        $this->assertSame([], $this->uploads);
+    }
+
+    public function test_only_verified_active_addresses_are_offered_and_stale_routing_can_be_replaced_before_sending(): void
+    {
+        $this->connect();
+        $invoice = $this->invoice();
+        $params = ['destination' => 'france', 'operation' => 'france'];
+        $this->followingRedirects()->post($this->url('directory', $invoice), $params)->assertOk()
+            ->assertSee('0225:999999980_LYON')->assertDontSee('_BAD')->assertDontSee('_TECH')->assertDontSee('_OLD');
+        $this->get(route('pro.einvoices.prepare', ['id' => $invoice->id] + $params))->assertSee('0225:999999980_LYON');
+        $this->post(route('pro.einvoices.generate', $invoice), $params + ['address' => '0225:999999980']);
+        $doc = Document::sole();
+        $data = $this->review($doc);
+        $this->buyerAddresses = ['0225:999999980_LYON'];
+        $this->post($this->url('send', $doc), $data)->assertSessionHas('error');
+        $this->assertSame([], $this->uploads);
+        $this->post($this->url('reroute', $doc), ['address' => '0225:999999980_LYON', 'confirm' => 'on'])->assertSessionHas('success');
+        $this->assertSame('replaced', $doc->fresh()->state);
+        $this->assertSame($doc->bytes(), $doc->fresh()->bytes());
+        $this->assertStringContainsString('999999980_LYON', Document::where('state', 'prepared')->sole()->xml);
+        $this->post($this->url('review', $doc))->assertSessionHas('error');
+    }
+
+    public function test_confirmed_upload_is_bound_to_the_original_and_never_duplicated(): void
+    {
+        $this->connect();
+        $doc = $this->issued();
+        $url = $this->url('send', $doc);
+        $this->post($url, ['nonce' => str_repeat('a', 48), 'confirm' => 1])->assertSessionHas('error');
+        $data = $this->review($doc);
+        $this->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('Envoyer la facture électronique');
+        $this->post($url, ['nonce' => $data['nonce']])->assertSessionHasErrors('confirm');
+        $this->post($url, $data)->assertSessionHas('success');
+        $this->post($url, $data)->assertSessionHas('error');
+        $this->post($this->url('review', $doc))->assertSessionHas('error');
+        $this->assertCount(1, $this->uploads);
+        $this->assertSame(451, (int) $doc->fresh()->remote_id);
+        $this->assertSame('api:uploaded', $doc->fresh()->state);
+        Http::assertSent(fn ($r) => $r->url() === PartnerApi::HOST.'/v1.beta/invoices?processing_rule=B2B&external_id='.$doc->reference
+            && $r->body() === $doc->bytes() && $r->hasHeader('Authorization', 'Bearer access-first'));
+        $this->get(route('pro.einvoices.show', $doc))->assertDontSee('Envoyer la facture électronique');
+    }
+
+    public function test_disabled_delivery_expired_confirmation_and_changed_invoice_are_blocked(): void
+    {
+        $this->connect();
+        $doc = $this->issued();
+        $data = $this->review($doc);
+        $url = $this->url('send', $doc);
+        config(['einvoicing.partner.send' => false]);
+        $this->post($url, $data)->assertSessionHas('error');
+        config(['einvoicing.partner.send' => true]);
+        $data = $this->review($doc);
+        $this->travel(11)->minutes();
+        $this->post($url, $data)->assertSessionHas('error');
+        $data = $this->review($doc);
+        ProInvoice::findOrFail($doc->pro_invoice_id)->update(['total' => 999]);
+        $this->post($url, $data)->assertSessionHas('error');
+        $this->assertSame('prepared', $doc->fresh()->state);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'validation_reports'));
+        $this->assertSame([], $this->uploads);
+    }
+
+    public function test_rejected_format_and_declined_authorization_prevent_submission(): void
+    {
+        $this->connect();
+        $doc = $this->issued();
+        $this->valid = false;
+        $this->post($this->url('send', $doc), $this->review($doc))->assertSessionHas('error');
+        $this->valid = true;
+        $data = $this->review($doc);
+        $this->sessionStatus['company_verification_status'] = 'failed';
+        $this->post($this->url('send', $doc), $data)->assertSessionHas('error');
+        $this->assertSame([], $this->uploads);
+        $this->assertSame('prepared', $doc->fresh()->state);
+    }
+
+    public function test_connection_loss_leaves_a_trace_and_reconciliation_never_uploads_again(): void
+    {
+        $this->connect();
+        $doc = $this->issued();
+        $this->lost = true;
+        $this->post($this->url('send', $doc), $this->review($doc))->assertSessionHas('error');
+        $this->assertSame('uncertain', $doc->fresh()->state);
+        $this->post($this->url('review', $doc))->assertSessionHas('error');
+        $this->post($this->url('reconcile', $doc))->assertSessionHas('success');
+        $this->assertSame(451, (int) $doc->fresh()->remote_id);
+        $this->assertCount(1, $this->uploads);
+        $this->assertTrue($doc->events()->where('code', 'uncertain')->exists());
+    }
+
+    public function test_foreign_receipt_cannot_confirm_a_deposit(): void
+    {
+        $this->connect();
+        $doc = $this->issued();
+        $this->wrongReceipt = true;
+        $this->post($this->url('send', $doc), $this->review($doc))->assertSessionHas('error');
+        $this->assertSame('uncertain', $doc->fresh()->state);
+        $this->assertNull($doc->fresh()->remote_id);
+    }
+
+    public function test_read_only_can_revoke_and_failed_revocation_suspends_access(): void
+    {
+        $link = $this->connect();
+        DB::table('document_trials')->insert(['user_id' => $this->owner->id, 'started_at' => now()->subDays(8)]);
+        $this->postJson($this->url('check'))->assertForbidden();
+        $this->revokeStatus = 503;
+        $this->post($this->url('disconnect'), ['confirm' => 'on'])->assertSessionHas('error');
+        $this->assertFalse($link->fresh()->verified());
+        $this->revokeStatus = 200;
+        $this->post($this->url('disconnect'), ['confirm' => 'on'])->assertSessionHas('success');
+        $this->assertDatabaseCount('super_pdp_connections', 0);
+    }
+
+    public function test_expired_refresh_prevents_access(): void
+    {
+        $link = $this->connect();
+        $this->rotateFails = true;
+        $link->update(['expires_at' => now()->subMinute()]);
+        $this->post($this->url('check'))->assertSessionHas('error');
+        $this->assertNotNull($link->fresh()->disabled_at);
+    }
+
+    public function test_revocation_at_the_provider_blocks_the_next_action_even_after_review(): void
+    {
+        $link = $this->connect();
+        $doc = $this->issued();
+        $data = $this->review($doc);
+        $this->remoteRevoked = true;
+        $this->post($this->url('send', $doc), $data)->assertSessionHas('error');
+        $this->assertNotNull($link->fresh()->disabled_at);
+        $this->assertSame([], $this->uploads);
+        $this->get($this->url('index'))->assertDontSee('Envoi disponible');
+    }
+
+    public function test_ineligible_invoices_and_test_documents_never_reach_the_partner(): void
+    {
+        $this->connect();
+        $invoice = $this->invoice();
+        $params = ['destination' => 'france', 'operation' => 'france'];
+        $url = $this->url('directory', $invoice);
+        $this->post($url, $params + ['public' => 1])->assertSessionHasErrors('public');
+        $this->post($url, ['destination' => 'other'] + $params)->assertSessionHas('error');
+        $invoice->update(['client_type' => 'individual']);
+        $this->post($url, $params)->assertSessionHas('error');
+        $demo = app(Archive::class)->sample($this->owner, 'sale', [], null);
+        $this->post($this->url('review', $demo))->assertNotFound();
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'number=999999980'));
+        $this->assertSame([], $this->uploads);
+    }
+
+    public function test_changing_the_profile_or_linking_a_different_siren_cannot_authorize_sending(): void
+    {
+        $this->company['number'] = '732829320';
+        $this->returnFromPartner($this->start()['state'])->assertSessionHas('error');
+        $this->assertFalse(Link::sole()->verified());
+        $this->post($this->url('disconnect'), ['confirm' => 'yes']);
+        $this->company['number'] = '999999998';
+        $this->connect();
+        $doc = $this->issued();
+        $review = $this->review($doc);
+        $this->owner->update(['siret' => '73282932000074']);
+        $this->post($this->url('send', $doc), $review)->assertSessionHas('error');
+        $this->assertSame([], $this->uploads);
+        $this->get($this->url('index'))->assertSee('Accès suspendu');
+    }
+
+    public function test_parallel_requests_cannot_rotate_or_upload_while_a_deposit_is_in_progress(): void
+    {
+        $this->connect();
+        $doc = $this->issued();
+        $review = $this->review($doc);
+        $lock = \Illuminate\Support\Facades\Cache::store('database')->lock('superpdp:company:'.$this->owner->id, 180);
+        $this->assertTrue($lock->get());
+        try {
+            $this->post($this->url('send', $doc), $review)->assertSessionHas('error');
+            $this->post($this->url('check'))->assertSessionHas('error');
+            $this->assertSame([], $this->uploads);
+        } finally {
+            $lock->release();
+        }
+    }
+}

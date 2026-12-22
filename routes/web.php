@@ -652,6 +652,20 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     Route::get('/', [$ctrl, 'dashboard'])->name('dashboard');
     Route::get('/opportunities', [$ctrl, 'opportunities'])->name('opportunities');
 
+    Route::prefix('facturation-electronique')->name('einvoices.partner.')
+        ->controller(\App\Http\Controllers\SuperPdpController::class)->group(function () {
+            Route::get('/entreprise', 'index')->name('index');
+            Route::post('/entreprise/connexion', 'start')->middleware('throttle:6,1,pdp.connect:')->name('start');
+            Route::get('/entreprise/retour', 'callback')->middleware('throttle:12,1,pdp.return:')->name('callback');
+            Route::post('/entreprise/verifier', 'check')->middleware('throttle:8,1,pdp.check:')->name('check');
+            Route::post('/entreprise/deconnexion', 'disconnect')->middleware('throttle:6,1,pdp.revoke:')->name('disconnect');
+            Route::post('/preparer/{id}/annuaire', 'lookupRecipient')->whereNumber('id')->middleware('throttle:12,1,pdp.lookup:')->name('directory');
+            Route::post('/dossier/{id}/verifier', 'review')->whereNumber('id')->middleware('throttle:12,1,pdp.review:')->name('review');
+            Route::post('/dossier/{id}/adresse', 'reroute')->whereNumber('id')->middleware('throttle:6,1,pdp.address:')->name('reroute');
+            Route::post('/dossier/{id}/envoyer', 'send')->whereNumber('id')->middleware('throttle:8,1,pdp.send:')->name('send');
+            Route::post('/dossier/{id}/rapprocher', 'reconcile')->whereNumber('id')->middleware('throttle:6,1,pdp.verify:')->name('reconcile');
+        });
+
     Route::prefix('facturation-electronique')->name('einvoices.')
         ->controller(\App\Http\Controllers\EInvoiceController::class)->group(function () {
             Route::get('/', 'index')->name('index');

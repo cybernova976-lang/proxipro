@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+final class SuperPdpConnection extends Model
+{
+    protected $table = 'super_pdp_connections';
+
+    protected $guarded = ['id'];
+
+    protected $hidden = ['tokens', 'client_id', 'addresses', 'company_name'];
+
+    protected $casts = [
+        'tokens' => 'encrypted:array', 'addresses' => 'encrypted:array', 'company_name' => 'encrypted',
+        'company_id' => 'integer', 'expires_at' => 'immutable_datetime', 'checked_at' => 'immutable_datetime',
+        'disabled_at' => 'immutable_datetime', 'request_reception' => 'boolean',
+    ];
+
+    public const LABELS = [
+        'verified' => 'Vérifiée', 'needs_review' => 'En cours d’examen',
+        'failed' => 'Refusée', 'not_verified' => 'À vérifier',
+    ];
+
+    public function verified(): bool
+    {
+        return ! $this->disabled_at && $this->company_id > 0 && $this->verified_siren === $this->siren
+            && $this->company_status === 'verified' && $this->identity_status === 'verified';
+    }
+}

@@ -8,6 +8,8 @@ use App\Services\DocumentAccess;
 use App\Services\EInvoicing\Archive;
 use App\Services\EInvoicing\Cii;
 use App\Services\EInvoicing\Exchange;
+use App\Services\EInvoicing\PartnerAccess;
+use App\Services\EInvoicing\PartnerDirectory;
 use App\Services\EInvoicing\Reporting;
 use App\Services\EInvoicing\Routing;
 use App\Services\EInvoicing\SuperPdp;
@@ -22,7 +24,10 @@ final class EInvoiceController extends Controller
 {
     private function screen(User $user, string $view, array $data)
     {
+        $partner = PartnerAccess::link($user);
+
         return response()->view('pro.einvoices.'.$view, $data + [
+            'ready' => PartnerAccess::ready($user, $partner), 'partner' => $partner,
             'readonly' => DocumentAccess::for($user)['readonly'], 'sandbox' => SuperPdp::enabled($user),
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -48,7 +53,7 @@ final class EInvoiceController extends Controller
         ];
         $counts = array_map(fn ($query) => (clone $query)->count(), $queries);
         $items = $queries[$tab]->orderByDesc('id')->paginate(10, $tab === 'prepare' ? ['*'] : [
-            'id', 'direction', 'scope', 'state', 'circuit', 'metadata', 'created_at',
+            'id', 'direction', 'scope', 'state', 'circuit', 'metadata', 'created_at', 'remote_id',
         ])->appends(['tab' => $tab]);
         $addresses = $request->session()->get('fx_addresses', []);
 
@@ -77,7 +82,11 @@ final class EInvoiceController extends Controller
             $problem = $e->getMessage();
         }
 
-        return $this->screen($user, 'prepare', compact('invoice', 'destination', 'public', 'route', 'problem'));
+        $link = PartnerAccess::link($user);
+        $entries = $route['route'] === 'invoice' && PartnerAccess::ready($user, $link)
+            ? PartnerDirectory::choices($link, $invoice) : null;
+
+        return $this->screen($user, 'prepare', compact('invoice', 'destination', 'public', 'route', 'problem', 'entries'));
     }
 
     public function generate(Request $request, int $id, Archive $archive)
@@ -149,7 +158,12 @@ final class EInvoiceController extends Controller
         $connected = SuperPdp::enabled($user) && $doc->scope === Archive::sandboxScope();
         $actions = $connected || $doc->scope === 'demo' ? Exchange::actions($doc) : [];
 
-        return $this->screen($user, 'show', compact('doc', 'events', 'reporting', 'connected', 'actions'));
+        $review = $request->session()->get('partner_review');
+        if (($review['user'] ?? null) !== $user->id || $review['reference'] !== $doc->reference || $review['until'] <= now()->timestamp) {
+            $review = null;
+        }
+
+        return $this->screen($user, 'show', compact('doc', 'events', 'reporting', 'connected', 'actions', 'review'));
     }
 
     public function act(Request $request, int $id, Exchange $exchange)

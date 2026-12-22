@@ -57,6 +57,25 @@ final class Archive
         return 'sandbox:'.config('einvoicing.sandbox.company_id');
     }
 
+    /** A change of routing creates a new copy. Keep the old bytes, reference and journal readable. */
+    public function reroute(User $user, Document $doc, ProInvoice $invoice, string $address): Document
+    {
+        return DB::transaction(function () use ($user, $doc, $invoice, $address) {
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $old = Document::where('user_id', $user->id)->lockForUpdate()->findOrFail($doc->id);
+            if ($old->scope !== 'member' || $old->state !== 'prepared' || $old->remote_id
+                || $old->pro_invoice_id != $invoice->id || $old->events()->where('token', 'intent-submit')->exists()) {
+                throw new DomainException('La copie ne peut plus être remplacée après une demande de dépôt.');
+            }
+            $old->update(['slot' => 'previous-'.$old->id, 'pro_invoice_id' => null, 'state' => 'replaced']);
+            $next = $this->issue($user, $invoice, $old->metadata['route'], $address, 'member', 'invoice-'.$invoice->id);
+            self::log($old, 'replaced', 'replaced', ['next' => $next->reference]);
+            self::log($next, 'previous', 'directory', ['previous' => $old->reference, 'address' => $address]);
+
+            return $next;
+        });
+    }
+
     private function issue(User $user, ProInvoice $invoice, array $route, ?string $address, string $scope, string $slot): Document
     {
         $member = $scope === 'member';
