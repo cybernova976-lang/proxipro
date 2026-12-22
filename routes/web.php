@@ -659,6 +659,12 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
             Route::get('/entreprise/retour', 'callback')->middleware('throttle:12,1,pdp.return:')->name('callback');
             Route::post('/entreprise/verifier', 'check')->middleware('throttle:8,1,pdp.check:')->name('check');
             Route::post('/entreprise/deconnexion', 'disconnect')->middleware('throttle:6,1,pdp.revoke:')->name('disconnect');
+            Route::post('/entreprise/synchroniser', 'sync')->middleware('throttle:8,1,pdp.sync:')->name('sync');
+            Route::post('/entreprise/automatique', 'automatic')->middleware('throttle:6,1,pdp.auto:')->name('automatic');
+            Route::post('/dossier/{id}/reponse', 'reply')->whereNumber('id')->middleware('throttle:6,1,pdp.reply:')->name('reply');
+            Route::post('/dossier/{id}/actualiser', 'refresh')->whereNumber('id')->middleware('throttle:10,1,pdp.refresh:')->name('refresh');
+            Route::post('/dossier/{id}/declarer', 'report')->whereNumber('id')->middleware('throttle:6,1,pdp.report:')->name('report');
+            Route::post('/dossier/{id}/declaration/verifier', 'checkReport')->whereNumber('id')->middleware('throttle:8,1,pdp.checkReport:')->name('checkReport');
             Route::post('/preparer/{id}/annuaire', 'lookupRecipient')->whereNumber('id')->middleware('throttle:12,1,pdp.lookup:')->name('directory');
             Route::post('/dossier/{id}/verifier', 'review')->whereNumber('id')->middleware('throttle:12,1,pdp.review:')->name('review');
             Route::post('/dossier/{id}/adresse', 'reroute')->whereNumber('id')->middleware('throttle:6,1,pdp.address:')->name('reroute');
@@ -791,6 +797,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 // Routes Admin (protégées par middleware admin)
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
+    Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
     Route::get('/export', [AdminController::class, 'exportData'])->name('admin.export');
     Route::get('/operations', OperationsQueueController::class)->name('admin.operations');
     Route::get('/activite-securite', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity');

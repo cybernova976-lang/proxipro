@@ -1,0 +1,234 @@
+<?php
+
+namespace Tests\Feature\Pro;
+
+use App\Models\ElectronicDocument as Doc;
+use App\Models\SuperPdpConnection as Link;
+use App\Models\User;
+use App\Services\EInvoicing\Example;
+use App\Services\EInvoicing\PartnerApi;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+final class PartnerInboxTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+
+    private Link $link;
+
+    private array $ids = [101];
+
+    private array $events = [];
+
+    private array $embedded = [];
+
+    private array $posts = [];
+
+    private int $broken = 0;
+
+    private int $company = 71;
+
+    private bool $lost = false;
+
+    private string $xml = '<?xml version="1.0"?><Invoice/>';
+
+    private string $buyer = '999999998';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->user = User::factory()->completeForVerification()->create(['account_type' => 'professionnel', 'siret' => Example::invoice('sale')->seller_snapshot['siret'], 'identity_verified' => true]);
+        $this->actingAs($this->user);
+        $this->link = Link::create(['user_id' => $this->user->id, 'client_id' => 'client-prod', 'company_id' => 71, 'siren' => $this->buyer, 'verified_siren' => $this->buyer, 'expires_at' => now()->addHour(),
+            'company_status' => 'verified', 'identity_status' => 'verified', 'tokens' => ['access' => 'fake-token'], 'request_reception' => true]);
+        config(['einvoicing.partner' => ['client_id' => 'client-prod', 'secret' => 'secret-test', 'pilot_ids' => [(string) $this->user->id], 'auto_sync' => true, 'receive' => true, 'reply' => true, 'send' => false]]);
+        Http::preventStrayRequests();
+        Http::fake([PartnerApi::HOST.'/*' => function (Request $request) {
+            $path = basename(parse_url($request->url(), PHP_URL_PATH));
+            if ($request->method() === 'POST') {
+                $this->assertSame('invoice_events', $path);
+                $this->posts[] = $request->data();
+
+                return $this->lost ? Http::response([], 504) : Http::response(['id' => 99] + $request->data());
+            }
+            if (is_numeric($path)) {
+                if (($request['format'] ?? null) === 'original') {
+                    if ($this->broken == (int) $path) {
+                        return Http::response('error', 503);
+                    }
+
+                    return $path === '102' ? Http::response('%PDF-1.7 data %%EOF', 200, ['Content-Type' => 'application/pdf'])
+                     : Http::response($this->xml, 200, ['Content-Type' => 'application/xml']);
+                }
+
+                return Http::response(['id' => (int) $path, 'direction' => 'in', 'company_id' => $this->company, 'processing_rule' => 'B2B', 'events' => $this->embedded,
+                    'en_invoice' => ['number' => 'A-'.$path, 'currency_code' => 'EUR', 'seller' => ['name' => 'Papeterie fictive'], 'buyer' => ['legal_registration_identifier' => ['value' => $this->buyer, 'scheme' => '0002']], 'totals' => ['total_with_vat' => '63.00']]]);
+            }
+            if ($path === 'invoices') {
+                $list = collect($this->ids)->filter(fn ($id) => $id > (int) ($request['starting_after_id'] ?? 0))->values();
+
+                return Http::response(['data' => $list->take(3)->map(fn ($id) => ['id' => $id, 'company_id' => 71, 'direction' => 'in']), 'has_after' => $list->count() > 3]);
+            }
+
+            return Http::response(match ($path) {
+                'companies' => [],
+                'me' => str_contains($request->url(), 'companies/me') ? ['env' => 'production', 'id' => 71, 'number_scheme' => 'fr_siren', 'number' => '999999998', 'formal_name' => 'Ma société'] : ['client_id' => 'client-prod', 'company_verification_status' => 'verified', 'user_identity_verification_status' => 'verified'],
+                'invoice_events' => ['data' => collect($this->events)->filter(fn ($e) => $e['id'] > (int) ($request['starting_after_id'] ?? 0))->values(), 'has_after' => false],
+                default => throw new \LogicException($path)
+            });
+        }]);
+    }
+
+    private function url(string $action, mixed $id = []): string
+    {
+        return route('pro.einvoices.partner.'.$action, $id);
+    }
+
+    private function load(): Doc
+    {
+        $this->post($this->url('sync'))->assertSessionHas('success');
+
+        return Doc::firstOrFail();
+    }
+
+    public function test_incoming_original_is_encrypted_downloadable_and_separate_from_tests(): void
+    {
+        $doc = $this->load();
+        $this->assertSame('member', $doc->scope);
+        $this->assertSame($this->xml, $doc->bytes());
+        $this->assertStringNotContainsString('Papeterie', DB::table('electronic_documents')->value('metadata'));
+        $this->get(route('pro.einvoices.index', ['tab' => 'inbox']))->assertOk()->assertSee('Papeterie fictive')->assertDontSee('Recevoir une facture fictive');
+        $this->get(route('pro.einvoices.index', ['tab' => 'demo']))->assertDontSee('Papeterie');
+        $this->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('Transmettre mon accord');
+        $this->get(route('pro.einvoices.download', [$doc, 'original']))->assertContent($this->xml);
+        $this->load();
+        $this->assertSame(1, $this->user->notifications()->count());
+        $this->assertDatabaseCount('electronic_documents', 1);
+        $this->actingAs(User::factory()->create());
+        $this->get(route('pro.einvoices.download', [$doc, 'original']))->assertNotFound();
+        $this->post($this->url('reply', $doc))->assertNotFound();
+    }
+
+    public function test_existing_decision_in_detail_blocks_a_second_response_before_event_feed_catches_up(): void
+    {
+        $doc = $this->load();
+        $this->embedded = [['id' => 45, 'invoice_id' => 101, 'status_code' => 'fr:205']];
+        $this->post($this->url('reply', $doc), ['decision' => 'refuse', 'confirm' => 'on', 'reason' => 'DEST_ERR'])->assertSessionHas('error');
+        $this->assertSame('fr:205', $doc->refresh()->state);
+        $this->assertEmpty($this->posts);
+    }
+
+    public function test_refusal_needs_a_reason_and_cannot_be_submitted_twice(): void
+    {
+        $doc = $this->load();
+        $payload = ['decision' => 'refuse', 'confirm' => 'on'];
+        $this->post($this->url('reply', $doc), $payload)->assertSessionHasErrors('reason');
+        $this->post($this->url('reply', $doc), $payload + ['reason' => 'DEST_ERR'])->assertSessionHas('success');
+        $this->post($this->url('reply', $doc), $payload + ['reason' => 'DEST_ERR'])->assertSessionHas('error');
+        $this->assertSame('fr:210', $doc->refresh()->state);
+        $this->assertSame([['invoice_id' => 101, 'status_code' => 'fr:210', 'details' => [['reason' => 'DEST_ERR']]]], $this->posts);
+    }
+
+    public function test_provider_decision_prevents_late_approval(): void
+    {
+        $doc = $this->load();
+        $this->events = [['invoice_id' => 101, 'id' => 24, 'status_code' => 'fr:210']];
+        $this->post($this->url('reply', $doc), ['decision' => 'approve', 'confirm' => 1])->assertSessionHas('error');
+        $this->assertSame('fr:210', $doc->refresh()->state);
+        $this->assertEmpty($this->posts);
+    }
+
+    public function test_lost_reply_is_recovered_by_read_only_refresh_without_replay(): void
+    {
+        $doc = $this->load();
+        $this->lost = true;
+        $payload = ['decision' => 'approve', 'confirm' => 1];
+        $this->post($this->url('reply', $doc), $payload)->assertSessionHas('error');
+        $this->assertSame('uncertain', $doc->refresh()->state);
+        $this->post($this->url('reply', $doc), $payload)->assertSessionHas('error');
+        $this->events = [['invoice_id' => 101, 'id' => 24, 'status_code' => 'fr:205']];
+        $this->post($this->url('refresh', $doc))->assertSessionHas('success');
+        $this->load();
+        $this->assertSame(1, $doc->events()->where('remote_id', 24)->count());
+        $this->assertSame('fr:205', $doc->refresh()->state);
+        $this->assertCount(1, $this->posts);
+    }
+
+    public function test_resume_after_unavailable_original_and_multiple_pages(): void
+    {
+        $this->ids = range(101, 105);
+        $this->broken = 102;
+        $this->events = [['invoice_id' => 105, 'id' => 29, 'status_code' => 'fr:203']];
+        $this->post($this->url('sync'))->assertSessionHas('error');
+        $this->assertSame(101, $this->link->refresh()->incoming_cursor);
+        $this->assertSame(0, $this->link->event_cursor);
+        $this->broken = 0;
+        $this->load();
+        $this->assertTrue($this->link->refresh()->more);
+        $this->assertSame(0, $this->link->event_cursor);
+        $this->load();
+        $this->assertSame(29, $this->link->refresh()->event_cursor);
+        $this->assertFalse($this->link->more);
+        $this->assertSame('pdf', Doc::where('remote_id', 102)->first()->format);
+        $this->assertSame('fr:203', Doc::where('remote_id', 105)->first()->state);
+        $this->assertDatabaseCount('electronic_documents', 5);
+    }
+
+    public function test_automatic_schedule_requires_opt_in_and_backs_off_on_failure(): void
+    {
+        $this->artisan('einvoices:sync-partners')->assertSuccessful();
+        Http::assertNothingSent();
+        $this->post($this->url('automatic'), ['active' => 1])->assertSessionHas('success');
+        $this->broken = 101;
+        $this->artisan('einvoices:sync-partners')->assertFailed();
+        $this->assertSame(1, $this->link->refresh()->failures);
+        $this->broken = 0;
+        $this->artisan('einvoices:sync-partners')->assertSuccessful();
+        $this->assertDatabaseCount('electronic_documents', 0);
+        $this->travel(6)->minutes();
+        $this->artisan('einvoices:sync-partners')->assertSuccessful();
+        $this->assertDatabaseCount('electronic_documents', 1);
+        $this->assertSame(0, $this->link->refresh()->failures);
+        $this->post($this->url('automatic'), ['active' => 0])->assertSessionHas('success');
+        $this->assertFalse($this->link->refresh()->auto_sync);
+        $this->assertEmpty($this->posts);
+    }
+
+    public function test_wrong_company_buyer_or_unexpected_xml_does_not_move_the_cursor(): void
+    {
+        $this->company = 72;
+        $this->post($this->url('sync'))->assertSessionHas('error');
+        $this->company = 71;
+        $this->buyer = '123456789';
+        $this->post($this->url('sync'))->assertSessionHas('error');
+        $this->buyer = '999999998';
+        $this->xml = '<html>erreur</html>';
+        $this->post($this->url('sync'))->assertSessionHas('error');
+        $this->assertSame(0, $this->link->refresh()->incoming_cursor);
+        $this->assertDatabaseCount('electronic_documents', 0);
+    }
+
+    public function test_reception_permission_and_external_actions_default_to_closed(): void
+    {
+        $this->link->update(['request_reception' => false]);
+        $this->post($this->url('sync'))->assertSessionHas('success');
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/invoices'));
+        $this->link->update(['request_reception' => true]);
+        $doc = $this->load();
+        config(['einvoicing.partner.reply' => false]);
+        $this->post($this->url('reply', $doc), ['decision' => 'approve', 'confirm' => 1])->assertSessionHas('error');
+        $this->assertEmpty($this->posts);
+    }
+
+    public function test_production_diagnostics_exclude_secrets_and_are_owner_admin_only(): void
+    {
+        $this->get(route('admin.einvoices'))->assertForbidden();
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $this->get(route('admin.einvoices'))->assertOk()->assertSee('Préparer l’accès')->assertDontSee('secret-test')->assertDontSee('fake-token');
+    }
+}

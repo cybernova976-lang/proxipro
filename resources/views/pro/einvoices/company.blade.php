@@ -45,7 +45,7 @@
                         @empty
                             <p>Aucune adresse de réception trouvée chez SUPER PDP. Si vous recevez déjà vos factures ailleurs, conservez votre choix.</p>
                         @endforelse
-                        <small>Consultez vos factures reçues sur votre plateforme. La boîte Prokejem reste en démonstration.</small>
+                        <a href="{{ route('pro.einvoices.index',['tab'=>'inbox']) }}">Accéder aux factures fournisseurs →</a>
                     @else
                         <p>{{ $ready ? 'État indisponible. Actualisez les vérifications.' : 'Vous pouvez conserver votre plateforme actuelle. La réception chez SUPER PDP est facultative.' }}</p>
                     @endif
@@ -90,7 +90,7 @@
                 <p>Vous allez ouvrir SUPER PDP pour autoriser Prokejem à agir pour votre entreprise. Votre SIREN sera prérempli. Vous reviendrez ici après validation.</p>
                 <form method="post" class="fx-stack" action="{{ route('pro.einvoices.partner.start') }}">@csrf
                     <label class="fx-check"><input type="checkbox" name="reception" value="1"> Examiner aussi la réception chez SUPER PDP</label>
-                    <small>Par défaut, vous gardez votre plateforme de réception. Si vous cochez cette option, vous pourrez choisir chez SUPER PDP si vous souhaitez inscrire une adresse.</small>
+                    <small>Vous pourrez choisir une adresse chez SUPER PDP et relever les originaux dans Prokejem. La relève automatique reste facultative.</small>
                     <label class="fx-check"><input type="checkbox" name="consent" required> Je suis habilité à représenter cette entreprise et j’autorise cette connexion.</label>
                     <button class="fx-btn">Continuer sur SUPER PDP →</button>
                 </form>

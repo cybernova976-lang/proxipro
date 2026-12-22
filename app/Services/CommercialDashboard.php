@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\ElectronicDocument as Document;
 use App\Models\ProInvoice;
 use App\Models\ProQuote;
 use App\Models\ToolDocument;
 use App\Models\User;
+use App\Services\EInvoicing\PartnerAccess;
 use Illuminate\Support\Str;
 
 final class CommercialDashboard
@@ -50,7 +52,7 @@ final class CommercialDashboard
             'url' => route('pro.invoices.show', $invoice->id), 'date' => $invoice->updated_at,
         ]))->concat($entries)->sortByDesc('date')->take(12)->values();
 
-        $net = ProInvoice::NET_TOTAL_SQL;
+        $net = ProInvoice::BALANCE_SQL;
         $pending = $user->proInvoices()->whereIn('status', ['sent', 'overdue'])->whereRaw("$net >= 0.005");
         $outstanding = (clone $pending)->selectRaw("COUNT(*) AS qty, COALESCE(SUM($net),0) AS amount")->first();
         $late = $pending->where(fn ($query) => $query->where('status', 'overdue')
@@ -63,20 +65,36 @@ final class CommercialDashboard
         // Six monthly totals in one query, also on SQLite.
         $months = collect(range(5, 0))->map(fn ($offset) => now()->startOfMonth()->subMonths($offset));
         $payments = $user->proInvoices()->where('status', 'paid')->where('paid_at', '>=', $months->first()->toDateString());
+        $parts = InvoiceReceipts::partials($user)->where('received_on', '>=', $months->first()->toDateString());
         foreach ($months as $i => $month) {
+            $parts->selectRaw("COALESCE(SUM(CASE WHEN received_on >= ? AND received_on < ? THEN amount ELSE 0 END), 0) AS m$i",
+                [$month->toDateString(), $month->copy()->addMonth()->toDateString()]);
             $payments->selectRaw("COALESCE(SUM(CASE WHEN paid_at >= ? AND paid_at < ? THEN $net ELSE 0 END), 0) AS m$i",
                 [$month->toDateString(), $month->copy()->addMonth()->toDateString()]);
         }
         $amounts = $payments->first();
+        $partial = $parts->first();
         $trend = $months->map(fn ($month, $i) => [
-            'label' => $month->locale('fr')->isoFormat('MMM'), 'amount' => (float) $amounts->{'m'.$i},
+            'label' => $month->locale('fr')->isoFormat('MMM'), 'amount' => round((float) $amounts->{'m'.$i} + (float) $partial->{'m'.$i}, 2),
         ]);
 
-        return compact('resume', 'recentDocuments', 'outstanding', 'overdue', 'urgent', 'awaiting', 'trend');
+        $electronic = Document::where('user_id', $user->id)->where('scope', 'member');
+        $link = PartnerAccess::link($user);
+        $flow = [
+            'prepare' => $user->proInvoices()->whereNotNull('finalized_at')->whereNotIn('status', ['draft', 'cancelled'])
+                ->whereNotIn('id', (clone $electronic)->whereNotNull('pro_invoice_id')->select('pro_invoice_id'))->count(),
+            'inbox' => (clone $electronic)->where('direction', 'in')->whereIn('state', Document::TO_REVIEW)->count(),
+            'alerts' => (clone $electronic)->whereIn('state', Document::ALERTS)->count(),
+            'linked' => PartnerAccess::ready($user, $link), 'last' => $link?->synced_at, 'failed' => $link?->failures || $link?->disabled_at,
+            'partial' => $user->proInvoices()->whereIn('status', ['sent', 'overdue'])->where('partial_received', '>', 0)
+                ->whereRaw(ProInvoice::BALANCE_SQL.' >= 0.005')->orderBy('due_date')->first(['id', 'invoice_number', 'total', 'credited_total', 'deposit_deducted', 'partial_received', 'status']),
+        ];
+
+        return compact('resume', 'recentDocuments', 'outstanding', 'overdue', 'urgent', 'awaiting', 'trend', 'flow');
     }
 
     private static function late(ProInvoice $invoice): bool
     {
-        return $invoice->netTotal() > 0 && ($invoice->status === 'overdue' || ($invoice->status === 'sent' && $invoice->due_date?->lt(today())));
+        return $invoice->balance() > 0 && ($invoice->status === 'overdue' || ($invoice->status === 'sent' && $invoice->due_date?->lt(today())));
     }
 }

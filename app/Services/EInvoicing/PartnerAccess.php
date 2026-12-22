@@ -160,7 +160,7 @@ final class PartnerAccess
             if ($link->expires_at->lte(now()->addMinute())) {
                 $this->rotate($link, ['grant_type' => 'refresh_token', 'refresh_token' => $link->tokens['refresh']]);
             }
-            $api = $this->verify($link, ! $work);
+            $api = $this->verify($link, ! $work, $company);
             if (! $work) {
                 return $link;
             }
@@ -168,11 +168,11 @@ final class PartnerAccess
                 throw new DomainException('SUPER PDP doit confirmer votre identité et votre entreprise avant cette opération.');
             }
 
-            return $work($api, $link);
+            return $work($api, $link, $company);
         });
     }
 
-    private function verify(Link $link, bool $checkReception): ?PendingRequest
+    private function verify(Link $link, bool $checkReception, ?array &$company = null): ?PendingRequest
     {
         $api = PartnerApi::session($link->tokens['access']);
         // companies/me can return 403 as long as the user's authority is being reviewed.

@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="{{ asset('css/pro-dashboard.css') }}?v={{ filemtime(public_path('css/pro-dashboard.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/commercial-documents.css') }}?v={{ filemtime(public_path('css/commercial-documents.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/commercial-dashboard.css') }}?v={{ filemtime(public_path('css/commercial-dashboard.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/pro-invoice-overview.css') }}?v={{ filemtime(public_path('css/pro-invoice-overview.css')) }}">
     <script defer src="{{ asset('js/commercial-dashboard.js') }}?v={{ filemtime(public_path('js/commercial-dashboard.js')) }}"></script>
 @endpush
 

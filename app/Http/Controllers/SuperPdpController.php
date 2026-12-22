@@ -6,6 +6,9 @@ use App\Models\ElectronicDocument as Document;
 use App\Services\DocumentAccess;
 use App\Services\EInvoicing\PartnerAccess;
 use App\Services\EInvoicing\PartnerDelivery;
+use App\Services\EInvoicing\PartnerInbox;
+use App\Services\EInvoicing\PartnerReporting;
+use App\Services\EInvoicing\PartnerSync;
 use App\Services\EInvoicing\Routing;
 use App\Support\CommercialIdentity;
 use DomainException;
@@ -143,6 +146,83 @@ final class SuperPdpController extends Controller
 
             return to_route('pro.einvoices.show', $doc)->with('success', 'Dépôt retrouvé chez SUPER PDP sans nouvel envoi.');
         }, route('pro.einvoices.show', $doc));
+    }
+
+    public function sync(Request $request, PartnerSync $sync)
+    {
+        $target = route('pro.einvoices.index', ['tab' => 'inbox']);
+
+        return $this->attempt(function () use ($request, $sync, $target) {
+            $result = $sync->run($request->user());
+            $message = "Nouvelles factures : {$result['received']} · Événements ajoutés : {$result['changed']}.";
+
+            return redirect($target)->with('success', $message.($result['more'] ? ' Poursuivez la relève pour la suite.' : ' Relève terminée.'));
+        }, $target);
+    }
+
+    public function automatic(Request $request)
+    {
+        $request->validate(['active' => 'required|boolean']);
+        $user = $request->user();
+        $link = PartnerAccess::link($user);
+        $active = $request->boolean('active');
+        abort_unless($link && (! $active || (PartnerAccess::ready($user, $link) && config('einvoicing.partner.auto_sync') === true)), 403);
+        $link->update(['auto_sync' => $active]);
+
+        return to_route('pro.einvoices.index', ['tab' => 'inbox'])->with('success', $active ? 'Relève automatique activée.' : 'Relève automatique arrêtée.');
+    }
+
+    public function reply(Request $request, int $id, PartnerInbox $inbox)
+    {
+        $doc = $this->own($request, $id);
+        $data = $request->validate(['decision' => 'required|in:approve,refuse', 'confirm' => 'accepted',
+            'reason' => ['required_if:decision,refuse', 'nullable', 'string', Rule::in(array_keys(\App\Services\EInvoicing\Exchange::REASONS))]]);
+        $target = route('pro.einvoices.show', $doc);
+
+        return $this->attempt(function () use ($inbox, $request, $doc, $data, $target) {
+            $inbox->reply($request->user(), $doc, $data['decision'], $data['reason'] ?? null);
+
+            return redirect($target)->with('success', 'Réponse enregistrée par SUPER PDP. Aucun paiement effectué.');
+        }, $target);
+    }
+
+    public function report(Request $request, int $id, PartnerReporting $reporting)
+    {
+        $doc = $this->own($request, $id);
+        $data = $request->validate(['entry' => ['required', 'regex:/^(sale|submit|payment-(full|[0-9]{1,19}))$/D'],
+            'confirm' => 'accepted', 'fingerprint' => 'required|string|size:64']);
+        $target = route('pro.einvoices.show', $doc);
+
+        return $this->attempt(function () use ($request, $reporting, $doc, $target, $data) {
+            $reporting->send($request->user(), $doc, $data['entry'], $data['fingerprint']);
+
+            return redirect($target)->with('success', 'Retour de SUPER PDP enregistré. Consultez le journal pour vérifier le statut fiscal.');
+        }, $target);
+    }
+
+    public function checkReport(Request $request, int $id, PartnerReporting $reporting)
+    {
+        $doc = $this->own($request, $id);
+        $data = $request->validate(['entry' => ['required', 'regex:/^(sale|payment-(full|[0-9]{1,19}))$/D']]);
+        $target = route('pro.einvoices.show', $doc);
+
+        return $this->attempt(function () use ($request, $reporting, $doc, $target, $data) {
+            $reporting->check($request->user(), $doc, $data['entry']);
+
+            return redirect($target)->with('success', 'Statut de la remise vérifié sans nouvel envoi.');
+        }, $target);
+    }
+
+    public function refresh(Request $request, int $id, PartnerSync $sync)
+    {
+        $doc = $this->own($request, $id);
+        $target = route('pro.einvoices.show', $doc);
+
+        return $this->attempt(function () use ($request, $sync, $doc, $target) {
+            $sync->dossier($request->user(), $doc);
+
+            return redirect($target)->with('success', 'Journal actualisé depuis SUPER PDP.');
+        }, $target);
     }
 
     private function attempt(callable $work, ?string $target = null)

@@ -16,6 +16,8 @@ final class SuperPdpConnection extends Model
         'tokens' => 'encrypted:array', 'addresses' => 'encrypted:array', 'company_name' => 'encrypted',
         'company_id' => 'integer', 'expires_at' => 'immutable_datetime', 'checked_at' => 'immutable_datetime',
         'disabled_at' => 'immutable_datetime', 'request_reception' => 'boolean',
+        'synced_at' => 'immutable_datetime', 'retry_at' => 'immutable_datetime',
+        'auto_sync' => 'boolean', 'more' => 'boolean', 'incoming_cursor' => 'integer', 'event_cursor' => 'integer',
     ];
 
     public const LABELS = [

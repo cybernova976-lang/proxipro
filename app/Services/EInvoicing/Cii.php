@@ -2,6 +2,7 @@
 
 namespace App\Services\EInvoicing;
 
+use App\Models\ElectronicDocument;
 use App\Models\ProInvoice;
 use App\Support\DocumentTotals;
 use App\Support\FrenchRegistration;
@@ -53,7 +54,10 @@ final class Cii
     private function address(DOMElement $party, string $address, string $country): void
     {
         $postal = $this->node($party, 'PostalTradeAddress');
-        if (preg_match('/^(.+?)[,\s]+(\d{5})\s+([^\n,]+)$/usD', trim($address), $parts)) {
+        $pattern = isset(Routing::FOREIGN[$country])
+            ? '/^(.+?),\s*(\d{4,6})\s+([^\n,]+)$/usD'
+            : '/^(.+?)[,\s]+(\d{5})\s+([^\n,]+)$/usD';
+        if (preg_match($pattern, trim($address), $parts)) {
             $this->node($postal, 'PostcodeCode', $parts[2]);
             $this->node($postal, 'LineOne', trim($parts[1]));
             $this->node($postal, 'CityName', $parts[3]);
@@ -156,6 +160,31 @@ final class Cii
         return $totals['breakdown'];
     }
 
+    /** Subsequent receipts belong to the journal. Only replay the payment state frozen at issue. */
+    public function matchesArchive(ElectronicDocument $doc, ProInvoice $invoice): bool
+    {
+        $meta = $doc->metadata;
+        $xml = $doc->xml;
+        if (! $xml || ! hash_equals($meta['xml_digest'], hash('sha256', $xml))) {
+            return false;
+        }
+        $copy = clone $invoice;
+        $country = $meta['route']['country'] ?? $meta['route']['destination'];
+        if (array_key_exists('paid_on', $meta)) {
+            $copy->paid_at = $meta['paid_on'];
+            $copy->partial_received = $meta['partial'];
+        } else {
+            // Earlier copies predate partial receipts. Their XML may already include full payment.
+            $copy->partial_received = 0;
+            if ($copy->paid_at && hash_equals($xml, $this->build($copy, $country, $meta['address']))) {
+                return true;
+            }
+            $copy->paid_at = null;
+        }
+
+        return hash_equals($xml, $this->build($copy, $country, $meta['address']));
+    }
+
     public function build(ProInvoice $invoice, string $destination, ?string $routing = null, ?SandboxPair $pair = null): string
     {
         $groups = $this->check($invoice, $pair, $routing);
@@ -167,9 +196,14 @@ final class Cii
         if (! $pair && $routing && (! $buyerId || ! preg_match('/^0225:'.$buyerId.'[A-Za-z0-9._-]{0,80}$/D', $routing))) {
             throw new DomainException('Adresse de facturation incompatible avec le SIREN.');
         }
-        if (! isset(Routing::COUNTRIES[$destination]) || ! empty($commercial['foreign_register'])
-            || ($invoice->client_type === 'business' && ! $buyerId)) {
-            throw new DomainException('Ce pilote nécessite un territoire français identifié et le SIREN des clients professionnels.');
+        $foreign = isset(Routing::FOREIGN[$destination]);
+        $country = $foreign ? $destination : (Routing::COUNTRIES[$destination] ?? null);
+        if ($foreign) {
+            $buyerId = null;
+        }
+        if (! $country || ($foreign && ($routing || $pair || ($invoice->client_type === 'business' && (empty($commercial['foreign_register']) || blank($invoice->client_vat_number)))))
+            || (! $foreign && (! empty($commercial['foreign_register']) || ($invoice->client_type === 'business' && ! $buyerId)))) {
+            throw new DomainException('Vérifiez le pays, le SIREN du client français ou les identifiants du client professionnel étranger.');
         }
         $doc = new DOMDocument('1.0', 'UTF-8');
         $doc->formatOutput = true;
@@ -226,13 +260,13 @@ final class Cii
         $this->party($agreement, 'Seller', $seller['name'], $seller['address'], Routing::COUNTRIES[$commercial['territory']],
             $sellerId, $regime === 'local' ? null : ($seller['tva_number'] ?? null), $pair?->sender ?? '0225:'.$sellerId, $regime !== 'local');
         $this->party($agreement, 'Buyer', $invoice->client_company ?: $invoice->client_name, $invoice->client_address,
-            Routing::COUNTRIES[$destination], $buyerId, $regime === 'local' ? null : $invoice->client_vat_number, $routing);
+            $country, $buyerId, $regime === 'local' ? null : $invoice->client_vat_number, $routing);
         if ($invoice->purchase_order_number) {
             $this->node($this->node($agreement, 'BuyerOrderReferencedDocument'), 'IssuerAssignedID', $invoice->purchase_order_number);
         }
         $delivery = $this->node($transaction, 'ApplicableHeaderTradeDelivery');
         if ($invoice->delivery_address && $invoice->delivery_address !== $invoice->client_address) {
-            $this->address($this->node($delivery, 'ShipToTradeParty'), $invoice->delivery_address, Routing::COUNTRIES[$destination]);
+            $this->address($this->node($delivery, 'ShipToTradeParty'), $invoice->delivery_address, $country);
         }
         if ($invoice->service_date) {
             $this->date($this->node($delivery, 'ActualDeliverySupplyChainEvent'), 'OccurrenceDateTime', $invoice->service_date);
@@ -248,7 +282,7 @@ final class Cii
             $this->date($terms, 'DueDateDateTime', $invoice->due_date);
         }
         $amounts = $this->node($settlement, 'SpecifiedTradeSettlementHeaderMonetarySummation');
-        $prepaid = $invoice->paid_at ? (float) $invoice->total : (float) $invoice->deposit_deducted;
+        $prepaid = $invoice->paid_at ? (float) $invoice->total : (float) $invoice->deposit_deducted + (float) $invoice->partial_received;
         foreach (['LineTotalAmount' => $invoice->subtotal, 'TaxBasisTotalAmount' => $invoice->subtotal,
             'TaxTotalAmount' => $invoice->tax_amount, 'GrandTotalAmount' => $invoice->total,
             'TotalPrepaidAmount' => $prepaid, 'DuePayableAmount' => $invoice->total - $prepaid] as $tag => $value) {

@@ -39,7 +39,7 @@
         @endif
         @if($problem)
             <p class="fx-notice">{{ $problem }}</p>
-        @elseif($destination && ! $readonly && in_array($route['route'], ['invoice', 'consumer', 'outside']))
+        @elseif($destination && ! $readonly && (in_array($route['route'], ['invoice', 'consumer', 'outside']) || \App\Services\EInvoicing\Routing::foreignSale($invoice,$route)))
             @if($route['route'] === 'invoice' && $ready)
                 <form class="fx-stack" method="post" action="{{ route('pro.einvoices.partner.directory', $invoice) }}">@csrf
                     <input type="hidden" name="destination" value="{{ $destination }}">
@@ -50,6 +50,14 @@
                 @if($entries === [])<p class="fx-notice">Aucune adresse active trouvée. Vérifiez le SIREN avec votre client. Vous pouvez conserver une copie locale.</p>@endif
             @endif
             <form class="fx-stack" method="post" action="{{ route('pro.einvoices.generate', $invoice) }}">@csrf
+                @if($destination === 'other')
+                    <label>Pays d’établissement du client<select name="country" required>
+                        <option value="">Choisir le pays</option>
+                        @foreach(\App\Services\EInvoicing\Routing::FOREIGN as $code=>$name)<option value="{{ $code }}">{{ $name }}</option>@endforeach
+                    </select></label>
+                    <label class="fx-check"><input type="checkbox" name="tax_confirm" required> J’ai vérifié que cette vente est imposable en France avec TVA française et relève du e-reporting.</label>
+                    <small>Si le pays manque ou en cas d’autoliquidation, faites valider le traitement avant toute déclaration.</small>
+                @endif
                 <input type="hidden" name="destination" value="{{ $destination }}">
                 <input type="hidden" name="operation" value="{{ $route['operation'] }}">
                 @if($route['route'] === 'invoice')

@@ -5,7 +5,7 @@
     $hints = [
         'prepare' => 'Choisissez une facture émise pour vérifier son circuit et préparer son PDF avec les données XML intégrées.',
         'archive' => 'Retrouvez chaque original généré, son fichier XML et le journal des opérations.',
-        'inbox' => 'Consultez les documents fournisseurs et donnez votre réponse dans l’environnement de test.',
+        'inbox' => 'Retrouvez ici les originaux reçus pour votre entreprise. Les exemples sont rangés dans « Essais ».',
         'demo' => 'Essayez le dépôt et la déclaration d’une vente sans toucher à votre comptabilité.',
         'alerts' => 'Ouvrez le dossier concerné pour examiner le retour et la prochaine action.',
     ];
@@ -31,10 +31,13 @@
         </a>
     @endforeach
 </nav>
-@if(in_array($tab, ['demo','inbox']))
+@if($tab === 'inbox')
+    @include('pro.einvoices.sync')
+@endif
+@if($tab === 'demo')
     <section class="fx-card fx-tint">
         <div class="fx-kicker">{{ $sandbox ? 'Bac à sable SUPER PDP' : 'Simulation locale' }}</div>
-        <h2>{{ $tab === 'demo' ? 'Tester le parcours' : 'Boîte de réception de test' }}</h2>
+        <h2>Tester le parcours</h2>
         @if($sandbox && config('einvoicing.sandbox.buyer_company_id'))
             <p>Les deux entreprises sont fictives. Vos factures et vos clients restent dans Prokejem.</p>
         @else
@@ -79,6 +82,9 @@
 <section class="fx-card">
     <h2>{{ $tabs[$tab] }}</h2>
     <p>{{ $hints[$tab] }}</p>
+    @if($tab === 'inbox')
+        <a href="{{ route('pro.einvoices.index',['tab'=>'inbox','todo'=>(int)!request()->boolean('todo')]) }}">{{ request()->boolean('todo') ? 'Voir toutes les factures fournisseurs' : 'Afficher uniquement les factures à examiner' }} →</a>
+    @endif
     @forelse($items as $item)
         @php
             $new = $tab === 'prepare';

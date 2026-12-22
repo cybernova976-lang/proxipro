@@ -250,13 +250,17 @@ class InvoiceAdjustments
                 'amount' => -(float) $creditNote->total,
             ];
         }
+        $partial = $invoice->status === 'paid' ? 0.0 : (float) $invoice->partial_received;
+        if ($partial > 0) {
+            $lines[] = ['label' => 'Versements déjà reçus', 'amount' => -$partial];
+        }
         if ($lines === []) {
             return null;
         }
 
         return [
             'lines' => $lines,
-            'net' => round((float) $invoice->total - (float) $invoice->credited_total - $deposits, 2),
+            'net' => max(0, round((float) $invoice->total - (float) $invoice->credited_total - $deposits - $partial, 2)),
             'net_label' => $invoice->status === 'paid' ? 'Net réglé' : 'Net à payer',
         ];
     }

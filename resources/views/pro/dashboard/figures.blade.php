@@ -6,7 +6,8 @@
         ['key' => 'missions', 'value' => $stats['active_missions'], 'label' => 'Missions en cours', 'url' => route('service-orders.index')],
     ];
     if ($isProfessional) {
-        $pkFigures[] = ['key' => 'revenue', 'value' => \App\Support\Money::eur($stats['monthly_revenue'], 0),
+        $revenue = round((float) $stats['monthly_revenue'], 2);
+        $pkFigures[] = ['key' => 'revenue', 'value' => \App\Support\Money::eur($revenue, $revenue === round($revenue) ? 0 : 2),
             'label' => 'Encaissé ce mois-ci', 'url' => route('pro.invoices')];
     } else {
         $pkFigures[] = ['key' => 'rating',

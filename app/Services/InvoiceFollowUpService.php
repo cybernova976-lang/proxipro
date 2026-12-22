@@ -37,7 +37,7 @@ class InvoiceFollowUpService
             ->where('status', 'sent')
             ->whereNull('paid_at')
             ->where('kind', '!=', ProInvoice::KIND_CREDIT_NOTE)
-            ->whereRaw(ProInvoice::NET_TOTAL_SQL.' >= 0.005')
+            ->whereRaw(ProInvoice::BALANCE_SQL.' >= 0.005')
             ->whereNotNull('due_date')
             ->where('due_date', '<', now()->toDateString())
             ->update(['status' => 'overdue']);
@@ -47,7 +47,7 @@ class InvoiceFollowUpService
     {
         return ProInvoice::query()
             ->whereIn('status', ['sent', 'overdue'])
-            ->whereRaw(ProInvoice::NET_TOTAL_SQL.' >= 0.005')
+            ->whereRaw(ProInvoice::BALANCE_SQL.' >= 0.005')
             ->whereNull('paid_at')
             ->where('kind', '!=', ProInvoice::KIND_CREDIT_NOTE)
             ->where('reminder_enabled', true)
@@ -72,7 +72,7 @@ class InvoiceFollowUpService
     public function canPlan(ProInvoice $invoice): bool
     {
         return in_array($invoice->status, ['sent', 'overdue'], true) && $invoice->sent_to_email
-            && ! $invoice->isCreditNote() && ! $invoice->paid_at && $invoice->netTotal() > 0
+            && ! $invoice->isCreditNote() && ! $invoice->paid_at && $invoice->balance() > 0
             && $invoice->due_date && ! $invoice->reminder_sent_at
             && ! $invoice->due_date->lessThan(now()->subDays(self::GIVE_UP_AFTER_DAYS)->startOfDay());
     }
@@ -117,7 +117,7 @@ class InvoiceFollowUpService
     {
         $sender = $owner->company_name ?: $owner->name;
         $message = 'Le solde de la facture '.$invoice->invoice_number.', soit '
-            .number_format($invoice->netTotal(), 2, ',', ' ').' € TTC, était à régler pour le '
+            .number_format($invoice->balance(), 2, ',', ' ').' € TTC, était à régler pour le '
             .$invoice->due_date->format('d/m/Y').'. Ceci est un rappel unique, envoyé automatiquement à la demande de '
             .$sender.'. Si votre règlement est déjà parti, vous pouvez ignorer ce message.';
 

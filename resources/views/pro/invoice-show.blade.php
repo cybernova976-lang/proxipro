@@ -38,6 +38,7 @@
     </div>
 </div>
 
+@include('pro.partials.receipts')
 <div class="pk-sheet-frame">
     <article class="pk-sheet" aria-label="Aperçu du document">
         @include('pro.partials.invoice-sheet')

@@ -7,6 +7,10 @@ return [
         'secret' => env('SUPERPDP_OAUTH_CLIENT_SECRET'),
         'pilot_ids' => array_map('trim', explode(',', (string) env('SUPERPDP_OAUTH_PILOT_IDS', ''))),
         'send' => env('SUPERPDP_OAUTH_SEND', false),
+        'receive' => env('SUPERPDP_OAUTH_RECEIVE', false),
+        'auto_sync' => env('SUPERPDP_OAUTH_AUTO_SYNC', false),
+        'reply' => env('SUPERPDP_OAUTH_REPLY', false),
+        'report' => env('SUPERPDP_OAUTH_REPORT', false),
     ],
     'auto_sync' => env('SUPERPDP_TEST_AUTO_SYNC', false),
     // Only the designated tester can reach the external sandbox.

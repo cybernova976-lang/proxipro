@@ -55,8 +55,7 @@ final class PartnerDelivery
         $invoice = ($lock ? $query->lockForUpdate() : $query)->findOrFail($doc->pro_invoice_id);
         [$seller, $buyer] = $this->parties($user, $invoice, $meta['route']);
         if ($meta['seller'] !== $seller || $meta['buyer'] !== $buyer || $meta['number'] !== $invoice->invoice_number
-            || ! $meta['address'] || ! $doc->xml || ! hash_equals($meta['xml_digest'], hash('sha256', $doc->xml))
-            || ! hash_equals($doc->xml, $this->cii->build($invoice, $meta['route']['destination'], $meta['address']))) {
+            || ! $meta['address'] || ! $this->cii->matchesArchive($doc, $invoice)) {
             throw new DomainException('La facture ou les données archivées ont changé. Envoi bloqué. Vérifiez le dossier.');
         }
 
@@ -144,11 +143,11 @@ final class PartnerDelivery
         });
     }
 
-    private function acknowledge(Document $doc, Link $link, array $receipt): void
+    public function acknowledge(Document $doc, Link $link, array $receipt): void
     {
         if (($receipt['company_id'] ?? null) !== $link->company_id || ($receipt['direction'] ?? null) !== 'out'
             || ($receipt['external_id'] ?? null) !== $doc->reference || ! is_int($receipt['id'] ?? null) || $receipt['id'] < 1
-            || ($receipt['processing_rule'] ?? 'B2B') !== 'B2B') {
+            || ($receipt['processing_rule'] ?? 'B2B') !== ($doc->circuit === 'international' ? 'B2BInt' : 'B2B')) {
             throw new DomainException('Accusé de dépôt incompatible avec ce dossier.');
         }
         DB::transaction(function () use ($doc, $receipt) {

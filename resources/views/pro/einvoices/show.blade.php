@@ -36,9 +36,11 @@
         </section>
         <section class="fx-card fx-tint">
             <h2>{{ \App\Services\EInvoicing\Routing::LABELS[$doc->circuit] ?? 'Traitement fournisseur' }}</h2>
-            @if($member)
+            @if($member && $doc->direction === 'in')
+                @include('pro.einvoices.supplier')
+            @elseif($member)
                 @if($doc->state === 'prepared')<p>{{ $meta['route']['advice'] }}</p>@endif
-                <small>Client · {{ \App\Support\CommercialIdentity::TERRITORIES[$meta['route']['destination']] }}<br>Opération · {{ \App\Support\CommercialIdentity::TERRITORIES[$meta['route']['operation']] }}</small>
+                <small>Client · {{ \App\Services\EInvoicing\Routing::FOREIGN[$meta['route']['country'] ?? ''] ?? \App\Support\CommercialIdentity::TERRITORIES[$meta['route']['destination']] }}<br>Opération · {{ \App\Support\CommercialIdentity::TERRITORIES[$meta['route']['operation']] }}</small>
                 @if($doc->pro_invoice_id)<a href="{{ route('pro.invoices.show', $doc->pro_invoice_id) }}">Consulter la facture et ses règlements →</a>@endif
             @elseif($alert)
                 <p>{{ $doc->state === 'uncertain' ? 'Vérifiez la référence sur le compte de test. Le renvoi automatique est bloqué.' : 'Examinez le motif dans le journal. Conservez l’original et corrigez la situation avant un nouvel envoi.' }}</p>
@@ -53,6 +55,11 @@
             @endif
             @if($member && $doc->circuit === 'invoice')
                 @include('pro.einvoices.delivery')
+            @endif
+            @if($member && $ready && ! $readonly && \App\Services\EInvoicing\PartnerSync::owns($partner,$doc))
+                <form method="post" action="{{ route('pro.einvoices.partner.refresh',$doc) }}">@csrf
+                    <button class="fx-btn alt">Actualiser le journal</button>
+                </form>
             @endif
             @unless($readonly)
                 <div class="fx-actions">
@@ -80,11 +87,15 @@
         @if($reporting)
             <section class="fx-card">
                 <h2>Préparation du e-reporting</h2>
-                <p>{{ $doc->circuit === 'consumer' ? 'La vente est ventilée par taux de TVA sans les coordonnées du client.' : 'Les données du règlement reprennent les montants encaissés par taux de TVA.' }}
+                <p>{{ match($doc->circuit) {
+                    'consumer'=>'La vente est ventilée par taux de TVA sans les coordonnées du client.',
+                    'international'=>'Le dépôt international transmet le Factur-X complet à SUPER PDP pour la déclaration. Envoyez votre facture au client par le canal convenu.',
+                    default=>'Chaque encaissement est ventilé par taux de TVA. Un encaissement peut être partiel.'} }}
                 @if(! $member) Les données de règlement sont fictives. @endif</p>
+                @if($member) @include('pro.einvoices.reporting') @endif
                 <a href="{{ route('pro.einvoices.download', [$doc,'reporting']) }}">Télécharger les données JSON →</a>
             </section>
-        @elseif($member && ($meta['route']['collection'] || $doc->circuit === 'consumer'))
+        @elseif($member && $doc->direction === 'out' && ($meta['route']['collection'] || $doc->circuit === 'consumer'))
             <p>Les données d’encaissement sont disponibles après règlement pour les prestations simples avec TVA. Vérifiez séparément les avoirs, acomptes, franchises et opérations mixtes.</p>
         @endif
     </div>
@@ -100,7 +111,7 @@
                     @if(isset($proof['number']))<small>{{ $proof['number'] }} · {{ \App\Support\Money::eur($proof['amount']) }}</small>@endif
                     @if(isset($proof['file']))<small>{{ ['journal'=>'Journal', 'xml'=>'Fichier XML', 'reporting'=>'Données de déclaration', 'original'=>'Original'][$proof['file']] ?? '' }}</small>@endif
                     @if(isset($proof['status_text']) && is_string($proof['status_text']))<small>{{ $proof['status_text'] }}</small>@endif
-                    @if($reason = data_get($proof, 'payload.0.reason') ?? data_get($proof, 'details.0.reason'))
+                    @if(is_string($reason = data_get($proof, 'payload.0.reason') ?? data_get($proof, 'details.0.reason')))
                         <small>{{ \App\Services\EInvoicing\Exchange::REASONS[$reason] ?? $reason }}</small>
                     @endif
                     @if(isset($proof['validation']))<small>Contrôle SUPER PDP réussi</small>@endif
@@ -111,5 +122,5 @@
         <a href="{{ route('pro.einvoices.download', [$doc,'journal']) }}">Exporter le journal JSON →</a>
     </section>
 </div>
-<a href="{{ route('pro.einvoices.index', ['tab' => $member ? 'archive' : ($doc->direction === 'in' ? 'inbox' : 'demo')]) }}">← Retour aux dossiers</a>
+<a href="{{ route('pro.einvoices.index', ['tab' => $member ? ($doc->direction === 'in' ? 'inbox' : 'archive') : 'demo']) }}">← Retour aux dossiers</a>
 @endsection

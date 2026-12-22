@@ -6,6 +6,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+if (config('einvoicing.partner.auto_sync') === true) {
+    Schedule::command('einvoices:sync-partners')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
+}
+
 if (config('einvoicing.auto_sync') === true) {
     Schedule::command('einvoices:sync-sandbox')->dailyAt('06:20')->timezone('Indian/Mayotte')->withoutOverlapping();
 }

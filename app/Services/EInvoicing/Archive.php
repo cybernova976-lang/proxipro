@@ -13,14 +13,19 @@ final class Archive
 {
     public function __construct(private FacturX $generator) {}
 
-    public function member(User $user, int $id, string $destination, bool $public, ?string $address, ?string $operation = null): Document
+    public function member(User $user, int $id, string $destination, bool $public, ?string $address, ?string $operation = null, ?string $country = null): Document
     {
         $invoice = $user->proInvoices()->findOrFail($id);
         $route = Routing::diagnose($invoice, $destination, $public, $operation);
         if ($route['route'] !== 'invoice') {
             $address = null;
         }
-        if (! in_array($route['route'], ['invoice', 'consumer', 'outside'], true)) {
+        if (Routing::foreignSale($invoice, $route) && isset(Routing::FOREIGN[$country])) {
+            $route['country'] = $country;
+            if ($invoice->client_type === 'individual') {
+                $route['route'] = 'consumer';
+            }
+        } elseif (! in_array($route['route'], ['invoice', 'consumer', 'outside'], true)) {
             throw new DomainException($route['advice']);
         }
         if ($route['route'] === 'invoice' && blank($address)) {
@@ -81,27 +86,37 @@ final class Archive
         $member = $scope === 'member';
         $incoming = $slot === 'supplier';
         $pair = $scope === self::sandboxScope() ? SandboxPair::configured() : null;
-        $files = $this->generator->generate($invoice, $route['destination'], $address, $pair);
+        $files = $this->generator->generate($invoice, $route['country'] ?? $route['destination'], $address, $pair);
         $meta = [
             'number' => $invoice->invoice_number, 'counterparty' => $incoming ? $invoice->seller_snapshot['name'] : ($invoice->client_company ?: $invoice->client_name),
             'total' => $invoice->total, 'currency' => $invoice->currency, 'address' => $address,
             'route' => $route, 'reporting' => $incoming ? [] : Reporting::prepare($invoice, $route, ! $member),
             'seller' => $pair?->seller ?? Cii::siren($invoice->seller_snapshot['siret']),
-            'buyer' => $invoice->client_type === 'business' ? ($pair?->buyer ?? Cii::siren($invoice->client_registration_number)) : null,
+            'buyer' => $invoice->client_type === 'business' && ! isset($route['country']) ? ($pair?->buyer ?? Cii::siren($invoice->client_registration_number)) : null,
             'xml_digest' => hash('sha256', $files['xml']),
+            'paid_on' => $invoice->paid_at?->toDateString(), 'partial' => $invoice->partial_received ?? '0.00',
         ];
 
         return $this->store($user, $scope, $slot, $incoming ? 'in' : 'out', $meta, $files['pdf'], 'pdf', $files['xml'], $invoice);
     }
 
-    public function receive(User $user, array $record, string $file, string $format): Document
+    public function receive(User $user, array $record, string $file, string $format, ?\App\Models\SuperPdpConnection $partner = null): Document
     {
         $data = $record['en_invoice'] ?? [];
         $meta = ['number' => $data['number'] ?? 'Document '.$record['id'],
             'counterparty' => data_get($data, 'seller.name', 'Fournisseur'),
             'total' => data_get($data, 'totals.total_with_vat'), 'currency' => $data['currency_code'] ?? null];
 
-        return $this->store($user, self::sandboxScope(), 'in-'.$record['id'], 'in', $meta, $file, $format, null, null, $record);
+        if ($partner) {
+            if (! PartnerAccess::ready($user, $partner) || $partner->company_id !== $record['company_id'] || $record['direction'] !== 'in') {
+                throw new DomainException('Ce document ne correspond pas à votre entreprise.');
+            }
+            $meta += ['company' => $partner->company_id, 'buyer' => $partner->siren,
+                'issue_date' => $data['issue_date'] ?? null, 'due_date' => $data['payment_due_date'] ?? null,
+                'rule' => $record['processing_rule'] ?? null];
+        }
+
+        return $this->store($user, $partner ? 'member' : self::sandboxScope(), 'in-'.$record['id'], 'in', $meta, $file, $format, null, null, $record);
     }
 
     private function store(User $user, string $scope, string $slot, string $direction, array $metadata,
@@ -150,7 +165,7 @@ final class Archive
         $document = Document::where('user_id', $invoice->user_id)->where('pro_invoice_id', $id)->first(['id']);
         if ($document) {
             self::log($document, 'ledger-'.$invoice->id, $invoice->isCreditNote() ? 'credited' : 'recorded', [
-                'number' => $invoice->invoice_number, 'amount' => $invoice->netTotal(),
+                'number' => $invoice->invoice_number, 'amount' => round($invoice->netTotal() - (float) $invoice->partial_received, 2),
                 'date' => ($invoice->paid_at ?? $invoice->finalized_at)->toDateString(),
             ]);
         }

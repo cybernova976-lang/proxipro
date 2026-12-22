@@ -67,6 +67,8 @@
 .fx-receipt { background: white; border: 1px solid #b2e2d5; border-radius: 12px; margin-top: 16px; padding: 16px; }
 .fx-receipt strong { color: #046754; }
 .fx-stack > *, .fx-card select { min-width: 0; max-width: 100%; }
+.fx-stack.fx-report-row { gap: 8px; padding-block: 16px; border-top: 1px solid #e1e6f4; }
+.fx-report-row .fx-btn { max-width: 100%; white-space: normal; }
 .fx details { margin-top: 16px; border-top: 1px solid #e4e9f4; padding-top: 14px; }
 .fx summary { color: #4338ca; font-size: .88rem; font-weight: bold; }
 .fx code { color: #253761; display: block; white-space: normal; font-size: .82rem; }

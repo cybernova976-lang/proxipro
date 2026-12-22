@@ -52,7 +52,7 @@
                     <tr>
                         <td class="pk-col-id"><a href="{{ route('pro.invoices.show', $invoice->id) }}" class="pro-table__link">{{ $invoice->invoice_number }}</a>@if($invoice->kind !== \App\Models\ProInvoice::KIND_INVOICE) <span class="pro-status pro-status-secondary">{{ $invoice->isCreditNote() ? 'Avoir' : 'Acompte' }}</span>@endif</td>
                         <td class="pk-col-client">{{ Str::limit($invoice->client_name, 25) }}</td>
-                        <td class="pk-col-amount">{{ \App\Support\Money::eur($invoice->isCreditNote() ? -abs((float) $invoice->total) : $invoice->total) }}</td>
+                        <td class="pk-col-amount">{{ \App\Support\Money::eur($invoice->isCreditNote() ? -abs((float) $invoice->total) : $invoice->total) }}@if($invoice->partial_received > 0 && $invoice->balance() > 0)<small class="d-block text-muted">Solde · {{ \App\Support\Money::eur($invoice->balance()) }}</small>@endif</td>
                         <td class="pk-col-date" data-label="Émise le">{{ $invoice->created_at->format('d/m/Y') }}</td>
                         <td class="pk-col-due" data-label="Échéance">@if($invoice->due_date){{ $invoice->due_date->format('d/m/Y') }}@endif</td>
                         <td class="pk-col-status"><span class="pro-status pro-status-{{ $invoice->getStatusColor() }}">{{ $invoice->getStatusLabel() }}</span></td>
@@ -68,11 +68,13 @@
                                     @else
                                     <li><a class="dropdown-item" href="{{ route('pro.invoices.download', $invoice->id) }}"><i class="fas fa-download me-2"></i>Télécharger PDF</a></li>
                                     @if($invoice->isEditable())<li><a class="dropdown-item" href="{{ route('pro.invoices.edit', $invoice->id) }}"><i class="fas fa-edit me-2"></i>Modifier</a></li>@endif
-                                    @if(in_array($invoice->status, ['draft', 'sent', 'overdue']))
+                                    @if($invoice->canRecordPayment())<li><a class="dropdown-item" href="{{ route('pro.invoices.show', [$invoice, 'versement'=>1]) }}#versements">Ajouter un versement</a></li>@endif
+                                    @if(in_array($invoice->status, ['draft', 'sent', 'overdue']) && (float)$invoice->partial_received === 0.0)
                                     <li>
                                         <form method="POST" action="{{ route('pro.invoices.status', $invoice->id) }}">
                                             @csrf @method('PUT')
                                             <input type="hidden" name="status" value="paid">
+                                            @if($invoice->isIssued())<input type="hidden" name="expected_balance" value="{{ $invoice->balance() }}">@endif
                                             <input type="hidden" name="payment_method" value="other">
                                             <button class="dropdown-item text-success"><i class="fas fa-check me-2"></i>Marquer payée</button>
                                         </form>

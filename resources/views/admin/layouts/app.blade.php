@@ -313,6 +313,9 @@
                     <i class="fas fa-tachometer-alt me-2"></i> Tableau de bord
                 </a>
             </li>
+            <li><a href="{{ route('admin.einvoices') }}" class="{{ request()->routeIs('admin.einvoices') ? 'active' : '' }}">
+                <i class="fas fa-file-invoice me-2"></i> Facturation électronique
+            </a></li>
             @endif
             @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.users'))
             <li>

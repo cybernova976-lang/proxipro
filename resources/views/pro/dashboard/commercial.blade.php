@@ -75,5 +75,8 @@
             </a>
         </div>
     </div>
+    @if($isPro)
+        @include('pro.dashboard.invoicing')
+    @endif
     @include('pro.dashboard.documents')
 </section>

@@ -43,18 +43,21 @@ final class EInvoiceController extends Controller
         $tab = $request->query('tab', 'prepare');
         abort_unless(in_array($tab, ['prepare', 'archive', 'inbox', 'demo', 'alerts'], true), 404);
         $all = Document::where('user_id', $user->id);
-        $pending = $user->proInvoices()->whereNotNull('finalized_at')->where('status', '!=', 'draft')
+        $pending = $user->proInvoices()->whereNotNull('finalized_at')->whereNotIn('status', ['draft', 'cancelled'])
             ->whereNotIn('id', (clone $all)->whereNotNull('pro_invoice_id')->select('pro_invoice_id'));
         $queries = [
-            'prepare' => $pending, 'archive' => (clone $all)->where('scope', 'member'),
-            'inbox' => (clone $all)->where('direction', 'in'),
-            'demo' => (clone $all)->where('scope', '!=', 'member')->where('direction', 'out'),
-            'alerts' => (clone $all)->whereIn('state', Document::ALERTS),
+            'prepare' => $pending, 'archive' => (clone $all)->where('scope', 'member')->where('direction', 'out'),
+            'inbox' => (clone $all)->where('direction', 'in')->where('scope', 'member'),
+            'demo' => (clone $all)->where('scope', '!=', 'member'),
+            'alerts' => (clone $all)->where('scope', 'member')->whereIn('state', Document::ALERTS),
         ];
         $counts = array_map(fn ($query) => (clone $query)->count(), $queries);
+        if ($tab === 'inbox' && $request->boolean('todo')) {
+            $queries[$tab]->whereIn('state', Document::TO_REVIEW);
+        }
         $items = $queries[$tab]->orderByDesc('id')->paginate(10, $tab === 'prepare' ? ['*'] : [
             'id', 'direction', 'scope', 'state', 'circuit', 'metadata', 'created_at', 'remote_id',
-        ])->appends(['tab' => $tab]);
+        ])->appends(['tab' => $tab, 'todo' => (int) $request->boolean('todo')]);
         $addresses = $request->session()->get('fx_addresses', []);
 
         return $this->screen($user, 'index', compact('tab', 'counts', 'items', 'addresses'));
@@ -95,10 +98,12 @@ final class EInvoiceController extends Controller
             'destination' => ['required', Rule::in(array_keys(CommercialIdentity::TERRITORIES))],
             'operation' => ['required', Rule::in(array_keys(CommercialIdentity::TERRITORIES))],
             'public' => 'nullable|boolean', 'address' => 'nullable|string|max:94',
+            'country' => ['nullable', 'required_if:destination,other', Rule::in(array_keys(Routing::FOREIGN))],
+            'tax_confirm' => 'accepted_if:destination,other',
         ]);
 
         return $this->attempt(function () use ($request, $data, $id, $archive) {
-            $doc = $archive->member($request->user(), $id, $data['destination'], $request->boolean('public'), $data['address'] ?? null, $data['operation']);
+            $doc = $archive->member($request->user(), $id, $data['destination'], $request->boolean('public'), $data['address'] ?? null, $data['operation'], $data['country'] ?? null);
 
             return to_route('pro.einvoices.show', $doc)->with('success', 'Factur-X conservé dans votre espace. Aucun envoi externe.');
         });
@@ -133,7 +138,7 @@ final class EInvoiceController extends Controller
         return $this->attempt(function () use ($request, $exchange) {
             $n = $exchange->receive($request->user());
 
-            return to_route('pro.einvoices.index', ['tab' => 'inbox'])->with('success', $n
+            return to_route('pro.einvoices.index', ['tab' => 'demo'])->with('success', $n
                 ? "$n document(s) de test reçu(s).".($n === 10 ? ' Relancez la relève pour la suite.' : '')
                 : 'Aucun nouveau document sur le compte de test.');
         });

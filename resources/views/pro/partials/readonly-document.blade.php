@@ -19,6 +19,7 @@
         <p>Vous pouvez encore enregistrer un règlement ou émettre un avoir sur cette facture.</p>
     @endif
     @include('pro.partials.record-payment')
+    @include('pro.partials.receipts')
     @include('pro.partials.invoice-adjustments')
 @endif
 @if($proSubscriptionsEnabled ?? false)

@@ -23,6 +23,8 @@ class ProInvoice extends Model
      */
     public const NET_TOTAL_SQL = '(total - credited_total - deposit_deducted)';
 
+    public const BALANCE_SQL = '(total - credited_total - deposit_deducted - partial_received)';
+
     protected $fillable = [
         'user_id', 'client_id', 'pro_client_id', 'quote_id', 'invoice_number', 'client_name',
         'client_email', 'client_phone', 'client_address', 'subject', 'description',
@@ -54,6 +56,7 @@ class ProInvoice extends Model
         'total' => 'decimal:2',
         'due_date' => 'date',
         'paid_at' => 'date',
+        'partial_received' => 'decimal:2',
         'service_date' => 'date',
         'late_penalty_rate' => 'decimal:2',
         'seller_snapshot' => 'array',
@@ -148,7 +151,17 @@ class ProInvoice extends Model
     public function canRecordPayment(): bool
     {
         return ! $this->isCreditNote() && in_array($this->status, ['sent', 'overdue'], true)
-            && ! $this->paid_at && $this->netTotal() > 0;
+            && ! $this->paid_at && $this->balance() > 0;
+    }
+
+    public function receipts()
+    {
+        return $this->hasMany(ProInvoiceReceipt::class);
+    }
+
+    public function balance(): float
+    {
+        return $this->status === 'paid' ? 0 : max(0, round($this->netTotal() - (float) $this->partial_received, 2));
     }
 
     public function isEditable(): bool
@@ -173,7 +186,7 @@ class ProInvoice extends Model
     {
         return match ($this->status) {
             'draft' => 'Brouillon',
-            'sent' => 'Envoyée',
+            'sent' => $this->partial_received > 0 ? 'Partiellement payée' : 'Envoyée',
             'paid' => 'Payée',
             'overdue' => 'En retard',
             'cancelled' => (float) $this->credited_total > 0 ? 'Annulée par avoir' : 'Annulée',

@@ -154,8 +154,7 @@ class ProviderActivityReport
             'rating' => $average !== null ? round((float) $average, 1) : null,
             'quotes_sent' => ProQuote::where('user_id', $id)->whereBetween('sent_at', $between)->count(),
             'quotes_accepted' => ProQuote::where('user_id', $id)->whereBetween('accepted_at', $between)->count(),
-            'invoices_paid' => round((float) ProInvoice::where('user_id', $id)->where('status', 'paid')
-                ->whereBetween('paid_at', $between)->sum(\Illuminate\Support\Facades\DB::raw(ProInvoice::NET_TOTAL_SQL)), 2),
+            'invoices_paid' => InvoiceReceipts::collected($provider,$start,$end),
         ];
     }
 

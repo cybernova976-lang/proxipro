@@ -16,6 +16,26 @@ final class Routing
     public const COUNTRIES = ['france' => 'FR', 'reunion' => 'RE', 'martinique' => 'MQ',
         'guadeloupe' => 'GP', 'mayotte' => 'YT', 'guyane' => 'GF'];
 
+    public const FOREIGN = [
+        'DE' => 'Allemagne', 'AT' => 'Autriche', 'BE' => 'Belgique', 'BG' => 'Bulgarie', 'CA' => 'Canada',
+        'CY' => 'Chypre', 'HR' => 'Croatie', 'DK' => 'Danemark', 'ES' => 'Espagne', 'EE' => 'Estonie',
+        'US' => 'États-Unis', 'FI' => 'Finlande', 'GR' => 'Grèce', 'HU' => 'Hongrie', 'IE' => 'Irlande',
+        'IT' => 'Italie', 'KM' => 'Comores', 'LV' => 'Lettonie', 'LT' => 'Lituanie', 'LU' => 'Luxembourg',
+        'MG' => 'Madagascar', 'MT' => 'Malte', 'MA' => 'Maroc', 'MU' => 'Maurice', 'NO' => 'Norvège',
+        'NL' => 'Pays-Bas', 'PL' => 'Pologne', 'PT' => 'Portugal', 'RO' => 'Roumanie', 'GB' => 'Royaume-Uni',
+        'SK' => 'Slovaquie', 'SI' => 'Slovénie', 'SE' => 'Suède', 'CH' => 'Suisse', 'CZ' => 'Tchéquie',
+    ];
+
+    public static function foreignSale(ProInvoice $invoice, array $route): bool
+    {
+        return $route['route'] === 'international' && $route['destination'] === 'other'
+            && ($invoice->seller_snapshot['commercial']['vat_regime'] ?? '') === 'standard'
+            && in_array($invoice->operation_type, ['services', 'goods'], true) && $invoice->tax_amount > 0
+            && ! $invoice->isCreditNote() && ! $invoice->isDeposit() && (float) $invoice->deposit_deducted === 0.0
+            && ($invoice->client_type === 'individual' || (! empty($invoice->seller_snapshot['commercial']['foreign_register'])
+                && filled($invoice->client_registration_number) && filled($invoice->client_vat_number)));
+    }
+
     public static function diagnose(ProInvoice $invoice, ?string $destination = null, bool $public = false, ?string $operation = null): array
     {
         $seller = $invoice->seller_snapshot['commercial'] ?? [];

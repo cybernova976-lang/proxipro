@@ -213,8 +213,7 @@ class ProDashboardController extends Controller
                     ServiceOrder::STATUS_DISPUTED,
                 ])
                 ->count(),
-            'monthly_revenue' => (float) $user->proInvoices()->where('status', 'paid')
-                ->whereBetween('paid_at', [now()->startOfMonth(), now()->endOfMonth()])->sum(DB::raw(ProInvoice::NET_TOTAL_SQL)),
+            'monthly_revenue' => $board['trend']->last()['amount'],
             'reviews_count' => $reviewsCount,
             'average_rating' => $reviewsCount > 0 ? round((float) $user->reviewsReceived()->avg('rating'), 1) : null,
         ];
@@ -1255,9 +1254,15 @@ class ProDashboardController extends Controller
         $user = $this->documentMember();
         $invoice = $user->proInvoices()->lockForUpdate()->findOrFail($id);
 
-        $request->validate([
+        $payment = $request->validate([
             'status' => 'required|in:sent,paid,overdue,cancelled',
             'payment_method' => 'nullable|required_if:status,paid|string|max:50',
+            'amount' => 'sometimes|required|numeric|decimal:0,2|min:0.01|max:9999999999999',
+            'expected_balance' => 'required_with:amount|numeric|decimal:0,2|min:0.01',
+            'receipt_key' => 'required_with:amount|uuid',
+            'received_on' => 'required_with:amount|date_format:Y-m-d',
+            'parts' => 'sometimes|array|max:100',
+            'parts.*' => 'nullable|numeric|decimal:0,2|min:0|max:9999999999999',
         ]);
         $target = $request->string('status')->toString();
         if (DocumentAccess::for($user)['readonly']) {
@@ -1277,6 +1282,9 @@ class ProDashboardController extends Controller
         }
 
         if ($invoice->status === 'draft') {
+            if ($request->has('amount')) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['amount'=>'Émettez la facture avant d’ajouter un paiement partiel.']);
+            }
             $this->finalizeInvoice($invoice, $user);
         }
 
@@ -1288,7 +1296,11 @@ class ProDashboardController extends Controller
             if ($invoice->netTotal() <= 0 || $invoice->isCreditNote() || $invoice->paid_at) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['status' => 'Aucun règlement ne reste à enregistrer.']);
             }
-            $updateData['paid_at'] = now();
+            $receipt = \App\Services\InvoiceReceipts::record($invoice, $payment);
+            if (!$receipt->settles) {
+                return to_route('pro.invoices.show', $id)->with('success', 'Versement enregistré. Solde à encaisser · '.\App\Support\Money::eur($invoice->balance()));
+            }
+            $updateData['paid_at'] = $receipt->received_on;
             $updateData['reminder_enabled'] = false;
             $updateData['payment_method'] = $request->payment_method ?? 'other';
 
@@ -2149,10 +2161,7 @@ class ProDashboardController extends Controller
         $revenueData = [];
         for ($i = 11; $i >= 0; $i--) {
             $date = now()->subMonths($i);
-            $revenue = $user->proInvoices()->where('status', 'paid')
-                ->whereMonth('paid_at', $date->month)
-                ->whereYear('paid_at', $date->year)
-                ->sum(DB::raw(ProInvoice::NET_TOTAL_SQL));
+            $revenue = \App\Services\InvoiceReceipts::collected($user,$date->copy()->startOfMonth(),$date->copy()->endOfMonth());
             $revenueData[] = [
                 'month' => $date->translatedFormat('M'),
                 'year' => $date->year,
@@ -2194,11 +2203,8 @@ class ProDashboardController extends Controller
 
         // Summary stats
         $stats = [
-            'total_revenue' => $user->proInvoices()->where('status', 'paid')->sum(DB::raw(ProInvoice::NET_TOTAL_SQL)),
-            'monthly_revenue' => $user->proInvoices()->where('status', 'paid')
-                ->whereMonth('paid_at', now()->month)
-                ->whereYear('paid_at', now()->year)
-                ->sum(DB::raw(ProInvoice::NET_TOTAL_SQL)),
+            'total_revenue' => \App\Services\InvoiceReceipts::collected($user),
+            'monthly_revenue' => \App\Services\InvoiceReceipts::collected($user,now()->startOfMonth(),now()->endOfMonth()),
             'avg_quote_value' => round($user->proQuotes()->where('status', '!=', 'draft')->avg('total') ?? 0, 2),
             'avg_invoice_value' => round($user->proInvoices()->where('status', 'paid')->avg(DB::raw(ProInvoice::NET_TOTAL_SQL)) ?? 0, 2),
             'total_clients' => $user->proClients()->count(),
@@ -2209,7 +2215,7 @@ class ProDashboardController extends Controller
             'total_invoices' => $totalInvoices,
             'paid_invoices' => $paidInvoices,
             'payment_rate' => $paymentRate,
-            'pending_amount' => $user->proInvoices()->whereIn('status', ['sent', 'overdue'])->sum(DB::raw(ProInvoice::NET_TOTAL_SQL)),
+            'pending_amount' => $user->proInvoices()->whereIn('status', ['sent', 'overdue'])->whereRaw(ProInvoice::BALANCE_SQL.' > 0')->sum(DB::raw(ProInvoice::BALANCE_SQL)),
             'reviews_count' => $user->reviewsReceived()->count(),
             'average_rating' => round($user->reviewsReceived()->avg('rating') ?? 0, 1),
             'active_ads' => $user->ads()->where('status', 'active')->count(),
@@ -2322,10 +2328,7 @@ class ProDashboardController extends Controller
             $date = now()->subMonths($i);
             $monthlyData[] = [
                 'month' => $date->translatedFormat('M Y'),
-                'revenue' => $user->proInvoices()->where('status', 'paid')
-                    ->whereMonth('paid_at', $date->month)
-                    ->whereYear('paid_at', $date->year)
-                    ->sum(DB::raw(ProInvoice::NET_TOTAL_SQL)),
+                'revenue' => \App\Services\InvoiceReceipts::collected($user,$date->copy()->startOfMonth(),$date->copy()->endOfMonth()),
                 'clients' => $user->proClients()
                     ->whereMonth('created_at', $date->month)
                     ->whereYear('created_at', $date->year)
