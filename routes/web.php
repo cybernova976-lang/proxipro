@@ -825,6 +825,8 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::post('/facturation-electronique/pilotes/{id}', [\App\Http\Controllers\PartnerStatusController::class, 'pilot'])
+        ->whereNumber('id')->middleware('throttle:10,1,admin.einvoice.pilot:')->name('admin.einvoices.pilot');
     Route::prefix('veille-reglementaire')->name('admin.regulations.')
         ->controller(\App\Http\Controllers\Admin\RegulatoryWatchController::class)->group(function () {
             Route::get('/', 'index')->name('index');

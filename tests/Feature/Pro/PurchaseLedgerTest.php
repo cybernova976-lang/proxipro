@@ -139,6 +139,24 @@ final class PurchaseLedgerTest extends TestCase
         $this->get(route('pro.einvoices.zip', $doc))->assertRedirectToRoute('pro.einvoices.archives')->assertSessionHas('error');
     }
 
+    public function test_finished_zip_is_checked_against_the_original_inventory_before_download(): void
+    {
+        $doc = $this->insert();
+        $path = \App\Services\EInvoicing\InvoiceBundle::create($this->user, $doc->id);
+        try {
+            $zip = new ZipArchive;
+            $this->assertTrue($zip->open($path));
+            $manifest = json_decode($zip->getFromName('SHA256.json'), true);
+            $zip->addFromString("achats/$doc->id/original.pdf", 'altered');
+            $zip->close();
+            $this->expectException(\DomainException::class);
+            $this->expectExceptionMessage('altérée');
+            \App\Services\EInvoicing\InvoiceBundle::verify($path, $manifest);
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_sales_bundle_contains_both_native_files_and_bails_out_on_xml_corruption(): void
     {
         $invoice = Example::invoice('sale');

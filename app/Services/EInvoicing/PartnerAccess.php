@@ -10,6 +10,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class PartnerAccess
@@ -28,7 +29,45 @@ final class PartnerAccess
         return $user->exists && $user->id > 0 && in_array((string) $user->id, $config['pilot_ids'], true)
             && filled($config['client_id']) && filled($config['secret'])
             && $config['client_id'] !== config('einvoicing.sandbox.client_id')
-            && (str_starts_with(self::callback(), 'https://') || app()->environment('testing'));
+            && (str_starts_with(self::callback(), 'https://') || app()->environment('testing'))
+            && self::lastDecision($user)?->decision !== 'pause';
+    }
+
+    public static function lastDecision(User $user): ?object
+    {
+        return DB::table('einvoice_pilot_decisions')->where('user_id', $user->id)->latest('id')->first();
+    }
+
+    /** The admin can restrict the server allowlist, never expand it or enable a feature. */
+    public function changePilot(User $actor, User $user, string $decision, int $previous): void
+    {
+        if (! $actor->isPrincipalAdmin() || ! in_array((string) $user->id, config('einvoicing.partner.pilot_ids'), true)) {
+            throw new DomainException('Compte absent de la sélection du pilote.');
+        }
+        $this->exclusive($user, function () use ($user, $actor, $decision, $previous) {
+            DB::transaction(function () use ($user, $actor, $decision, $previous) {
+                $last = self::lastDecision($user);
+                $allowed = $last?->decision === 'pause' ? 'resume' : 'pause';
+                if ($decision !== $allowed || $previous !== (int) ($last?->id ?? 0)) {
+                    throw new DomainException('Le statut a changé. Vérifiez le dernier état avant de poursuivre.');
+                }
+                DB::table('einvoice_pilot_decisions')->insert([
+                    'user_id' => $user->id, 'actor_id' => $actor->id, 'decision' => $decision, 'created_at' => now(),
+                ]);
+                if ($decision === 'pause') {
+                    Link::where('user_id', $user->id)->update(['auto_sync' => false]);
+                }
+            });
+        });
+    }
+
+    public function setAutomatic(User $user, bool $active): void
+    {
+        $this->exclusive($user, function () use ($user, $active) {
+            $link = self::link($user);
+            abort_unless($link && (! $active || (self::ready($user, $link) && config('einvoicing.partner.auto_sync') === true)), 403);
+            $link->update(['auto_sync' => $active]);
+        });
     }
 
     public static function siren(User $user): ?string
@@ -113,6 +152,7 @@ final class PartnerAccess
         }
 
         return $this->exclusive($user, function () use ($user, $attempt, $code) {
+            $this->eligible($user);
             if (self::link($user)) {
                 throw new DomainException('Une entreprise est déjà associée à votre compte.');
             }

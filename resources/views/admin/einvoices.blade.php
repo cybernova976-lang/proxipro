@@ -3,8 +3,52 @@
 @section('content')
 <div class="container-fluid py-3">
     <h1 class="h3 fw-bold">Facturation électronique</h1>
-    <p>Suivi de production · Les essais sont exclus. Cette page ne donne aucun accès aux clés ou au contenu des factures.</p>
+    <p>Suivi de production · Les essais sont exclus des chiffres du pilote. Les clés et les factures restent confidentielles.</p>
     <div class="row g-3">
+        @if(array_sum($health))
+            <section class="col-12" id="incidents">
+                <div class="alert alert-warning mb-0">
+                    <h2 class="h5">Pilote en production · Points à vérifier</h2>
+                    <ul>
+                        @foreach(array_filter($health) as $issue => $count)
+                            <li>{{ $issue }} · <strong>{{ $count }}</strong></li>
+                        @endforeach
+                    </ul>
+                    <p class="mb-0">Contrôlez les connexions ci-dessous. Pour un dépôt incertain, rapprochez le journal de l’entreprise et le compte SUPER PDP avant toute intervention. Ne renvoyez pas la facture.</p>
+                </div>
+            </section>
+        @endif
+        @if($sandbox)
+            <section class="col-12" aria-labelledby="sandbox-title">
+                <div class="card p-3 border-primary">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <h2 class="h5 mb-0" id="sandbox-title">Parcours de test SUPER PDP</h2>
+                        <span class="badge bg-primary">Bac à sable</span>
+                    </div>
+                    <p class="text-muted">Ces résultats proviennent du journal de test. Ils n’activent aucun envoi réel.</p>
+                    @if($sandbox['review'])
+                        <p class="alert alert-warning">Vérifiez la vente fictive et ses derniers retours avant de poursuivre. Ne répétez pas le dépôt.</p>
+                    @endif
+                    <div class="row g-3">
+                        @foreach(['sale' => 'Vente fictive', 'purchases' => 'Achats fictifs'] as $group => $title)
+                            <div class="col-lg-6">
+                                <h3 class="h6 fw-bold">{{ $title }}</h3>
+                                <ul class="list-unstyled mb-0">
+                                    @foreach($sandbox[$group] as $label => $ok)
+                                        <li class="d-flex align-items-baseline gap-2 py-1">
+                                            <i aria-hidden="true" class="fas {{ $ok ? 'fa-check-circle text-success' : 'fa-clock text-secondary' }}"></i>
+                                            <span><span class="visually-hidden">{{ $ok ? 'Confirmé' : 'En attente' }}. </span>{{ $label }}
+                                                @unless($ok)<small class="text-muted"> · À vérifier</small>@endunless
+                                            </span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </section>
+        @endif
         <section class="col-lg-6"><div class="card h-100 p-3">
             <h2 class="h5">Préparer l’accès à SUPER PDP</h2>
             <p>1. <a href="https://www.superpdp.tech/app/companies/create" target="_blank" rel="noopener noreferrer">Ajouter {{ config('legal.entity_name') }}</a> avec le SIREN <b>{{ config('legal.registration_number') }}</b>, confirmer le représentant légal et son identité, puis examiner le <a href="https://www.superpdp.tech/app/contracts/list" target="_blank" rel="noopener noreferrer">contrat API</a>.</p>
@@ -24,6 +68,39 @@
             <p class="mt-3">Entreprises vérifiées lors du dernier contrôle · <b>{{ $connected }}</b></p>
             <p>Demandes sans retour confirmé · <b>{{ $pending }}</b></p>
             <p>Avant toute reprise, contrôler le journal avec l’entreprise. Ne pas répéter un envoi incertain.</p>
+        </div></section>
+        <section class="col-12" id="pilotes"><div class="card p-3">
+            <h2 class="h5">Accès des entreprises pilotes · {{ $pilots->total() }}</h2>
+            <p class="mb-2">Seuls les comptes sélectionnés sur le serveur figurent ici. Lever une suspension ne valide aucune identité et n’ouvre aucune fonction fermée.</p>
+            @forelse($pilots as $pilot)
+                @php
+                    $last = $decisions->get($pilot->id);
+                    $paused = $last?->decision === 'pause';
+                @endphp
+                <div class="border-top py-3">
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <strong>{{ $pilot->company_name ?: 'Entreprise à compléter' }} · Compte n° {{ $pilot->id }}</strong>
+                        <span class="badge {{ $paused ? 'bg-warning text-dark' : 'bg-secondary' }}">{{ $paused ? 'Suspendu' : 'Sélectionné' }}</span>
+                    </div>
+                    @if($last)
+                        <small class="d-block text-muted mt-1">{{ $paused ? 'Suspension' : 'Suspension levée' }} le {{ \Illuminate\Support\Carbon::parse($last->created_at)->timezone('Europe/Paris')->format('d/m/Y à H:i') }} (Paris) @if($last->actor_id) · Admin n° {{ $last->actor_id }} @endif</small>
+                    @endif
+                    <details class="mt-2">
+                        <summary class="text-primary">{{ $paused ? 'Lever la suspension' : 'Suspendre l’accès du compte' }}</summary>
+                        <p class="my-2">La suspension bloque les échanges depuis Prokejem. Les copies et la révocation restent accessibles. Seule l’entreprise peut réactiver sa relève automatique.</p>
+                        <form method="post" action="{{ route('admin.einvoices.pilot', $pilot->id) }}">
+                            @csrf
+                            <input type="hidden" name="previous" value="{{ $last?->id ?? 0 }}">
+                            <input type="hidden" name="decision" value="{{ $paused ? 'resume' : 'pause' }}">
+                            <label class="d-block mb-2"><input type="checkbox" name="confirm" required> Je confirme pour le compte n° {{ $pilot->id }}.</label>
+                            <button class="btn {{ $paused ? 'btn-primary' : 'btn-outline-danger' }}">{{ $paused ? 'Lever la suspension' : 'Suspendre l’accès' }}</button>
+                        </form>
+                    </details>
+                </div>
+            @empty
+                <small class="text-muted">Aucun compte sélectionné.</small>
+            @endforelse
+            {{ $pilots->withQueryString()->fragment('pilotes')->links() }}
         </div></section>
         <section class="col-12"><div class="card p-3">
             <h2 class="h5">Retours du pilote en production</h2>

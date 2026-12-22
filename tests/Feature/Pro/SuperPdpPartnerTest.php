@@ -192,6 +192,61 @@ final class SuperPdpPartnerTest extends TestCase
         $this->assertDatabaseCount('electronic_documents', 0);
     }
 
+    public function test_company_guide_distinguishes_a_missing_siret_authorization_and_closed_delivery(): void
+    {
+        $url = $this->url('index');
+        $siret = $this->owner->siret;
+        $this->owner->update(['siret' => null]);
+        $this->get($url)->assertOk()->assertSee('Renseigner mon SIRET')
+            ->assertDontSee('Continuer sur SUPER PDP')->assertDontSee('Envoi disponible');
+        $this->owner->update(['siret' => $siret]);
+        $this->get($url)->assertOk()->assertSee('Continuer sur SUPER PDP')
+            ->assertSee('name="consent" required', false)->assertSee('Envoi réel fermé');
+        Http::assertNothingSent();
+        $this->returnFromPartner($this->start(true)['state'])->assertSessionHas('success');
+        $this->get($url)->assertOk()->assertSee('Envoi disponible')->assertSee('Choisissez la facture à envoyer')
+            ->assertDontSee('Continuer sur SUPER PDP')->assertSee('La relève des originaux dans Prokejem reste fermée.');
+        config(['einvoicing.partner.send' => false, 'einvoicing.partner.receive' => true]);
+        $this->get($url)->assertOk()->assertSee('Vérifiez votre destinataire')->assertSee('Envoi réel fermé')
+            ->assertSee('Accéder aux factures fournisseurs')->assertDontSee('Choisissez la facture à envoyer');
+        config(['einvoicing.partner.client_id' => 'different']);
+        $this->get($url)->assertOk()->assertSee('Connexion à vérifier')->assertDontSee('Adresse active')
+            ->assertDontSee('Actualiser les vérifications')->assertSee('Révoquer l’accès');
+        $this->assertDatabaseCount('document_trials', 0);
+        $this->assertSame([], $this->uploads);
+    }
+
+    public function test_only_principal_can_pause_selected_pilot_and_resume_never_restarts_sync_or_opens_delivery(): void
+    {
+        $link = $this->connect();
+        $link->update(['auto_sync' => true]);
+        $doc = $this->issued();
+        $review = $this->review($doc);
+        $url = route('admin.einvoices.pilot', $this->owner->id);
+        $pause = ['decision' => 'pause', 'previous' => 0, 'confirm' => 'on'];
+        $other = User::factory()->delegatedAdmin()->create();
+        $this->actingAs($other)->post($url, $pause)->assertForbidden();
+        $admin = User::factory()->principalAdmin()->create();
+        $this->actingAs($admin)->get(route('admin.einvoices'))->assertOk()->assertSee('Suspendre l’accès du compte');
+        $this->post(route('admin.einvoices.pilot', $other->id), $pause)->assertNotFound();
+        $this->post($url, ['confirm' => 'no'] + $pause)->assertSessionHasErrors('confirm');
+        $this->assertDatabaseCount('einvoice_pilot_decisions', 0);
+        $this->post($url, $pause)->assertSessionHas('success');
+        $this->assertFalse($link->fresh()->auto_sync);
+        $this->post($url, $pause)->assertSessionHas('error');
+        $this->get(route('admin.einvoices'))->assertSee('Lever la suspension');
+        $this->actingAs($this->owner)->post($this->url('send', $doc), $review)->assertSessionHas('error');
+        $this->assertSame([], $this->uploads);
+        $this->get($this->url('index'))->assertSee('Accès suspendu')->assertSee('Révoquer l’accès');
+        config(['einvoicing.partner.send' => false]);
+        $this->actingAs($admin)->post($url, ['decision' => 'resume', 'previous' => DB::table('einvoice_pilot_decisions')->value('id')] + $pause)
+            ->assertSessionHas('success');
+        $this->post($url, $pause)->assertSessionHas('error');
+        $this->assertDatabaseCount('einvoice_pilot_decisions', 2);
+        $this->assertFalse($link->fresh()->auto_sync);
+        $this->actingAs($this->owner)->get($this->url('index'))->assertSee('Envoi réel fermé')->assertDontSee('Accès suspendu');
+    }
+
     public function test_private_rollout_consent_state_and_account_are_required(): void
     {
         $this->post($this->url('start'))->assertSessionHasErrors('consent');
@@ -393,6 +448,8 @@ final class SuperPdpPartnerTest extends TestCase
     {
         $link = $this->connect();
         DB::table('document_trials')->insert(['user_id' => $this->owner->id, 'started_at' => now()->subDays(8)]);
+        $this->get($this->url('index'))->assertOk()->assertSee('Consultez vos documents')
+            ->assertSee('Révoquer l’accès')->assertDontSee('Continuer sur SUPER PDP')->assertDontSee('Envoi disponible');
         $this->postJson($this->url('check'))->assertForbidden();
         $this->revokeStatus = 503;
         $this->post($this->url('disconnect'), ['confirm' => 'on'])->assertSessionHas('error');

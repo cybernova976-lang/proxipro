@@ -13,7 +13,7 @@
 </section>
 <section class="fx-card">
     <h2>Mes dossiers de facturation électronique</h2>
-    <p>Classement par date d’ajout. Chaque lot réunit jusqu’à cinq pièces avec leurs journaux et un inventaire SHA-256. Les essais sont exclus. Téléchargez les autres factures depuis « Mes factures ».</p>
+    <p>Chaque lot réunit jusqu’à cinq pièces avec leurs journaux et un inventaire SHA-256. Avant le téléchargement, Prokejem rouvre le ZIP et contrôle chaque fichier. Les essais sont exclus. Téléchargez les autres factures depuis « Mes factures ».</p>
     @forelse($batches as $index=>$batch)
         <div class="fx-actions">
             <div style="flex: 1 1 210px"><strong>Lot {{ $index+1 }} · {{ $batch->count() }} {{ $batch->count() === 1 ? 'pièce' : 'pièces' }}</strong>

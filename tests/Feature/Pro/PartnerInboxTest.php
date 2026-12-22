@@ -7,6 +7,7 @@ use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\EInvoicing\Example;
 use App\Services\EInvoicing\PartnerApi;
+use App\Services\EInvoicing\PilotHealth;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -251,6 +252,46 @@ final class PartnerInboxTest extends TestCase
         config(['einvoicing.partner.reply' => false]);
         $this->post($this->url('reply', $doc), ['decision' => 'approve', 'confirm' => 1])->assertSessionHas('error');
         $this->assertEmpty($this->posts);
+    }
+
+    public function test_monitor_excludes_sandbox_and_short_waits_and_separates_rejections(): void
+    {
+        $doc = $this->load();
+        $doc->update(['state' => 'pending']);
+        $this->assertSame(0, array_sum(PilotHealth::counts()));
+        $this->travel(16)->minutes();
+        $this->assertSame(1, array_sum(PilotHealth::counts()));
+        $doc->update(['state' => 'uncertain']);
+        $this->assertSame(1, array_sum(PilotHealth::counts()));
+        $doc->update(['state' => 'fr:213']);
+        $this->assertSame(1, PilotHealth::counts()['Rejets techniques']);
+        $doc->update(['state' => 'ppf-error']);
+        $this->assertSame(1, PilotHealth::counts()['Retours fiscaux à contrôler']);
+        $doc->update(['scope' => 'sandbox:71']);
+        $this->assertSame(0, array_sum(PilotHealth::counts()));
+    }
+
+    public function test_incidents_are_local_to_the_principal_and_deduplicated_until_recovery(): void
+    {
+        $admin = User::factory()->principalAdmin()->create();
+        $this->link->update(['auto_sync' => true]);
+        $this->assertSame(0, array_sum(PilotHealth::counts()));
+        $this->travel(31)->minutes();
+        $this->artisan('einvoices:monitor-pilot')->assertSuccessful();
+        $this->artisan('einvoices:monitor-pilot')->assertSuccessful();
+        $this->assertSame(1, $admin->notifications()->count());
+        $notice = $admin->notifications()->firstOrFail()->data;
+        $this->assertStringEndsWith('/admin/facturation-electronique#incidents', $notice['action_url']);
+        $this->assertStringNotContainsString('fake-token', json_encode($notice));
+        $this->assertSame(0, $this->user->notifications()->count());
+        $this->actingAs($admin)->get(route('admin.einvoices'))->assertOk()->assertSee('Points à vérifier');
+        $this->link->update(['synced_at' => now()]);
+        $this->artisan('einvoices:monitor-pilot')->assertSuccessful();
+        $this->get(route('admin.einvoices'))->assertDontSee('Points à vérifier');
+        $this->link->update(['failures' => 1]);
+        $this->artisan('einvoices:monitor-pilot')->assertSuccessful();
+        $this->assertSame(2, $admin->notifications()->count());
+        Http::assertNothingSent();
     }
 
     public function test_production_diagnostics_exclude_secrets_and_are_owner_admin_only(): void

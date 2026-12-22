@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('regulations:check --due')->hourlyAt(20)->timezone('Indian/Mayotte')
     ->between('06:00', '23:59')->withoutOverlapping(15)->runInBackground();
 
+if (array_filter(config('einvoicing.partner.pilot_ids', []))) {
+    Schedule::command('einvoices:monitor-pilot')->everyFifteenMinutes()->withoutOverlapping(10);
+}
+
 if (config('einvoicing.partner.auto_sync') === true) {
     Schedule::command('einvoices:sync-partners')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
 }

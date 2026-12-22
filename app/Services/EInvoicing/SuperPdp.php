@@ -119,7 +119,7 @@ final class SuperPdp
     {
         $result = $this->json($this->api()->withBody($pdf, 'application/pdf')
             ->post('invoices?external_id='.rawurlencode($reference)));
-        if (! $this->owns($result, 'out')) {
+        if (! $this->owns($result, 'out') || ($result['external_id'] ?? null) !== $reference) {
             throw new DomainException('Dépôt à rapprocher du compte de test.');
         }
 
@@ -134,11 +134,49 @@ final class SuperPdp
 
     public function invoices(string $direction, int $after): array
     {
+        return $this->invoicePage($direction, $after)['data'];
+    }
+
+    private function invoicePage(string $direction, int $after): array
+    {
         $page = $this->json($this->api()->get('invoices', array_filter([
             'direction' => $direction, 'order' => 'asc', 'limit' => 10, 'starting_after_id' => $after,
         ])));
 
-        return $page['data'] ?? [];
+        if (! is_array($page['data'] ?? null) || ! array_is_list($page['data']) || count($page['data']) > 10
+            || (array_key_exists('has_after', $page) && ! is_bool($page['has_after']))
+            || (! $page['data'] && ($page['has_after'] ?? false))) {
+            throw new DomainException('Liste des factures de test incomplète.');
+        }
+
+        return $page;
+    }
+
+    /** A lost receipt may only be recovered if there is exactly one match across the sandbox. */
+    public function uniqueDeposit(string $reference): int
+    {
+        $after = 0;
+        $match = null;
+        for ($page = 0; $page < 10; $page++) {
+            $batch = $this->invoicePage('out', $after);
+            foreach ($batch['data'] as $row) {
+                if (! is_array($row) || ! $this->owns($row, 'out') || $row['id'] <= $after) {
+                    throw new DomainException('Liste des dépôts de test incohérente. Aucun renvoi automatique.');
+                }
+                $after = $row['id'];
+                if (($row['external_id'] ?? null) === $reference) {
+                    if ($match !== null) {
+                        throw new DomainException('Plusieurs dépôts portent la même référence. Aucun renvoi automatique.');
+                    }
+                    $match = $after;
+                }
+            }
+            if (! ($batch['has_after'] ?? count($batch['data']) === 10)) {
+                return $match ?? throw new DomainException('Aucun dépôt retrouvé. Aucun renvoi automatique.');
+            }
+        }
+
+        throw new DomainException('Recherche de dépôt incomplète. Vérifiez le compte de test sans renvoyer la facture.');
     }
 
     public function invoice(int $id, string $direction): array
@@ -179,7 +217,11 @@ final class SuperPdp
             'invoice_id' => $id, 'starting_after_id' => $after, 'limit' => 50,
         ])));
 
-        return $list['data'] ?? [];
+        if (! is_array($list['data'] ?? null) || ! array_is_list($list['data'])) {
+            throw new DomainException('Liste des événements de test incomplète.');
+        }
+
+        return $list['data'];
     }
 
     public function event(int $id, string $code, array $details = []): array

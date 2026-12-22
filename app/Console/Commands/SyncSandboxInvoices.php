@@ -30,7 +30,7 @@ final class SyncSandboxInvoices extends Command
                 ->where('circuit', '!=', 'consumer')
                 ->where(fn ($query) => $query->whereNotNull('remote_id')->orWhereIn('state', ['uncertain', 'pending']))
                 ->oldest('updated_at')->limit(20)->get(['id', 'user_id', 'scope', 'direction', 'circuit', 'metadata',
-                    'slot', 'remote_id', 'reference', 'state']);
+                    'slot', 'remote_id', 'reference', 'state', 'digest']);
             $errors = 0;
             foreach ($documents as $document) {
                 try {

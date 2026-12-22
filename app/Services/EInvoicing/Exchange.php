@@ -91,6 +91,12 @@ final class Exchange
             $api?->checkReporting();
             $payload['external_id'] = $document->reference.'-'.$action;
         }
+        if ($api && $action === 'payment') {
+            $api->checkReporting();
+            if (! $this->checkSale($document, $api->invoice($document->remote_id, 'out'))) {
+                throw new DomainException('Attendez la confirmation du contenu de la facture avant de déclarer le règlement fictif.');
+            }
+        }
         if ($action === 'submit') {
             $file = $document->bytes();
             $addresses = $api ? $api->directory($data['buyer']) : ['0225:'.$data['buyer']];
@@ -162,36 +168,32 @@ final class Exchange
         }
         $id = $document->remote_id;
         if (! $id && in_array($document->state, ['uncertain', 'pending'], true)) {
-            $after = 0;
-            for ($page = 0; $page < 10; $page++) {
-                $batch = $api->invoices('out', $after);
-                if (! $batch) {
-                    break;
-                }
-                foreach ($batch as $row) {
-                    if ($api->owns($row, 'out') && ($row['external_id'] ?? null) === $document->reference) {
-                        $id = $row['id'];
-                        break 2;
-                    }
-                    $after = (int) $row['id'];
-                }
-            }
+            $id = $api->uniqueDeposit($document->reference);
         }
         if (! $id) {
             throw new DomainException('Aucun dépôt retrouvé dans les premières pages du compte. Aucun renvoi automatique.');
         }
         $remote = $api->invoice($id, $document->direction);
+        $matched = $document->direction === 'out' && $this->checkSale($document, $remote);
         $cursor = (int) $document->events()->max('remote_id');
         $events = $api->events($id, $cursor);
-        DB::transaction(function () use ($events, $document, $remote, $id) {
+        DB::transaction(function () use ($events, $document, $remote, $id, $matched) {
             $locked = Document::lockForUpdate()->findOrFail($document->id);
+            if ($locked->remote_id && (int) $locked->remote_id !== $id) {
+                throw new DomainException('Un autre dépôt est déjà associé à ce dossier.');
+            }
             if (! $locked->remote_id) {
                 Archive::log($locked, 'result-submit', 'api:uploaded', $remote);
                 $locked->update(['state' => 'api:uploaded', 'remote_id' => $id]);
             }
+            if ($matched) {
+                Archive::log($locked, 'matched-sale', 'matched', [
+                    'invoice_id' => $id, 'reference' => $locked->reference, 'sha256' => $locked->digest,
+                ]);
+            }
             foreach (collect($events)->sortBy('id') as $event) {
                 $code = $event['status_code'] ?? '';
-                if (($event['invoice_id'] ?? null) !== $id || ! is_int($event['id'] ?? null)
+                if (($event['invoice_id'] ?? null) !== $id || ! is_int($event['id'] ?? null) || $event['id'] < 1
                     || ! is_string($code) || blank($code) || strlen($code) > 64) {
                     throw new DomainException('Événement de test inattendu.');
                 }
@@ -201,6 +203,33 @@ final class Exchange
                 }
             }
         });
+    }
+
+    /** The first acknowledgment may precede the partner's extraction of the invoice. */
+    private function checkSale(Document $document, array $remote): bool
+    {
+        if (($remote['external_id'] ?? null) !== $document->reference || ($remote['processing_rule'] ?? 'B2B') !== 'B2B') {
+            throw new DomainException('La référence du dépôt ne correspond pas à cette facture de test.');
+        }
+        $invoice = $remote['en_invoice'] ?? null;
+        if ($invoice === null) {
+            return false;
+        }
+        $meta = $document->metadata;
+        $pair = SandboxPair::configured();
+        $total = data_get($invoice, 'totals.total_with_vat');
+        if (! is_array($invoice) || ($invoice['number'] ?? null) !== $meta['number']
+            || ($invoice['currency_code'] ?? null) !== $meta['currency']
+            || ! is_numeric($total) || ! preg_match('/^\d{1,12}(?:\.\d{1,2}0*)?$/D', (string) $total)
+            || number_format((float) $total, 2, '.', '') !== (string) $meta['total']
+            || ($pair ? ! $pair->matches($invoice)
+                : data_get($invoice, 'seller.legal_registration_identifier.value') !== $meta['seller']
+                    || data_get($invoice, 'buyer.legal_registration_identifier.value') !== $meta['buyer']
+                    || data_get($invoice, 'buyer.electronic_address.value') !== substr($meta['address'], 5))) {
+            throw new DomainException('Les entreprises, le numéro ou le montant du dépôt ne correspondent pas à la facture fictive.');
+        }
+
+        return true;
     }
 
     /** Keep every event. An old transport notification must not reopen an approved or settled invoice. */

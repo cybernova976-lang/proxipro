@@ -13,7 +13,7 @@ final class ElectronicDocument extends Model
         'replaced' => 'Ancienne copie · remplacée',
         'prepared' => 'Factur-X prêt', 'incoming' => 'Reçue', 'request' => 'Demande enregistrée',
         'pending' => 'En cours', 'uncertain' => 'Retour à vérifier', 'directory' => 'Adresse vérifiée',
-        'validation' => 'Fichier validé', 'report' => 'Vente remise au partenaire',
+        'validation' => 'Fichier validé', 'matched' => 'Données rapprochées avec SUPER PDP', 'report' => 'Vente remise au partenaire',
         'collection' => 'Encaissement remis au partenaire', 'download' => 'Téléchargement',
         'api:uploaded' => 'Fichier déposé', 'api:validated' => 'Validée', 'api:sent' => 'Transmise',
         'api:invalid' => 'Fichier invalide', 'api:received' => 'Reçue', 'api:rejected' => 'Rejetée',

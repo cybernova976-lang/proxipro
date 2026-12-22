@@ -68,10 +68,11 @@ final class InvoiceBundle
                 $write($dir.'journal.json', json_encode($journal, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
                 unset($doc, $journal);
             }
-            if (! $zip->addFromString('SHA256.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))
-                || ! $zip->close()) {
+            $index = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            if (! $zip->addFromString('SHA256.json', $index) || ! $zip->close()) {
                 throw new DomainException('Export incomplet. Aucun ZIP transmis.');
             }
+            self::verify($path, $manifest);
 
             return $path;
         } catch (Throwable $e) {
@@ -83,6 +84,38 @@ final class InvoiceBundle
                 throw new DomainException('Lecture de l’original ou de son journal impossible. Export interrompu.');
             }
             throw $e;
+        }
+    }
+
+    /** Reopen the finished ZIP and compare against the original inventory, never against its own claims. */
+    public static function verify(string $path, array $manifest): void
+    {
+        $check = new ZipArchive;
+        if ($check->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
+            throw new DomainException('Impossible de relire le lot. Aucun ZIP transmis.');
+        }
+        try {
+            $index = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            if (! $manifest || $check->numFiles !== count($manifest) + 1 || $check->getFromName('SHA256.json') !== $index) {
+                throw new DomainException('Inventaire du lot incomplet. Aucun ZIP transmis.');
+            }
+            foreach ($manifest as $name => $digest) {
+                $stream = $check->getStream($name);
+                if (! $stream) {
+                    throw new DomainException('Une pièce du lot manque. Aucun ZIP transmis.');
+                }
+                try {
+                    $hash = hash_init('sha256');
+                    hash_update_stream($hash, $stream);
+                    if (! hash_equals($digest, hash_final($hash))) {
+                        throw new DomainException('Une pièce du lot est altérée. Aucun ZIP transmis.');
+                    }
+                } finally {
+                    fclose($stream);
+                }
+            }
+        } finally {
+            $check->close();
         }
     }
 }

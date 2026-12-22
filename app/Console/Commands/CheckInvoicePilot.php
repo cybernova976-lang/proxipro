@@ -25,6 +25,15 @@ final class CheckInvoicePilot extends Command
         if (! $this->option('sandbox')) {
             return self::SUCCESS;
         }
+        if ($evidence = PilotEvidence::sandbox()) {
+            $this->line('Bac à sable · justificatifs du journal de test');
+            foreach ($evidence['sale'] + $evidence['purchases'] as $name => $ok) {
+                $this->line($name.' · '.($ok ? 'Confirmé' : 'À vérifier'));
+            }
+            if ($evidence['review']) {
+                $this->warn('Vente fictive à vérifier avant toute autre action.');
+            }
+        }
         $step = 'connexion de test';
         try {
             $api->connect(User::findOrFail(config('einvoicing.sandbox.user_id')));

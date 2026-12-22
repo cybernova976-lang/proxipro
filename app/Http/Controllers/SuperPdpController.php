@@ -28,12 +28,29 @@ final class SuperPdpController extends Controller
     {
         $user = $request->user();
         $link = PartnerAccess::link($user);
+        $plan = DocumentAccess::for($user);
+        $available = PartnerAccess::enabled($user);
+        $siren = PartnerAccess::siren($user);
+        $current = $available && $link && ! $link->disabled_at && $link->siren === $siren
+            && $link->client_id === config('einvoicing.partner.client_id');
+        $ready = PartnerAccess::ready($user, $link);
+        $sending = $ready && ! $plan['readonly'] && config('einvoicing.partner.send') === true;
+        $step = match (true) {
+            $plan['readonly'] => 'readonly',
+            $link && ! $current => 'suspended',
+            ! $siren => 'identity',
+            ! $available => 'preview',
+            ! $link => 'authorize',
+            $sending => 'send',
+            $ready => 'prepare',
+            in_array('failed', [$link->company_status, $link->identity_status], true) => 'failed',
+            in_array('needs_review', [$link->company_status, $link->identity_status], true) => 'review',
+            default => 'verify',
+        };
 
-        return response()->view('pro.einvoices.company', [
-            'link' => $link, 'user' => $user, 'siren' => PartnerAccess::siren($user),
-            'available' => PartnerAccess::enabled($user), 'ready' => PartnerAccess::ready($user, $link),
-            'readonly' => DocumentAccess::for($user)['readonly'],
-        ])->header('Cache-Control', 'private, no-store');
+        return response()->view('pro.einvoices.company', compact('link', 'user', 'siren', 'available', 'ready',
+            'current', 'sending', 'step', 'plan') + ['readonly' => $plan['readonly']])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function start(Request $request)
@@ -163,13 +180,13 @@ final class SuperPdpController extends Controller
     public function automatic(Request $request)
     {
         $request->validate(['active' => 'required|boolean']);
-        $user = $request->user();
-        $link = PartnerAccess::link($user);
         $active = $request->boolean('active');
-        abort_unless($link && (! $active || (PartnerAccess::ready($user, $link) && config('einvoicing.partner.auto_sync') === true)), 403);
-        $link->update(['auto_sync' => $active]);
 
-        return to_route('pro.einvoices.index', ['tab' => 'inbox'])->with('success', $active ? 'Relève automatique activée.' : 'Relève automatique arrêtée.');
+        return $this->attempt(function () use ($request, $active) {
+            $this->access->setAutomatic($request->user(), $active);
+
+            return to_route('pro.einvoices.index', ['tab' => 'inbox'])->with('success', $active ? 'Relève automatique activée.' : 'Relève automatique arrêtée.');
+        });
     }
 
     public function reply(Request $request, int $id, PartnerInbox $inbox)

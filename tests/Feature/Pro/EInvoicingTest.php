@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\EInvoicing\Archive;
 use App\Services\EInvoicing\Cii;
 use App\Services\EInvoicing\Example;
+use App\Services\EInvoicing\PilotEvidence;
 use App\Services\EInvoicing\Reporting;
 use App\Services\EInvoicing\Routing;
 use App\Services\EInvoicing\SandboxPair;
@@ -248,6 +249,76 @@ final class EInvoicingTest extends TestCase
         Http::assertNotSent(fn (Request $r) => $r->method() === 'POST' && str_contains($r->url(), '/v1.beta/'));
     }
 
+    public function test_sandbox_blocks_ambiguous_deposits_even_when_second_match_is_on_the_next_page(): void
+    {
+        $ref = (string) \Illuminate\Support\Str::uuid();
+        $row = fn ($id) => ['id' => $id, 'company_id' => 42, 'direction' => 'out',
+            'external_id' => in_array($id, [1, 11]) ? $ref : 'other-'.$id];
+        $this->configure('sandbox', [
+            self::API.'invoices?external_id=*' => Http::response($row(2)),
+            self::API.'invoices?direction=out*' => Http::sequence()
+                ->push(['data' => array_map($row, range(1, 10))])->push(['data' => [$row(11)]]),
+        ]);
+        $doc = app(Archive::class)->sample($this->member, 'sale', ['0225:999999980'], '0225:999999980');
+        $doc->update(['reference' => $ref]);
+        $url = route('pro.einvoices.act', $doc);
+        $this->post($url, ['action' => 'submit'])->assertSessionHas('error');
+        $this->assertSame('uncertain', $doc->fresh()->state);
+        $this->post($url, ['action' => 'refresh'])->assertSessionHas('error');
+        $this->post($url, ['action' => 'submit'])->assertSessionHas('error');
+        $this->assertNull($doc->fresh()->remote_id);
+        $this->assertCount(1, Http::recorded(fn (Request $r) => str_contains($r->url(), 'invoices?external_id=')));
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'starting_after_id=10'));
+        $this->assertTrue(PilotEvidence::sandbox()['review']);
+    }
+
+    public function test_sandbox_proofs_require_matching_invoice_and_remote_events_not_local_responses(): void
+    {
+        $remote = ['id' => 18, 'company_id' => 42, 'direction' => 'out', 'processing_rule' => 'B2B'];
+        $details = Http::sequence();
+        $events = Http::sequence();
+        $this->configure('sandbox', [
+            self::API.'invoices?external_id=*' => fn () => Http::response($remote + ['external_id' => Document::firstOrFail()->reference]),
+            self::API.'invoices/18' => $details,
+            self::API.'invoice_events?*' => $events,
+            self::API.'invoice_events' => Http::response(['id' => 104, 'invoice_id' => 18, 'status_code' => 'fr:212']),
+        ]);
+        $doc = app(Archive::class)->sample($this->member, 'sale', ['0225:999999980'], '0225:999999980');
+        $remote += ['external_id' => $doc->reference, 'en_invoice' => [
+            'number' => $doc->metadata['number'], 'currency_code' => 'EUR', 'totals' => ['total_with_vat' => '300.00'],
+            'seller' => ['legal_registration_identifier' => ['value' => '999999998']],
+            'buyer' => ['legal_registration_identifier' => ['value' => '999999980'], 'electronic_address' => ['value' => '999999980']],
+        ]];
+        $url = route('pro.einvoices.act', $doc);
+        $this->post($url, ['action' => 'submit'])->assertSessionHas('success');
+        foreach (['external_id', 'en_invoice.number', 'en_invoice.currency_code', 'en_invoice.buyer.electronic_address.value',
+            'en_invoice.seller.legal_registration_identifier.value', 'en_invoice.totals.total_with_vat'] as $field) {
+            $bad = $remote;
+            data_set($bad, $field, '299.99');
+            $details->push($bad);
+            $this->post($url, ['action' => 'refresh'])->assertSessionHas('error');
+        }
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/invoice_events'));
+        $this->assertSame(1, array_sum(PilotEvidence::sandbox()['sale']));
+        $details->push($remote)->push($remote)->push($remote);
+        $events->push(['data' => [
+            ['id' => 102, 'invoice_id' => 18, 'status_code' => 'fr:202'],
+            ['id' => 103, 'invoice_id' => 18, 'status_code' => 'fr:203'],
+        ]])->push(['data' => [['id' => 104, 'invoice_id' => 18, 'status_code' => 'fr:212']]]);
+        $this->post($url, ['action' => 'refresh'])->assertSessionHas('success');
+        $this->post($url, ['action' => 'payment'])->assertSessionHas('success');
+        $this->assertSame(4, array_sum(PilotEvidence::sandbox()['sale']));
+        $this->post($url, ['action' => 'refresh'])->assertSessionHas('success');
+        $this->post($url, ['action' => 'payment'])->assertSessionHas('error');
+        $this->assertSame(5, array_sum(PilotEvidence::sandbox()['sale']));
+        $this->assertSame(0, array_sum(PilotEvidence::counts()));
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $this->get(route('admin.einvoices'))->assertOk()->assertSee('Parcours de test SUPER PDP')
+            ->assertDontSee($doc->reference)->assertDontSee($doc->metadata['number'])->assertDontSee($doc->digest);
+        config(['einvoicing.sandbox.company_id' => 55]);
+        $this->assertSame(0, array_sum(PilotEvidence::sandbox()['sale']));
+    }
+
     public function test_deposit_is_deducted_once_from_the_balance_of_a_1200_euro_invoice(): void
     {
         $invoice = $this->issued();
@@ -267,8 +338,8 @@ final class EInvoicingTest extends TestCase
         $out = ['id' => 11, 'company_id' => 42, 'direction' => 'out'];
         $in = ['id' => 12, 'company_id' => 42, 'direction' => 'in', 'en_invoice' => ['number' => 'EX-009']];
         $this->configure('sandbox', [
-            self::API.'invoices?external_id=*' => Http::response($out),
-            self::API.'invoices/11' => Http::response($out),
+            self::API.'invoices?external_id=*' => fn () => Http::response($out + ['external_id' => Document::firstOrFail()->reference]),
+            self::API.'invoices/11' => fn () => Http::response($out + ['external_id' => Document::firstOrFail()->reference]),
             self::API.'invoice_events?*' => Http::response(['data' => [[
                 'id' => 49, 'invoice_id' => 11, 'status_code' => 'fr:200',
             ]]]),
@@ -334,7 +405,8 @@ final class EInvoicingTest extends TestCase
             ]]),
             self::API.'invoices/generate_test_invoice?format=en16931' => Http::sequence()
                 ->push($sample)->push(['buyer' => $party('000000001', 44)] + $sample)->push($sample),
-            self::API.'invoices?external_id=*' => Http::response(['id' => 71, 'company_id' => 42, 'direction' => 'out']),
+            self::API.'invoices?external_id=*' => fn () => Http::response(['id' => 71, 'company_id' => 42,
+                'direction' => 'out', 'external_id' => Document::firstOrFail()->reference]),
         ]);
         config(['einvoicing.sandbox.buyer_company_id' => '43', 'einvoicing.sandbox.seller' => '000000002',
             'einvoicing.sandbox.buyer' => '000000001']);

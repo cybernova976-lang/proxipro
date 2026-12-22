@@ -82,7 +82,52 @@ Pour interrompre les essais, retirer `SUPERPDP_TEST_USER_ID` de la configuration
 
 La commande `php artisan einvoices:sync-sandbox` effectue une relève et rapproche jusqu’à vingt dossiers par exécution. Elle ne soumet aucune facture. Pour un dépôt sans accusé, la recherche s’appuie sur la référence externe dans les cent premières factures sortantes. Si aucun résultat n’est retrouvé, vérifier la référence directement chez le partenaire. Une opération ambiguë reste bloquée pour éviter une seconde remise. Les données de déclaration nécessitent un rapprochement manuel en cas de réponse ambiguë.
 
+## Vérifier les résultats de test
+
+Dans **Administration → Facturation électronique**, le parcours bleu concerne exclusivement le journal du compte de test configuré. Le suivi de production compte uniquement les dossiers des membres. Le contrôle `php artisan einvoices:check-pilot --sandbox` lit le journal, consulte l’annuaire et valide un exemple sans créer de dépôt. Pour actualiser les retours du partenaire, utiliser la relève du bac à sable avant ce contrôle.
+
+- Vérifier la concordance de la référence, des entreprises, des adresses, du numéro, de la devise et du montant de la vente. Contrôler les retours 202 et 203 pour cette même vente. La mise à disposition ne prouve pas l’ouverture par le client.
+- Pour le règlement fictif, attendre un événement 212 distinct de l’accusé de la requête. Pour les deux achats fictifs, rapprocher une approbation 205 et un refus motivé 210 avec les demandes correspondantes.
+- Vérifier les cas négatifs avec les doubles de test de `tests/Feature/Pro`. Une référence ambiguë, une adresse périmée ou une réponse perdue ne doit jamais provoquer de deuxième dépôt.
+
+## Contrôle indépendant des fichiers
+
+Sur un poste de test, utiliser un environnement Python isolé, Java et la distribution complète de [veraPDF](https://docs.verapdf.org/cli/validation/). La vérification s’effectue localement. Les schémas et règles sont fournis par [factur-x](https://pypi.org/project/factur-x/) et exécutés avec lxml et SaxonC. Version de veraPDF utilisée pour la recette initiale 1.30.4. Garder les bibliothèques de la distribution à côté du lanceur.
+
+Exemple PowerShell depuis la racine du dépôt, après avoir défini `$jar` avec le chemin du fichier `cli-*.jar` de veraPDF et activé l’environnement Python.
+
+```powershell
+python -m pip install -r scripts/requirements-factur-x.txt
+if ($LASTEXITCODE -ne 0) { throw 'Installation incomplète' }
+$env:APP_ENV = 'testing'
+$env:DB_CONNECTION = 'sqlite'
+$env:DB_DATABASE = ':memory:'
+$exemples = php scripts/create-factur-x-samples.php
+if ($LASTEXITCODE -ne 0) { throw 'Génération incomplète' }
+$pdf = (Get-ChildItem -LiteralPath $exemples -Filter '*.pdf').FullName
+if ($pdf.Count -ne 7) { throw 'Lot incomplet' }
+python scripts/check-factur-x.py --vera-jar $jar $pdf
+if ($LASTEXITCODE -ne 0) { throw 'Contrôle indépendant en échec' }
+```
+
+Le lot couvre vente, fournisseur, franchise, taux multiples, avoir, acompte et solde. Pour contrôler le dépôt exact, passer le fichier fictif téléchargé à la place du lot et comparer son empreinte au journal. Le script vérifie PDF/A-3b, la liaison du XML au PDF, le schéma EN 16931 et les règles EN 16931 et FR CTC. Il renvoie une erreur pour un contrôle manquant ou une assertion non satisfaite. Noter la version des outils, la date et les résultats à chaque changement de générateur. Ces vérifications sur échantillons ne constituent pas une certification.
+
+## Suspendre un pilote et traiter les incidents
+
+La liste serveur reste la limite d’accès. L’administrateur principal peut suspendre ou rétablir un compte sélectionné depuis **Accès des entreprises pilotes**. Chaque décision est datée et attribuée. Une suspension conserve les originaux et la possibilité de révoquer l’autorisation. La reprise laisse la relève automatique arrêtée jusqu’à une nouvelle décision de l’entreprise. Les droits, les vérifications et les interrupteurs serveur continuent de s’appliquer.
+
+Avec des comptes sélectionnés, le planificateur exécute `einvoices:monitor-pilot` toutes les quinze minutes. Un incident déclenche une notification interne pour l’administrateur principal. La notification est renouvelée lorsque les compteurs changent ou après un jour, et réarmée après résolution. Contrôler les interruptions de relève, les rejets techniques, les erreurs fiscales et les demandes incertaines ou en attente depuis plus de quinze minutes. Le contrôle ne contacte pas le partenaire et ne renvoie aucun document.
+
+## Avant la première facture réelle
+
+1. Obtenir l’accord de SUPER PDP pour l’usage éditeur. Confirmer le mandat, les fonctions couvertes, le coût des flux et la procédure de support avec le partenaire. Voir [l’accès logiciel](https://www.superpdp.tech/actualites/2026-05-04-super-pdp-ouvre-son-service-en-production/) et [l’offre API](https://www.superpdp.tech/tarifs/). Valider le prix client et les conditions du service avant commercialisation.
+2. Tester une restauration séparée avec des données fictives. Vérifier la récupération de la base, des clés, des originaux et du journal. Définir la conservation après clôture de compte et les responsabilités avant ouverture.
+3. Configurer l’application de production et le retour HTTPS dans le gestionnaire de secrets, sélectionner le premier pilote avec son accord. Ne pas copier les accès de test. Vérifier la réception lorsqu’elle est prévue, puis ouvrir le seul flux autorisé.
+4. Pour une vente effective, rapprocher avec le destinataire les deux exemplaires et les statuts. En cas d’écart, suspendre les nouveaux échanges et traiter le dossier sans redéposer. Élargir le pilote après vérification des premiers retours et des coûts.
+
 ## Conservation et mise en service
+
+Avant le téléchargement, Prokejem rouvre le ZIP produit et vérifie chaque fichier contre l’inventaire calculé avant fermeture. Cela contrôle l’intégrité du lot à cet instant. Cela ne remplace ni une sauvegarde indépendante ni un test de restauration.
 
 Les fichiers, les métadonnées et les justificatifs sont chiffrés avec le chiffrement applicatif de Laravel. Les exports sont réservés au propriétaire. Vérifier l’empreinte SHA-256 du PDF dans le journal JSON. La lecture seule conserve les téléchargements. Sauvegarder la base et la clé applicative séparément et tester la restauration. Les dossiers suivent la suppression du compte. Prévoir un export avant clôture et une solution d’archivage réglementaire indépendante.
 
