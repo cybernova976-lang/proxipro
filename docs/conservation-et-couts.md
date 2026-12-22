@@ -15,6 +15,20 @@ La résiliation préserve le compte. La fermeture volontaire avec des documents 
 
 Avant ouverture commerciale, fixer avec le responsable de traitement les durées par finalité, le délai de sortie, les modalités de restitution et de suppression, y compris dans les sauvegardes. Réexaminer les dossiers sans titulaire actif. Tenir compte des [recommandations de la CNIL](https://www.cnil.fr/fr/passer-laction/les-durees-de-conservation-des-donnees). Pour les entreprises commerciales, la [durée des pièces comptables](https://entreprendre.service-public.gouv.fr/vosdroits/F10029) est de dix ans à compter de la clôture de l’exercice. La durée varie pour les autres pièces. Le titulaire garde une copie indépendante. Prokejem ne promet ni archivage probant ni conservation garantie pendant dix ans.
 
+## Sauvegardes PostgreSQL en production
+
+Le 23 décembre 2026 à 01 h 07 (UTC+3), Railway a enregistré une sauvegarde manuelle du volume PostgreSQL de production, nommée `Prokejem-archives-2026-12-23`. Les trois calendriers suivants ont été activés et relus dans Railway.
+
+| Fréquence | Conservation de chaque copie |
+|---|---|
+| Quotidienne | 6 jours |
+| Hebdomadaire | 27 jours |
+| Mensuelle | 89 jours |
+
+Dans Railway, ouvrir l’environnement de production, le service Postgres puis l’onglet **Backups**. Vérifier la date de la dernière copie **automatique** et la présence des trois calendriers. Si la dernière copie quotidienne a plus de 36 heures, examiner les erreurs du volume et la capacité disponible. Une copie manuelle récente peut masquer une interruption des sauvegardes automatiques.
+
+Les [sauvegardes Railway](https://docs.railway.com/volumes/backups) dépendent du volume d’origine. Sa suppression efface également ses sauvegardes. Avant tout retrait du volume, vérifier une copie indépendante, la disponibilité des clés de déchiffrement séparées et la possibilité de restaurer les documents. Le contrôle nocturne de l’application vérifie les fichiers actifs et ne teste pas ces sauvegardes.
+
 ## Contrôles et restauration
 
 1. Chaque heure à la minute 12, `php artisan documents:preserve` complète les copies absentes, par défaut jusqu’à vingt documents par catégorie. La commande ne délivre aucun nouveau numéro et ne contacte ni les clients ni SUPER PDP.
