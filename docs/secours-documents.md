@@ -31,6 +31,14 @@ Les noms des objets masquent les identifiants métier. Le chiffrement authentifi
 
 ## Exercice sur un poste isolé
 
+### Contrôle direct en mémoire
+
+Depuis un poste habilité indépendant de Railway, le mode `--r2` vérifie l’inventaire et chacun des dossiers dans le stockage européen. Cette opération lit les objets, les déchiffre en mémoire et contrôle les empreintes des fichiers. Elle ne crée aucun répertoire d’extraction. Utiliser un accès limité à la lecture quand il est disponible.
+
+Exécuter `php scripts/recover-professional-documents.php --r2 v1/inventaires/NOM.pkj` avec le chemin exact de l’inventaire choisi. Le coffre doit alimenter l’entrée standard sur deux lignes, d’abord la clé en base64, puis un objet JSON avec les champs `account`, `bucket`, `access` et `secret`. Ne pas saisir ces valeurs dans le terminal ou les écrire dans un fichier de configuration local. Seul un code de sortie nul confirme la lecture de tout le lot. Comparer le nombre de dossiers au dernier relevé. Un exercice hors connexion reste utile pour valider la restitution des pièces sur un support séparé.
+
+### Restitution depuis une copie téléchargée
+
 1. Utiliser un poste autorisé et un volume chiffré, hors répertoire web, Git ou synchronisé. Récupérer le code de la version et les dépendances Composer verrouillées. Le script charge seulement l’autoloader. Ni le fichier .env ni l’accès à une base ou à Railway ne sont nécessaires.
 2. Depuis le stockage indépendant, télécharger l’inventaire choisi et les objets de son mois UTC en conservant l’arborescence `v1/inventaires/<nom>.pkj` et `v1/documents/AAAA-MM/*.pkj`. Utiliser un accès en lecture seule. La date UTC figure au début du nom de l’inventaire.
 3. Vérifier d’abord en mémoire. Dans l’exemple, `lire-cle-du-coffre` représente la commande sécurisée de lecture du coffre choisi. Ne jamais écrire la valeur réelle dans le terminal. Pour extraire les pièces en clair, fournir un répertoire neuf et privé en dernier argument, uniquement lors d’une reprise ou d’un exercice autorisé.

@@ -48,11 +48,25 @@ final class SnapshotCodec
     {
         $root = dirname($index, 2);
         $path = 'v1/inventaires/'.basename($index);
+
+        return $this->check($path, static fn (string $object) => self::read(
+            $object === $path ? $index : $root.'/'.substr($object, 3)
+        ), $output);
+    }
+
+    /** Read a complete inventory without an extraction directory or a database connection. */
+    public function verify(string $path, callable $read): int
+    {
+        return $this->check($path, $read, null);
+    }
+
+    private function check(string $path, callable $read, ?string $output): int
+    {
         if (! preg_match('~^v1/inventaires/(\d{4})(\d{2})\d{2}T\d{6}-[a-f0-9]{16}\.pkj$~D', $path, $parts)) {
             throw new RuntimeException('Chemin d’inventaire invalide.');
         }
         $month = $parts[1].'-'.$parts[2];
-        $snapshot = json_decode($this->open($path, self::read($index)), true, flags: JSON_THROW_ON_ERROR);
+        $snapshot = json_decode($this->open($path, $read($path)), true, flags: JSON_THROW_ON_ERROR);
         $objects = $snapshot['objects'] ?? [];
         if (($snapshot['version'] ?? null) !== 1 || ! is_array($objects) || ! $objects
             || count($objects) !== ($snapshot['count'] ?? 0)) {
@@ -66,8 +80,8 @@ final class SnapshotCodec
             if (! preg_match('~^[a-f0-9]{64}\.pkj$~D', $name)) {
                 throw new RuntimeException('Nom de copie invalide.');
             }
-            $file = self::read($root.'/documents/'.$month.'/'.$name);
             $object = 'v1/documents/'.$month.'/'.$name;
+            $file = $read($object);
             $json = $this->open($object, $file);
             if (! hash_equals($digest, hash('sha256', $file)) || ! hash_equals($object, $this->name($month, $json))) {
                 throw new RuntimeException('Copie incohérente.');

@@ -9,6 +9,7 @@ use App\Services\EInvoicing\Example;
 use App\Services\ProfessionalArchive;
 use App\Services\Recovery\BackupStore;
 use App\Services\Recovery\PrivateR2;
+use App\Services\Recovery\SnapshotCodec;
 use Aws\MockHandler;
 use Aws\Result;
 use Aws\S3\Exception\S3Exception;
@@ -148,6 +149,43 @@ final class ProfessionalBackupTest extends TestCase
             ->assertDontSee($first->inventory)->assertDontSee($this->key)->assertDontSee('test-only-secret');
         config(['document_backup.key' => base64_encode(random_bytes(32))]);
         $this->assertNull(PrivateR2::status()['success']);
+    }
+
+    public function test_independent_read_only_check_verifies_the_entire_set_and_rejects_a_swapped_object(): void
+    {
+        $this->pdf($this->member);
+        $this->pdf(User::factory()->create());
+        $this->artisan('documents:backup')->assertSuccessful();
+        $index = PrivateR2::status()['success']->inventory;
+        $disk = Storage::disk('backup-test');
+        $before = $disk->allFiles();
+        $codec = new SnapshotCodec($this->key);
+        $requests = [];
+        $read = function ($path) use (&$requests) {
+            $requests[] = $path;
+
+            return $this->store->read($path);
+        };
+        $this->assertSame(2, $codec->verify($index, $read));
+        $this->assertSame($index, $requests[0]);
+        $this->assertEqualsCanonicalizing($before, $requests);
+        $this->assertSame($before, $disk->allFiles());
+        $this->expectException(RuntimeException::class);
+        $codec->verify($index, fn ($path) => $read($path === $requests[2] ? $requests[1] : $path));
+    }
+
+    public function test_recovery_rejects_an_untrusted_endpoint_or_path_before_any_network_call(): void
+    {
+        $config = config('document_backup');
+        $this->assertInstanceOf(\Closure::class, PrivateR2::reader($config));
+        try {
+            (new SnapshotCodec($this->key))->verify('v1/inventaires/../example', fn () => $this->fail('Unexpected read'));
+            $this->fail('Unexpected inventory accepted');
+        } catch (RuntimeException $error) {
+            $this->assertSame('Chemin d’inventaire invalide.', $error->getMessage());
+        }
+        $this->expectException(RuntimeException::class);
+        PrivateR2::reader(['account' => 'example.test/'] + $config);
     }
 
     public function test_empty_missing_or_unreadable_sources_and_failed_uploads_never_produce_a_valid_inventory(): void

@@ -4,6 +4,7 @@ namespace App\Services\Recovery;
 
 use Aws\S3\Exception\S3Exception;
 use Aws\S3\S3Client;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -23,8 +24,7 @@ final class PrivateR2 implements BackupStore
                 return null;
             }
         }
-        if (! preg_match('/^[a-f0-9]{32}$/D', $config['account'])
-            || ! preg_match('/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/D', $config['bucket'])
+        if (! self::validEndpoint($config)
             || $config['bucket'] === $public['bucket'] || $config['access'] === $public['key']
             || $config['secret'] === $public['secret'] || $config['key'] === $config['secret']) {
             return null;
@@ -56,7 +56,18 @@ final class PrivateR2 implements BackupStore
         }
         $config = config('document_backup');
         $this->bucket = $config['bucket'];
-        $this->client = new S3Client([
+        $this->client = self::connect($config);
+    }
+
+    private static function validEndpoint(array $config): bool
+    {
+        return preg_match('/^[a-f0-9]{32}$/D', $config['account'] ?? '')
+            && preg_match('/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/D', $config['bucket'] ?? '');
+    }
+
+    private static function connect(#[\SensitiveParameter] array $config): S3Client
+    {
+        return new S3Client([
             'version' => 'latest',
             'region' => 'auto',
             'endpoint' => 'https://'.$config['account'].'.eu.r2.cloudflarestorage.com',
@@ -66,6 +77,25 @@ final class PrivateR2 implements BackupStore
             'http' => ['connect_timeout' => 8, 'timeout' => 60, 'allow_redirects' => false],
             'retries' => 2,
         ]);
+    }
+
+    /** Independent recovery station. Credentials come from the operator, never from Laravel. */
+    public static function reader(#[\SensitiveParameter] array $config): Closure
+    {
+        if (! self::validEndpoint($config) || empty($config['access']) || empty($config['secret'])) {
+            throw new RuntimeException('Paramètres de lecture incomplets.');
+        }
+        $client = self::connect($config);
+        $bucket = $config['bucket'];
+
+        return static function (string $path) use ($client, $bucket): string {
+            $result = $client->getObject([
+                'Bucket' => $bucket, 'Key' => $path,
+                '@http' => ['sink' => fopen('php://memory', 'w+b')],
+            ]);
+
+            return (string) $result['Body'];
+        };
     }
 
     public function read(string $path): ?string
