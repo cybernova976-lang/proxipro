@@ -14,9 +14,12 @@ use Throwable;
  */
 final class ToolUsage
 {
-    private const DAYS = 'tool_usage.days';
-    private const SOURCE = 'tool_usage.auth';
-    private const MODE = 'tool_usage.mode';
+    // Keep anonymous counters from before the exclusion out of the new report,
+    // even on deployment day. A session crossing the change gets a fresh first view.
+    public const METRIC_PREFIX = 'tools.audience.';
+    private const DAYS = 'tool_usage.audience.days';
+    private const SOURCE = 'tool_usage.audience.auth';
+    private const MODE = 'tool_usage.audience.mode';
 
     public const BROWSER = [
         'view' => 'Pages vues',
@@ -71,7 +74,8 @@ final class ToolUsage
 
     private static function eligible(Request $request): bool
     {
-        if (! $request->hasSession() || $request->header('DNT') === '1' || $request->header('Sec-GPC') === '1') {
+        if (! $request->hasSession() || UsageAnalytics::isInternal($request)
+            || $request->header('DNT') === '1' || $request->header('Sec-GPC') === '1') {
             return false;
         }
         $agent = new Agent;
@@ -144,7 +148,7 @@ final class ToolUsage
     private static function increment(Request $request, string $key, string $event, string $mode): void
     {
         try {
-            app(UsageAnalytics::class)->record('tool_'.$event, 'tools.'.$key,
+            app(UsageAnalytics::class)->record('tool_'.$event, self::METRIC_PREFIX.$key,
                 (string) $request->attributes->get('device_type', 'desktop'), $mode);
         } catch (Throwable $e) {
             // Business actions must still succeed if counters are unavailable.

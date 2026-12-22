@@ -8,7 +8,8 @@
 @php
     $num = fn ($n) => number_format($n, 0, ',', ' ');
     $eur = fn ($n) => number_format($n / 100, 2, ',', ' ').' €';
-    $filter = ['period' => $period, 'outil' => $scope];
+    $selection = ['period' => $period, 'outil' => $scope];
+    $filter = $selection + ($includeHistory ? ['historique' => 1] : []);
     $maxViews = max(1, max(array_column($days, 'view')));
     $catalog = \App\Support\ToolCatalog::PAGES;
     $isCommercial = in_array($scope, ['all', 'landing'], true) || isset($catalog[$scope]['kind']);
@@ -23,6 +24,7 @@
         $groups['Paiement et suivi'] = ['trial','plans','checkout','cancel','checkout_error','paid','download','tracked'];
     }
     if ($isLocal) $groups['Édition et conversion'] = ['file','process','ready','file_error','export'];
+    if ($scope === 'pdf-form') array_unshift($groups['Édition et conversion'], 'start');
     if ($isCompression) $groups['Compression avec une taille maximale'] = ['size_met','size_miss','size_already'];
 @endphp
 <div class="ot-report">
@@ -34,14 +36,34 @@
         </div>
         <a class="ot-export" href="{{ route('admin.tools', $filter + ['format' => 'csv']) }}">↓ Exporter en CSV</a>
     </header>
+    <div class="ot-audience {{ $includeHistory ? 'ot-history' : '' }}">
+        @if($includeHistory)
+            <div>
+                <strong>Historique inclus</strong>
+                <p>Les anciens chiffres peuvent inclure les tests des administrateurs. Une session commencée avant le filtrage et poursuivie après peut compter deux fois.</p>
+            </div>
+            <a href="{{ route('admin.tools', $selection) }}">Revenir aux mesures filtrées</a>
+        @else
+            <div>
+                <strong>Administrateurs exclus</strong>
+                @if($hasLegacy)
+                    <p>Seules les visites depuis le début du filtrage sont affichées.</p>
+                @endif
+            </div>
+            @if($hasLegacy)
+                <a href="{{ route('admin.tools', $selection + ['historique' => 1]) }}">Inclure l’historique</a>
+            @endif
+        @endif
+    </div>
     <div class="ot-filters">
         <nav aria-label="Période">
             @foreach([1 => 'Aujourd’hui', 7 => '7 jours', 30 => '30 jours', 90 => '90 jours'] as $duration => $title)
-                <a href="{{ route('admin.tools', ['period' => $duration, 'outil' => $scope]) }}" @if($duration === $period) aria-current="true" @endif>{{ $title }}</a>
+                <a href="{{ route('admin.tools', ['period' => $duration] + $filter) }}" @if($duration === $period) aria-current="true" @endif>{{ $title }}</a>
             @endforeach
         </nav>
         <form action="{{ route('admin.tools') }}" method="get">
             <input type="hidden" name="period" value="{{ $period }}">
+            @if($includeHistory)<input type="hidden" name="historique" value="1">@endif
             <select name="outil" aria-label="Filtrer par page">
                 <option value="all">Toutes les pages</option>
                 @foreach($pages as $key => $name)
@@ -52,7 +74,10 @@
         </form>
     </div>
     <div class="ot-cards">
-        <div><span>Visiteurs estimés</span><strong>{{ $num($summary['visitor']) }}</strong><small>{{ $num($summary['view']) }} pages vues</small></div>
+        <div>
+            <span>Sessions</span><strong>{{ $num($summary['visitor']) }}</strong>
+            <small>{{ $isCommercial ? $num($summary['view']).($summary['view'] > 1 ? ' pages vues' : ' page vue') : 'Sur la période' }}</small>
+        </div>
         @if($isCommercial)
             <div><span>PDF créés</span><strong>{{ $num($summary['free']) }}</strong><small>{{ $num($summary['trial']) }} essais démarrés</small></div>
         @else
@@ -68,12 +93,12 @@
     <div class="ot-overview">
         <section>
             <h2>Fréquentation</h2>
-            <p><i></i>Pages vues <i></i>Visiteurs par jour</p>
+            <p><i></i>Pages vues <i></i>Sessions par jour</p>
             @if($summary['view'])
-                <div class="ot-chart" aria-label="Vues et visiteurs par jour">
+                <div class="ot-chart" aria-label="Vues et sessions par jour">
                 @foreach($days as $date => $values)
                     <div class="ot-day" tabindex="0" style="--v:{{ 100*$values['view']/$maxViews }}%;--n:{{ 100*$values['visitor']/$maxViews }}%">
-                        <span>{{ substr($date,8,2) }}/{{ substr($date,5,2) }} · {{ $num($values['view']) }} vues · {{ $num($values['visitor']) }} visiteurs</span>
+                        <span>{{ substr($date,8,2) }}/{{ substr($date,5,2) }} · {{ $num($values['view']) }} vues · {{ $num($values['visitor']) }} sessions</span>
                     </div>
                 @endforeach
                 </div>
@@ -97,15 +122,23 @@
         <p>Sélectionnez une page pour examiner son activité.</p>
         <div class="ot-scroll" tabindex="0">
             <table aria-label="Comparaison des outils">
-                <thead><tr><th>Page</th><th>Visiteurs</th><th>Vues</th><th>Débuts</th><th>PDF créés</th><th>Inscriptions</th><th>Connexions</th><th>Essais</th><th>Abonnements</th></tr></thead>
+                <thead><tr><th>Page</th><th>Sessions</th><th>Vues</th><th>Débuts</th><th>PDF créés</th><th>Inscriptions</th><th>Connexions</th><th>Essais</th><th>Abonnements</th></tr></thead>
                 <tbody>
                 @foreach($pages as $key => $name)
-                    @php($c = $totals[$key])
-                    @php($commercial = isset($catalog[$key]['kind']))
+                    @php
+                        $c = $totals[$key];
+                        $commercial = isset($catalog[$key]['kind']);
+                        $starts = match (true) {
+                            $commercial, $key === 'pdf-form' => $c['start'],
+                            $key === 'vat-calculator' => $c['calculate'],
+                            $key === 'compress', in_array($catalog[$key]['group'] ?? '', ['edit', 'convert', 'compress'], true) => $c['file'],
+                            default => null,
+                        };
+                    @endphp
                     <tr @if($scope === $key) class="ot-active" @endif>
-                        <td><a href="{{ route('admin.tools',['period'=>$period,'outil'=>$key]) }}">{{ $name }}</a></td>
+                        <td><a href="{{ route('admin.tools', ['outil' => $key] + $filter) }}">{{ $name }}</a></td>
                         <td>{{ $num($c['visitor']) }}</td><td>{{ $num($c['view']) }}</td>
-                        <td>{{ in_array($key,['index','convert','landing','e-invoicing','mayotte-invoicing']) ? '—' : $num($c['start'] + $c['file'] + $c['calculate']) }}</td>
+                        <td>{{ $starts === null ? '—' : $num($starts) }}</td>
                         <td>{{ $commercial ? $num($c['free']) : '—' }}</td>
                         <td>{{ $num($c['register']) }}</td><td>{{ $num($c['login']) }}</td>
                         <td>{{ $num($c['trial']) }}</td><td>{{ $num($c['paid']) }}</td>
@@ -127,8 +160,9 @@
     </div>
     <div class="ot-note">
         <strong>Comment lire ces résultats</strong>
-        <p>Un visiteur correspond à une session observée au moins une fois sur la période. Une même personne peut utiliser plusieurs appareils ou revenir avec une autre session. Le total déduplique les pages. Les vues excluent les aperçus privés.</p>
-        <p>Les débuts correspondent à une première saisie ou à la sélection d’un fichier. Les tentatives reçues comptent les envois au serveur, y compris les corrections. Un aperçu verrouillé ne compte pas comme un PDF créé.</p>
+        <p>Une session compte une fois sur la période, même si elle visite plusieurs outils. Une personne peut ouvrir plusieurs sessions. Les vues incluent les rechargements et excluent les aperçus privés.</p>
+        <p>Le filtre ignore les administrateurs connectés et les visites anonymes sur le même navigateur pendant 3 h après leur déconnexion. Pour tester avant de vous connecter, vous pouvez aussi <a href="{{ route('legal.cookies') }}#audienceMeasurementChoice">désactiver la mesure sur ce navigateur</a>.</p>
+        <p>Un début correspond à la première saisie d’un formulaire, à un calcul de TVA ou, pour les autres outils de fichiers, à une sélection de fichier. Un aperçu verrouillé ne compte pas comme un PDF créé.</p>
         <p>La mesure commence à la mise en service et respecte la désactivation de l’audience. Un abonnement correspond au premier paiement confirmé après le démarrage d’un essai attribué à cette page. Les renouvellements et les accès offerts sont exclus. Le CSV détaille les compteurs quotidiens non nuls par page.</p>
     </div>
 </div>

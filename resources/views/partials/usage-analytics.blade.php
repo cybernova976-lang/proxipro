@@ -1,4 +1,4 @@
-@unless(request()->routeIs('admin.*'))
+@unless(request()->routeIs('admin.*') || \App\Services\UsageAnalytics::isInternal(request()))
 <script>
 (() => {
     'use strict';

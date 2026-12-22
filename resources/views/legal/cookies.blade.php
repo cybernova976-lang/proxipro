@@ -13,6 +13,7 @@
 
         <h4 class="mt-4">2. Mesure d’audience et publicité</h4>
         <p>Prokejem réalise une mesure d’audience interne, limitée à l’amélioration du service. Elle utilise la session déjà nécessaire au fonctionnement du site et ne dépose aucun cookie publicitaire ou identifiant tiers.</p>
+        <p>Les visites des administrateurs connectés sont exclues de la mesure. Après leur déconnexion, le cookie <code>pk_skip_audience</code> suspend aussi la mesure des visites anonymes sur ce navigateur pendant trois heures. Il ne contient aucun identifiant. Un autre membre connecté conserve ses propres réglages.</p>
         <p>Seuls des compteurs agrégés par jour, page, utilisation des outils (saisie, traitement, création, identification, accès au paiement et téléchargement), étape du formulaire de demande, statut invité ou connecté, type d’appareil et mode d’ouverture (navigateur ou application installée) sont conservés. La table de mesure ne contient ni identifiant de compte, ni adresse IP, ni user-agent complet, ni réponse saisie dans un formulaire, ni recherche, ni contenu de message, ni paramètre d’URL. Ces compteurs sont supprimés au plus tard après 25 mois et ne sont pas transmis à un tiers.</p>
         <div class="border rounded-3 p-3 my-3" id="audienceMeasurementChoice">
             <p>Pour les devis et factures, la page d’origine de l’essai peut être associée à sa date de début pour compter les premiers abonnements dans un rapport agrégé. Désactivez la mesure en étant connecté pour retirer l’origine de votre essai.</p>
@@ -34,6 +35,7 @@
 <script>
 (() => {
     const key = 'prokejem_usage_disabled';
+    const excluded = @json(\App\Services\UsageAnalytics::isInternal(request()));
     const status = document.getElementById('audienceMeasurementStatus');
     const disable = document.getElementById('audienceMeasurementDisable');
     const enable = document.getElementById('audienceMeasurementEnable');
@@ -57,9 +59,13 @@
         }
 
         const isDisabled = localStorage.getItem(key) === '1';
-        status.textContent = isDisabled
-            ? 'La mesure d’audience est désactivée sur cet appareil.'
-            : 'La mesure d’audience agrégée est actuellement autorisée sur cet appareil.';
+        if (isDisabled) {
+            status.textContent = 'La mesure d’audience est désactivée sur cet appareil.';
+        } else if (excluded) {
+            status.textContent = 'Vos visites sont actuellement exclues. Vous pouvez aussi désactiver la mesure sur ce navigateur pour vos tests sans connexion.';
+        } else {
+            status.textContent = 'La mesure d’audience agrégée est actuellement autorisée sur cet appareil.';
+        }
         disable.hidden = isDisabled;
         enable.hidden = !isDisabled;
     };

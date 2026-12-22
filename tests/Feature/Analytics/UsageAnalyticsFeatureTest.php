@@ -57,6 +57,17 @@ class UsageAnalyticsFeatureTest extends TestCase
         }
     }
 
+    public function test_admin_browsing_public_tools_does_not_count_as_site_traffic(): void
+    {
+        $payload = ['event_name' => 'page_view', 'route_name' => 'tools.index', 'app_mode' => 'browser'];
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->postJson(route('usage.store'), $payload)->assertNoContent();
+        $this->assertDatabaseCount('usage_daily_metrics', 0);
+        $this->actingAs(User::factory()->create())
+            ->postJson(route('usage.store'), $payload)->assertNoContent();
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'page_view', 'route_name' => 'tools.index', 'count' => 1]);
+    }
+
     public function test_do_not_track_requests_and_admin_route_names_are_not_profiled(): void
     {
         $this->withHeader('DNT', '1')

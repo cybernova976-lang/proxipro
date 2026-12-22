@@ -24,7 +24,7 @@ class UsageAnalyticsController extends Controller
             'step' => ['nullable', 'integer', 'between:1,9'],
         ]);
 
-        if ($request->header('DNT') === '1') {
+        if (UsageAnalytics::isInternal($request) || $request->header('DNT') === '1') {
             return response()->noContent();
         }
 

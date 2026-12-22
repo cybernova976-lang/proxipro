@@ -55,6 +55,16 @@ class CampaignTrackingTest extends TestCase
         $this->assertStringNotContainsString('identifiant', json_encode(session(CampaignTracker::SESSION_KEY)));
     }
 
+    public function test_admin_testing_an_ad_link_does_not_create_a_campaign_visit(): void
+    {
+        $this->withoutVite();
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->get(route('tools.index', self::TAGS))->assertOk()->assertSessionMissing(CampaignTracker::SESSION_KEY);
+        $this->assertDatabaseCount('campaign_daily_metrics', 0);
+        $this->actingAs(User::factory()->create())->get(route('tools.index', self::TAGS))->assertOk();
+        $this->assertDatabaseCount('campaign_daily_metrics', 1);
+    }
+
     public function test_robots_and_visits_without_a_campaign_are_not_counted(): void
     {
         $this->withServerVariables(['HTTP_USER_AGENT' => 'AdsBot-Google (+http://www.google.com/adsbot.html)'])

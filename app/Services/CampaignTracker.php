@@ -46,7 +46,7 @@ class CampaignTracker
         }
 
         $origin = $this->originFromRequest($request);
-        if ($origin === null || $this->isRobot($request)) {
+        if ($origin === null || $this->isRobot($request) || UsageAnalytics::isInternal($request)) {
             return;
         }
 
@@ -78,7 +78,7 @@ class CampaignTracker
         }
 
         $origin = $request->session()->get(self::SESSION_KEY);
-        if (! is_array($origin) || ($origin['source'] ?? '') === '') {
+        if (! is_array($origin) || ($origin['source'] ?? '') === '' || UsageAnalytics::isInternal($request)) {
             return;
         }
 

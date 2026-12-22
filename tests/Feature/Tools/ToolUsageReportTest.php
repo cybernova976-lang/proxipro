@@ -6,7 +6,9 @@ use App\Models\ToolDocument;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\DocumentAccess;
+use App\Services\UsageAnalytics;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ToolUsageReportTest extends TestCase
@@ -22,6 +24,131 @@ class ToolUsageReportTest extends TestCase
     private function event(string $page, string $event = 'view'): void
     {
         $this->postJson(route('tool-usage.store'), compact('page', 'event') + ['mode' => 'browser'])->assertNoContent();
+    }
+
+    public function test_admin_visits_and_interactions_are_ignored_even_if_the_script_is_replayed(): void
+    {
+        $this->withoutVite();
+        $this->get(route('tools.index'))->assertOk()->assertSee('js/tool-usage.js');
+        $this->event('index');
+        $this->event('index');
+        $this->event('create-quote');
+        foreach ([User::factory()->principalAdmin()->create(), User::factory()->delegatedAdmin()->create(['admin_profile_visible' => true])] as $admin) {
+            $this->actingAs($admin)->get(route('tools.index'))->assertOk()->assertDontSee('js/tool-usage.js');
+            $this->event('index');
+            $this->event('pdf-form');
+            $this->event('pdf-form', 'file');
+            $this->event('pdf-form', 'start');
+            $this->post(route('tool-documents.store', 'quote'))->assertStatus(422);
+        }
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_view', 'route_name' => 'tools.audience.index', 'count' => 2]);
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_visitor', 'route_name' => 'tools.audience.index.90', 'count' => 1]);
+        $this->assertDatabaseMissing('usage_daily_metrics', ['route_name' => 'tools.audience.pdf-form']);
+        $this->assertDatabaseMissing('usage_daily_metrics', ['event_name' => 'tool_submit']);
+        $this->assertDatabaseMissing('usage_daily_metrics', ['event_name' => 'tool_invalid']);
+    }
+
+    public function test_admin_login_does_not_convert_a_guest_visit_and_logout_pauses_anonymous_tests_only(): void
+    {
+        $this->withoutVite();
+        config(['admin.principal_admin.email' => 'administration@example.test']);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true, 'password' => 'audience-test-2026']);
+        $this->event('index');
+        $this->get(route('login', ['from_tool' => 'index']))->assertOk();
+        $this->post(route('login'), ['email' => $admin->email, 'password' => 'audience-test-2026'])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertAuthenticatedAs($admin);
+        $this->get(route('legal.cookies'))->assertOk()->assertSee('const excluded = true', false);
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_login_start', 'count' => 1]);
+        $this->assertDatabaseMissing('usage_daily_metrics', ['event_name' => 'tool_login']);
+        $this->post(route('logout'))->assertRedirect()->assertCookie(UsageAnalytics::EXCLUSION_COOKIE, '1');
+        $this->assertGuest();
+        $this->withCredentials()->withCookie(UsageAnalytics::EXCLUSION_COOKIE, '1');
+        $this->get(route('tools.index'))->assertOk()->assertDontSee('js/tool-usage.js');
+        $this->event('index');
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_view', 'count' => 1]);
+
+        $this->actingAs(User::factory()->create())->get(route('tools.index'))->assertOk()->assertSee('js/tool-usage.js');
+        $this->event('index');
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_view', 'count' => 2]);
+    }
+
+    public function test_regular_member_logout_does_not_exclude_guest_visits(): void
+    {
+        $this->actingAs(User::factory()->create())->post(route('logout'))
+            ->assertRedirect()->assertCookieMissing(UsageAnalytics::EXCLUSION_COOKIE);
+    }
+
+    public function test_admin_timeout_also_pauses_anonymous_measurement_for_three_hours(): void
+    {
+        $this->freezeTime();
+        $this->actingAs(User::factory()->principalAdmin()->create())->getJson(route('auth.session-activity'))->assertOk();
+        $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
+        $this->travel(3)->hours();
+        $response = $this->getJson(route('auth.session-activity'))->assertUnauthorized()
+            ->assertCookie(UsageAnalytics::EXCLUSION_COOKIE, '1');
+        $this->assertGuest();
+        $this->assertSame(now()->addHours(3)->timestamp, $response->getCookie(UsageAnalytics::EXCLUSION_COOKIE)->getExpiresTime());
+    }
+
+    public function test_new_report_and_export_do_not_mix_in_legacy_counts_even_on_the_day_of_the_change(): void
+    {
+        $this->withoutVite();
+        $day = today()->toDateString();
+        foreach (['tools.index' => 22, 'tools.index.90' => 11, 'tools.all.90' => 11] as $route => $count) {
+            DB::table('usage_daily_metrics')->insert([
+                'metric_date' => $day, 'event_name' => $count === 22 ? 'tool_view' : 'tool_visitor',
+                'route_name' => $route, 'device_type' => 'mobile', 'app_mode' => 'browser', 'count' => $count,
+            ]);
+        }
+        $this->withSession(['tool_usage.days.index' => $day, 'tool_usage.days.all' => $day]);
+        $this->event('index');
+        $this->event('index');
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $this->get(route('admin.tools'))->assertOk()->assertSee('Administrateurs exclus')->assertSee('Inclure l’historique')
+            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 1 && $s['view'] === 2)
+            ->assertViewHas('totals', fn ($t) => $t['index']['visitor'] === 1 && $t['index']['view'] === 2)
+            ->assertViewHas('days', fn ($d) => $d[$day]['visitor'] === 1 && $d[$day]['view'] === 2)
+            ->assertViewHas('devices', fn ($d) => $d['mobile'] === 0 && array_sum($d) === 2);
+        $scope = ['outil' => 'index', 'period' => 1];
+        $this->get(route('admin.tools', $scope + ['historique' => 1]))->assertOk()->assertSee('Historique inclus')
+            ->assertSee('name="historique" value="1"', false)
+            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 12 && $s['view'] === 24)
+            ->assertViewHas('devices', fn ($d) => $d['mobile'] === 22);
+        foreach ([0 => 2, 1 => 24] as $history => $expected) {
+            $csv = $this->get(route('admin.tools', $scope + ['format' => 'csv', 'historique' => $history]))
+                ->assertOk()->streamedContent();
+            $this->assertStringContainsString('"Pages vues";'.$expected."\n", $csv);
+        }
+    }
+
+    public function test_selecting_and_then_filling_a_pdf_is_only_one_start(): void
+    {
+        $this->withoutVite();
+        $this->event('pdf-form');
+        $this->event('pdf-form', 'file');
+        $this->event('pdf-form', 'start');
+        $report = $this->actingAs(User::factory()->principalAdmin()->create())
+            ->get(route('admin.tools', ['outil' => 'pdf-form']))->assertOk()
+            ->assertSee('Sélections de fichier')->assertSee('Formulaires commencés')
+            ->assertViewHas('summary', fn ($s) => $s['file'] === 1 && $s['start'] === 1);
+        $this->assertMatchesRegularExpression('~Remplir un formulaire PDF</a></td>\s*(?:<td>1</td>\s*){3}~', $report->getContent());
+    }
+
+    public function test_admin_trials_and_payments_stay_in_billing_but_not_in_tool_statistics(): void
+    {
+        $this->withoutVite();
+        $admin = User::factory()->principalAdmin()->create();
+        $this->event('landing');
+        $this->actingAs($admin)->post(route('tool-documents.trial'))->assertRedirect();
+        $this->assertDatabaseHas('document_trials', ['user_id' => $admin->id, 'source' => null]);
+        // Simulate an attributed trial from before filtering was enabled.
+        DB::table('document_trials')->where('user_id', $admin->id)->update(['source' => 'landing']);
+        Transaction::create(['user_id' => $admin->id, 'amount' => 12.35, 'type' => 'SUBSCRIPTION',
+            'status' => 'completed', 'description' => 'Test', 'stripe_session_id' => 'test_admin']);
+        $this->get(route('admin.tools', ['outil' => 'landing', 'historique' => 1]))->assertOk()
+            ->assertViewHas('summary', fn ($s) => $s['trial'] === 0 && $s['paid'] === 0 && $s['cents'] === 0);
+        $this->assertDatabaseHas('transactions', ['user_id' => $admin->id, 'amount' => 12.35]);
     }
 
     public function test_compression_reports_the_outcome_without_receiving_file_details(): void

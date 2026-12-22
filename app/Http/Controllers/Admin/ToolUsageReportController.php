@@ -17,9 +17,11 @@ final class ToolUsageReportController
         $pages = ToolUsage::pages();
         $page = $request->query('outil');
         $scope = is_string($page) && isset($pages[$page]) ? $page : 'all';
+        $includeHistory = $request->boolean('historique');
+        $hasLegacy = false;
         $start = today()->subDays($period - 1);
         $end = today();
-        $labels = ['visitor' => 'Visiteurs estimés'] + ToolUsage::BROWSER + ToolUsage::SERVER
+        $labels = ['visitor' => 'Sessions'] + ToolUsage::BROWSER + ToolUsage::SERVER
             + ['trial' => 'Essais démarrés', 'paid' => 'Premiers abonnements réglés après essai', 'cents' => 'Premiers paiements en centimes'];
         $empty = array_fill_keys(array_keys($labels), 0);
         $totals = array_fill_keys(['all', ...array_keys($pages)], $empty);
@@ -54,9 +56,20 @@ final class ToolUsageReportController
 
         $metrics = UsageDailyMetric::query()->whereBetween('metric_date', [$start->toDateString(), $end->toDateString()])
             ->whereIn('event_name', array_map(fn ($name) => 'tool_'.$name, array_keys($empty)))
+            ->where('route_name', 'like', 'tools.%')
             ->select(['metric_date', 'route_name', 'event_name', 'device_type', 'count'])->cursor();
         foreach ($metrics as $metric) {
-            [, $key, $gap] = array_pad(explode('.', $metric->route_name), 3, 0);
+            // Legacy counters contain no identities. Never guess a correction
+            // or mix them into the default totals, devices, chart or CSV.
+            $filtered = str_starts_with($metric->route_name, ToolUsage::METRIC_PREFIX);
+            if (! $filtered) {
+                $hasLegacy = true;
+                if (! $includeHistory) {
+                    continue;
+                }
+            }
+            $suffix = substr($metric->route_name, strlen($filtered ? ToolUsage::METRIC_PREFIX : 'tools.'));
+            [$key, $gap] = array_pad(explode('.', $suffix, 2), 2, 0);
             $event = substr($metric->event_name, 5);
             $record($key, $metric->metric_date->toDateString(), $event, $metric->count, (int) $gap);
             if ($event === 'view' && ($scope === 'all' || $scope === $key) && isset($devices[$metric->device_type])) {
@@ -66,7 +79,8 @@ final class ToolUsageReportController
 
         // The source is set only on a measured trial activation. Count the
         // first subscription payment, never its renewals or a browser redirect.
-        $trials = DB::table('document_trials')->whereNotNull('source')
+        $admins = DB::table('users')->where('role', 'admin')->select('id');
+        $trials = DB::table('document_trials')->whereNotNull('source')->whereNotIn('user_id', $admins)
             ->where('started_at', '>=', $start)->where('started_at', '<', $end->copy()->addDay())
             ->selectRaw('source, DATE(started_at) as started_day, COUNT(*) as qty')
             ->groupBy('source')->groupByRaw('DATE(started_at)')->get();
@@ -79,6 +93,7 @@ final class ToolUsageReportController
         $payments = DB::table('transactions as t')
             ->joinSub($firstPayments, 'f', 't.id', '=', 'f.first_id')
             ->join('document_trials as d', 'd.user_id', '=', 't.user_id')
+            ->whereNotIn('d.user_id', $admins)
             ->whereNotNull('d.source')->whereColumn('t.created_at', '>=', 'd.started_at')
             ->where('t.created_at', '>=', $start)->where('t.created_at', '<', $end->copy()->addDay())
             ->selectRaw('d.source, DATE(t.created_at) as paid_day, COUNT(*) as qty, SUM(t.amount) as gross')
@@ -90,6 +105,7 @@ final class ToolUsageReportController
         $headers = ['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex, nofollow'];
         if ($csv) {
             ksort($export);
+            $audience = $includeHistory ? 'avec-historique' : 'hors-admin';
 
             return response()->streamDownload(static function () use ($labels, $export, $pages) {
                 $file = fopen('php://output', 'w');
@@ -103,12 +119,13 @@ final class ToolUsageReportController
                     }
                 }
                 fclose($file);
-            }, 'prokejem-outils-'.$scope.'-'.$start->toDateString().'.csv', $headers + ['Content-Type' => 'text/csv; charset=UTF-8']);
+            }, 'prokejem-outils-'.$scope.'-'.$audience.'-'.$start->toDateString().'.csv', $headers + ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
 
         $summary = $totals[$scope];
         uksort($pages, fn ($a, $b) => $totals[$b]['view'] <=> $totals[$a]['view']);
 
-        return response()->view('admin.tools', compact('period', 'start', 'end', 'pages', 'scope', 'summary', 'days', 'devices', 'totals', 'labels'), 200, $headers);
+        return response()->view('admin.tools', compact('period', 'start', 'end', 'pages', 'scope', 'summary', 'days',
+            'devices', 'totals', 'labels', 'includeHistory', 'hasLegacy'), 200, $headers);
     }
 }

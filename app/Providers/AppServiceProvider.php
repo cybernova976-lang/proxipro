@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Setting;
+use App\Services\UsageAnalytics;
 use App\Support\AccountSecurityActivity;
 use App\Support\PlatformFeatures;
 use Carbon\Carbon;
@@ -104,6 +105,9 @@ class AppServiceProvider extends ServiceProvider
                 AccountSecurityActivity::record('logout', 'session', 'success', $event->user->id);
             }
             if ($event->user && request()->hasSession()) {
+                if ($event->user->isAdmin()) {
+                    UsageAnalytics::pauseGuestMeasurement(request());
+                }
                 app(\App\Services\UserPresence::class)->forgetSession($event->user->id, request()->session()->getId());
             }
         });

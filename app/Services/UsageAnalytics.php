@@ -4,12 +4,30 @@ namespace App\Services;
 
 use App\Models\UsageDailyMetric;
 use Carbon\CarbonInterface;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Str;
 use Throwable;
 
 class UsageAnalytics
 {
+    public const EXCLUSION_COOKIE = 'pk_skip_audience';
+
+    /** A signed-in member takes precedence on a shared browser. */
+    public static function isInternal(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user ? $user->isAdmin() : $request->cookie(self::EXCLUSION_COOKIE) === '1';
+    }
+
+    /** Short opt-out for anonymous testing after logout. No account or device ID. */
+    public static function pauseGuestMeasurement(Request $request): void
+    {
+        Cookie::queue(self::EXCLUSION_COOKIE, '1', 180, '/', null, $request->isSecure(), true, false, 'lax');
+    }
+
     public const EVENTS = [
         'page_view',
         'session_start',

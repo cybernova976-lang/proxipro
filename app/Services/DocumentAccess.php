@@ -29,7 +29,7 @@ final class DocumentAccess
         if (self::for($user)['state'] !== 'available') {
             return false;
         }
-        $source = ToolUsage::attributable(request(), $source) ? $source : null;
+        $source = ! $user->isAdmin() && ToolUsage::attributable(request(), $source) ? $source : null;
 
         return DB::table('document_trials')->insertOrIgnore([
             'user_id' => $user->id, 'started_at' => now(), 'source' => $source,

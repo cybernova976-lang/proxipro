@@ -223,7 +223,7 @@ class ToolDocumentTest extends TestCase
         $this->assertDatabaseCount('document_trials', 1);
         $this->assertDatabaseCount('transactions', 0);
         foreach (['view', 'register_start', 'register', 'resume', 'download', 'preview'] as $event) {
-            $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_'.$event, 'route_name' => 'tools.create-quote', 'count' => 1]);
+            $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_'.$event, 'route_name' => 'tools.audience.create-quote', 'count' => 1]);
         }
         $this->assertDatabaseHas('document_trials', ['user_id' => $user->id, 'source' => 'create-quote']);
         $this->assertTrue($this->make('invoice', 'FAC-01')->is_free);
