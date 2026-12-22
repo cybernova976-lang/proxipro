@@ -6,6 +6,7 @@ use App\Models\Ad;
 use App\Models\User;
 use App\Notifications\AccountStatusNotification;
 use App\Notifications\BoostExpiringNotification;
+use App\Notifications\EInvoicePilotAlert;
 use App\Support\BellNotifications;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -102,11 +103,24 @@ class BellPreferencesTest extends TestCase
         $this->post(route('settings.bell'), ['bell' => ['new_ads' => 'oui']])->assertSessionHasErrors('bell.new_ads');
     }
 
+    public function test_pilot_incidents_are_only_for_the_principal_even_when_personal_invoice_alerts_are_muted(): void
+    {
+        $admin = User::factory()->principalAdmin()->create(['muted_bell_categories' => ['quotes']]);
+        $delegate = User::factory()->delegatedAdmin()->create();
+        $member = $this->member();
+        foreach ([$admin, $delegate, $member] as $user) {
+            $user->notify(new EInvoicePilotAlert);
+        }
+        $this->assertSame(1, $admin->notifications()->count());
+        $this->assertSame(0, $delegate->notifications()->count());
+        $this->assertSame(0, $member->notifications()->count());
+    }
+
     public function test_every_notification_with_a_bell_entry_is_either_switchable_or_explicitly_vital(): void
     {
         $vital = ['AccountStatusNotification', 'AdminReplyNotification', 'NewMessageNotification', 'ServiceOrderRequestedNotification',
             'ServiceOrderStatusNotification', 'ServiceReminderNotification', 'SubscriptionInvoiceNotification',
-            'VerificationApproved', 'VerificationDocumentRejected', 'PushTestNotification'];
+            'VerificationApproved', 'VerificationDocumentRejected', 'PushTestNotification', 'EInvoicePilotAlert'];
         $switchable = collect(BellNotifications::categories())->flatMap(fn ($c) => $c['notifications'])
             ->map(fn ($class) => class_basename($class))->all();
 
