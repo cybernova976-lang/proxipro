@@ -136,10 +136,13 @@ async function check(browser, width) {
             const fill = (name, value) => page.fill('[name="' + name + '"]', value);
             const issuer = async () => {
                 await page.selectOption('[name=legal_form]', 'SAS');
+                // Check the rejection first, then use the fictitious companies from EInvoicing/Example.
                 await fill('siret', '12345678901234');
+                assert.equal(await page.locator('[name=siret]').evaluate(input => input.validity.customError), true);
+                await fill('siret', '99999999800019');
                 await fill('capital', '10000');
-                await fill('register_city', 'Mamoudzou');
-                await fill('tva_number', 'FR00123456789');
+                await fill('register_city', 'Paris');
+                await fill('tva_number', 'FR11999999998');
             };
             await issuer();
             await page.selectOption('[name=territory]', 'mayotte');
@@ -147,8 +150,8 @@ async function check(browser, width) {
             assert.match(await page.textContent('[data-tax-hint]'), /294/);
             await page.selectOption('[name=territory]', 'france');
             for (const [name, value] of Object.entries({
-                seller_name: 'Atelier Démo', seller_address: '1 rue Exemple, 97600 Mamoudzou',
-                client_name: 'Client de démonstration', client_address: '2 rue Exemple, 97600 Mamoudzou',
+                seller_name: 'Atelier Fictif', seller_address: '10 rue de la Simulation, 75001 Paris',
+                client_name: 'Studio Démonstration', client_address: '8 place de l’Exemple, 69002 Lyon',
                 subject: 'Peinture du salon', 'items[0][description]': 'Préparation des murs',
                 'items[0][unit_price]': '100', 'items[0][quantity]': '2', 'items[0][discount_percent]': '10',
             })) await fill(name, value);
@@ -160,12 +163,17 @@ async function check(browser, width) {
             await fill('items[1][tax_rate]', '5.5');
             if (kind === 'facture') {
                 await page.selectOption('[name=client_type]', 'business');
-                await fill('client_registration_number', '98765432100012');
+                await fill('client_registration_number', '99999998000017');
                 await page.click('[data-electronic] summary');
-                assert.match(await page.textContent('[data-check="client"]'), /987654321$/);
+                assert.match(await page.textContent('[data-check="client"]'), /999999980$/);
                 await page.click('[data-electronic] summary');
                 assert.ok(await page.isVisible('#penalty'));
-                await fill('late_penalty_rate', '15');
+                const penalty = page.locator('[name=late_penalty_rate]');
+                if (await penalty.isEnabled()) {
+                    await penalty.fill(String(Math.max(15, Number(await penalty.getAttribute('min')))));
+                } else {
+                    assert.equal(await penalty.inputValue(), '');
+                }
                 await fill('items[1][tax_rate]', '0');
                 assert.ok(await page.isVisible('#exemption'));
                 await fill('items[1][tax_rate]', '5.5');
