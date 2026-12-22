@@ -114,6 +114,16 @@ final class PartnerInboxTest extends TestCase
         $this->post($this->url('reply', $doc))->assertNotFound();
     }
 
+    public function test_muting_the_invoice_bell_does_not_hide_or_interrupt_the_inbox(): void
+    {
+        $this->user->forceFill(['muted_bell_categories' => ['quotes']])->save();
+        $doc = $this->load();
+        $this->assertSame(0, $this->user->notifications()->count());
+        $this->get(route('pro.einvoices.index', ['tab' => 'inbox']))->assertOk()->assertSee('Papeterie fictive');
+        $this->get(route('pro.einvoices.download', [$doc, 'original']))->assertContent($this->xml);
+        $this->assertSame(101, $this->link->refresh()->incoming_cursor);
+    }
+
     public function test_existing_decision_in_detail_blocks_a_second_response_before_event_feed_catches_up(): void
     {
         $doc = $this->load();

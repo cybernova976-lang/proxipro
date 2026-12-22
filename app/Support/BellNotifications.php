@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\User;
 use App\Notifications\AdCandidatureNotification;
 use App\Notifications\BoostExpiringNotification;
+use App\Notifications\EInvoiceNotice;
 use App\Notifications\InvoiceReminderSentNotification;
 use App\Notifications\MonthlyActivityReportNotification;
 use App\Notifications\NewAdMatchingNotification;
@@ -61,9 +62,9 @@ final class BellNotifications
             ],
             'quotes' => [
                 'label' => 'Devis et factures',
-                'hint' => 'La réponse d’un client à mon devis, les relances envoyées par l’Espace Pro.',
+                'hint' => 'Réponses aux devis, relances, factures fournisseurs et alertes de facturation électronique.',
                 'providers_only' => true,
-                'notifications' => [QuoteAnsweredNotification::class, QuoteReminderSentNotification::class, InvoiceReminderSentNotification::class],
+                'notifications' => [QuoteAnsweredNotification::class, QuoteReminderSentNotification::class, InvoiceReminderSentNotification::class, EInvoiceNotice::class],
             ],
             'reports' => [
                 'label' => 'Rapport d’activité mensuel',
@@ -75,7 +76,7 @@ final class BellNotifications
     }
 
     /** Ce qui reste toujours dans la cloche, dit au membre sous les interrupteurs. */
-    public const ALWAYS_SHOWN = 'messages, commandes et paiements, rappels de service, abonnement et factures, compte et vérification d’identité, réponses de l’assistance';
+    public const ALWAYS_SHOWN = 'messages, commandes et paiements, rappels de service, abonnement et ses factures, compte et vérification d’identité, réponses de l’assistance';
 
     /** Catégories proposées à ce membre (celles de l'Espace Pro seulement à un prestataire). */
     public static function categoriesFor(User $user): array
