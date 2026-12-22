@@ -3,8 +3,35 @@
 @section('content')
 <div class="container-fluid py-3">
     <h1 class="h3 fw-bold">Facturation électronique</h1>
+    <a class="btn btn-outline-primary my-2" href="{{ route('admin.einvoices.economics') }}">Simuler les coûts et les marges</a>
     <p>Suivi de production · Les essais sont exclus des chiffres du pilote. Les clés et les factures restent confidentielles.</p>
     <div class="row g-3">
+        <section class="col-12" aria-labelledby="archive-check">
+            <div class="card p-3">
+                <h2 class="h5" id="archive-check">Conservation des documents</h2>
+                @if($archiveCheck)
+                    @php
+                        $checked = \Carbon\CarbonImmutable::parse($archiveCheck->checked_at, 'UTC')->setTimezone('Europe/Paris');
+                    @endphp
+                    <p class="mb-2">Contrôle du {{ $checked->format('d/m/Y à H\hi') }} · heure de Paris</p>
+                    <div class="d-flex flex-wrap gap-3">
+                        <span>Fichiers privés vérifiés <strong>{{ $archiveCheck->copies }}</strong></span>
+                        <span>Originaux électroniques vérifiés <strong>{{ $archiveCheck->originals }}</strong></span>
+                        <span>Copies manquantes <strong>{{ $archiveCheck->missing }}</strong></span>
+                        <span>Échecs de lecture <strong>{{ $archiveCheck->failed }}</strong></span>
+                    </div>
+                    @if($archiveCheck->failed || $archiveCheck->missing)
+                        <p role="alert" class="alert alert-danger mt-2">Vérifiez les journaux de conservation et la sauvegarde indépendante avant toute suppression. Un PDF généré ne remplace jamais un original électronique.</p>
+                    @endif
+                    @if($checked->lt(now()->subHours(36)))
+                        <p role="alert" class="alert alert-warning mt-2">Dernier contrôle trop ancien. Vérifiez le planificateur.</p>
+                    @endif
+                @else
+                    <p>Premier contrôle en attente.</p>
+                @endif
+                <small class="text-muted">Copie des PDF émis chaque heure, contrôle des fichiers chaque nuit. La restauration d’une sauvegarde se teste séparément.</small>
+            </div>
+        </section>
         @if(array_sum($health))
             <section class="col-12" id="incidents">
                 <div class="alert alert-warning mb-0">

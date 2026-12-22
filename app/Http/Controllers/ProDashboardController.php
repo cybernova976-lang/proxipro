@@ -14,6 +14,8 @@ use App\Services\CommercialDashboard;
 use App\Services\DocumentAccess;
 use App\Services\ToolUsage;
 use App\Services\ProviderSubscriptionService;
+use App\Models\ProfessionalFile;
+use App\Services\ProfessionalArchive;
 use App\Support\CommercialIdentity;
 use App\Support\ProDocumentNumber;
 use App\Support\MarketplaceCategoryRegistry;
@@ -887,7 +889,11 @@ class ProDashboardController extends Controller
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pro.quote-pdf', compact('user', 'quote'));
         $pdf->setPaper('a4');
 
-        return $pdf->download('Devis_'.$quote->quote_number.'.pdf');
+        $response = $pdf->download('Devis_'.$quote->quote_number.'.pdf');
+        ProfessionalArchive::capture($quote, $response->getContent(), 'download');
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     public function sendQuoteEmail(Request $request, $id)
@@ -911,15 +917,17 @@ class ProDashboardController extends Controller
         $pdf->setPaper('a4');
 
         try {
+            $bytes = $pdf->output();
+            ProfessionalArchive::capture($quote, $bytes, 'email');
             Mail::send('emails.quote', [
                 'quote' => $quote,
                 'user' => $user,
                 'customMessage' => $request->message,
                 'responseUrl' => $quote->isAwaitingResponse() ? $quote->responseUrl() : null,
-            ], function ($mail) use ($request, $quote, $user, $pdf) {
+            ], function ($mail) use ($request, $quote, $user, $bytes) {
                 $mail->to($request->email)
                     ->subject('Devis '.$quote->quote_number.' - '.($user->company_name ?? $user->name))
-                    ->attachData($pdf->output(), 'Devis_'.$quote->quote_number.'.pdf', [
+                    ->attachData($bytes, 'Devis_'.$quote->quote_number.'.pdf', [
                         'mime' => 'application/pdf',
                     ]);
             });
@@ -1009,7 +1017,11 @@ class ProDashboardController extends Controller
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pro.quote-pdf', compact('user', 'quote'));
         $pdf->setPaper('a4');
 
-        return $pdf->download('Devis_'.$quote->quote_number.'.pdf');
+        $response = $pdf->download('Devis_'.$quote->quote_number.'.pdf');
+        ProfessionalArchive::capture($quote, $response->getContent(), 'download');
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     // =========================================
@@ -1169,7 +1181,11 @@ class ProDashboardController extends Controller
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pro.invoice-pdf', compact('user', 'invoice'));
         $pdf->setPaper('a4');
 
-        return $pdf->download(($invoice->isCreditNote() ? 'Avoir_' : 'Facture_').$invoice->invoice_number.'.pdf');
+        $response = $pdf->download(($invoice->isCreditNote() ? 'Avoir_' : 'Facture_').$invoice->invoice_number.'.pdf');
+        ProfessionalArchive::capture($invoice, $response->getContent(), 'download');
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 
     public function sendInvoiceEmail(Request $request, $id)
@@ -1200,14 +1216,16 @@ class ProDashboardController extends Controller
         $pdf->setPaper('a4');
 
         try {
+            $bytes = $pdf->output();
+            ProfessionalArchive::capture($invoice, $bytes, 'email');
             Mail::send('emails.invoice', [
                 'invoice' => $invoice,
                 'user' => $user,
                 'customMessage' => $validated['message'] ?? null,
-            ], function ($mail) use ($validated, $invoice, $user, $pdf, $label) {
+            ], function ($mail) use ($validated, $invoice, $user, $bytes, $label) {
                 $mail->to($validated['email'])
                     ->subject($label.' '.$invoice->invoice_number.' - '.($user->company_name ?? $user->name))
-                    ->attachData($pdf->output(), ($invoice->isCreditNote() ? 'Avoir_' : 'Facture_').$invoice->invoice_number.'.pdf', [
+                    ->attachData($bytes, ($invoice->isCreditNote() ? 'Avoir_' : 'Facture_').$invoice->invoice_number.'.pdf', [
                         'mime' => 'application/pdf',
                     ]);
             });
@@ -1452,32 +1470,69 @@ class ProDashboardController extends Controller
         ]);
 
         $file = $request->file('file');
-        $path = $file->store('pro-documents/'.$user->id, config('filesystems.default', 'public'));
+        DB::transaction(function () use ($user, $file, $validated) {
+            \App\Models\User::lockForUpdate()->findOrFail($user->id);
+            $document = ProDocument::create([
+                'user_id' => $user->id,
+                'name' => $validated['title'],
+                'title' => $validated['title'],
+                'type' => $validated['type'],
+                'file_path' => 'private/'.Str::uuid(),
+                'file_name' => $file->getClientOriginalName(),
+                'file_size' => $file->getSize(),
+                'mime_type' => $file->getMimeType(),
+                'expiry_date' => $validated['expiry_date'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+                'status' => 'pending',
+            ]);
+            $key = ProfessionalFile::keyFor($user->id, 'upload', $document->id);
+            ProfessionalFile::preserve($key, 'upload', $file->get());
+        });
 
-        ProDocument::create([
-            'user_id' => $user->id,
-            'name' => $validated['title'],
-            'title' => $validated['title'],
-            'type' => $validated['type'],
-            'file_path' => $path,
-            'file_name' => $file->getClientOriginalName(),
-            'file_size' => $file->getSize(),
-            'mime_type' => $file->getMimeType(),
-            'expiry_date' => $validated['expiry_date'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-            'status' => 'pending',
+        return redirect()->route('pro.documents')->with('success', 'Document déposé dans votre espace privé.');
+    }
+
+    public function downloadDocument(Request $request, int $id)
+    {
+        $document = $request->user()->proDocuments()->findOrFail($id);
+        if ($document->legacyPath()) {
+            $disk = Storage::disk(config('filesystems.default', 'public'));
+            abort_unless($disk->exists($document->file_path), 404);
+            $bytes = $disk->get($document->file_path);
+            abort_if($bytes === null, 404);
+        } else {
+            try {
+                $bytes = ProfessionalFile::where(ProfessionalFile::keyFor($request->user()->id, 'upload', $id))
+                    ->firstOrFail()->bytes();
+            } catch (\Illuminate\Contracts\Encryption\DecryptException|\DomainException) {
+                abort(409, 'Le document n’a pas pu être vérifié.');
+            }
+        }
+        $extension = match ($document->mime_type) {
+            'application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png',
+            'application/msword' => 'doc',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+            default => 'bin',
+        };
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => 'attachment; filename="justificatif-'.$id.'.'.$extension.'"',
+            'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
         ]);
-
-        return redirect()->route('pro.documents')->with('success', 'Document envoyé. Il sera vérifié par notre équipe.');
     }
 
     public function deleteDocument($id)
     {
         $user = $this->ensurePro();
         $document = $user->proDocuments()->findOrFail($id);
-
-        Storage::disk(config('filesystems.default', 'public'))->delete($document->file_path);
-        $document->delete();
+        if ($document->legacyPath()) {
+            Storage::disk(config('filesystems.default', 'public'))->delete($document->file_path);
+        }
+        DB::transaction(function () use ($user, $document) {
+            ProfessionalFile::where(ProfessionalFile::keyFor($user->id, 'upload', $document->id))->delete();
+            $document->delete();
+        });
 
         return redirect()->route('pro.documents')->with('success', 'Document supprimé.');
     }

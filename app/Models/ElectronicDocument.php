@@ -54,6 +54,30 @@ final class ElectronicDocument extends Model
         };
     }
 
+    public function verifyOriginalEvent(): void
+    {
+        $event = $this->events()->where('token', 'original')->first();
+        $proof = $event?->proof;
+        if (! $proof || ! hash_equals($this->digest, $proof['sha256'] ?? '')
+            || ($proof['xml_sha256'] ?? null) !== ($this->metadata['xml_digest'] ?? null)) {
+            throw new DomainException('La preuve de création de ce dossier est absente ou incohérente. Export interrompu.');
+        }
+    }
+
+    public function verifiedXml(): ?string
+    {
+        $xml = $this->xml;
+        $digest = $this->metadata['xml_digest'] ?? null;
+        if ($xml === null && $digest === null) {
+            return null;
+        }
+        if (! $xml || ! hash_equals($digest ?? '', hash('sha256', $xml))) {
+            throw new DomainException('Intégrité du XML non confirmée. Export interrompu.');
+        }
+
+        return $xml;
+    }
+
     public function bytes(): string
     {
         $raw = base64_decode($this->getAttribute('original'), true);

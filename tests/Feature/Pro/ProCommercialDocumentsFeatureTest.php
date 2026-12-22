@@ -56,7 +56,8 @@ class ProCommercialDocumentsFeatureTest extends TestCase
         $this->assertSame('certification', $document->type);
         $this->assertSame('pending', $document->status);
         $this->assertSame('Certificat / Qualification', $document->getTypeLabel());
-        Storage::disk('public')->assertExists($document->file_path);
+        Storage::disk('public')->assertMissing($document->file_path);
+        $this->get(route('pro.documents.download', $document))->assertOk()->assertDownload();
     }
 
     /**

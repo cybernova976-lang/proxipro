@@ -5,10 +5,11 @@
 <div class="pro-content-header">
     <div>
         <h1>Mes documents</h1>
-        <p class="text-muted mb-0" style="font-size: 0.88rem;">Uploadez vos attestations d'assurance, diplômes, certifications, etc.</p>
+        <p class="text-muted mb-0">Vos justificatifs restent privés et séparés de vos exports comptables.</p>
+        <a class="d-block mt-2" href="{{ route('pro.einvoices.archives') }}">Mes archives professionnelles</a>
     </div>
     <button class="btn btn-pro-primary" data-bs-toggle="modal" data-bs-target="#uploadDocModal">
-        <i class="fas fa-upload me-1"></i> Uploader un document
+        <i class="fas fa-upload me-1"></i> Déposer un document
     </button>
 </div>
 
@@ -17,9 +18,9 @@
         <div class="pro-empty">
             <div class="pro-empty-icon" aria-hidden="true"><i class="fas fa-folder-open"></i></div>
             <h5>Aucun document</h5>
-            <p>Uploadez vos documents professionnels pour renforcer la confiance de vos clients.</p>
+            <p>Rassemblez vos attestations d’assurance, diplômes et certificats.</p>
             <button class="btn btn-pro-outline mt-2" data-bs-toggle="modal" data-bs-target="#uploadDocModal">
-                <i class="fas fa-upload me-1"></i> Uploader
+                <i class="fas fa-upload me-1"></i> Déposer un document
             </button>
         </div>
     </div>
@@ -56,8 +57,7 @@
                             <i class="fas fa-ellipsis-v"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><a class="dropdown-item" href="{{ storage_url($doc->file_path) }}" target="_blank"><i class="fas fa-eye me-2"></i>Voir</a></li>
-                            <li><a class="dropdown-item" href="{{ storage_url($doc->file_path) }}" download><i class="fas fa-download me-2"></i>Télécharger</a></li>
+                            <li><a class="dropdown-item" href="{{ route('pro.documents.download', $doc->id) }}" download><i class="fas fa-download me-2"></i>Télécharger</a></li>
                             <li>
                                 <form method="POST" action="{{ route('pro.documents.delete', $doc->id) }}" onsubmit="return confirm('Supprimer ce document ?')">
                                     @csrf @method('DELETE')
@@ -79,7 +79,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border-radius: 16px; border: none;">
             <div class="modal-header" style="border-bottom: 1px solid var(--pro-border);">
-                <h5 class="modal-title fw-bold"><i class="fas fa-upload me-2 text-primary"></i>Uploader un document</h5>
+                <h5 class="modal-title fw-bold"><i class="fas fa-upload me-2 text-primary"></i>Déposer un document</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form method="POST" action="{{ route('pro.documents.store') }}" enctype="multipart/form-data">

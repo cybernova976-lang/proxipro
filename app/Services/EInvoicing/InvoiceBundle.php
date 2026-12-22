@@ -30,33 +30,16 @@ final class InvoiceBundle
     {
         $ids = self::owned($user)->where('id', '>=', $firstId)->limit(self::SIZE)->pluck('id');
         abort_unless((int) $ids->first() === $firstId && $firstId > 0, 404);
-        if (! class_exists(ZipArchive::class) || ! ($path = tempnam(sys_get_temp_dir(), 'pk-'))) {
-            throw new DomainException('Export indisponible. Téléchargez les originaux depuis les dossiers.');
-        }
-        try {
-            $zip = new ZipArchive;
-            if ($zip->open($path, ZipArchive::OVERWRITE) !== true) {
-                throw new DomainException('Impossible de préparer le fichier ZIP.');
-            }
-            $manifest = [];
-            $write = static function (string $name, string $bytes) use ($zip, &$manifest) {
-                if (! $zip->addFromString($name, $bytes)) {
-                    throw new DomainException('Export incomplet. Aucun ZIP transmis.');
-                }
-                $manifest[$name] = hash('sha256', $bytes);
-            };
 
+        return self::pack(static function (callable $write) use ($ids, $user) {
             foreach ($ids as $id) {
                 $doc = self::owned($user)->findOrFail($id);
+                $doc->verifyOriginalEvent();
                 $dir = ($doc->direction === 'in' ? 'achats/' : 'ventes/').$doc->id.'/';
                 $extension = in_array($doc->format, ['pdf', 'xml'], true) ? $doc->format : 'bin';
                 $write($dir.'original.'.$extension, $doc->bytes());
                 $meta = $doc->metadata;
-                if ($doc->xml !== null || isset($meta['xml_digest'])) {
-                    $xml = $doc->xml;
-                    if (! $xml || ! hash_equals($meta['xml_digest'] ?? '', hash('sha256', $xml))) {
-                        throw new DomainException('Intégrité du XML non confirmée. Export interrompu.');
-                    }
+                if (($xml = $doc->verifiedXml()) !== null) {
                     $write($dir.'factur-x.xml', $xml);
                 }
                 $journal = [
@@ -68,14 +51,44 @@ final class InvoiceBundle
                 $write($dir.'journal.json', json_encode($journal, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
                 unset($doc, $journal);
             }
+        });
+    }
+
+    public static function pack(callable $populate): string
+    {
+        if (! class_exists(ZipArchive::class) || ! ($path = tempnam(sys_get_temp_dir(), 'pk-'))) {
+            throw new DomainException('Export indisponible. Téléchargez les originaux depuis les dossiers.');
+        }
+        $opened = false;
+        try {
+            $zip = new ZipArchive;
+            if ($zip->open($path, ZipArchive::OVERWRITE) !== true) {
+                throw new DomainException('Impossible de préparer le fichier ZIP.');
+            }
+            $opened = true;
+            $manifest = [];
+            $write = static function (string $name, string $bytes) use ($zip, &$manifest) {
+                if (! $zip->addFromString($name, $bytes)) {
+                    throw new DomainException('Export incomplet. Aucun ZIP transmis.');
+                }
+                $manifest[$name] = hash('sha256', $bytes);
+            };
+
+            $populate($write);
             $index = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             if (! $zip->addFromString('SHA256.json', $index) || ! $zip->close()) {
                 throw new DomainException('Export incomplet. Aucun ZIP transmis.');
             }
+            $opened = false;
             self::verify($path, $manifest);
 
             return $path;
         } catch (Throwable $e) {
+            // The exception trace may still hold the writer closure and its file handle on Windows.
+            if ($opened) {
+                $zip->unchangeAll();
+                $zip->close();
+            }
             unset($write, $zip);
             if (is_file($path)) {
                 unlink($path);

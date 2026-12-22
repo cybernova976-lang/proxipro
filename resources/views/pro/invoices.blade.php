@@ -5,6 +5,7 @@
 <div class="pro-content-header">
     <div>
         <h1>Mes factures</h1>
+        <a class="d-block mt-2" href="{{ route('pro.einvoices.archives') }}">Mes archives professionnelles</a>
         <a class="d-inline-flex align-items-center gap-2 mt-2" href="{{ route('pro.einvoices.index') }}">
             <i class="fas fa-file-code" aria-hidden="true"></i> Facturation électronique et Factur-X
         </a>

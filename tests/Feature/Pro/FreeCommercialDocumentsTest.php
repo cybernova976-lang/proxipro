@@ -64,6 +64,7 @@ class FreeCommercialDocumentsTest extends TestCase
         $this->assertSame('73282932000074', $quote->seller_snapshot['siret']);
 
         $pdf = $this->get(route('pro.quotes.download', $quote))->assertOk();
+        $this->assertSame($pdf->getContent(), \App\Models\ProfessionalFile::where('kind', 'quote')->sole()->bytes());
         $this->assertStringContainsString('Devis_'.$quote->quote_number.'.pdf', (string) $pdf->headers->get('content-disposition'));
         $html = view('pro.quote-pdf', ['user' => $member, 'quote' => $quote])->render();
         $this->assertStringContainsString('Atelier Test', $html);
@@ -73,6 +74,7 @@ class FreeCommercialDocumentsTest extends TestCase
         $invoice = ProInvoice::sole();
         $this->post(route('pro.invoices.sendEmail', $invoice), ['email' => 'client@example.test'])->assertRedirect();
         $invoice->refresh();
+        $this->assertDatabaseHas('professional_files', ['kind' => 'invoice', 'source_key' => $invoice->id, 'origin' => 'email']);
         $this->assertSame('sent', $invoice->status);
         $this->assertStringStartsWith('FAC-', $invoice->invoice_number);
         $this->assertStringContainsString('73282932000074', view('pro.invoice-pdf', ['user' => $member, 'invoice' => $invoice])->render());

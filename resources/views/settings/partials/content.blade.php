@@ -76,14 +76,12 @@
             </section>
             <section id="delete" class="account-section account-section-danger" aria-labelledby="delete-title">
                 <h2 id="delete-title">Supprimer mon compte</h2>
-                @if(\App\Models\ElectronicDocument::where('user_id', $user->id)->where('scope','member')->exists())
-                    <p>Avant de supprimer votre compte, <a href="{{ route('pro.einvoices.archives') }}">récupérez vos originaux électroniques et leurs journaux</a>. Conservez vos justificatifs dans un espace protégé.</p>
-                @endif
                 <p>Cette action retire votre profil et vos publications et supprime l’accès à votre espace personnel. Elle est irréversible.</p>
                 <div class="account-note"><strong>Vous souhaitez seulement arrêter de payer ?</strong> <a href="{{ route('billing.index') }}">Résilier mon abonnement</a> vous permet de conserver votre compte gratuit et l’accès Premium jusqu’à la fin de la période payée.</div>
                 <p>En supprimant le compte, les abonnements Stripe associés sont arrêtés immédiatement, avant la suppression. Si cet arrêt ne peut pas être confirmé, votre compte est conservé. La suppression ne déclenche pas de remboursement automatique. <a href="{{ route('legal.privacy') }}">Consulter la politique de confidentialité</a>.</p>
                 <form action="{{ route('settings.delete-account') }}" method="POST" onsubmit="return confirm('Supprimer définitivement votre compte et arrêter ses abonnements ?');">
                     @csrf
+                    @include('settings.partials.archive-warning')
                     <div class="mb-3"><label for="settings_reason" class="form-label">La raison de votre départ (facultatif)</label><textarea name="reason" id="settings_reason" class="form-control" rows="2" maxlength="500">{{ old('reason') }}</textarea></div>
                     @unless($user->isOAuthUser())<div class="mb-3"><label for="settings_delete_password" class="form-label">Confirmez votre mot de passe</label><input type="password" id="settings_delete_password" name="password" class="form-control" autocomplete="current-password" required></div>@endunless
                     <label class="account-choice" for="settings_confirm_delete"><span><strong>Je confirme la suppression définitive de mon compte.</strong></span><input type="checkbox" name="confirm_delete" id="settings_confirm_delete" value="1" required></label>

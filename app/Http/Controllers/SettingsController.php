@@ -184,6 +184,11 @@ class SettingsController extends Controller
         try {
             DB::beginTransaction();
             $user = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            if (! $request->boolean('confirm_archive_loss') && \App\Services\ProfessionalArchive::hasDocuments($user)) {
+                DB::rollBack();
+
+                return back()->withErrors(['delete' => 'Vérifiez vos archives professionnelles et confirmez la perte d’accès avant de fermer votre compte.']);
+            }
             try {
                 $subscriptions->cancelForAccountDeletion($user);
             } catch (\Throwable $exception) {
@@ -296,12 +301,13 @@ class SettingsController extends Controller
             if (method_exists($user, 'proDocuments')) {
                 // Supprimer les fichiers des documents pro
                 foreach ($user->proDocuments as $doc) {
-                    if (! empty($doc->file_path) && Storage::disk(config('filesystems.default', 'public'))->exists($doc->file_path)) {
+                    if ($doc->legacyPath() && Storage::disk(config('filesystems.default', 'public'))->exists($doc->file_path)) {
                         Storage::disk(config('filesystems.default', 'public'))->delete($doc->file_path);
                     }
                 }
                 $user->proDocuments()->delete();
             }
+            \App\Models\ProfessionalFile::where('user_id', $user->id)->delete();
             if (method_exists($user, 'proSubscriptions')) {
                 $user->proSubscriptions()->delete();
             }

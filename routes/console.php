@@ -6,6 +6,24 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+Artisan::command('documents:preserve {--limit=20}', function () {
+    $result = \App\Services\ProfessionalArchive::catchUp(max(1, min(100, (int) $this->option('limit'))));
+    $this->line("Copies créées {$result['copied']} · Échecs {$result['failed']}");
+
+    return $result['failed'] > 0 ? 1 : 0;
+})->purpose('Conserver les PDF professionnels émis qui n’ont pas encore de copie privée');
+
+Schedule::command('documents:preserve')->hourlyAt(12)->withoutOverlapping(45)->runInBackground();
+
+Artisan::command('documents:check', function () {
+    $result = \App\Services\ProfessionalArchive::check();
+    $this->line(json_encode($result, JSON_THROW_ON_ERROR));
+
+    return ($result['failed'] || $result['missing']) ? 1 : 0;
+})->purpose('Contrôler la lisibilité et les empreintes des copies et des originaux hors essais');
+
+Schedule::command('documents:check')->dailyAt('03:45')->timezone('Europe/Paris')->withoutOverlapping(300)->runInBackground();
+
 // Premier passage à 06 h 20 à Mayotte. Rattrapage après redémarrage et reprise des sources indisponibles.
 Schedule::command('regulations:check --due')->hourlyAt(20)->timezone('Indian/Mayotte')
     ->between('06:00', '23:59')->withoutOverlapping(15)->runInBackground();

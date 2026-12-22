@@ -367,12 +367,12 @@ class RegisterController extends Controller
             ->first();
 
         if ($trashedUser) {
-            Log::info('Force-deleting soft-deleted user to allow re-registration', [
+            Log::info('Libération de l’adresse pour réinscription', [
                 'old_user_id' => $trashedUser->id,
                 'email' => $data['email'],
             ]);
-            if ($trashedUser->hasKeptServiceOrders()) {
-                // Ce compte porte des commandes à conserver : on libère seulement son adresse.
+            if ($trashedUser->hasKeptServiceOrders() || \App\Services\ProfessionalArchive::hasDocuments($trashedUser)) {
+                // Ne pas rattacher les archives de l’ancien compte à la nouvelle inscription.
                 $trashedUser->forceFill(['email' => 'deleted_'.$trashedUser->id.'_'.time().'@deleted.local'])->save();
             } else {
                 $trashedUser->forceDelete();

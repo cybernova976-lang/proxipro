@@ -38,8 +38,9 @@ final class PartnerStatusController extends Controller
 
         $evidence = PilotEvidence::counts();
         $sandbox = PilotEvidence::sandbox();
+        $archiveCheck = \Illuminate\Support\Facades\DB::table('professional_archive_checks')->latest('id')->first();
 
-        return response()->view('admin.einvoices', compact('callback', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'pilots', 'decisions', 'health'))
+        return response()->view('admin.einvoices', compact('callback', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'pilots', 'decisions', 'health', 'archiveCheck'))
             ->header('Cache-Control', 'private, no-store');
     }
 

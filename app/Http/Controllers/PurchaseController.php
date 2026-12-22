@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ElectronicDocument as Document;
 use App\Models\User;
 use App\Services\DocumentAccess;
+use App\Services\ProfessionalArchive;
 use App\Services\PurchaseAlerts;
 use App\Services\EInvoicing\Archive;
 use App\Services\EInvoicing\InvoiceBundle;
@@ -150,7 +151,26 @@ final class PurchaseController extends Controller
 
     public function archives(Request $request)
     {
-        return $this->screen($request->user(), 'archives', ['batches' => InvoiceBundle::batches($request->user())]);
+        $user = $request->user();
+
+        return $this->screen($user, 'archives', [
+            'batches' => InvoiceBundle::batches($user),
+            'groups' => ProfessionalArchive::inventory($user),
+            'uploads' => $user->proDocuments()->latest()->get(['id', 'title', 'name', 'created_at']),
+        ]);
+    }
+
+    public function copies(Request $request, string $kind, string $first)
+    {
+        try {
+            $path = ProfessionalArchive::bundle($request->user(), $kind, $first);
+        } catch (DomainException $e) {
+            return to_route('pro.einvoices.archives')->with('error', $e->getMessage());
+        }
+
+        return response()->download($path, "prokejem-$kind-$first.zip", [
+            'Content-Type' => 'application/zip', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+        ])->deleteFileAfterSend(true);
     }
 
     public function download(Request $request, int $batch)

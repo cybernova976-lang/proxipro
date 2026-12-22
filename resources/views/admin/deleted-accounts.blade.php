@@ -112,6 +112,12 @@
                           onsubmit="return confirm(@js('Supprimer définitivement le compte de '.$originalName.' et toutes ses données ? Cette action est irréversible.'));">
                         @csrf
                         @method('DELETE')
+                        @if(in_array($user->id, $documentOwners))
+                            <label class="d-flex align-items-start gap-2 mb-2">
+                                <input type="checkbox" class="form-check-input flex-shrink-0" name="confirm_archive_loss" value="1" required>
+                                <span>J’ai vérifié que les documents professionnels de ce compte peuvent être supprimés.</span>
+                            </label>
+                        @endif
                         <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer définitivement</button>
                     </form>
                     @endif
@@ -131,5 +137,5 @@
     </div>
 @endif
 
-<p class="text-muted small mt-3">Les comptes supprimés sont conservés pendant 30 jours avant leur purge automatique. Vous pouvez les restaurer pendant cette période.</p>
+<p class="text-muted small mt-3">Les comptes qui contiennent encore des documents professionnels nécessitent un examen avant la suppression définitive. Une restauration du compte ne récupère pas les fichiers déjà effacés.</p>
 @endsection

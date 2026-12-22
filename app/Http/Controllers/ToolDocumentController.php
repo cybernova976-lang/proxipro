@@ -2,20 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ProInvoice;
-use App\Models\ProQuote;
 use App\Models\ToolDocument;
-use App\Models\User;
 use App\Services\DocumentAccess;
+use App\Services\ProfessionalArchive;
+use App\Services\ToolPdf;
 use App\Services\ToolDocumentCheckout;
 use App\Services\ToolUsage;
 use App\Support\BusinessDocument;
 use App\Support\CommercialIdentity;
-use App\Support\DocumentTotals;
 use App\Support\SeoStructuredData;
 use App\Support\ToolCatalog;
 use App\Support\ToolDocumentInput;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -322,7 +319,7 @@ class ToolDocumentController extends Controller
             if ($existing = $query->where('tool_document_id', $locked->id)->first()) {
                 return $existing;
             }
-            $record = $this->record($locked);
+            $record = ToolPdf::record($locked);
             $record->forceFill([
                 'pro_client_id' => \App\Services\DocumentClient::resolve($user, $locked->payload)->id,
                 'user_id' => $user->id, 'tool_document_id' => $locked->id,
@@ -339,50 +336,16 @@ class ToolDocumentController extends Controller
         return redirect()->route($document->kind === 'invoice' ? 'pro.invoices.show' : 'pro.quotes.show', $record);
     }
 
-    private function record(ToolDocument $document): ProInvoice|ProQuote
-    {
-        $data = $document->payload;
-        $invoice = $document->kind === 'invoice';
-        $record = $invoice ? new ProInvoice() : new ProQuote();
-        $record->fill(Arr::only($data, $record->getFillable()));
-        $record->items = DocumentTotals::compute($data['items'], $data['tax_rate'])['items'];
-        $record->seller_snapshot = isset($data['automatic_number']) ? CommercialIdentity::snapshot($data) : [
-            'name' => $data['seller_name'], 'address' => $data['seller_address'],
-            'email' => $data['seller_email'] ?? '', 'phone' => $data['seller_phone'] ?? '',
-            'siret' => $data['siret'] ?? '', 'tva_number' => $data['tva_number'] ?? '',
-        ];
-        $record->created_at = $data['date'];
-        $record->status = 'issued';
-        if ($invoice) {
-            if ($document->toolKey() === 'deposit-invoice') {
-                $record->kind = ProInvoice::KIND_DEPOSIT;
-                $record->deposit_percentage = $data['deposit_percentage'];
-            }
-            $record->invoice_number = $data['number'];
-            $record->finalized_at = $data['date'];
-            $record->setRelation('quote', null);
-        } else {
-            $record->conditions = BusinessDocument::conditions($data);
-            $record->quote_number = $data['number'];
-            $record->issued_at = $data['date'];
-            $record->is_free = true;
-        }
-
-        return $record;
-    }
-
     public function download(Request $request, ToolDocument $document): Response
     {
         abort_unless($document->belongsToVisitor($request), 404);
         abort_unless($document->canDownload(), 403);
 
-        $record = $this->record($document);
         $data = $document->payload;
         $invoice = $document->kind === 'invoice';
-        $pdf = Pdf::loadView('pro.'.$document->kind.'-pdf', [
-            $document->kind => $record, 'user' => new User(), 'toolExport' => true, 'statusLabel' => 'À régler',
-        ])->setPaper('a4');
+        $pdf = ToolPdf::render($document);
         $response = $pdf->download(($invoice ? 'facture-' : 'devis-').str($data['number'])->slug().'.pdf');
+        ProfessionalArchive::capture($document, $response->getContent(), 'download');
         ToolUsage::document($request, $document->kind, 'download');
         $response->headers->set('Cache-Control', 'private, no-store');
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');

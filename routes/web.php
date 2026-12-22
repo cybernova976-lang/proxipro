@@ -696,6 +696,8 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
             Route::post('/depenses', 'store')->middleware('throttle:8,1,fx.purchase:')->name('purchase');
             Route::patch('/depenses/{id}', 'update')->whereNumber('id')->middleware('throttle:40,1,fx.classify:')->name('classify');
             Route::get('/archives', 'archives')->name('archives');
+            Route::get('/archives/pdf/{kind}/{first}', 'copies')->whereIn('kind', ['invoice', 'quote', 'tools'])
+                ->middleware('throttle:12,1,fx.archive:')->name('copies');
             Route::get('/archives/{batch}', 'download')->whereNumber('batch')->middleware('throttle:12,1,fx.archive:')->name('zip');
         });
 
@@ -786,6 +788,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 
     // Documents
     Route::get('/documents', [$ctrl, 'documents'])->name('documents');
+    Route::get('/documents/{id}/fichier', [$ctrl, 'downloadDocument'])->whereNumber('id')->name('documents.download');
     Route::post('/documents', [$ctrl, 'storeDocument'])->name('documents.store');
     Route::delete('/documents/{id}', [$ctrl, 'deleteDocument'])->name('documents.delete');
 
@@ -825,6 +828,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::get('/facturation-electronique/economie', \App\Http\Controllers\InvoiceEconomicsController::class)->name('admin.einvoices.economics');
     Route::post('/facturation-electronique/pilotes/{id}', [\App\Http\Controllers\PartnerStatusController::class, 'pilot'])
         ->whereNumber('id')->middleware('throttle:10,1,admin.einvoice.pilot:')->name('admin.einvoices.pilot');
     Route::prefix('veille-reglementaire')->name('admin.regulations.')

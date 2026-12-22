@@ -60,6 +60,11 @@ class CleanupOrphanedData extends Command
                         continue;
                     }
 
+                    if (\App\Services\ProfessionalArchive::hasDocuments($user)) {
+                        $this->warn("Compte {$user->id} ignoré, documents professionnels à examiner dans l’administration.");
+
+                        continue;
+                    }
                     $this->deleteUserData($user);
                     $user->forceDelete();
                     $this->line("  ✅ Utilisateur {$user->email} supprimé définitivement");

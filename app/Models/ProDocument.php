@@ -20,6 +20,11 @@ class ProDocument extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function legacyPath(): bool
+    {
+        return (bool) preg_match('#^pro-documents/'.(int) $this->user_id.'/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$#D', (string) $this->file_path);
+    }
+
     public function getTypeLabel(): string
     {
         return match($this->type) {

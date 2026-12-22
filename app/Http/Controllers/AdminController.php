@@ -609,7 +609,9 @@ class AdminController extends Controller
             ->get()
             ->keyBy('email');
 
-        return view('admin.deleted-accounts', compact('deletedUsers', 'deletionLogs', 'blockedEmails'));
+        $documentOwners = \App\Services\ProfessionalArchive::owners($deletedUsers->getCollection()->modelKeys());
+
+        return view('admin.deleted-accounts', compact('deletedUsers', 'deletionLogs', 'blockedEmails', 'documentOwners'));
     }
 
     // Restaurer un compte supprimé
@@ -651,6 +653,10 @@ class AdminController extends Controller
 
         if ($user->hasKeptServiceOrders()) {
             return back()->with('error', 'Le compte de '.$userName.' porte des commandes à conserver : il ne peut pas être supprimé définitivement.');
+        }
+
+        if (\App\Services\ProfessionalArchive::hasDocuments($user) && ! request()->boolean('confirm_archive_loss')) {
+            return back()->with('error', 'Ce compte contient des documents professionnels. Vérifiez la conservation des pièces avant toute purge.');
         }
 
         $user->forceDelete();

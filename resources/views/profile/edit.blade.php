@@ -370,6 +370,7 @@
                     </div>
                     @endif
 
+                    @include('settings.partials.archive-warning')
                     <div class="form-check mb-3">
                         <input class="form-check-input" type="checkbox" id="profile_confirm_delete" name="confirm_delete" value="1" required>
                         <label class="form-check-label" for="profile_confirm_delete">

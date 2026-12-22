@@ -5,6 +5,7 @@
 <div class="pro-content-header">
     <div>
         <h1>Mes devis</h1>
+        <a class="d-block mt-2" href="{{ route('pro.einvoices.archives') }}">Mes archives professionnelles</a>
     </div>
     @include('pro.partials.document-allowance', ['createUrl' => route('pro.quotes.create'), 'createLabel' => 'Nouveau devis'])
 </div>

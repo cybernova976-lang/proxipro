@@ -56,6 +56,24 @@ class ToolDocumentTest extends TestCase
         return $doc;
     }
 
+    public function test_private_tools_archive_only_covers_issued_member_documents(): void
+    {
+        $this->make('quote', 'guest');
+        $member = User::factory()->create();
+        $this->actingAs($member);
+        $doc = $this->make('invoice', 'member');
+        ToolDocument::draft('quote', 'draft', $member->id, $this->fields('brouillon'));
+        $this->artisan('documents:preserve')->assertSuccessful();
+        $file = \App\Models\ProfessionalFile::sole();
+        $this->assertSame('tools', $file->kind);
+        $this->assertSame($doc->id, $file->source_key);
+        $this->assertStringStartsWith('%PDF-', $file->bytes());
+        $url = route('pro.einvoices.copies', ['tools', $doc->id]);
+        $response = $this->get($url)->assertOk()->assertDownload();
+        unlink($response->getFile()->getPathname());
+        $this->actingAs(User::factory()->create())->get($url)->assertNotFound();
+    }
+
     public function test_one_free_pdf_per_kind_and_private_immutable_preview_afterwards(): void
     {
         foreach (['quote', 'invoice'] as $kind) {

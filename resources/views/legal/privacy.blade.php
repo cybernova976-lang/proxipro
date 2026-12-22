@@ -43,6 +43,7 @@
                 <tr><td>Compte et profil</td><td>Pendant la relation, puis jusqu’à 3 ans après la dernière activité ou la fermeture, sauf preuve ou obligation plus longue.</td></tr>
                 <tr><td>Annonces, messages et support</td><td>Pendant l’utilisation puis jusqu’à 3 ans pour la sécurité, la preuve et les litiges.</td></tr>
                 <tr><td>Commandes, paiements et pièces comptables</td><td>Durée légale comptable ou fiscale applicable, pouvant atteindre 10 ans.</td></tr>
+                <tr><td>Copies PDF de votre activité professionnelle</td><td>Les copies privées des devis, factures et avoirs émis restent accessibles tant que le compte reste ouvert, y compris après résiliation. La fermeture volontaire du compte supprime ces copies et retire l’accès aux dossiers électroniques. Exportez vos pièces au préalable et assurez leur conservation indépendante.</td></tr>
                 <tr><td>Pièces de vérification</td><td>Accès fortement limité et suppression après la décision dès qu’elles ne sont plus nécessaires ; le résultat du contrôle peut être conservé pour la preuve et la prévention de la fraude.</td></tr>
                 <tr><td>Journaux de sécurité et adresses IP</td><td>En principe 12 mois, sauf incident, fraude ou obligation légale.</td></tr>
                 <tr><td>Compteurs agrégés de mesure d’audience</td><td>25 mois au maximum, avec réexamen périodique de la durée utile.</td></tr>
