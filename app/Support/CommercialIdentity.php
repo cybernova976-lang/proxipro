@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\ProInvoice;
 use App\Models\ProQuote;
+use App\Models\RegulatoryEvent;
 use App\Models\ToolDocument;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -58,7 +59,7 @@ final class CommercialIdentity
 
     public static function penaltyFloor(): ?float
     {
-        $rate = config('commercial.legal_interest.'.self::semester(today()).'.0');
+        $rate = RegulatoryEvent::effectiveRate(self::semester(today()))?->rate;
 
         return is_int($rate) && $rate > 0 ? 3 * $rate / 100 : null;
     }

@@ -6,6 +6,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+// Premier passage à 06 h 20 à Mayotte. Rattrapage après redémarrage et reprise des sources indisponibles.
+Schedule::command('regulations:check --due')->hourlyAt(20)->timezone('Indian/Mayotte')
+    ->between('06:00', '23:59')->withoutOverlapping(15)->runInBackground();
+
 if (config('einvoicing.partner.auto_sync') === true) {
     Schedule::command('einvoices:sync-partners')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
 }

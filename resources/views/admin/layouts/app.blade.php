@@ -316,6 +316,12 @@
             <li><a href="{{ route('admin.einvoices') }}" class="{{ request()->routeIs('admin.einvoices') ? 'active' : '' }}">
                 <i class="fas fa-file-invoice me-2"></i> Facturation électronique
             </a></li>
+            <li><a href="{{ route('admin.regulations.index') }}" class="{{ request()->routeIs('admin.regulations.*') ? 'active' : '' }}">
+                <i class="fas fa-scale-balanced me-2" aria-hidden="true"></i> Veille réglementaire
+                @if(\App\Services\RegulatoryWatch::needsAttention())
+                    <i class="fas fa-circle text-warning ms-1" style="font-size:9px" aria-hidden="true"></i><span class="visually-hidden">À examiner</span>
+                @endif
+            </a></li>
             @endif
             @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.users'))
             <li>
@@ -580,12 +586,6 @@
 
         <!-- Contenu de la page -->
         <div class="container-fluid">
-            @if(request()->routeIs('admin.dashboard','admin.index','admin.tools*'))
-                @php($period = \App\Support\CommercialIdentity::semester(today()->addDays(15)))
-                @unless(config('commercial.legal_interest.'.$period))
-                    <div class="alert alert-warning" role="status">Factures professionnelles · Vérifiez le taux d’intérêt légal pour {{ $period }} dans le Journal officiel. En l’absence de taux confirmé pour le semestre en cours, les nouvelles factures appliquent automatiquement trois fois le taux légal.</div>
-                @endunless
-            @endif
             @yield('content')
         </div>
     </div>

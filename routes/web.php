@@ -825,6 +825,13 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::prefix('veille-reglementaire')->name('admin.regulations.')
+        ->controller(\App\Http\Controllers\Admin\RegulatoryWatchController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/verifier/{topic}', 'check')->middleware('throttle:12,1,regulatory-check:')->name('check');
+            Route::post('/taux', 'propose')->name('propose');
+            Route::post('/decision/{id}', 'decide')->whereNumber('id')->name('decide');
+        });
     Route::get('/export', [AdminController::class, 'exportData'])->name('admin.export');
     Route::get('/operations', OperationsQueueController::class)->name('admin.operations');
     Route::get('/activite-securite', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity');
