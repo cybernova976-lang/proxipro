@@ -54,7 +54,7 @@
                         <div class="invoicing-art">@include('tools.invoicing-illustration')</div>
                         <div class="invoicing-copy">
                             <h3>{{ $entry['name'] }}</h3>
-                            <p>Vérifiez les dates qui concernent votre entreprise et les quatre mentions à préparer.</p>
+                            <p>Suivez le trajet d’une facture avec 4 exemples illustrés et vérifiez vos échéances.</p>
                         </div>
                         <span class="template-action">Consulter le guide <span aria-hidden="true">→</span></span>
                     </a>

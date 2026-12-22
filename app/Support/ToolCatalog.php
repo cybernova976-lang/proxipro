@@ -43,8 +43,8 @@ final class ToolCatalog
         'e-invoicing' => [
             'path' => '/outils/facturation-electronique', 'updated' => '2026-12-22',
             'name' => 'Facturation électronique',
-            'title' => 'Facturation électronique en France – Calendrier 2026 et 2027 | Prokejem',
-            'description' => 'Facturation électronique en France en 2026 et 2027. Vérifiez vos échéances, les mentions à préparer et les démarches selon votre activité et vos clients.',
+            'title' => 'Facturation électronique en France – Exemples et dates 2026-2027 | Prokejem',
+            'description' => 'Découvrez la facturation électronique avec 4 exemples illustrés. Voyez comment recevoir et envoyer une facture, choisir une plateforme et vérifier vos échéances.',
             'group' => 'guide',
         ],
         'pdf-form' => [

@@ -11,6 +11,25 @@ class PublicPdfToolTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_the_electronic_invoice_guide_explains_the_same_bill_and_four_situations_without_sign_in(): void
+    {
+        $page = $this->get(route('tools.e-invoicing'))->assertOk()
+            ->assertSeeInOrder(['Vue du client', 'Vue du logiciel', '100,00 €', '20,00 €', '120,00 €', '100.00', '20.00', '120.00'])
+            ->assertSee('e-reporting')->assertSee('franchise en base')->assertSee('Factur-X')
+            ->assertSee('exemples fictifs')->assertSee('votre plateforme agréée')
+            ->assertSee('href="'.route('pro.einvoices.index', ['tab' => 'demo']).'"', false)
+            ->assertSee('https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees')
+            ->assertSee('js/electronic-guide.js')->assertSee('css/electronic-guide.css');
+
+        $html = $page->getContent();
+        foreach (['entreprise', 'particulier', 'reception', 'franchise'] as $scenario) {
+            $page->assertSee('aria-controls="exemple-'.$scenario.'"', false)
+                ->assertSee('class="fe-story card" id="exemple-'.$scenario.'">', false);
+        }
+        $this->assertSame(12, substr_count($html, 'class="fe-scene"'));
+        $this->assertSame(4, substr_count($html, '<input type="checkbox">'));
+    }
+
     public function test_tools_are_discoverable_from_public_navigation_and_sitemap(): void
     {
         $hub = route('tools.index');

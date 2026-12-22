@@ -1,85 +1,111 @@
 @extends('tools.layout')
 
 @push('head')
-    <link rel="stylesheet" href="{{ asset('css/invoicing-guide.css') }}?v={{ filemtime(public_path('css/invoicing-guide.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/electronic-guide.css') }}?v={{ filemtime(public_path('css/electronic-guide.css')) }}">
+    <script defer src="{{ asset('js/electronic-guide.js') }}?v={{ filemtime(public_path('js/electronic-guide.js')) }}"></script>
 @endpush
 
 @section('content')
-<article class="invoice-guide">
-    <header class="guide-hero">
+<article class="fe-guide">
+    <header class="fe-intro">
         <div>
-            <p class="guide-label">Guide pratique · France</p>
+            <p class="category">Guide pratique · France</p>
             <h1>Facturation électronique</h1>
-            <p>Quand faut-il recevoir et émettre vos factures électroniques ? Retrouvez votre échéance et les informations à réunir avant l’envoi.</p>
-            <a class="primary" href="#calendrier">Voir mon calendrier <span aria-hidden="true">↓</span></a>
+            <p>Votre client lit la facture. Son logiciel peut récupérer les montants <strong>sans les recopier</strong>.</p>
+            <p>Pour les ventes concernées entre entreprises, la facture passe par une <strong>plateforme agréée</strong>. C’est un service autorisé par l’État qui achemine la facture au bon client.</p>
+            <div class="fe-actions">
+                <a class="primary" href="#exemples">Voir les exemples <span aria-hidden="true">↓</span></a>
+                <a class="secondary" href="#calendrier">Mes échéances</a>
+            </div>
         </div>
-        @include('tools.invoicing-illustration')
+        @include('tools.invoice-reading')
     </header>
-    <p class="guide-byline">Par Prokejem · Mis à jour le <time datetime="{{ $meta['updated'] }}">{{ \Carbon\Carbon::parse($meta['updated'])->locale('fr')->isoFormat('D MMMM YYYY') }}</time></p>
-    <section>
-        <h2>Qui est concerné par la réforme ?</h2>
-        <p>La facturation électronique concerne les ventes de biens et les prestations entre entreprises assujetties à la TVA établies en France, pour les opérations qui entrent dans le champ de la TVA française. Les micro-entrepreneurs en franchise en base sont également concernés.</p>
-        <p>Une facture électronique contient des données structurées que les logiciels peuvent lire. Une plateforme agréée assure la transmission au client. <a href="#cas-particuliers">Vérifier ma situation selon mon activité et mes clients</a>.</p>
-    </section>
-    <section id="calendrier">
-        <h2>Calendrier de la facturation électronique</h2>
-        <div class="guide-dates">
+    <div class="fe-pdf">
+        <p><strong>Qu’est-ce que Factur-X ?</strong> C’est un format qui réunit le PDF lisible et les données pour le logiciel dans un même fichier. <a href="https://www.impots.gouv.fr/professionnel/questions/est-ce-quune-facture-envoyee-par-mail-est-une-facture-electronique">Un PDF ordinaire envoyé par e-mail ne suffit pas</a> quand la réforme impose une facture électronique.</p>
+    </div>
+
+    @include('tools.invoice-stories')
+
+    <section id="calendrier" aria-labelledby="titre-calendrier">
+        <h2 id="titre-calendrier">Quand dois-je être prêt ?</h2>
+        <p>Recevoir, c’est quand un fournisseur vous facture. Émettre, c’est quand vous facturez votre client.</p>
+        <div class="fe-dates">
             <div class="card">
                 <h3><time datetime="2026-09-01">1er septembre 2026</time></h3>
-                <p><strong>Réception pour toutes les entreprises concernées.</strong> Quelle que soit votre taille, vous devez pouvoir recevoir les factures électroniques de vos fournisseurs tenus de les émettre.</p>
-                <p>Les grandes entreprises et les entreprises de taille intermédiaire (ETI) doivent aussi les émettre dès cette date.</p>
+                <p>Toutes les entreprises concernées, y compris les micro-entreprises, doivent pouvoir <strong>recevoir</strong> les factures électroniques.</p>
+                <p>Les grandes entreprises et les entreprises de taille intermédiaire (ETI) doivent aussi <strong>les émettre</strong>.</p>
             </div>
             <div class="card">
                 <h3><time datetime="2027-09-01">1er septembre 2027</time></h3>
-                <p><strong>Émission pour les PME et les micro-entreprises.</strong> À partir de cette date, vous devez transmettre vos factures électroniques pour les opérations concernées.</p>
-                <p>Une petite entreprise peut donc recevoir ses premières factures électroniques avant de devoir en émettre.</p>
+                <p>Les petites et moyennes entreprises (PME) et les micro-entreprises doivent à leur tour <strong>émettre</strong> leurs factures électroniques.</p>
+                <p>Un artisan qui travaille seul doit donc pouvoir recevoir ses factures un an avant de devoir en émettre.</p>
             </div>
         </div>
-        <p>Pour les opérations concernées, la transmission de données à l’administration, ou <em>e-reporting</em>, suit le calendrier d’émission. <a href="https://www.impots.gouv.fr/professionnel/questions/partir-de-quand-suis-je-concerne-par-la-reforme-de-la-facturation">Consulter le calendrier de la DGFiP</a>.</p>
+        <p>La transmission des données de vente et de paiement aux impôts, quand elle est requise, suit le calendrier d’émission. <a href="https://www.impots.gouv.fr/professionnel/questions/partir-de-quand-suis-je-concerne-par-la-reforme-de-la-facturation">Vérifier le calendrier officiel</a>.</p>
     </section>
-    <section class="guide-checks card">
-        <h2>Quatre nouvelles mentions à vérifier</h2>
-        <p>En complément des <a href="https://entreprendre.service-public.gouv.fr/vosdroits/F31808">mentions obligatoires d’une facture</a>, cochez chaque point vérifié ou sans objet pour votre opération.</p>
-        <label><input type="checkbox"> <span>Le <strong>SIREN du client</strong> professionnel établi en France.</span></label>
-        <label><input type="checkbox"> <span>La <strong>nature de l’opération</strong> selon que vous vendez des biens, des services ou les deux.</span></label>
-        <label><input type="checkbox"> <span>L’<strong>adresse de livraison des biens</strong> si elle diffère de l’adresse du client.</span></label>
-        <label><input type="checkbox"> <span>La mention <strong>« Option pour le paiement de la taxe d’après les débits »</strong> si vous avez exercé cette option.</span></label>
-    </section>
-    <section>
-        <h2>Comment préparer et transmettre votre facture ?</h2>
-        <p>Un fichier Factur-X réunit la facture lisible en PDF et ses données XML dans un seul fichier. Dans l’espace Pro, vous pouvez préparer ce format pour les factures compatibles et vérifier les montants. Les envois sont réservés aux essais sur des exemples fictifs.</p>
-        <ol>
-            <li><strong>Choisissez une plateforme agréée</strong> pour recevoir vos factures et les émettre à l’échéance qui vous concerne. Vérifiez son statut dans la <a href="https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees">liste officielle des plateformes agréées</a>.</li>
-            <li><strong>Vérifiez les données du client</strong> et préparez les lignes, les montants et la TVA. Prokejem vous aide à les calculer et à produire un document PDF.</li>
-            <li><strong>Finalisez l’émission sur la plateforme.</strong> Pour une opération soumise à la réforme, utilisez son outil de saisie ou un logiciel compatible pour créer et transmettre la facture structurée. <a href="https://www.impots.gouv.fr/professionnel/questions/est-ce-quune-facture-envoyee-par-mail-est-une-facture-electronique">Un PDF ordinaire envoyé par e-mail ne suffit pas</a>.</li>
-        </ol>
-        <div class="guide-actions">
-            <a class="primary" href="{{ route('tools.create-invoice') }}">Créer une facture PDF <span aria-hidden="true">→</span></a>
-            <a class="secondary" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Essayer Factur-X dans l’espace Pro</a>
-            <a class="secondary" href="{{ route('tools.create-quote') }}">Créer un devis</a>
+
+    <section class="fe-start" aria-labelledby="titre-demarrer">
+        <div>
+            <h2 id="titre-demarrer">Par quoi commencer ?</h2>
+            <ol>
+                <li><strong>Demandez à votre comptable ou à votre éditeur de logiciel</strong> quelle plateforme reçoit vos factures et où les consulter.</li>
+                <li><strong>Si vous n’en avez pas, choisissez une plateforme</strong> dans la <a href="https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees">liste officielle</a>. Faites confirmer l’activation de votre adresse de réception dans l’<a href="https://www.economie.gouv.fr/entreprises/quest-ce-que-lannuaire-de-la-facturation-electronique">annuaire de facturation</a>.</li>
+                <li><strong>Avant le premier envoi,</strong> vérifiez votre client, les montants et les mentions. Après l’envoi, contrôlez le statut de la facture sur votre plateforme.</li>
+            </ol>
+            <a href="https://www.impots.gouv.fr/professionnel/la-facturation-electronique-quest-ce-que-ca-change-pour-moi">Vérifier mes obligations en 4 questions sur impots.gouv.fr ↗</a>
+        </div>
+        <div class="card fe-checks">
+            <h3>Les 4 mentions à vérifier</h3>
+            <p>En complément des <a href="https://entreprendre.service-public.gouv.fr/vosdroits/F31808">mentions habituelles</a>, cochez chaque point vérifié ou sans objet.</p>
+            <label><input type="checkbox"><span><strong>SIREN du client professionnel</strong>Les 9 chiffres qui identifient l’entreprise française.</span></label>
+            <label><input type="checkbox"><span><strong>Nature de la vente</strong>Biens, services ou les deux. Le dépannage de Lina est un service.</span></label>
+            <label><input type="checkbox"><span><strong>Adresse de livraison des biens</strong>Si elle diffère de l’adresse de facturation, par exemple un entrepôt.</span></label>
+            <label><input type="checkbox"><span><strong>Option de TVA sur les débits</strong>Uniquement si vous l’avez choisie, indiquez « Option pour le paiement de la taxe d’après les débits ».</span></label>
+            <div class="fe-progress" hidden>
+                <progress aria-label="Points vérifiés" value="0" max="4"></progress>
+                <span role="status"></span>
+            </div>
         </div>
     </section>
+
     <section class="faq" id="cas-particuliers">
-        <h2>Quelles règles s’appliquent à ma situation ?</h2>
+        <h2>Et dans ma situation ?</h2>
         <details>
-            <summary>Je facture des particuliers. Dois-je changer mes factures ?</summary>
-            <p>Les ventes aux particuliers sont en dehors du circuit de facturation électronique entre entreprises. Il peut néanmoins être nécessaire de transmettre à l’administration des données de transaction et, selon les cas, de paiement. Vérifiez avec votre plateforme les opérations à déclarer, y compris si vous vendez aussi à l’étranger.</p>
+            <summary>Comment savoir si ma vente est concernée ?</summary>
+            <p>Dans le cas courant, la facture électronique s’applique si vous et votre client êtes deux entreprises établies en France, assujetties à la TVA, et que la vente entre dans le champ de la TVA française. Une entreprise en franchise en base reste assujettie même si elle ne facture pas de TVA.</p>
+            <p>Une vente à un particulier suit un autre circuit. Comme pour le dépannage de Paul, vous lui remettez son document et transmettez les données requises aux impôts via votre plateforme. <a href="https://www.impots.gouv.fr/professionnel/je-decouvre-la-facturation-electronique">Voir les opérations concernées</a>.</p>
         </details>
         <details>
-            <summary>Je facture sans TVA. Suis-je dispensé ?</summary>
-            <p>La franchise en base ne dispense pas de la réforme. Les opérations exonérées au titre des articles 261 à 261 E du Code général des impôts qui bénéficient d’une dispense de facturation sont en revanche exclues des obligations d’émission et d’e-reporting. Vérifiez séparément vos obligations de réception et vos autres activités. <a href="https://www.impots.gouv.fr/professionnel/questions/je-nemets-pas-de-facture-ou-je-facture-sans-tva-suis-je-concerne-par-la">Consulter les précisions de la DGFiP</a>.</p>
+            <summary>Que faire quand mon client me paie ?</summary>
+            <p>Si la TVA de Lina est due quand elle encaisse le prix du dépannage, elle doit aussi transmettre les données de paiement. Par exemple, si la boulangerie règle les 120 € le 12 octobre, Lina vérifie que la date et le montant encaissé sont bien communiqués via sa plateforme.</p>
+            <p>Cette obligation dépend de votre régime et de l’opération. <a href="https://www.impots.gouv.fr/japprofondis-mes-connaissances-sur-la-reforme">Vérifier les règles de déclaration des encaissements</a>.</p>
+        </details>
+        <details>
+            <summary>Je facture sans TVA. Y a-t-il des exceptions ?</summary>
+            <p>Oui. Un médecin généraliste, par exemple, n’a pas à émettre de facture électronique pour une consultation exonérée et dispensée de facturation. Il doit quand même pouvoir recevoir la facture électronique d’électricité de son cabinet. <a href="https://www.impots.gouv.fr/professionnel/questions/je-nemets-pas-de-facture-ou-je-facture-sans-tva-suis-je-concerne-par-la">Consulter les exceptions sur impots.gouv.fr</a>.</p>
         </details>
         <details id="client-ue">
-            <summary>Mon client est une entreprise dans un autre pays de l’Union européenne. Que vérifier ?</summary>
-            <p>Identifiez l’établissement du client concerné par la vente et distinguez les biens des services. Par exemple, pour une prestation à une entreprise belge, vous pouvez <a href="https://europa.eu/youreurope/business/finance-and-tax/vat/check-vat-number-vies/index_fr.htm">vérifier son numéro de TVA dans VIES</a>.</p>
-            <p>Si le client n’est pas établi en France pour cette opération, vérifiez si vous devez transmettre les données de la transaction à l’administration française. La DGFiP explique <a href="https://www.impots.gouv.fr/professionnel/je-decouvre-la-facturation-electronique">quand l’e-reporting s’applique</a>.</p>
+            <summary>Je facture une entreprise dans un autre pays de l’Union européenne. Que faire ?</summary>
+            <p>Par exemple, si Jules crée un logo pour une société belge, il vérifie quel établissement achète la prestation et peut <a href="https://europa.eu/youreurope/business/finance-and-tax/vat/check-vat-number-vies/index_fr.htm">contrôler le numéro de TVA dans VIES</a>.</p>
+            <p>Si ce client n’est pas établi en France pour cette opération, Jules vérifie avec sa plateforme <a href="https://www.impots.gouv.fr/professionnel/je-decouvre-la-facturation-electronique">les données à déclarer en France</a> et les règles de TVA avec son comptable.</p>
         </details>
         <details id="outre-mer">
             <summary>Mon entreprise ou mon client se trouve en outre-mer. Quelles sont les règles ?</summary>
-            <p>En Guadeloupe, en Martinique et à La Réunion, les entreprises sont concernées par la réforme. Le traitement dépend notamment du lieu de livraison des biens ou de la prestation.</p>
+            <p>En Guadeloupe, en Martinique et à La Réunion, les entreprises sont concernées par la réforme. Vérifiez notamment le lieu de livraison des biens ou de la prestation.</p>
             <p>En Guyane et à Mayotte, la TVA ne s’applique pas et les entreprises locales sont en principe hors du champ de la facturation électronique obligatoire. Certaines opérations peuvent relever de l’e-reporting. Consultez la <a href="https://www.impots.gouv.fr/sites/default/files/media/1_metier/2_professionnel/EV/2_gestion/290_facturation_electronique/faq_drom.pdf">fiche de la DGFiP sur l’outre-mer (PDF)</a> ou le <a href="{{ route('tools.mayotte-invoicing') }}">guide pour facturer à Mayotte</a>.</p>
         </details>
     </section>
+
+    <section class="fe-try" aria-labelledby="titre-essai">
+        <h2 id="titre-essai">Essayez avec Prokejem</h2>
+        <p>Créez un PDF ou préparez un fichier Factur-X dans l’espace Pro pour une facture compatible. <strong>Les envois dans Prokejem sont des essais sur des exemples fictifs.</strong> Pour transmettre une vraie facture électronique, passez par votre plateforme agréée.</p>
+        <div class="fe-actions">
+            <a class="primary" href="{{ route('tools.create-invoice') }}">Créer une facture PDF <span aria-hidden="true">→</span></a>
+            <a class="secondary" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Tester avec un exemple dans l’espace Pro</a>
+            <a href="{{ route('tools.create-quote') }}">Créer un devis</a>
+        </div>
+    </section>
+    <small>Guide de Prokejem · Mis à jour le <time datetime="{{ $meta['updated'] }}">{{ \Carbon\Carbon::parse($meta['updated'])->locale('fr')->isoFormat('D MMMM YYYY') }}</time> · Exemples fictifs</small>
     @include('tools.business-links')
 </article>
 @endsection
