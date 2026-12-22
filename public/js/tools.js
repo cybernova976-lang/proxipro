@@ -54,6 +54,16 @@
         });
     }
 
+    const cases = document.getElementById('cas-particuliers');
+    if (cases) {
+        const revealCase = () => {
+            const target = document.getElementById(location.hash.slice(1));
+            if (target instanceof HTMLDetailsElement && cases.contains(target)) target.open = true;
+        };
+        revealCase();
+        window.addEventListener('hashchange', revealCase);
+    }
+
     const input = document.getElementById('tool-filter');
     if (!input) return;
     const empty = document.getElementById('tool-empty');
@@ -76,6 +86,8 @@
         }
         const directory = document.getElementById('outils-pro');
         if (directory) {
+            const guides = directory.querySelector('.biz-guides');
+            if (guides) guides.open = found === 1 && !guides.hidden;
             directory.hidden = !directory.querySelector('[data-search]:not([hidden])');
             document.querySelector('.biz-jump').hidden = directory.hidden;
         }

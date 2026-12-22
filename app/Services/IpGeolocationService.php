@@ -2,38 +2,40 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Http;
+use App\Models\User;
+use App\Support\TerritoryResolver;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Session;
-use Illuminate\Http\Request;
 
 class IpGeolocationService
 {
-    /** Position par défaut (Mamoudzou) : ce n'est jamais une mesure. */
+    /** Anciennes coordonnées de secours, uniquement pour repérer les données historiques. */
     public const DEFAULT_LATITUDE = -12.8275;
 
     public const DEFAULT_LONGITUDE = 45.1662;
 
     /**
-     * Détecte la localisation de l'utilisateur par plusieurs méthodes :
-     * 1. Données du profil utilisateur (ville/pays → géocodage)
-     * 2. Adresse IP → API géolocalisation gratuite
-     * 3. Session (cache navigateur)
-     * 
-     * Retourne un tableau avec latitude, longitude, city, country, source
+     * Session récente, puis profil, puis adresse IP. Sans position exploitable,
+     * laisser le membre choisir sa zone sans enregistrer de ville arbitraire.
      */
     public function detectUserLocation($user = null, ?Request $request = null): ?array
     {
         // 1. Vérifier si on a déjà la position en session (pour éviter des appels répétés)
         $sessionGeo = Session::get('user_geolocation');
-        if ($sessionGeo && isset($sessionGeo['latitude']) && $this->isRecentEnough($sessionGeo)) {
+        $legacyPosition = $user instanceof User && app(TerritoryResolver::class)->hasDefaultPosition($user);
+        if (($sessionGeo['source'] ?? null) === 'default'
+            || ($legacyPosition && ($sessionGeo['source'] ?? null) === 'profile_coordinates')) {
+            Session::forget('user_geolocation');
+        } elseif (isset($sessionGeo['latitude']) && $this->isRecentEnough($sessionGeo)) {
             return $sessionGeo;
         }
 
         // 2. Essayer depuis le profil utilisateur (ville + pays)
         if ($user) {
-            $fromProfile = $this->detectFromUserProfile($user);
+            $fromProfile = $this->detectFromUserProfile($user, $legacyPosition);
             if ($fromProfile) {
                 $this->storeInSession($fromProfile);
                 return $fromProfile;
@@ -59,10 +61,10 @@ class IpGeolocationService
     /**
      * Détecte la localisation depuis les infos du profil (ville, pays, adresse)
      */
-    private function detectFromUserProfile($user): ?array
+    private function detectFromUserProfile($user, bool $legacyPosition): ?array
     {
         // Si l'utilisateur a déjà des coordonnées
-        if ($user->latitude && $user->longitude) {
+        if (! $legacyPosition && $user->latitude && $user->longitude) {
             return [
                 'latitude' => (float) $user->latitude,
                 'longitude' => (float) $user->longitude,
@@ -115,12 +117,12 @@ class IpGeolocationService
     {
         // En local/dev, l'IP sera 127.0.0.1 → pas géolocalisable
         if (in_array($ip, ['127.0.0.1', '::1', 'localhost'])) {
-            return $this->getDefaultLocation();
+            return null;
         }
 
         $cacheKey = 'ip_geo_' . md5($ip);
 
-        return Cache::remember($cacheKey, 3600 * 24, function () use ($ip) {
+        $location = Cache::remember($cacheKey, 3600 * 24, function () use ($ip) {
             try {
                 // ip-api.com - Gratuit, pas de clé API nécessaire
                 $response = Http::timeout(5)->get("http://ip-api.com/json/{$ip}", [
@@ -167,23 +169,13 @@ class IpGeolocationService
                 Log::warning('IP Geolocation error: ' . $e->getMessage());
             }
 
-            return $this->getDefaultLocation();
+            // Mémoriser aussi les échecs pour éviter une requête à chaque navigation.
+            return [];
         });
-    }
 
-    /**
-     * Localisation par défaut (Mayotte - Prokejem)
-     */
-    private function getDefaultLocation(): array
-    {
-        return [
-            'latitude' => self::DEFAULT_LATITUDE,
-            'longitude' => self::DEFAULT_LONGITUDE,
-            'city' => 'Mamoudzou',
-            'country' => 'Mayotte',
-            'source' => 'default',
-            'detected_at' => now()->toISOString(),
-        ];
+        // Une ancienne réponse de secours peut rester en cache jusqu'à 24 h.
+        return is_array($location) && isset($location['latitude'], $location['longitude'])
+            && ($location['source'] ?? null) !== 'default' ? $location : null;
     }
 
     /**
@@ -202,12 +194,6 @@ class IpGeolocationService
             }
             if (!$user->detected_country && isset($geoData['country'])) {
                 $updateData['detected_country'] = $geoData['country'];
-            }
-
-            // Une position par défaut n'est pas une détection : on la marque
-            // pour que TerritoryResolver ne la prenne pas pour le lieu du membre.
-            if (($geoData['source'] ?? null) === 'default') {
-                $updateData['geo_source'] = 'default';
             }
 
             $user->update($updateData);

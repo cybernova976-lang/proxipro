@@ -669,7 +669,7 @@
                         </div>
                         <div class="col-md-6">
                             <label for="editLocation" class="form-label">Localisation</label>
-                            <input type="text" class="form-control" id="editLocation" name="location" value="{{ $user->location }}" placeholder="Mamoudzou, Mayotte">
+                            <input type="text" class="form-control" id="editLocation" name="location" value="{{ $user->location }}" placeholder="Votre ville et votre pays">
                         </div>
                         <div class="col-md-6">
                             <label for="editProfession" class="form-label">Profession</label>

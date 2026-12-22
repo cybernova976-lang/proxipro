@@ -248,7 +248,7 @@
                 @php
                     $locationCountries = config('locations.countries', []);
                     $locationCities = config('locations.cities', []);
-                    $selectedCountry = old('country', 'Mayotte');
+                    $selectedCountry = old('country', 'France');
                     $selectedCity = old('city');
                     $selectedCityIsListed = $selectedCountry && in_array($selectedCity, $locationCities[$selectedCountry] ?? [], true);
                 @endphp

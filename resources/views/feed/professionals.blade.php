@@ -24,7 +24,7 @@
             </div>
             <div class="directory-field">
                 <label for="directoryCity">Ville</label>
-                <input id="directoryCity" name="city" value="{{ $city }}" maxlength="120" placeholder="Ex. Mamoudzou" aria-describedby="directoryLocationHelp">
+                <input id="directoryCity" name="city" value="{{ $city }}" maxlength="120" placeholder="Saisissez une ville" aria-describedby="directoryLocationHelp">
             </div>
             <div class="directory-field">
                 <label for="directoryCountry">Pays / Département</label>

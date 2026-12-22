@@ -24,7 +24,7 @@ class DetectUserGeolocation
      * 1. Coordonnées déjà enregistrées dans le profil
      * 2. Ville/Pays du profil → géocodage Nominatim
      * 3. Adresse IP → ip-api.com / ipinfo.io
-     * 4. Défaut → Mamoudzou, Mayotte
+     * Sans résultat, aucune position n'est attribuée.
      */
     public function handle(Request $request, Closure $next)
     {

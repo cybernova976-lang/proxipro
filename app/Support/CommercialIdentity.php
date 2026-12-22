@@ -19,11 +19,11 @@ final class CommercialIdentity
         'EURL' => 'EURL', 'SARL' => 'SARL', 'SASU' => 'SASU', 'SAS' => 'SAS', 'SA' => 'SA', 'SCI' => 'SCI',
         'association' => 'Association', 'other' => 'Autre forme'];
     public const COMPANIES = ['EURL', 'SARL', 'SASU', 'SAS', 'SA', 'SCI'];
-    public const TERRITORIES = ['france' => 'France métropolitaine', 'mayotte' => 'Mayotte', 'guyane' => 'Guyane',
-        'reunion' => 'La Réunion', 'martinique' => 'Martinique', 'guadeloupe' => 'Guadeloupe', 'other' => 'Autre territoire'];
-    public const REGIMES = ['standard' => 'TVA facturée', 'local' => 'Opération locale sans TVA',
-        'franchise' => 'Franchise en base', 'reverse' => 'Autoliquidation', 'eu' => 'Livraison intracommunautaire exonérée',
-        'exempt' => 'Autre exonération'];
+    public const TERRITORIES = ['france' => 'France métropolitaine', 'guadeloupe' => 'Guadeloupe', 'guyane' => 'Guyane',
+        'reunion' => 'La Réunion', 'martinique' => 'Martinique', 'mayotte' => 'Mayotte', 'other' => 'Autre pays ou territoire'];
+    public const REGIMES = ['standard' => 'TVA facturée', 'franchise' => 'Franchise en base',
+        'reverse' => 'Autoliquidation', 'eu' => 'Livraison intracommunautaire exonérée',
+        'local' => 'Opération locale sans TVA', 'exempt' => 'Autre exonération'];
     public const REASONS = ['local' => 'TVA non applicable, article 294, 1 du CGI',
         'franchise' => 'TVA non applicable, art. 293 B du CGI', 'reverse' => 'Autoliquidation',
         'eu' => 'Exonération de TVA, article 262 ter I du CGI'];

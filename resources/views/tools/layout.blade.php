@@ -72,6 +72,7 @@
                             <a class="group-link" href="{{ route('tools.'.$group) }}">{{ \App\Support\ToolCatalog::PAGES[$group]['name'] }}</a>
                         @endif
                         @foreach(\App\Support\ToolCatalog::items($group) as $key => $entry)
+                            @continue(($entry['regional'] ?? false) && $key !== $tool)
                             <a href="{{ route('tools.'.$key) }}" @if($key === $tool) aria-current="page" @endif>{{ $entry['name'] }}</a>
                         @endforeach
                     @endforeach

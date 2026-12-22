@@ -7,7 +7,7 @@ final class ToolCatalog
     // One entry per public URL. The same list drives routing, menus, metadata and the sitemap.
     public const PAGES = [
         'index' => [
-            'path' => '/outils', 'updated' => '2026-12-18',
+            'path' => '/outils', 'updated' => '2026-12-22',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
             'description' => 'Créez un devis ou une facture en ligne. Remplissez un formulaire, modifiez un PDF ou une photo, convertissez et compressez vos fichiers.',
@@ -41,10 +41,10 @@ final class ToolCatalog
             'short' => 'Préparez les mentions de la facturation électronique et calculez la TVA.',
         ],
         'e-invoicing' => [
-            'path' => '/outils/facturation-electronique', 'updated' => '2026-12-21',
+            'path' => '/outils/facturation-electronique', 'updated' => '2026-12-22',
             'name' => 'Facturation électronique',
             'title' => 'Facturation électronique en France – Calendrier 2026 et 2027 | Prokejem',
-            'description' => 'Vérifiez les dates de réception et d’émission selon votre entreprise, les quatre nouvelles mentions et le rôle des plateformes agréées. Cas de Mayotte inclus.',
+            'description' => 'Facturation électronique en France en 2026 et 2027. Vérifiez vos échéances, les mentions à préparer et les démarches selon votre activité et vos clients.',
             'group' => 'guide',
         ],
         'pdf-form' => [
@@ -144,7 +144,7 @@ final class ToolCatalog
             'short' => 'Main-d’œuvre, matériaux et chantier.',
         ],
         'no-vat-invoice' => [
-            'path' => '/outils/facture-sans-tva', 'updated' => '2026-12-18',
+            'path' => '/outils/facture-sans-tva', 'updated' => '2026-12-22',
             'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
             'name' => 'Modèle de facture sans TVA', 'label' => 'Facture sans TVA',
             'title' => 'Modèle de facture sans TVA à remplir en ligne | Prokejem',
@@ -169,14 +169,14 @@ final class ToolCatalog
         ],
         'mayotte-invoicing' => [
             'path' => '/outils/facturation-electronique-mayotte', 'updated' => '2026-12-18',
-            'group' => 'business',
+            'group' => 'business', 'regional' => true,
             'name' => 'Facturation électronique à Mayotte', 'label' => 'Facturation électronique à Mayotte',
             'title' => 'Facturation électronique à Mayotte – Guide pratique | Prokejem',
             'description' => 'Votre entreprise est à Mayotte ou travaille avec un client mahorais ? Identifiez les règles de facturation et les cas de transmission de données à vérifier.',
             'short' => 'Cas locaux et échanges avec la métropole.',
         ],
         'vat-calculator' => [
-            'path' => '/outils/calculateur-tva', 'updated' => '2026-12-18',
+            'path' => '/outils/calculateur-tva', 'updated' => '2026-12-22',
             'group' => 'business',
             'name' => 'Calculateur de TVA HT et TTC', 'label' => 'Calculateur de TVA',
             'title' => 'Calculateur de TVA – Passer du HT au TTC et inversement | Prokejem',

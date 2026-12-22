@@ -95,16 +95,19 @@ class FeedClientTerritoryScopeTest extends TestCase
             ->assertSee(route('profile.edit').'#city', false);
     }
 
-    public function test_default_middleware_position_is_not_taken_for_the_reader_territory(): void
+    public function test_an_unlocated_reader_keeps_all_zones_without_saving_a_default_position(): void
     {
         $this->offer(User::factory()->create(), ['title' => 'Plomberie à Mamoudzou']);
-        // Sans aucun lieu, le middleware « geo » retombe sur Mamoudzou par défaut :
-        // ce n'est pas une mesure, le territoire reste inconnu et c'est annoncé.
         $unlocated = User::factory()->create();
         $this->actingAs($unlocated)->get(route('feed'))->assertOk()
             ->assertViewHas('pkTerritory', fn ($v) => $v === null)
             ->assertSee('Vous voyez toutes les zones.');
-        $this->assertSame('default', $unlocated->fresh()->geo_source);
+        $unlocated->refresh();
+        $this->assertNull($unlocated->geo_source);
+        $this->assertNull($unlocated->latitude);
+        $this->assertNull($unlocated->longitude);
+        $this->assertNull($unlocated->detected_city);
+        $this->assertNull($unlocated->detected_country);
         $this->get(route('feed'))->assertOk()->assertViewHas('pkTerritory', fn ($v) => $v === null);
     }
 
@@ -137,7 +140,9 @@ class FeedClientTerritoryScopeTest extends TestCase
             'is_service_provider' => true, 'user_type' => 'professionnel', 'profession' => 'Plombier',
             'service_category' => 'Plombier', 'city' => 'Mamoudzou', 'country' => 'Mayotte',
             'avatar' => 'avatars/plombier.jpg', 'bio' => str_repeat('Présentation du prestataire. ', 3)]);
-        $unlocated = User::factory()->create();
+        // Simuler une ancienne position de secours, qui ne doit pas servir de lieu de recherche.
+        $unlocated = User::factory()->create(['geo_source' => 'default', 'latitude' => -12.8275,
+            'longitude' => 45.1662, 'detected_city' => 'Mamoudzou', 'detected_country' => 'Mayotte']);
 
         $response = $this->actingAs($unlocated)->get(route('feed'))->assertOk()
             ->assertViewHas('pkTerritory', fn ($v) => $v === null)

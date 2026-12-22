@@ -50,7 +50,7 @@
                         </h3>
                     </article>
                 @elseif($entry['group'] === 'guide')
-                    <a class="card tool-card invoicing-card" href="{{ route('tools.'.$key) }}" data-search="facturation électronique réforme calendrier 2026 2027 PME plateforme agréée Mayotte">
+                    <a class="card tool-card invoicing-card" href="{{ route('tools.'.$key) }}" data-search="facturation électronique France réforme calendrier 2026 2027 TPE PME micro-entreprise plateforme agréée Factur-X e-reporting">
                         <div class="invoicing-art">@include('tools.invoicing-illustration')</div>
                         <div class="invoicing-copy">
                             <h3>{{ $entry['name'] }}</h3>

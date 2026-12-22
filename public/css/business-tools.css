@@ -11,7 +11,16 @@
 .biz-icon { width:42px; height:42px; display:grid; place-items:center; flex:none; border-radius:12px; background:#e8eaff; color:var(--accent); }
 .biz-invoice .biz-icon { background:#dbf8ed; color:var(--green); }
 .biz-vat-calculator .biz-icon { background:#fff0d6; color:#a54306; }
-.biz-mayotte-invoicing .biz-icon { background:#d8f6ff; color:#036c88; }
+.biz-guides { border-radius:16px; }
+.biz-guides:not([open]) summary { height:100%; }
+.biz-grid:has(.biz-guides[open]) > a.biz-link { align-self:start; }
+.biz-guides summary { color:var(--dark); list-style:none; }
+.biz-guides summary::-webkit-details-marker { display:none; }
+.biz-guides[open] summary > span:last-child { transform:rotate(180deg); }
+.biz-guides .biz-icon { background:#d8f6ff; color:#036c88; }
+.biz-guides > div { padding:0 15px 10px; }
+.biz-guides a { display:block; font-size:14px; padding:10px 0; border-top:1px solid var(--edge); }
+#cas-particuliers, #cas-particuliers details { scroll-margin-top:95px; }
 @media(max-width:850px) {
     .catalog-head { flex-wrap:wrap; }
     .catalog-head .tool-search { width:100%; }

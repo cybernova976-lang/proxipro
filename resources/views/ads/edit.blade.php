@@ -1139,7 +1139,7 @@
         }
         if (titleField) {
             titleField.placeholder = isDemand
-                ? 'Ex: Recherche plombier pour fuite urgente à Mamoudzou'
+                ? 'Ex. Recherche plombier pour réparer une fuite sous un évier'
                 : 'Ex: Location de bétonnière ou dépannage électrique disponible';
         }
         if (descField) {

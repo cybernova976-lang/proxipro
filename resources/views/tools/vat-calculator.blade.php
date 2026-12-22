@@ -46,7 +46,7 @@
         <p>Pour passer du HT au TTC, multipliez le prix HT par 1 + le taux divisé par 100. À 20 %, un prix de 100 € HT donne 120 € TTC.</p>
         <p>Dans l’autre sens, divisez le prix TTC par ce même coefficient. Avec 110 € TTC à 10 %, vous obtenez 100 € HT et 10 € de TVA. L’outil arrondit au centime et conserve le montant saisi.</p>
         <h3>Quel taux choisir ?</h3>
-        <p>Le taux normal est de 20 % en métropole et de 8,5 % en Guadeloupe, en Martinique et à La Réunion. Des taux particuliers existent. Vérifiez <a href="https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/tva-quels-sont-les-taux-de-votre-quotidien">les taux de TVA selon l’opération</a>. Pour <a href="{{ route('tools.mayotte-invoicing') }}">Mayotte</a>, vérifiez les règles locales avant de facturer.</p>
+        <p>Le taux normal est de 20 % en métropole et de 8,5 % en Guadeloupe, en Martinique et à La Réunion. Le taux à retenir dépend du lieu de l’opération et du bien ou du service vendu. Vérifiez <a href="https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/tva-quels-sont-les-taux-de-votre-quotidien">les taux applicables en France</a> avant de faire votre calcul.</p>
     </section>
 </div>
 @include('tools.business-links')

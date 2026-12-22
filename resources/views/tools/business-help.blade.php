@@ -16,7 +16,7 @@
             <h2 id="biz-title">Quelle mention mettre sur une facture sans TVA ?</h2>
             <p>Le motif dépend de votre opération. La franchise en base, l’autoliquidation et une exonération liée à l’activité ont des conditions différentes. Le générateur inscrit le motif retenu ou vous invite à préciser sa référence.</p>
             <h3>Comment vérifier le montant ?</h3>
-            <p>Pour trois interventions à 150 € sans TVA, le total à régler est de 450 €. Pour une opération locale à Mayotte ou en Guyane, indiquez le territoire correspondant. Vérifiez le <a href="https://www.impots.gouv.fr/professionnel/les-regimes-dimposition-la-tva">régime applicable sur impots.gouv.fr</a>.</p>
+            <p>Pour trois interventions à 150 € sans TVA, le total à régler est de 450 €. Précisez le motif de non-application de la TVA qui correspond à votre opération. Vérifiez le <a href="https://www.impots.gouv.fr/professionnel/les-regimes-dimposition-la-tva">régime applicable sur impots.gouv.fr</a>.</p>
             @break
         @case('deposit-invoice')
             <h2 id="biz-title">Comment calculer la facture d’acompte ?</h2>

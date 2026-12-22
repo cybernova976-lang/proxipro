@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Qui sommes-nous ? — Prokejem')
-@section('meta_description', 'Découvrez Prokejem, plateforme de services de proximité basée à Mayotte. Notre rôle, les profils, les avis de mission et nos coordonnées.')
+@section('meta_description', 'Avec Prokejem, trouvez un prestataire ou proposez vos services partout en France, en métropole et en outre-mer. Découvrez les profils et les avis de mission.')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/about.css') }}?v={{ filemtime(public_path('css/about.css')) }}">
 @endpush
@@ -11,7 +11,7 @@
         <div>
             <p class="pk-about__label">Qui sommes-nous ?</p>
             <h1>Les savoir-faire <span>près de chez vous.</span></h1>
-            <p>Basée à Mamoudzou, à Mayotte, Prokejem met en relation les personnes qui cherchent de l’aide et celles qui proposent leurs services.</p>
+            <p>Partout en France, en métropole et en outre-mer, Prokejem vous aide à trouver un prestataire près de chez vous ou à proposer vos services, sur place ou à distance.</p>
             <a class="pk-about__button" href="{{ route('providers.index') }}">Découvrir les prestataires <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </div>
         <img src="{{ asset('images/home/artisan-maison-panorama-960.webp') }}" width="960" height="480" alt="">
@@ -43,6 +43,7 @@
         <div>
             <h2 id="about-company">L’entreprise derrière Prokejem</h2>
             <p>{{ config('legal.entity_name') }} · {{ config('legal.entity_form') }}</p>
+            <p>Siège social au {{ config('legal.address') }}</p>
             <p>SIREN {{ config('legal.registration_number') }}</p>
             <a href="https://annuaire-entreprises.data.gouv.fr/entreprise/{{ preg_replace('/\D/', '', config('legal.registration_number')) }}" rel="noopener noreferrer" target="_blank">Vérifier sur l’Annuaire des Entreprises <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
         </div>
