@@ -26,7 +26,8 @@
     padding:16px 20px;
     font-size:15px;
 }
-.ij .ij-deadlines h3 { display:block; font-size:17px; margin-bottom:12px; }
+.ij-deadline-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; margin-bottom:12px; }
+.ij .ij-deadlines h3 { display:block; font-size:17px; }
 .ij-deadlines ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
 .ij-deadlines li { display:flex; align-items:flex-start; gap:12px; }
 .ij-deadlines li + li { border-left:1px solid #dae2f4; padding-left:20px; }

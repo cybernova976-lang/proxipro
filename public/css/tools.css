@@ -167,6 +167,10 @@ textarea { min-height:200px; height:382px; display:block; resize:vertical; line-
 .hub-hero > div { padding:18px 0; }
 .hub-hero h1 { font-size:clamp(36px,4.2vw,55px); letter-spacing:-.05em; }
 .hub-hero p { margin:13px 0 19px; font-size:18px; line-height:1.5; max-width:552px; color:#374866; }
+.hub-invoicing { display:inline-flex; align-items:center; gap:12px; min-height:44px; padding:9px 14px; background:#fff; border:1px solid #d6dcf8; border-radius:12px; color:var(--ink); font-size:15px; }
+.hub-invoicing strong { display:inline-block; margin-left:6px; color:var(--dark); }
+.hub-invoicing > span:last-child { color:var(--dark); font-size:19px; }
+.hub-invoicing:hover { border-color:#8c88ef; text-decoration:none; box-shadow:0 6px 12px #362c8e0d; }
 .benefits { display:flex; align-items:center; gap:7px; font-size:15px; font-weight:600; color:#334671; }
 .benefits svg { color:var(--dark); flex-shrink:0; }
 .tool-illustration { width:36%; flex:none; }
@@ -223,6 +227,8 @@ textarea { min-height:200px; height:382px; display:block; resize:vertical; line-
     .hub-hero { padding:4px 20px; border-radius:18px; }
     .hub-hero h1 { font-size:clamp(26px,6.6vw,35px); }
     .hub-hero p { font-size:16px; margin:9px 0 13px; }
+    .hub-invoicing { width:100%; justify-content:space-between; padding:8px 12px; gap:6px; font-size:14px; }
+    .hub-invoicing strong { display:block; margin:0; }
     .benefits { font-size:13px; }
     .catalog-head { margin:22px 0 14px; flex-wrap:wrap; }
     .catalog-head h2 { font-size:22px; }

@@ -64,6 +64,31 @@ class PublicPdfToolTest extends TestCase
         $this->assertSame(4, substr_count($html, '<input type="checkbox">'));
     }
 
+    public function test_the_french_invoice_plan_is_accessible_without_an_account_or_javascript(): void
+    {
+        $plan = route('tools.e-invoicing').'#calendrier';
+        $this->get(route('tools.index'))->assertOk()
+            ->assertSee('class="hub-invoicing" href="'.$plan.'"', false);
+        $guide = $this->get(route('tools.e-invoicing'))->assertOk()
+            ->assertSeeInOrder([
+                'id="parcours-facture"', 'href="#calendrier"', 'id="calendrier"', 'class="fe-picker" hidden',
+                'id="fe-company"', 'id="fe-client"', 'Vos achats', 'Vos ventes', 'Chorus Pro',
+                'href="'.route('tools.micro-invoice').'"', 'href="'.route('tools.create-invoice').'"',
+                '<details class="fe-schedule" open>', '2026-09-01', '2027-09-01', 'Vérifier le calendrier officiel',
+                'id="exemples"',
+            ], false);
+        foreach (['micro', 'pme', 'eti', 'entreprise', 'particulier', 'mixte', 'etranger', 'public'] as $value) {
+            $guide->assertSee('<option value="'.$value.'">', false);
+        }
+        foreach (['micro-invoice', 'no-vat-invoice', 'deposit-invoice', 'quote-to-invoice'] as $tool) {
+            $this->get(route('tools.'.$tool))->assertOk()
+                ->assertSee('href="'.$plan.'" target="_blank" rel="noopener"', false);
+        }
+        $this->get(route('quote-tool.landing'))->assertOk()->assertSee('href="'.$plan.'"', false);
+        $this->get(route('tools.create-quote'))->assertOk()->assertDontSee('href="'.$plan.'"', false);
+        $this->assertDatabaseCount('electronic_documents', 0);
+    }
+
     public function test_tools_are_discoverable_from_public_navigation_and_sitemap(): void
     {
         $hub = route('tools.index');

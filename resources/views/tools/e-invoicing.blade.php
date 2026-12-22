@@ -12,9 +12,11 @@
         <x-invoice-journey context="guide" />
         <nav class="fe-links" aria-label="Dans ce guide">
             <a href="#exemples">Autres exemples ↓</a>
-            <a href="#calendrier">Mes échéances ↓</a>
+            <a class="fe-go" href="#calendrier">Mes démarches ↓</a>
         </nav>
     </div>
+
+    @include('tools.invoice-plan')
 
     <section class="fe-reading" aria-labelledby="titre-format">
         <div>
@@ -27,24 +29,6 @@
 
     @include('tools.invoice-stories')
 
-    <section id="calendrier" aria-labelledby="titre-calendrier">
-        <h2 id="titre-calendrier">Quand dois-je être prêt ?</h2>
-        <p>Recevoir, c’est quand un fournisseur vous facture. Émettre, c’est quand vous facturez votre client.</p>
-        <div class="fe-dates">
-            <div class="card">
-                <h3><time datetime="2026-09-01">1er septembre 2026</time></h3>
-                <p>Toutes les entreprises concernées, y compris les micro-entreprises, doivent pouvoir <strong>recevoir</strong> les factures électroniques.</p>
-                <p>Les grandes entreprises et les entreprises de taille intermédiaire (ETI) doivent aussi <strong>les émettre</strong>.</p>
-            </div>
-            <div class="card">
-                <h3><time datetime="2027-09-01">1er septembre 2027</time></h3>
-                <p>Les petites et moyennes entreprises (PME) et les micro-entreprises doivent à leur tour <strong>émettre</strong> leurs factures électroniques.</p>
-                <p>Un artisan qui travaille seul doit donc pouvoir recevoir ses factures un an avant de devoir en émettre.</p>
-            </div>
-        </div>
-        <p>La transmission des données de vente et de paiement aux impôts, quand elle est requise, suit le calendrier d’émission. <a href="https://www.impots.gouv.fr/professionnel/questions/partir-de-quand-suis-je-concerne-par-la-reforme-de-la-facturation">Vérifier le calendrier officiel</a>.</p>
-    </section>
-
     <section class="fe-start" aria-labelledby="titre-demarrer">
         <div>
             <h2 id="titre-demarrer">Par quoi commencer ?</h2>
@@ -53,7 +37,7 @@
                 <li><strong>Si vous n’en avez pas, choisissez une plateforme</strong> dans la <a href="https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees">liste officielle</a>. Faites confirmer l’activation de votre adresse de réception dans l’<a href="https://www.economie.gouv.fr/entreprises/quest-ce-que-lannuaire-de-la-facturation-electronique">annuaire de facturation</a>.</li>
                 <li><strong>Avant le premier envoi,</strong> vérifiez votre client, les montants et les mentions. Après l’envoi, contrôlez le statut de la facture sur votre plateforme.</li>
             </ol>
-            <a href="https://www.impots.gouv.fr/professionnel/la-facturation-electronique-quest-ce-que-ca-change-pour-moi">Vérifier mes obligations en 4 questions sur impots.gouv.fr ↗</a>
+            <a href="#calendrier">Revoir les démarches pour mon entreprise ↑</a>
         </div>
         <div class="card fe-checks">
             <h3>Les 4 mentions à vérifier</h3>

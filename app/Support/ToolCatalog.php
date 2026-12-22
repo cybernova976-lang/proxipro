@@ -10,7 +10,7 @@ final class ToolCatalog
             'path' => '/outils', 'updated' => '2026-12-22',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
-            'description' => 'Créez un devis ou une facture en ligne. Remplissez un formulaire, modifiez un PDF ou une photo, convertissez et compressez vos fichiers.',
+            'description' => 'Créez vos devis et factures en ligne, découvrez la facturation électronique en France, modifiez vos PDF et photos, convertissez ou compressez vos fichiers.',
         ],
         'convert' => [
             'path' => '/outils/convertir-fichier', 'updated' => '2026-12-18',
@@ -43,8 +43,8 @@ final class ToolCatalog
         'e-invoicing' => [
             'path' => '/outils/facturation-electronique', 'updated' => '2026-12-22',
             'name' => 'Facturation électronique',
-            'title' => 'Facturation électronique en France – Schéma et dates 2026-2027 | Prokejem',
-            'description' => 'Artisans, indépendants et PME en France, quand devez-vous recevoir et envoyer vos factures électroniques ? Retrouvez les dates et un exemple pas à pas.',
+            'title' => 'Facturation électronique en France – Obligations 2026 et 2027 | Prokejem',
+            'description' => 'Quand devez-vous recevoir et envoyer vos factures électroniques en France ? Sélectionnez votre entreprise et vos clients pour voir vos démarches et un exemple.',
             'group' => 'guide',
         ],
         'pdf-form' => [

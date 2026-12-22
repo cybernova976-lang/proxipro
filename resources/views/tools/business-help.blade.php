@@ -37,4 +37,7 @@
             <p>Pour 1 200 € TTC de travaux et un acompte déjà facturé de 360 €, le solde est de 840 €. Pour un devis suivi dans l’espace pro, passez par sa fiche pour retrouver les acomptes liés. En saisie manuelle, vérifiez les références et les montants avant d’émettre la facture. Un PDF externe peut être retranscrit dans le formulaire.</p>
             @break
     @endswitch
+    @if($invoice)
+        <p>Vous préparez un PDF. Pour savoir quand passer par une plateforme agréée, <a href="{{ route('tools.e-invoicing') }}#calendrier" target="_blank" rel="noopener">vérifiez vos démarches de facturation électronique</a>.</p>
+    @endif
 </section>

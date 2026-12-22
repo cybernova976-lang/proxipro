@@ -9,6 +9,45 @@ const output = process.env.PK_TEST_SCREENSHOTS;
 const checkLayout = async page => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'horizontal overflow');
 };
+async function checkInvoicePlan(page) {
+    const plan = page.locator('#calendrier');
+    const result = plan.locator('.fe-answer');
+    const sales = result.locator('.fe-task').last();
+    const next = result.locator('.fe-next a:visible');
+    assert.ok(!await result.isVisible());
+    for (const company of ['micro', 'pme', 'eti']) {
+        await page.selectOption('#fe-company', company);
+        for (const client of ['entreprise', 'particulier', 'mixte', 'etranger', 'public']) {
+            await page.selectOption('#fe-client', client);
+            assert.match(await result.locator('.fe-task').first().innerText(), /1er septembre 2026/);
+            const text = await sales.innerText();
+            if (client === 'public') {
+                assert.match(text, /Chorus Pro/);
+                assert.doesNotMatch(text, /2026|2027/);
+            } else {
+                assert.match(text, company === 'eti' ? /1er septembre 2026/ : /1er septembre 2027/);
+                assert.doesNotMatch(text, company === 'eti' ? /2027/ : /2026/);
+            }
+            assert.equal(text.includes('e-reporting'), ['particulier', 'mixte', 'etranger'].includes(client));
+            if (client === 'public' || client === 'etranger') {
+                assert.equal(await next.count(), 0);
+                assert.equal(await sales.locator('a[href^="https://"]:visible').count(), 1);
+            } else {
+                const path = company === 'micro' ? 'facture-auto-entrepreneur' : 'creer-facture';
+                assert.equal(await next.getAttribute('href'), base.origin + '/outils/' + path);
+            }
+            await checkLayout(page);
+        }
+    }
+    await page.selectOption('#fe-company', '');
+    assert.ok(!await result.isVisible());
+    await page.selectOption('#fe-company', 'pme');
+    await page.selectOption('#fe-client', 'mixte');
+    await plan.locator('a[href="#exemple-particulier"]').click();
+    await page.locator('#exemple-particulier').waitFor({state:'visible'});
+    assert.equal(await page.locator('#choix-particulier').getAttribute('aria-selected'), 'true');
+    await page.selectOption('#fe-client', 'entreprise');
+}
 async function check(browser, width) {
     const mobile = width < 600;
     const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR' });
@@ -78,11 +117,12 @@ async function check(browser, width) {
                 await page.click('.invoicing-card');
                 await page.waitForURL(base.origin + '/outils/facturation-electronique');
                 assert.equal(await page.textContent('h1'), 'Facturation électronique');
-                assert.equal(await page.locator('.guide-dates time').count(), 2);
+                assert.equal(await page.locator('.ij-deadlines time').count(), 2);
                 await checkLayout(page);
+                await checkInvoicePlan(page);
                 await shot('facturation-electronique');
-                await page.locator('.guide-checks input').first().check();
-                await page.click('.guide-actions a.primary');
+                await page.locator('.fe-checks input').first().check();
+                await page.click('.fe-next a:visible');
                 await page.waitForURL(base.origin + '/outils/creer-facture');
                 await page.goto(base.origin + '/outils');
             }

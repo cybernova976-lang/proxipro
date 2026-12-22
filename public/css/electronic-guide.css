@@ -11,6 +11,8 @@ main:has(> .fe-guide) { width:min(1090px,100% - 48px); }
 .fe-intro h1 { font-size:clamp(32px,3.5vw,43px); }
 .fe-links { grid-area:1/2; display:flex; gap:8px 20px; flex-wrap:wrap; }
 .fe-links a { display:inline-flex; align-items:center; min-height:44px; font-size:15px; }
+.fe-links .fe-go { padding:8px 14px; background:#e9e9ff; border-radius:12px; }
+.fe-mobile-plan { display:none; }
 .fe-guide #parcours-facture { grid-column:1/-1; width:100%; margin:12px 0 0; }
 .fe-guide .ij-intro { margin-bottom:24px; }
 .fe-guide .ij-intro p { font-size:clamp(16px,1.6vw,18px); color:#324566; }
@@ -63,6 +65,30 @@ main:has(> .fe-guide) { width:min(1090px,100% - 48px); }
 .fe-lesson strong { display:block; color:#075d53; margin-bottom:3px; font-size:16px; }
 
 /* Échéances et préparation */
+.fe-plan { padding:clamp(18px,3vw,30px); background:#fff; border:1px solid var(--edge); border-radius:22px; box-shadow:0 12px 30px -20px #243a6f36; }
+.fe-plan h2 { text-wrap:wrap; }
+.fe-plan > p, .fe-schedule p { font-size:15px; }
+.fe-choices,.fe-answer { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.fe-choices { margin-top:20px; }
+.fe-choices label { display:grid; gap:6px; font-weight:650; font-size:15px; min-width:0; }
+.fe-choices select { width:100%; min-width:0; font:400 16px/1.35 "Segoe UI",system-ui,sans-serif; background:#fff; color:var(--ink); padding:10px 12px; min-height:48px; border:1px solid #b8c5dd; border-radius:10px; cursor:pointer; }
+.fe-advice { margin:16px 0; }
+.fe-prompt { color:var(--muted); font-size:14px; }
+.fe-task { display:flex; flex-direction:column; align-items:flex-start; gap:7px; color:#294e4d; background:#eaf8f5; padding:18px; border-radius:14px; font-size:15px; }
+.fe-task + .fe-task { background:#f0f2ff; color:#384468; }
+.fe-task h3 { font-size:18px; color:#066657; }
+.fe-task + .fe-task h3 { color:var(--dark); }
+.fe-task p + p { margin:0; }
+.fe-task p strong { white-space:nowrap; }
+.fe-task > a,.fe-examples { margin-top:auto; }
+.fe-examples { display:flex; flex-wrap:wrap; gap:4px 16px; }
+.fe-task a { text-decoration:underline; text-underline-offset:3px; }
+.fe-next { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.fe-next p { font-size:15px; }
+.fe-next .primary { flex:none; padding:10px 16px; min-height:46px; }
+.fe-schedule { margin-top:16px; border-top:1px solid var(--edge); }
+.fe-schedule summary { cursor:pointer; color:var(--dark); padding:14px 0 4px; font-weight:650; }
+.fe-schedule .card { box-shadow:none; }
 .fe-dates,.fe-start { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
 .fe-dates { margin:20px 0 14px; }
 .fe-dates .card,.fe-checks { padding:clamp(18px,2.6vw,27px); }
@@ -98,7 +124,16 @@ main:has(> .fe-guide) { width:min(1090px,100% - 48px); }
     .fe-intro { display:block; }
     .fe-intro h1 { font-size:clamp(24px,6.65vw,34px); }
     .fe-guide .ij-intro { margin-bottom:18px; }
-    .fe-links { margin:10px 0; }
+    .fe-links { margin:6px 0; justify-content:center; }
+    .fe-links .fe-go { display:none; }
+    .fe-guide .ij-intro .fe-mobile-plan { display:inline-flex; min-height:44px; align-items:center; font-size:14px; font-weight:650; }
+    .ij-deadline-heading { margin:-7px 0 5px; }
+    .fe-choices,.fe-answer { grid-template-columns:minmax(0,1fr); gap:12px; }
+    .fe-plan { padding:16px; border-radius:18px; }
+    .fe-task { padding:14px; }
+    .fe-task a,.fe-examples { display:flex; min-height:40px; align-items:center; }
+    .fe-next { flex-direction:column; align-items:stretch; }
+    .fe-next .primary { text-align:center; }
     .fe-actions { margin-top:16px; }
     .fe-actions a { flex:auto; text-align:center; }
     .fe-sample { margin-top:4px; }
@@ -121,6 +156,9 @@ main:has(> .fe-guide) { width:min(1090px,100% - 48px); }
     .fe-story li { display:block; }
     .fe-scene { width:74px; float:right; margin:0 0 3px 6px; }
     .fe-story h4 { min-height:32px; }
+}
+@media (max-width:350px) {
+    .fe-guide .ij .ij-deadlines h3 { font-size:15px; }
 }
 @media print {
     .mast,.crumbs,footer,.fe-tabs,.fe-actions,.fe-sample input,.fe-sample label,.fe-guide .biz-directory,.fe-progress { display:none !important; }

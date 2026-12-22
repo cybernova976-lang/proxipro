@@ -8,7 +8,11 @@
                 <p>Choisissez ce que vous voulez obtenir. Pour réunir plusieurs photos dans un document, sélectionnez « Image en PDF ».</p>
             @else
                 <h1>Devis, factures et <span>outils PDF</span></h1>
-                <p>Créez un devis ou une facture, remplissez un formulaire et préparez vos fichiers pour l’envoi.</p>
+                <p>Chiffrez une prestation, préparez votre facture ou remplissez un PDF directement depuis votre téléphone ou votre ordinateur.</p>
+                <a class="hub-invoicing" href="{{ route('tools.e-invoicing') }}#calendrier">
+                    <span>Facturation électronique en France <strong>Voir mes démarches</strong></span>
+                    <span aria-hidden="true">→</span>
+                </a>
             @endif
             @if($converting)
                 <div class="benefits">Gratuit · Sans inscription · Sur votre appareil</div>
@@ -50,11 +54,11 @@
                         </h3>
                     </article>
                 @elseif($entry['group'] === 'guide')
-                    <a class="card tool-card invoicing-card" href="{{ route('tools.'.$key) }}" data-search="facturation électronique France réforme calendrier 2026 2027 TPE PME micro-entreprise plateforme agréée Factur-X e-reporting">
+                    <a class="card tool-card invoicing-card" href="{{ route('tools.'.$key) }}" data-search="facturation électronique France réforme calendrier 2026 2027 TPE PME micro-entreprise plateforme agréée Factur-X e-reporting obligation recevoir émettre envoi démarches clients Chorus Pro">
                         <div class="invoicing-art">@include('tools.invoicing-illustration')</div>
                         <div class="invoicing-copy">
                             <h3>{{ $entry['name'] }}</h3>
-                            <p>Suivez le trajet d’une facture avec 4 exemples illustrés et vérifiez vos échéances.</p>
+                            <p>Quand devez-vous recevoir et envoyer vos factures ? Choisissez votre situation et suivez un exemple illustré.</p>
                         </div>
                         <span class="template-action">Consulter le guide <span aria-hidden="true">→</span></span>
                     </a>

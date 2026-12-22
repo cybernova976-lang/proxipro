@@ -62,8 +62,9 @@
                 <span>Total TTC <b>240,00 €</b></span>
             </div>
         </div>
-        <h2>Préparez vos données pour la facturation électronique</h2>
-        <p>Le générateur vous guide sur le SIREN du client, la nature de la vente, l’adresse de livraison et l’option de TVA sur les débits. Vous obtenez un PDF. Pour les opérations concernées par la réforme, la transmission électronique passe par une plateforme agréée, à utiliser séparément. <a href="{{ route('tools.e-invoicing') }}">Consulter le guide de la facturation électronique</a>.</p>
+        <h2>Quand passer à la facturation électronique en France ?</h2>
+        <p>Les démarches dépendent de la taille de votre entreprise et de vos clients. Prokejem vous aide à vérifier les mentions de votre facture et à préparer un fichier Factur-X dans l’espace Pro. La transmission passe par une plateforme agréée.</p>
+        <a class="pk-docs__link" href="{{ route('tools.e-invoicing') }}#calendrier">Voir les démarches pour mon entreprise →</a>
         <h2>Pour suivre vos clients dans l’espace pro</h2>
         <p class="pk-docs__lead">Essayez la création de devis et factures pendant 7 jours sans carte bancaire.
             @if($pkSubscriptionsOpen)
