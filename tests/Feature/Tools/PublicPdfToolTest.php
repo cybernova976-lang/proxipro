@@ -20,12 +20,25 @@ class PublicPdfToolTest extends TestCase
         $editor = $this->get(route('tools.create-invoice'))->assertOk()
             ->assertSeeInOrder(['href="#parcours-facture"', 'id="commercial-form"', '</form>', 'id="parcours-facture"', 'href="#commercial-form"'], false);
         foreach ([$guide, $editor] as $page) {
+            $page->assertSeeInOrder([
+                'Vous envoyez vos factures par e-mail', 'En France', '<strong>obligatoire</strong>',
+                'entre entreprises', 'sauf exceptions', 'plateforme agréée par l’État', 'sans ressaisie', 'PME et micro-entreprises',
+                '<time datetime="2026-09-01">Depuis le 1er septembre 2026</time>',
+                'pouvoir <strong>recevoir</strong>', 'même si tous vos clients sont des particuliers',
+                '<time datetime="2027-09-01">Dès le 1er septembre 2027</time>',
+                '<strong>envoyer</strong>', 'Un PDF par e-mail ne suffit plus', 'Avec Prokejem, Julien facture',
+            ], false);
             $page->assertSee('En attendant l’activation')->assertDontSee('Préparer mon envoi')
                 ->assertSee('sans compte Prokejem')->assertSee('données obligatoires')
                 ->assertSee('Voir pas à pas')->assertSee('Étape 4 sur 4')->assertSee('impayée')
                 ->assertSee('css/invoice-journey.css')->assertSee('js/invoice-journey.js');
             $this->assertSame(1, substr_count($page->getContent(), 'id="parcours-facture"'));
         }
+        $guide->assertSee('href="#cas-particuliers"', false)->assertSee('id="cas-particuliers"', false);
+        $this->assertMatchesRegularExpression(
+            '~href="'.preg_quote(route('tools.e-invoicing'), '~').'#cas-particuliers"\s+target="_blank"~',
+            $editor->getContent()
+        );
         $this->get(route('tools.create-quote'))->assertOk()->assertDontSee('id="parcours-facture"', false);
         config(['einvoicing.partner.send' => true]);
         $this->get(route('tools.e-invoicing'))->assertSee('Vérifier mon accès')->assertDontSee('Préparer mon envoi');

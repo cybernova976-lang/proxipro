@@ -44,7 +44,7 @@ final class ToolCatalog
             'path' => '/outils/facturation-electronique', 'updated' => '2026-12-22',
             'name' => 'Facturation électronique',
             'title' => 'Facturation électronique en France – Schéma et dates 2026-2027 | Prokejem',
-            'description' => 'Suivez le trajet d’une facture électronique avec un schéma pas à pas. Comprenez Factur-X, le rôle de la plateforme agréée et vos échéances.',
+            'description' => 'Artisans, indépendants et PME en France, quand devez-vous recevoir et envoyer vos factures électroniques ? Retrouvez les dates et un exemple pas à pas.',
             'group' => 'guide',
         ],
         'pdf-form' => [

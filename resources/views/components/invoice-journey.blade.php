@@ -21,13 +21,33 @@
         @if($context !== 'guide')
             <h2>Comment fonctionne la facturation électronique ?</h2>
         @endif
-        <p>Une <strong>facture électronique</strong> contient des données que votre logiciel peut lire sans ressaisie. Pour les ventes concernées entre entreprises en France, une <strong>plateforme agréée</strong> transmet la facture au client et les données obligatoires aux impôts.</p>
+        <p><strong>Vous envoyez vos factures par e-mail ?</strong> En France, la facturation électronique devient <strong>obligatoire</strong> entre entreprises, <a href="{{ $context === 'guide' ? '' : route('tools.e-invoicing') }}#cas-particuliers" @if($context !== 'guide') target="_blank" rel="noopener" @endif>sauf exceptions</a>.</p>
+        <p>Vous envoyez et recevez vos factures via une <strong>plateforme agréée par l’État</strong>, dans un format que votre logiciel peut lire sans ressaisie.</p>
+        <div class="ij-deadlines">
+            <h3>PME et micro-entreprises</h3>
+            <ul role="list">
+                <li>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+                    <div>
+                        <time datetime="2026-09-01">Depuis le 1er septembre 2026</time>
+                        Vous devez pouvoir <strong>recevoir</strong> les factures de vos fournisseurs, même si tous vos clients sont des particuliers.
+                    </div>
+                </li>
+                <li>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+                    <div>
+                        <time datetime="2027-09-01">Dès le 1er septembre 2027</time>
+                        Vous devez aussi <strong>envoyer</strong> vos factures électroniques aux entreprises établies en France. Un PDF par e-mail ne suffit plus.
+                    </div>
+                </li>
+            </ul>
+        </div>
     </div>
     <figure class="ij-map">
         <figcaption class="ij-heading">
             <div>
                 <span class="ij-kicker">Exemple · {{ $sending ? 'Entreprises en France' : 'Envoi bientôt disponible' }}</span>
-                <h2>Julien facture 120 € à un restaurant</h2>
+                <h2>Avec Prokejem, Julien facture 120 € à un restaurant</h2>
             </div>
             <button type="button" class="ij-play" aria-haspopup="dialog" aria-controls="ij-tour" hidden>
                 <svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 3.8a1.4 1.4 0 0 1 2.1-1.2l10 6.2a1.4 1.4 0 0 1 0 2.4l-10 6.2A1.4 1.4 0 0 1 5 16.2Z"/></svg>
@@ -106,7 +126,7 @@
                     Pour vos envois réels, utilisez votre plateforme agréée.
                 @endguest
             @else
-                <strong>Vous pouvez déjà préparer votre Factur-X dans l’espace Pro.</strong>
+                <strong>Préparez votre Factur-X dans Prokejem et repérez les informations manquantes avant l’envoi.</strong>
                 En attendant l’activation de l’envoi via SUPER PDP, utilisez votre plateforme agréée.
             @endif
         </div>
