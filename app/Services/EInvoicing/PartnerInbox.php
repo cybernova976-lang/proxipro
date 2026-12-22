@@ -47,6 +47,10 @@ final class PartnerInbox
         $buyer = data_get($data, 'buyer.legal_registration_identifier');
         if (! is_string($data['number'] ?? null) || blank($data['number']) || ! is_string(data_get($data, 'seller.name'))
             || ! is_numeric(data_get($data, 'totals.total_with_vat')) || ! is_string($data['currency_code'] ?? null)
+            || (isset($data['type_code']) && ! is_string($data['type_code']) && ! is_int($data['type_code']))
+            || (isset($data['totals']['amount_due_for_payment']) && ! is_numeric($data['totals']['amount_due_for_payment']))
+            || (isset($data['totals']['total_without_vat']) && ! is_numeric($data['totals']['total_without_vat']))
+            || (isset($data['totals']['total_vat_amount']) && ! is_numeric($data['totals']['total_vat_amount']))
             || (isset($data['issue_date']) && ! is_string($data['issue_date']))
             || (isset($data['payment_due_date']) && ! is_string($data['payment_due_date']))
             || (isset($buyer['value']) && in_array($buyer['scheme'] ?? '', ['0002', '0009'], true)

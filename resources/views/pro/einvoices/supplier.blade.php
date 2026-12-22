@@ -1,6 +1,9 @@
-<small>Fournisseur · {{ $meta['counterparty'] }}<br>Destinataire · SIREN {{ $meta['buyer'] }}</small>
+<small>Fournisseur · {{ $meta['counterparty'] }}@if(!empty($meta['buyer']))<br>Destinataire · SIREN {{ $meta['buyer'] }}@endif</small>
+<a href="{{ route('pro.einvoices.purchases') }}">Classer et suivre mes dépenses →</a>
 @if($meta['issue_date'])<small>Émise le {{ $meta['issue_date'] }} @if($meta['due_date']) · Échéance {{ $meta['due_date'] }} @endif</small>@endif
-@if(in_array($doc->state,['pending','uncertain']))
+@if(!$doc->remote_id)
+    <p>Import personnel. Aucun envoi à SUPER PDP. @if($doc->state === 'replaced')Le même original a été reçu par SUPER PDP et le suivi a été transféré.@endif</p>
+@elseif(in_array($doc->state,['pending','uncertain']))
     <p>La réponse reste à confirmer. Actualisez le journal avant de contacter le fournisseur. Le renvoi est bloqué.</p>
 @elseif($ready && !$readonly && \App\Services\EInvoicing\PartnerInbox::canReply($doc,$partner))
     <p>Vérifiez l’original, le montant et la prestation. Votre réponse sera transmise au fournisseur. Elle ne déclenche aucun paiement.</p>

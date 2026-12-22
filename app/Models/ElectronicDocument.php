@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class ElectronicDocument extends Model
 {
     public const STATES = [
+        'manual' => 'Import personnel', 'expense' => 'Suivi de la dépense modifié',
         'replaced' => 'Ancienne copie · remplacée',
         'prepared' => 'Factur-X prêt', 'incoming' => 'Reçue', 'request' => 'Demande enregistrée',
         'pending' => 'En cours', 'uncertain' => 'Retour à vérifier', 'directory' => 'Adresse vérifiée',
@@ -44,6 +45,10 @@ final class ElectronicDocument extends Model
 
     public function source(): string
     {
+        if ($this->scope === 'member' && $this->direction === 'in' && ! $this->remote_id) {
+            return 'Import personnel';
+        }
+
         return match ($this->scope) {
             'member' => $this->remote_id ? 'SUPER PDP · entreprise' : 'Mes factures', 'demo' => 'Simulation locale', default => 'SUPER PDP · test',
         };

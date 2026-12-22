@@ -15,7 +15,9 @@
         @endif
     </nav>
     @if($readonly)
-        <p class="fx-notice">Votre essai est terminé. Vous pouvez consulter vos dossiers et télécharger vos copies.</p>
+        <p class="fx-notice">Votre essai est terminé. Vous pouvez consulter vos dossiers et télécharger vos copies.
+            @if(\App\Support\PlatformFeatures::proSubscriptionsEnabled())<a href="{{ route('pro.subscription') }}">Choisir un abonnement Prokejem</a>@endif
+        </p>
     @endif
     @yield('workspace')
     <footer>@if(empty($ready) || config('einvoicing.partner.send') !== true || $readonly)Le dépôt réel est désactivé pour ce compte. @endif

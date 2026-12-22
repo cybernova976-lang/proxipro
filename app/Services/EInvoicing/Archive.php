@@ -90,6 +90,7 @@ final class Archive
         $meta = [
             'number' => $invoice->invoice_number, 'counterparty' => $incoming ? $invoice->seller_snapshot['name'] : ($invoice->client_company ?: $invoice->client_name),
             'total' => $invoice->total, 'currency' => $invoice->currency, 'address' => $address,
+            'issue_date' => $invoice->finalized_at?->toDateString(),
             'route' => $route, 'reporting' => $incoming ? [] : Reporting::prepare($invoice, $route, ! $member),
             'seller' => $pair?->seller ?? Cii::siren($invoice->seller_snapshot['siret']),
             'buyer' => $invoice->client_type === 'business' && ! isset($route['country']) ? ($pair?->buyer ?? Cii::siren($invoice->client_registration_number)) : null,
@@ -112,11 +113,18 @@ final class Archive
                 throw new DomainException('Ce document ne correspond pas à votre entreprise.');
             }
             $meta += ['company' => $partner->company_id, 'buyer' => $partner->siren,
+                'net' => data_get($data, 'totals.total_without_vat'), 'vat' => data_get($data, 'totals.total_vat_amount'),
+                'balance' => data_get($data, 'totals.amount_due_for_payment'), 'type_code' => $data['type_code'] ?? null,
                 'issue_date' => $data['issue_date'] ?? null, 'due_date' => $data['payment_due_date'] ?? null,
                 'rule' => $record['processing_rule'] ?? null];
         }
 
         return $this->store($user, $partner ? 'member' : self::sandboxScope(), 'in-'.$record['id'], 'in', $meta, $file, $format, null, null, $record);
+    }
+
+    public function purchase(User $user, array $metadata, string $pdf): Document
+    {
+        return $this->store($user, 'member', 'purchase-'.Str::uuid(), 'in', $metadata, $pdf, 'pdf', null, null);
     }
 
     private function store(User $user, string $scope, string $slot, string $direction, array $metadata,
@@ -136,6 +144,21 @@ final class Archive
                 }
             }
             $state = $direction === 'in' ? 'incoming' : 'prepared';
+            $manual = null;
+            if ($scope === 'member' && $direction === 'in') {
+                $same = PurchaseLedger::owned($user)->where('digest', hash('sha256', $file));
+                if (! isset($record['id'])) {
+                    if ($same->exists()) {
+                        throw new DomainException('Ce fichier est déjà enregistré dans vos achats.');
+                    }
+                    $state = 'manual';
+                } else {
+                    $manual = $same->where('state', 'manual')->lockForUpdate()->first(['id', 'metadata']);
+                    if ($manual) {
+                        $metadata['expense'] = $manual->metadata['expense'] ?? [];
+                    }
+                }
+            }
             $document = Document::create(compact('scope', 'slot', 'direction', 'format', 'metadata', 'xml', 'state') + [
                 'user_id' => $user->id, 'pro_invoice_id' => $invoice?->id, 'remote_id' => $record['id'] ?? null,
                 'reference' => (string) Str::uuid(), 'circuit' => $direction === 'in' ? 'supplier' : $metadata['route']['route'],
@@ -143,6 +166,10 @@ final class Archive
             ]);
             self::log($document, 'original', $state, ['sha256' => $document->digest, 'source' => $record,
                 'xml_sha256' => $metadata['xml_digest'] ?? null, 'address' => $metadata['address'] ?? null]);
+            if ($manual) {
+                $manual->update(['state' => 'replaced']);
+                self::log($manual, 'replaced', 'replaced', ['reference' => $document->reference]);
+            }
 
             return $document;
         });

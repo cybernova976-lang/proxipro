@@ -31,6 +31,12 @@
         </a>
     @endforeach
 </nav>
+@if(in_array($tab, ['prepare','inbox','archive'], true))
+    <div class="fx-actions mb-3">
+        <a class="fx-btn {{ $tab==='inbox' ? '' : 'alt' }}" href="{{ route('pro.einvoices.purchases') }}">Dépenses et échéances →</a>
+        <a class="fx-btn alt" href="{{ route('pro.einvoices.archives') }}">Originaux et journaux</a>
+    </div>
+@endif
 @if($tab === 'inbox')
     @include('pro.einvoices.sync')
 @endif

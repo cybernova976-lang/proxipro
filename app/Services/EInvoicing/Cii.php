@@ -149,10 +149,15 @@ final class Cii
             }
         }
         $rates = array_column($totals['breakdown'], 'rate');
-        if ((float) $invoice->deposit_deducted > (float) $invoice->total || (float) $invoice->deposit_deducted < 0
+        $prepaid = (int) round(100 * (float) $invoice->deposit_deducted) + (int) round(100 * (float) $invoice->partial_received);
+        if ($prepaid > (int) round(100 * $invoice->total) || $invoice->deposit_deducted < 0 || $invoice->partial_received < 0) {
+            throw new DomainException('Les acomptes et règlements partiels doivent rester compris entre zéro et le total TTC.');
+        }
+        if (! isset(\App\Support\CommercialIdentity::REGIMES[$regime])
             || (max($rates) > 0 && (blank($seller['tva_number'] ?? null) || $regime !== 'standard'))
-            || (min($rates) === 0.0 && blank($invoice->vat_exemption_reason))
-            || ($regime === 'reverse' && (blank($invoice->client_vat_number) || $invoice->client_type !== 'business'))
+            || (min($rates) === 0.0 && (blank($invoice->vat_exemption_reason) || $regime === 'standard'))
+            || ($regime === 'reverse' && (blank($seller['tva_number'] ?? null) || blank($invoice->client_vat_number)
+                || $invoice->client_type !== 'business' || ! str_contains(mb_strtolower((string) $invoice->vat_exemption_reason), 'autoliquidation')))
             || $regime === 'eu') {
             throw new DomainException('Vérifiez les identifiants TVA, le motif d’exonération et les acomptes. Ce cas ne peut pas être exporté automatiquement.');
         }

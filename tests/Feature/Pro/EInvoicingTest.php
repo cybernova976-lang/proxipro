@@ -72,6 +72,23 @@ final class EInvoicingTest extends TestCase
         return Document::where('slot', $scenario)->firstOrFail();
     }
 
+    public function test_read_only_probe_validates_a_synthetic_file_and_never_submits(): void
+    {
+        $this->configure('sandbox', [self::API.'invoices?*' => Http::response(['data' => []])]);
+        $this->artisan('einvoices:check-pilot')->assertSuccessful();
+        Http::assertNothingSent();
+        $this->artisan('einvoices:check-pilot --sandbox')->expectsOutputToContain('validés sans dépôt')->assertSuccessful();
+        Http::assertNotSent(fn ($request) => $request->method() !== 'GET' && ! in_array(basename($request->url()), ['token', 'validation_reports']));
+        $this->assertDatabaseCount('electronic_documents', 0);
+    }
+
+    public function test_probe_refuses_a_production_company_even_with_a_token(): void
+    {
+        $this->configure('production');
+        $this->artisan('einvoices:check-pilot --sandbox')->assertFailed();
+        Http::assertSentCount(2);
+    }
+
     public function test_private_generation_checks_totals_and_preserves_a_single_encrypted_original(): void
     {
         $invoice = $this->issued();

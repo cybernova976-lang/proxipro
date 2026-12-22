@@ -98,7 +98,17 @@
 
     <section class="fe-try" aria-labelledby="titre-essai">
         <h2 id="titre-essai">Essayez avec Prokejem</h2>
-        <p>Créez un PDF ou préparez un fichier Factur-X dans l’espace Pro pour une facture compatible. <strong>Les envois dans Prokejem sont des essais sur des exemples fictifs.</strong> Pour transmettre une vraie facture électronique, passez par votre plateforme agréée.</p>
+        <p>Préparez vos Factur-X, classez vos factures fournisseurs et suivez les échéances. Vous pouvez essayer le circuit sur des exemples fictifs. L’envoi et la réception avec SUPER PDP sont réservés au pilote après vérification. Pour vos échanges réels, continuez à utiliser votre plateforme agréée tant que la connexion n’est pas confirmée.</p>
+        <p>Vous recevez une facture de 120 € à payer dans 30 jours ? Ajoutez son PDF, choisissez « Matériel et fournitures » et indiquez la date limite. Sept jours avant, elle apparaîtra dans les échéances proches. Une fois payée, inscrivez la date du règlement pour la retirer du reste à payer.</p>
+        <div class="fe-actions">
+            @guest
+                <a class="primary" href="{{ route('register',['continue'=>'e-invoicing','from_tool'=>'e-invoicing']) }}">Préparer mon espace Pro</a>
+                <a class="secondary" href="{{ route('login',['continue'=>'e-invoicing','from_tool'=>'e-invoicing']) }}">J’ai déjà un compte</a>
+            @else
+                <a class="primary" href="{{ route('pro.einvoices.partner.index') }}">Mon entreprise</a>
+                <a class="secondary" href="{{ route('pro.einvoices.purchases') }}">Mes dépenses</a>
+            @endguest
+        </div>
         <div class="fe-actions">
             <a class="primary" href="{{ route('tools.create-invoice') }}">Créer une facture PDF <span aria-hidden="true">→</span></a>
             <a class="secondary" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Tester avec un exemple dans l’espace Pro</a>

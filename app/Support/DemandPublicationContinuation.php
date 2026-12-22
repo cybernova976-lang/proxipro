@@ -26,7 +26,7 @@ class DemandPublicationContinuation
 
     public static function remember(Request $request): void
     {
-        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form'], true)) {
+        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form', 'e-invoicing'], true)) {
             $request->session()->forget([ToolDocument::RESUME, ToolDocument::SIGNUP]);
             $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::PROFILE_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
@@ -35,7 +35,9 @@ class DemandPublicationContinuation
         if (! $request->user() && is_string($page)) {
             ToolUsage::beginAuth($request, $page, $request->route()->getName());
         }
-        if ($request->query('continue') === 'pdf-form') {
+        if ($request->query('continue') === 'e-invoicing') {
+            $request->session()->put(ToolDocument::RESUME, 'e-invoicing');
+        } elseif ($request->query('continue') === 'pdf-form') {
             $request->session()->put(ToolDocument::RESUME, 'pdf-form');
         } elseif ($request->query('continue') === 'documents') {
             $request->session()->put(ToolDocument::RESUME, 'dashboard');
@@ -111,7 +113,10 @@ class DemandPublicationContinuation
         $request->session()->forget(ToolDocument::SIGNUP);
         $document = is_string($documentId) && \Illuminate\Support\Str::isUuid($documentId);
         $destination = $document ? ToolDocument::resume($request, $documentId) : null;
-        ToolUsage::finishAuth($request, $signup, $destination !== null);
+        ToolUsage::finishAuth($request, $signup, $destination !== null || $documentId === 'e-invoicing');
+        if ($documentId === 'e-invoicing') {
+            return route('pro.einvoices.partner.index');
+        }
         if ($documentId === 'pdf-form') {
             return route('tools.pdf-form');
         }

@@ -114,6 +114,22 @@ final class PartnerInboxTest extends TestCase
         $this->post($this->url('reply', $doc))->assertNotFound();
     }
 
+    public function test_an_identical_manual_pdf_becomes_one_payable_with_its_existing_classification(): void
+    {
+        $this->ids = [102];
+        $manual = app(\App\Services\EInvoicing\Archive::class)->purchase($this->user, [
+            'counterparty' => 'Papeterie fictive', 'number' => 'A-102', 'currency' => 'EUR', 'total' => '63.00',
+            'expense' => ['category' => 'equipment', 'paid' => '2025-03-15'],
+        ], '%PDF-1.7 data %%EOF');
+        $this->post($this->url('sync'))->assertSessionHas('success');
+        $this->assertSame('replaced', $manual->refresh()->state);
+        $rows = \App\Services\EInvoicing\PurchaseLedger::rows($this->user, []);
+        $this->assertCount(1, $rows);
+        $this->assertSame('equipment', $rows->first()['category']);
+        $this->assertSame('paid', $rows->first()['state']);
+        $this->assertSame(1, \App\Services\EInvoicing\PilotEvidence::counts()['Originaux reçus dans Prokejem']);
+    }
+
     public function test_muting_the_invoice_bell_does_not_hide_or_interrupt_the_inbox(): void
     {
         $this->user->forceFill(['muted_bell_categories' => ['quotes']])->save();
@@ -141,6 +157,8 @@ final class PartnerInboxTest extends TestCase
         $this->post($this->url('reply', $doc), $payload + ['reason' => 'DEST_ERR'])->assertSessionHas('success');
         $this->post($this->url('reply', $doc), $payload + ['reason' => 'DEST_ERR'])->assertSessionHas('error');
         $this->assertSame('fr:210', $doc->refresh()->state);
+        $this->assertSame(1, \App\Services\EInvoicing\PilotEvidence::counts()['Refus avec retour 210']);
+        $this->get(route('pro.einvoices.purchases', ['state' => 'review']))->assertOk()->assertSee('Papeterie fictive');
         $this->assertSame([['invoice_id' => 101, 'status_code' => 'fr:210', 'details' => [['reason' => 'DEST_ERR']]]], $this->posts);
     }
 

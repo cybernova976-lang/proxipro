@@ -52,7 +52,7 @@ final class Routing
                 || ! in_array($invoice->operation_type, ['goods', 'services', 'mixed'], true) => 'review',
             in_array($origin, $excluded, true) => $origin === $destination && $operation === $origin && $regime === 'local' ? 'outside' : 'review',
             ! isset(self::COUNTRIES[$operation]) || in_array($operation, $excluded, true) => 'review',
-            $regime === 'exempt' || $regime === 'local' => 'review',
+            $regime === 'exempt' || $regime === 'local' || ($regime === 'reverse' && ! $business) => 'review',
             $destination === 'other' || in_array($destination, $excluded, true) => 'international',
             ! empty($seller['foreign_register']) || $regime === 'eu' => 'review',
             $business => 'invoice',
@@ -67,9 +67,37 @@ final class Routing
             default => 'Vérifiez les territoires, la qualité du client et le régime de TVA. Une opération imposable en France peut relever du e-reporting.',
         };
         $collection = in_array($route, ['invoice', 'consumer', 'international'], true)
-            && $invoice->operation_type !== 'goods' && ! $invoice->isCreditNote()
+            && $invoice->operation_type === 'services' && ! $invoice->isCreditNote()
+            && ! $invoice->isDeposit() && (float) $invoice->deposit_deducted === 0.0 && (float) $invoice->credited_total === 0.0
             && empty($seller['vat_debits']) && $regime === 'standard' && (float) $invoice->tax_amount > 0;
 
         return compact('route', 'origin', 'destination', 'operation', 'advice', 'collection', 'public');
+    }
+
+    public static function pointsToCheck(ProInvoice $invoice): array
+    {
+        $commercial = $invoice->seller_snapshot['commercial'] ?? [];
+        $notes = [];
+        $regime = $commercial['vat_regime'] ?? '';
+        $notes[] = match ($regime) {
+            'franchise' => 'Franchise en base. Vérifiez la mention d’exonération. L’absence de TVA ne dispense pas à elle seule de la facturation électronique.',
+            'reverse' => 'Autoliquidation. Vérifiez les identifiants TVA des deux entreprises et la mention « Autoliquidation ». La TVA est à traiter par le client.',
+            'eu' => 'Livraison intracommunautaire. Validez le numéro de TVA du client et les preuves de transport avant de déterminer le traitement fiscal.',
+            'exempt' => 'Exonération. Confirmez le fondement de l’exonération et les obligations applicables à cette vente.',
+            'standard' => ! empty($commercial['vat_debits']) && $invoice->operation_type !== 'goods'
+                ? 'Option pour les débits. Vérifiez la mention sur le document. Aucune déclaration automatique d’encaissement n’est proposée.' : null,
+            default => null,
+        };
+        if ($invoice->operation_type === 'mixed') {
+            $notes[] = 'Biens et services sur la même facture. Distinguez par exemple la vente du matériel et sa pose. La ventilation des encaissements reste à vérifier séparément.';
+        }
+        if ($invoice->isCreditNote() || (float) $invoice->credited_total > 0) {
+            $notes[] = 'Avoir. Rapprochez le numéro de la facture initiale et les montants corrigés par taux avant de rectifier la déclaration.';
+        }
+        if ($invoice->isDeposit() || (float) $invoice->deposit_deducted > 0) {
+            $notes[] = 'Acompte. Rapprochez la facture d’acompte et le solde pour éviter de déclarer deux fois le même règlement.';
+        }
+
+        return array_values(array_filter($notes));
     }
 }

@@ -1,6 +1,8 @@
 @if(session()->has(\App\Models\ToolDocument::RESUME))
 <p class="mb-6 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
-    @if(session(\App\Models\ToolDocument::RESUME) === 'dashboard')
+    @if(session(\App\Models\ToolDocument::RESUME) === 'e-invoicing')
+        Vous retrouverez la préparation de votre entreprise dans l’espace Pro. La connexion à SUPER PDP reste facultative et réservée aux entreprises pilotes.
+    @elseif(session(\App\Models\ToolDocument::RESUME) === 'dashboard')
         Vous accéderez directement à votre tableau de bord pro pour créer et suivre vos documents.
     @else
         Votre document est sauvegardé. Vous le retrouverez dans votre espace pro après connexion. Essai de 7 jours sans carte pour les nouveaux utilisateurs du générateur.

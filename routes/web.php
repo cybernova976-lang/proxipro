@@ -673,6 +673,16 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
         });
 
     Route::prefix('facturation-electronique')->name('einvoices.')
+        ->controller(\App\Http\Controllers\PurchaseController::class)->group(function () {
+            Route::get('/depenses', 'index')->name('purchases');
+            Route::get('/depenses.csv', 'csv')->middleware('throttle:10,1,fx.csv:')->name('csv');
+            Route::post('/depenses', 'store')->middleware('throttle:8,1,fx.purchase:')->name('purchase');
+            Route::patch('/depenses/{id}', 'update')->whereNumber('id')->middleware('throttle:40,1,fx.classify:')->name('classify');
+            Route::get('/archives', 'archives')->name('archives');
+            Route::get('/archives/{batch}', 'download')->whereNumber('batch')->middleware('throttle:12,1,fx.archive:')->name('zip');
+        });
+
+    Route::prefix('facturation-electronique')->name('einvoices.')
         ->controller(\App\Http\Controllers\EInvoiceController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/preparer/{id}', 'prepare')->whereNumber('id')->name('prepare');

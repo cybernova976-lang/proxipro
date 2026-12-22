@@ -37,6 +37,15 @@
             <p>{{ $route['advice'] }}</p>
             @if($route['collection'])<p>Le règlement de cette prestation peut aussi nécessiter une déclaration d’encaissement.</p>@endif
         @endif
+        @foreach(\App\Services\EInvoicing\Routing::pointsToCheck($invoice) as $note)
+            <p class="fx-notice">{{ $note }}</p>
+        @endforeach
+        @if(count($rates)>1)
+            <h2 class="mt-3">Répartition par taux de TVA</h2>
+            @foreach($rates as $rate)
+                <p><b>{{ str_replace('.',',',$rate['rate']) }} %</b> · {{ \App\Support\Money::eur($rate['base']) }} HT · {{ \App\Support\Money::eur($rate['tax']) }} de TVA</p>
+            @endforeach
+        @endif
         @if($problem)
             <p class="fx-notice">{{ $problem }}</p>
         @elseif($destination && ! $readonly && (in_array($route['route'], ['invoice', 'consumer', 'outside']) || \App\Services\EInvoicing\Routing::foreignSale($invoice,$route)))

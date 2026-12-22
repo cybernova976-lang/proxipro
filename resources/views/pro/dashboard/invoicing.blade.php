@@ -21,6 +21,9 @@
             </a>
         @endforeach
     </div>
+    <a class="pk-flow__balance" href="{{ route('pro.einvoices.purchases') }}">
+        <span>Dépenses fournisseurs</span><span>Échéances et export CSV →</span>
+    </a>
     @if($partial = $flow['partial'])
         <a class="pk-flow__balance" href="{{ route('pro.invoices.show',[$partial,'versement'=>1]) }}#versements">
             <span>{{ $partial->invoice_number }} · Reste à encaisser <b>{{ \App\Support\Money::eur($partial->balance()) }}</b></span>

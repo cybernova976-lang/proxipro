@@ -1,0 +1,46 @@
+.purchases-summary, .purchases-fields, .purchases-filters, .purchase-main {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    align-items: end;
+}
+.purchases-summary > div {
+    padding: clamp(14px,2vw,24px);
+    border-radius: 17px;
+    background: white;
+    color: #42526d;
+    border: 1px solid #dfe4f1;
+    font-weight: 600;
+}
+.purchases-summary .purchases-open { background: linear-gradient(110deg,#3429ac,#5046e5); color: white; }
+.purchases-summary strong { display: block; font-size: clamp(1.17rem,2.2vw,1.72rem); letter-spacing: -.025em; font-weight: 800; margin-top: 5px; }
+.purchases-late strong { color: #a63520; }
+.purchases-soon strong { color: #006751; }
+.purchases-summary + small { margin: 10px 0 22px; }
+.fx .purchases-import { background: #f0f3ff; border-color: #ced7f9; }
+.fx .purchases-import summary { margin: 0; color: #3830b4; font-weight: 750; }
+.fx form.purchases-fields { margin-top: 16px; }
+.purchases-wide { grid-column: span 2; }
+.fx form.purchases-filters { grid-template-columns: 1fr 1.2fr 1fr auto; margin: 16px 0 20px; }
+.fx .purchases-fields input, .fx .purchases-filters input { min-width: 0; max-width: 100%; }
+.purchase { padding: 18px 0; border-top: 1px solid #e1e6f4; }
+.purchase-main { grid-template-columns: 1.4fr 1.1fr .8fr .8fr; align-items: center; }
+.purchase-main strong { text-align: right; font-variant-numeric: tabular-nums; }
+.purchase-status { justify-self: start; color: #334475; background: #eef1fc; padding: 5px 10px; font-size: .79rem; font-weight: 700; border-radius: 8px; }
+.purchase-status:is(.is-late,.is-review) { background: #fff1e0; color: #a33609; }
+.purchase-status.is-paid { color: #00624f; background: #daf7ec; }
+.fx .purchase details { margin-top: 9px; font-size: .88rem; }
+.fx .purchase details[open] { background: #f6f7fc; border-radius: 14px; padding: 15px; }
+.fx .purchase summary { color: #4338ca; }
+@media (max-width: 950px) {
+    .fx form.purchases-filters,.purchases-fields,.purchase-main { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+}
+@media (max-width: 640px) {
+    .purchases-summary { grid-template-columns: repeat(2,minmax(0,1fr)); font-size: .82rem; gap: 9px; }
+    .purchases-summary .purchases-open { grid-column: 1/-1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .purchases-open strong { margin: 0; }
+    .purchases-fields, .fx form.purchases-filters { grid-template-columns: minmax(0,1fr); }
+    .purchases-wide { grid-column: auto; }
+    .purchase-main > div { grid-column: 1/-1; }
+    .fx .purchase summary { padding-block: 9px; }
+}

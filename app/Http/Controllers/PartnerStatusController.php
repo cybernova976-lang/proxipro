@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ElectronicDocument as Document;
 use App\Models\SuperPdpConnection as Link;
+use App\Services\EInvoicing\PilotEvidence;
 use Illuminate\Http\Request;
 
 final class PartnerStatusController extends Controller
@@ -27,7 +28,9 @@ final class PartnerStatusController extends Controller
         $pending = Document::where('scope', 'member')->whereIn('state', ['uncertain', 'pending'])->count();
         $connected = Link::whereNotNull('company_id')->whereNull('disabled_at')->where('company_status', 'verified')->where('identity_status', 'verified')->count();
 
-        return response()->view('admin.einvoices', compact('callback', 'checks', 'modes', 'incidents', 'pending', 'connected'))
+        $evidence = PilotEvidence::counts();
+
+        return response()->view('admin.einvoices', compact('callback', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence'))
             ->header('Cache-Control','private, no-store');
     }
 }

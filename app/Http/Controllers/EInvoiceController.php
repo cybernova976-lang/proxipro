@@ -79,8 +79,9 @@ final class EInvoiceController extends Controller
         $public = $request->boolean('public');
         $route = Routing::diagnose($invoice, $destination, $public, $data['operation'] ?? null);
         $problem = null;
+        $rates = [];
         try {
-            $cii->check($invoice);
+            $rates = $cii->check($invoice);
         } catch (DomainException $e) {
             $problem = $e->getMessage();
         }
@@ -89,7 +90,7 @@ final class EInvoiceController extends Controller
         $entries = $route['route'] === 'invoice' && PartnerAccess::ready($user, $link)
             ? PartnerDirectory::choices($link, $invoice) : null;
 
-        return $this->screen($user, 'prepare', compact('invoice', 'destination', 'public', 'route', 'problem', 'entries'));
+        return $this->screen($user, 'prepare', compact('invoice', 'destination', 'public', 'route', 'problem', 'entries', 'rates'));
     }
 
     public function generate(Request $request, int $id, Archive $archive)

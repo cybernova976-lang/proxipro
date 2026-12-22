@@ -104,6 +104,24 @@
             @endif
         </section>
         <section class="fx-card">
+            @php($plan = \App\Services\DocumentAccess::for($user))
+            <h2>Mon accès Prokejem</h2>
+            @if($plan['state'] === 'premium')
+                <p>Abonnement actif. Vous pouvez créer et classer vos documents.</p>
+            @elseif($plan['state'] === 'trial')
+                <p>Essai en cours jusqu’au {{ $plan['end']->timezone('Europe/Paris')->format('d/m/Y à H:i') }} (Paris). Aucun prélèvement automatique à la fin de l’essai.</p>
+            @elseif(!$readonly)
+                <p>Votre premier enregistrement de dépense démarre un essai de 7 jours sans carte. Après l’essai, vos documents restent consultables et exportables.</p>
+            @else
+                <p>Lecture seule. Vous pouvez récupérer les originaux et l’export CSV.</p>
+            @endif
+            <small>L’abonnement Prokejem ne donne pas automatiquement accès aux échanges réels avec SUPER PDP.</small>
+            <div class="fx-actions">
+                <a class="fx-btn alt" href="{{ route('pro.einvoices.purchases') }}">Mes dépenses</a>
+                @if(\App\Support\PlatformFeatures::proSubscriptionsEnabled())<a href="{{ route('pro.subscription') }}">{{ $plan['state'] === 'premium' ? 'Mon abonnement' : 'Voir les abonnements' }} →</a>@endif
+            </div>
+        </section>
+        <section class="fx-card">
             <h2>Mon client utilise une autre plateforme</h2>
             <p>Vous pouvez conserver la vôtre. L’annuaire permet de retrouver son adresse de facturation à partir de son SIREN.</p>
             <a href="{{ url('/outils/facturation-electronique') }}">Voir un exemple étape par étape →</a>
