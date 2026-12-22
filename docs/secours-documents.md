@@ -9,6 +9,21 @@ Le tableau de [facturation électronique](https://www.prokejem.fr/admin/facturat
 - Ce mécanisme complète les sauvegardes PostgreSQL. Il permet de restituer des pièces. La remise en service du site, les comptes et les écritures de gestion exigent une reprise de la base. Il ne garantit aucune durée d’archivage probant.
 - Aucun accès de téléchargement collectif dans l’administration. Seule l’exploitation habilitée a accès aux sauvegardes. Une erreur de sauvegarde n’arrête ni les téléchargements ni la facturation.
 
+## Mise en service et exercice du 23 décembre 2026, heure de Paris
+
+Sur la version `59c785c1`, le service web de production a écrit et relu une sonde chiffrée dans le compartiment privé européen. Une demande anonyme sur cette sonde n’a renvoyé aucun fichier. Les échéances renvoyées par R2 correspondent aux trois durées indiquées ci-dessous.
+
+| Contrôle en production | Résultat |
+|---|---|
+| Sources avant transfert | 2 PDF conservés, aucun original électronique de membre, aucun manque ni échec |
+| Premier passage manuel à 00 h 57 | 2 dossiers ajoutés et relus, 4 176 756 octets vérifiés |
+| Second passage manuel à 00 h 58 | 2 dossiers relus, aucun fichier dupliqué, nouvel inventaire confirmé |
+| Relecture depuis le poste de secours | 2 dossiers sur 2 vérifiés pour chaque inventaire, en 7,8 s puis 5,8 s, sans extraction sur disque |
+
+Le planificateur était actif et la tâche quotidienne enregistrée à 04 h 30. Les deux passages ci-dessus ont été déclenchés manuellement. Pour confirmer le prochain passage automatique, contrôler que l’heure du dernier succès avance dans **Sauvegarde indépendante**. Un compteur « Fichiers ajoutés » à zéro est normal si les dossiers ont été vérifiés et sont inchangés.
+
+Le poste a utilisé la copie de clé protégée par Windows et les accès R2 fournis par Railway. La vérification s’est faite directement sur R2, sans la base de production. Elle ne simule pas la perte simultanée de Railway et du poste. Avant un changement de machine ou de compte, vérifier la restitution de la clé depuis un coffre indépendant. La [protection Windows](https://learn.microsoft.com/fr-fr/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) est généralement liée au compte et au poste. En cas d’indisponibilité de Railway, un administrateur Cloudflare peut créer un accès R2 en lecture seule. Cet accès ne remplace jamais la clé de déchiffrement des générations conservées.
+
 ## Préparer la destination
 
 1. Dans le compte Cloudflare de Prokejem, créer un **nouveau** espace R2 Standard de [juridiction Union européenne](https://developers.cloudflare.com/r2/buckets/data-location/). Un simple indice de localisation européenne ne convient pas. Laisser [l’accès public](https://developers.cloudflare.com/r2/buckets/public-buckets/) désactivé. Vérifier l’absence de domaine public, de liaison Worker et d’accès anonyme. Ne jamais utiliser le stockage des annonces.
