@@ -1184,6 +1184,7 @@ class ProDashboardController extends Controller
         $validated = $request->validate([
             'email' => 'required|email|max:255',
             'message' => 'nullable|string|max:2000',
+            'reminder_days' => ['sometimes', 'integer', \Illuminate\Validation\Rule::in(\App\Services\InvoiceFollowUpService::DAYS)],
         ]);
         $label = $invoice->documentLabel();
 
@@ -1221,10 +1222,11 @@ class ProDashboardController extends Controller
         // Rappel unique d'une facture impayée (Premium), à l'adresse réellement utilisée.
         $reminder = ! $invoice->isCreditNote() && $invoice->netTotal() > 0 && $request->boolean('auto_reminder') && $user->hasActiveProSubscription()
             && $invoice->due_date !== null && $invoice->reminder_sent_at === null;
-        $invoice->update(['sent_to_email' => $validated['email'], 'reminder_enabled' => $reminder]);
+        $delay = (int)($validated['reminder_days'] ?? $invoice->reminder_days);
+        $invoice->update(['sent_to_email' => $validated['email'], 'reminder_enabled' => $reminder, 'reminder_days'=>$delay]);
 
         return back()->with('success', $label.' envoyé'.($invoice->isCreditNote() ? '' : 'e').' par email à '.$validated['email']
-            .($reminder ? '. Un rappel partira '.\App\Services\InvoiceFollowUpService::DELAY_DAYS.' jours après l’échéance si elle reste impayée.' : '.'));
+            .($reminder ? '. Relance programmée à J+'.$delay.' après l’échéance si elle reste impayée.' : '.'));
     }
 
     public function destroyInvoice($id)

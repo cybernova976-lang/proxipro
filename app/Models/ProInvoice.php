@@ -35,7 +35,7 @@ class ProInvoice extends Model
         'delivery_address', 'currency', 'vat_exemption_reason',
         'early_payment_discount', 'late_penalty_rate', 'seller_snapshot',
         'finalized_at', 'sent_at',
-        'sent_to_email', 'reminder_enabled', 'reminder_sent_at',
+        'sent_to_email', 'reminder_enabled', 'reminder_sent_at', 'reminder_days',
         'kind', 'parent_invoice_id', 'credit_reason', 'credited_total',
         'deposit_deducted', 'deposit_percentage',
         // Émis pendant une période Premium : jamais de filigrane « version gratuite ».

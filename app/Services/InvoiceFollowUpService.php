@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Mail;
  * 1. Pour tous les comptes : une facture envoyée dont l'échéance est passée
  *    devient « En retard » toute seule.
  * 2. Avantage Premium, à la demande du prestataire pour cette facture : un
- *    rappel unique part au client 3 jours après l'échéance, à l'adresse où la
+ *    rappel unique part au client après le délai choisi, à l'adresse où la
  *    facture a été envoyée.
  *
  * Jamais de rappel pour une facture payée ou annulée. Si le serveur d'e-mails
@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Mail;
 class InvoiceFollowUpService
 {
     public const DELAY_DAYS = 3;
+    public const DAYS = [1, 3, 7, 14];
 
     public const GIVE_UP_AFTER_DAYS = 30;
 
@@ -54,7 +55,12 @@ class InvoiceFollowUpService
             ->whereNull('reminder_sent_at')
             ->whereNotNull('sent_to_email')
             ->whereNotNull('due_date')
-            ->where('due_date', '<=', now()->subDays(self::DELAY_DAYS)->toDateString())
+            ->where(function ($query) {
+                foreach (self::DAYS as $days) {
+                    $query->orWhere(fn ($q) => $q->where('reminder_days',$days)
+                        ->where('due_date', '<', today()->subDays($days-1)->toDateString()));
+                }
+            })
             ->where('due_date', '>=', now()->subDays(self::GIVE_UP_AFTER_DAYS)->toDateString());
     }
 
@@ -65,7 +71,7 @@ class InvoiceFollowUpService
             return null;
         }
 
-        return Carbon::parse($invoice->due_date)->addDays(self::DELAY_DAYS);
+        return Carbon::parse($invoice->due_date)->addDays((int) ($invoice->reminder_days ?? self::DELAY_DAYS));
     }
 
     /** Le rappel peut-il encore être demandé pour cette facture ? */

@@ -174,8 +174,11 @@ Schedule::command('pro-quotes:send-reminders')
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/pro-quote-reminders.log'));
 
-// Factures : passage « En retard » des factures échues (tous les comptes) et
-// rappel unique des factures Premium impayées. Il écrit aux clients : jamais la nuit.
+// Rappels fournisseurs privés dans la cloche du professionnel.
+Schedule::call(fn () => app(\App\Services\PurchaseAlerts::class)->run())
+    ->name('pro-purchases:alerts')->hourly()->timezone('Europe/Paris')->between('08:00', '19:00')->withoutOverlapping(30);
+
+// Factures échues et relances des clients ayant une facture impayée.
 Schedule::command('pro-invoices:follow-up')
     ->hourly()
     ->timezone('Indian/Mayotte')

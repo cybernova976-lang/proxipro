@@ -21,6 +21,17 @@
 .fx .purchases-import summary { margin: 0; color: #3830b4; font-weight: 750; }
 .fx form.purchases-fields { margin-top: 16px; }
 .purchases-wide { grid-column: span 2; }
+.purchase-read { grid-column: 1/-1; background: white; border-radius: 14px; padding: 14px; }
+.purchase-read [role=status] { flex: 1 1 240px; color: #224565; font-size: .88rem; }
+.purchase-read details, .purchase-read details .fx-actions { margin-top: 12px; }
+.purchase-read [data-preview] { max-height: 55vh; overflow: auto; margin-top: 10px; }
+.purchase-read canvas { width: 100%; height: auto; display: block; }
+.fx .purchase-read .purchase-zoom { display:flex; gap:8px; align-items:center; margin-top:12px; cursor:pointer; }
+.fx .purchase-read .purchase-zoom input { flex:none; height:18px; width:18px; margin:0; accent-color:#5345dc; }
+.purchase-zoom:has(:checked) + [data-preview] canvas { width: 200%; min-width:560px; }
+.purchases-fields [data-vat] { display: block; color: #006751; }
+.fx .purchases-fields [data-suggested] { background: #ecfdf5; border-color: #42a68c; }
+.purchase-read [hidden] { display: none; }
 .fx form.purchases-filters { grid-template-columns: 1fr 1.2fr 1fr auto; margin: 16px 0 20px; }
 .fx .purchases-fields input, .fx .purchases-filters input { min-width: 0; max-width: 100%; }
 .purchase { padding: 18px 0; border-top: 1px solid #e1e6f4; }

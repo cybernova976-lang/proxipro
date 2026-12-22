@@ -28,6 +28,7 @@ class ProSpaceNavigation
         $invoicesItem = self::item($request, 'invoices', 'Factures', 'fas fa-file-invoice', route('pro.invoices'), ['pro.invoices*', 'pro.einvoices.*'],
             badge: $unpaidInvoices > 0 ? (string) $unpaidInvoices : null, tone: 'alert');
         $subscription = $user->proSubscription;
+        $finance = self::item($request, 'finance', 'Mes finances', 'fas fa-wallet', route('pro.finance.index'), ['pro.finance.*', 'pro.accounts.*']);
         $creations = self::item($request, 'creations', 'Mes créations', 'fas fa-layer-group', route('pro.creations.index'), ['pro.creations.*']);
 
         // Un membre qui ne propose pas encore de services : le parcours pour devenir
@@ -38,7 +39,7 @@ class ProSpaceNavigation
                 ['label' => null, 'items' => [
                     self::item($request, 'home', 'Tableau de bord', 'fas fa-house', route('pro.dashboard'), ['pro.dashboard']),
                 ]],
-                ['label' => 'Mes documents', 'items' => [$quotesItem, $invoicesItem, $creations]],
+                ['label' => 'Mes documents', 'items' => [$quotesItem, $invoicesItem, $finance, $creations]],
                 ['label' => 'Mon compte', 'items' => [
                     self::item($request, 'subscription', 'Abonnement', 'fas fa-crown', route('pro.subscription'), ['pro.subscription*', 'pro.onboarding*'],
                         badge: $subscription ? 'Actif' : null, tone: 'ok'),
@@ -66,6 +67,7 @@ class ProSpaceNavigation
                 self::item($request, 'agenda', 'Agenda', 'fas fa-calendar-days', route('pro.agenda'), ['pro.agenda*']),
             ]],
             ['label' => 'Suivre mes résultats', 'items' => [
+                $finance,
                 self::item($request, 'analytics', 'Statistiques', 'fas fa-chart-line', route('pro.analytics'), ['pro.analytics*']),
                 self::item($request, 'report', 'Rapport mensuel', 'fas fa-chart-column', route('pro.report'), ['pro.report']),
             ]],

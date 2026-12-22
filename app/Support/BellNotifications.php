@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Notifications\AccountantInvitation;
+use App\Notifications\AccountantNotice;
 use App\Notifications\AdCandidatureNotification;
 use App\Notifications\BoostExpiringNotification;
 use App\Notifications\EInvoiceNotice;
@@ -62,9 +64,10 @@ final class BellNotifications
             ],
             'quotes' => [
                 'label' => 'Devis et factures',
-                'hint' => 'Réponses aux devis, relances, factures fournisseurs et alertes de facturation électronique.',
+                'hint' => 'Réponses aux devis, relances, factures fournisseurs, échanges comptables et alertes de facturation électronique.',
                 'providers_only' => true,
-                'notifications' => [QuoteAnsweredNotification::class, QuoteReminderSentNotification::class, InvoiceReminderSentNotification::class, EInvoiceNotice::class],
+                'notifications' => [QuoteAnsweredNotification::class, QuoteReminderSentNotification::class,
+                    InvoiceReminderSentNotification::class, EInvoiceNotice::class, AccountantNotice::class, AccountantInvitation::class],
             ],
             'reports' => [
                 'label' => 'Rapport d’activité mensuel',

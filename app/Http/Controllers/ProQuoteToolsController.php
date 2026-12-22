@@ -85,6 +85,7 @@ class ProQuoteToolsController extends Controller
     /** Rappel unique d'une facture impayée : activation (Premium) ou annulation. */
     public function updateInvoiceReminder(Request $request, int $id, \App\Services\InvoiceFollowUpService $followUp)
     {
+        $request->validate(['enabled'=>'required|boolean','reminder_days'=>['sometimes','integer',\Illuminate\Validation\Rule::in($followUp::DAYS)]]);
         $user = $this->professional($request);
         $invoice = $user->proInvoices()->findOrFail($id);
         $enabled = $request->boolean('enabled');
@@ -102,7 +103,7 @@ class ProQuoteToolsController extends Controller
             }
         }
 
-        $invoice->update(['reminder_enabled' => $enabled]);
+        $invoice->update(['reminder_enabled' => $enabled, 'reminder_days' => $request->integer('reminder_days', (int)$invoice->reminder_days)]);
 
         return back()->with('success', $enabled
             ? 'Rappel automatique activé pour cette facture.'

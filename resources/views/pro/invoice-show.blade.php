@@ -85,8 +85,10 @@
         <div class="col-12">
             <div class="form-check">
                 <input type="hidden" name="auto_reminder" value="0">
-                <input class="form-check-input" type="checkbox" name="auto_reminder" value="1" id="pkInvoiceAutoReminder" checked>
-                <label class="form-check-label" for="pkInvoiceAutoReminder">Rappeler automatiquement ce client une seule fois, {{ \App\Services\InvoiceFollowUpService::DELAY_DAYS }} jours après l’échéance si la facture reste impayée <span class="text-muted">(Premium)</span></label>
+                <input class="form-check-input" type="checkbox" name="auto_reminder" value="1" id="pkInvoiceAutoReminder">
+                <label class="form-check-label" for="pkInvoiceAutoReminder">Relancer ce destinataire une seule fois si la facture reste impayée (Premium)</label>
+                @include('pro.partials.client-delay')
+                @if($invoice->reminder_enabled)<small>Un nouvel envoi remplace la relance précédente. Laissez la case vide pour l’annuler.</small>@endif
             </div>
         </div>
         @endif

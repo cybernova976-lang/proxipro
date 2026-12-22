@@ -27,6 +27,7 @@
             <form method="POST" action="{{ route('pro.invoices.reminder', $invoice->id) }}">
                 @csrf @method('PUT')
                 <input type="hidden" name="enabled" value="1">
+                @include('pro.partials.client-delay')
                 <p>Aucun rappel prévu pour cette facture.
                     <button type="submit" class="pk-templates__use">Activer le rappel automatique</button></p>
             </form>

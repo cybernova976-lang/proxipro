@@ -54,6 +54,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Test supplier invoice extraction
+        run: node --test tests/js/purchase-fields.test.mjs
+
       - name: Build assets for Blade views
         run: npm run build
 

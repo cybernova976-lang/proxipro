@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ElectronicDocument as Document;
 use App\Models\User;
 use App\Services\DocumentAccess;
+use App\Services\PurchaseAlerts;
 use App\Services\EInvoicing\Archive;
 use App\Services\EInvoicing\InvoiceBundle;
 use App\Services\EInvoicing\PartnerAccess;
@@ -71,7 +72,9 @@ final class PurchaseController extends Controller
             'pdf' => 'required|file|max:5120|mimetypes:application/pdf',
             'supplier' => 'required|string|max:160', 'number' => 'required|string|max:80',
             'issued' => 'required|date_format:Y-m-d', 'due' => 'nullable|date_format:Y-m-d|after_or_equal:issued',
+            'alert_days' => 'sometimes|integer|in:0,1,3,7,14',
             'total' => $money, 'net' => ['nullable', 'string', $money[2]],
+            'balance' => ['nullable', 'string', $money[2]],
             'kind' => 'required|in:380,381', 'group' => ['required', Rule::in(array_keys(Ledger::CATEGORIES))],
         ]);
         $pdf = $request->file('pdf')->get();
@@ -83,15 +86,22 @@ final class PurchaseController extends Controller
         if ($net !== null && Ledger::cents($net) > Ledger::cents($total)) {
             throw ValidationException::withMessages(['net' => 'Le montant HT dépasse le TTC.']);
         }
+        $balance = $data['kind'] === '380' && filled($data['balance'] ?? null) ? str_replace(',', '.', $data['balance']) : null;
+        if ($balance !== null && Ledger::cents($balance) > Ledger::cents($total)) {
+            throw ValidationException::withMessages(['balance' => 'Le net à payer dépasse le montant TTC.']);
+        }
         try {
-            DB::transaction(function () use ($request, $data, $archive, $total, $net, $pdf) {
+            DB::transaction(function () use ($request, $data, $archive, $total, $net, $balance, $pdf) {
                 $user = $this->writer($request);
-                $archive->purchase($user, [
+                $doc = $archive->purchase($user, [
                     'number' => $data['number'], 'counterparty' => $data['supplier'], 'issue_date' => $data['issued'],
                     'due_date' => $data['due'] ?? null, 'type_code' => $data['kind'], 'total' => $total, 'currency' => 'EUR',
                     'net' => $net, 'vat' => $net === null ? null : number_format((Ledger::cents($total) - Ledger::cents($net)) / 100, 2, '.', ''),
-                    'expense' => ['category' => $data['group']],
+                    'balance' => $balance, 'expense' => ['category' => $data['group']],
                 ], $pdf);
+                if ($request->integer('alert_days')) {
+                    PurchaseAlerts::plan($doc,$request->integer('alert_days'));
+                }
                 DocumentAccess::begin($user);
             });
         } catch (DomainException $e) {
@@ -114,21 +124,24 @@ final class PurchaseController extends Controller
         $data = $request->validate([
             'group' => ['required', Rule::in(array_keys(Ledger::CATEGORIES))],
             'due' => 'present|nullable|date_format:Y-m-d',
+            'alert_days' => 'sometimes|integer|in:0,1,3,7,14',
             'paid' => 'present|nullable|date_format:Y-m-d|before_or_equal:'.CarbonImmutable::today('Europe/Paris')->toDateString(),
             'excluded' => 'sometimes|boolean', 'version' => 'required|integer|min:0',
         ]);
         DB::transaction(function () use ($request, $id, $data) {
             $user = $this->writer($request);
-            $doc = Ledger::owned($user)->where('state', '!=', 'replaced')->lockForUpdate()->findOrFail($id, ['id', 'metadata']);
+            $doc = Ledger::owned($user)->where('state', '!=', 'replaced')->lockForUpdate()->findOrFail($id, ['id', 'metadata', 'state','scope','direction','remote_id']);
             $meta = $doc->metadata;
             $version = $meta['expense']['version'] ?? 0;
             if ($version !== (int) $data['version']) {
                 throw ValidationException::withMessages(['version' => 'Cette dépense a changé entre-temps. Vérifiez les nouvelles valeurs.']);
             }
-            $meta['expense'] = ['version' => $version + 1, 'category' => $data['group'], 'due' => $data['due'],
+            $days = $request->integer('alert_days', (int)($meta['expense']['alert_days'] ?? 0));
+            $meta['expense'] = ['alerted_for'=>$meta['expense']['alerted_for'] ?? null, 'version' => $version + 1, 'category' => $data['group'], 'due' => $data['due'],
                 'paid' => $data['paid'], 'excluded' => $request->boolean('excluded')];
             $doc->update(['metadata' => $meta]);
-            Archive::log($doc, 'expense-'.($version + 1), 'expense', $meta['expense']);
+            PurchaseAlerts::plan($doc,$days);
+            Archive::log($doc, 'expense-'.($version + 1), 'expense', $doc->metadata['expense']);
             DocumentAccess::begin($user);
         });
 

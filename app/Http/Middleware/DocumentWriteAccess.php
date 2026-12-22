@@ -21,7 +21,8 @@ final class DocumentWriteAccess
             : $request->routeIs('pro.clients.attach-document', 'tool-documents.store', 'tool-documents.draft', 'tool-documents.track',
                 'tool-documents.activate', 'tool-documents.trial', 'tool-documents.edit');
         if ($write && DocumentAccess::for($request->user())['readonly']) {
-            if ($request->routeIs('pro.einvoices.partner.disconnect') || $this->settlesExistingInvoice($request)) {
+            if ($request->routeIs('pro.einvoices.partner.disconnect') || $this->settlesExistingInvoice($request)
+                || ($request->routeIs('pro.invoices.reminder') && in_array($request->input('enabled'), [0,'0',false],true))) {
                 return $next($request);
             }
             $notice = 'Votre essai de 7 jours est terminé. Vos devis et factures restent disponibles en lecture seule.';

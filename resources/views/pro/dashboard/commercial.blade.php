@@ -44,7 +44,7 @@
     @endif
     <div class="wb-overview">
         <div class="wb-chart">
-            <p>Encaissé ce mois-ci</p>
+            <p>Encaissé ce mois-ci · <a href="{{ route('pro.finance.index') }}">Mes finances →</a></p>
             <strong>{{ \App\Support\Money::eur($trend->last()['amount']) }}</strong>
             <div class="wb-plot" role="group" aria-label="Encaissements nets sur six mois">
                 @foreach($trend as $point)

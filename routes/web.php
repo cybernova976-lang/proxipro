@@ -651,6 +651,23 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     // Dashboard
     Route::get('/', [$ctrl, 'dashboard'])->name('dashboard');
     Route::get('/opportunities', [$ctrl, 'opportunities'])->name('opportunities');
+    Route::get('/finances', [\App\Http\Controllers\FinanceController::class, 'index'])->name('finance.index');
+    Route::get('/finances/rappels', [\App\Http\Controllers\FinanceController::class, 'reminders'])->name('finance.reminders');
+    Route::put('/finances/rappels/{id}', [\App\Http\Controllers\FinanceController::class, 'plan'])->whereNumber('id')->name('finance.plan');
+    Route::prefix('comptabilite')->name('accounts.')->controller(\App\Http\Controllers\AccountantController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/inviter', 'invite')->middleware('throttle:5,60,account.invite:')->name('invite');
+            Route::post('/accepter', 'accept')->middleware('throttle:8,5,account.accept:')->name('accept');
+            Route::delete('/{id}', 'revoke')->whereNumber('id')->name('revoke');
+            Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+            Route::get('/{id}/{kind}/{piece}/piece','download')->whereNumber(['id','piece'])->whereIn('kind',['sales','purchases'])
+                ->middleware('throttle:30,1,account.files:')->name('download');
+            Route::post('/{id}/{kind}/{piece}/question','ask')->whereNumber(['id','piece'])->whereIn('kind',['sales','purchases'])
+                ->middleware('throttle:15,1,account.ask:')->name('ask');
+            Route::post('/{id}/reponse/{question}','answer')->whereNumber(['id','question'])
+                ->middleware('throttle:15,1,account.answer:')->name('answer');
+        });
 
     Route::prefix('facturation-electronique')->name('einvoices.partner.')
         ->controller(\App\Http\Controllers\SuperPdpController::class)->group(function () {

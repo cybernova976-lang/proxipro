@@ -153,7 +153,7 @@ final class Archive
                     }
                     $state = 'manual';
                 } else {
-                    $manual = $same->where('state', 'manual')->lockForUpdate()->first(['id', 'metadata']);
+                    $manual = $same->where('state', 'manual')->lockForUpdate()->first(['id', 'metadata', 'purchase_alert_on']);
                     if ($manual) {
                         $metadata['expense'] = $manual->metadata['expense'] ?? [];
                     }
@@ -167,7 +167,10 @@ final class Archive
             self::log($document, 'original', $state, ['sha256' => $document->digest, 'source' => $record,
                 'xml_sha256' => $metadata['xml_digest'] ?? null, 'address' => $metadata['address'] ?? null]);
             if ($manual) {
-                $manual->update(['state' => 'replaced']);
+                if ($manual->purchase_alert_on) {
+                    $document->update(['purchase_alert_on' => $manual->purchase_alert_on]);
+                }
+                $manual->update(['state' => 'replaced', 'purchase_alert_on' => null]);
                 self::log($manual, 'replaced', 'replaced', ['reference' => $document->reference]);
             }
 
