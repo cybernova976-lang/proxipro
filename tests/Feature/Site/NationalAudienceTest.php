@@ -15,18 +15,14 @@ class NationalAudienceTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_registration_starts_in_france_and_preserves_a_choice_after_a_validation_error(): void
+    public function test_a_european_country_and_city_are_preserved_after_a_validation_error(): void
     {
-        $this->get(route('register'))->assertOk()
-            ->assertSee('value="France" selected', false)
+        $this->withSession(['_old_input' => ['country' => 'Belgique', 'city' => 'Bruxelles']])
+            ->get(route('register'))->assertOk()
+            ->assertSee('value="Belgique" selected', false)
             ->assertDontSee('value="Mayotte" selected', false)
-            ->assertSee('>+33</span>', false);
-
-        foreach (['Mayotte' => '262', 'Belgique' => '32'] as $country => $code) {
-            $this->withSession(['_old_input' => ['country' => $country]])->get(route('register'))->assertOk()
-                ->assertSee('value="'.$country.'" selected', false)
-                ->assertSee('>+'.$code.'</span>', false);
-        }
+            ->assertSee('data-selected-city="Bruxelles"', false)
+            ->assertSee('>+32</span>', false);
     }
 
     public function test_no_location_is_persisted_if_the_providers_fail_or_return_an_old_fallback(): void

@@ -39,9 +39,13 @@ class RegistrationPhoneTest extends TestCase
             ->assertSee('Téléphone mobile')
             ->assertSee('(facultatif)')
             ->assertSee('id="phone-dial"', false)
-            ->assertSee('>+262</span>', false)
+            ->assertSee('value="France" selected', false)
+            ->assertSee('>+33</span>', false)
             ->assertSee('data-dial-codes="{&quot;France&quot;:&quot;33&quot;,&quot;Mayotte&quot;:&quot;262&quot;', false);
         $this->assertSame(1, substr_count($this->get(route('register'))->getContent(), 'name="phone"'));
+        $this->withSession(['_old_input' => ['country' => 'Mayotte']])->get(route('register'))->assertOk()
+            ->assertSee('value="Mayotte" selected', false)
+            ->assertSee('>+262</span>', false);
     }
 
     public function test_a_private_person_can_give_a_phone_stored_with_the_dial_code(): void
