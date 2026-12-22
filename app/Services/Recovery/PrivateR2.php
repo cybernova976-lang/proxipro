@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Services\Recovery;
+
+use Aws\S3\Exception\S3Exception;
+use Aws\S3\S3Client;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+/** Isolated from the application's public disk and its credentials. */
+final class PrivateR2 implements BackupStore
+{
+    private S3Client $client;
+
+    private string $bucket;
+
+    public static function target(): ?string
+    {
+        $config = config('document_backup');
+        $public = config('filesystems.disks.s3');
+        foreach (['account', 'bucket', 'access', 'secret', 'key'] as $field) {
+            if (! is_string($config[$field]) || trim($config[$field]) === '') {
+                return null;
+            }
+        }
+        if (! preg_match('/^[a-f0-9]{32}$/D', $config['account'])
+            || ! preg_match('/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/D', $config['bucket'])
+            || $config['bucket'] === $public['bucket'] || $config['access'] === $public['key']
+            || $config['secret'] === $public['secret'] || $config['key'] === $config['secret']) {
+            return null;
+        }
+        $raw = base64_decode($config['key'], true);
+        if ($raw === false || strlen($raw) !== 32 || base64_encode($raw) !== $config['key']
+            || in_array($raw, app('encrypter')->getAllKeys(), true)) {
+            return null;
+        }
+
+        return hash('sha256', implode('/', [$config['account'], $config['bucket'], $config['access'], $config['key']]));
+    }
+
+    public static function status(): array
+    {
+        $target = self::target();
+        $enabled = config('document_backup.enabled') === true;
+        $runs = DB::table('professional_backup_runs')->where('target', $target)->latest('id');
+        $latest = $target ? (clone $runs)->first() : null;
+        $success = $target ? $runs->whereNotNull('inventory')->first() : null;
+
+        return compact('enabled', 'latest', 'success') + ['configured' => $target !== null];
+    }
+
+    public function __construct()
+    {
+        if (! self::target()) {
+            throw new RuntimeException('Destination de secours non configurée.');
+        }
+        $config = config('document_backup');
+        $this->bucket = $config['bucket'];
+        $this->client = new S3Client([
+            'version' => 'latest',
+            'region' => 'auto',
+            'endpoint' => 'https://'.$config['account'].'.eu.r2.cloudflarestorage.com',
+            'use_path_style_endpoint' => true,
+            'credentials' => ['key' => $config['access'], 'secret' => $config['secret']],
+            'request_checksum_calculation' => 'when_required',
+            'http' => ['connect_timeout' => 8, 'timeout' => 60, 'allow_redirects' => false],
+            'retries' => 2,
+        ]);
+    }
+
+    public function read(string $path): ?string
+    {
+        try {
+            return (string) $this->client->getObject(['Bucket' => $this->bucket, 'Key' => $path])['Body'];
+        } catch (S3Exception $error) {
+            if ($error->getStatusCode() === 404 && $error->getAwsErrorCode() === 'NoSuchKey') {
+                return null;
+            }
+            throw $error;
+        }
+    }
+
+    public function create(string $path, string $bytes): void
+    {
+        $this->client->putObject([
+            'Bucket' => $this->bucket, 'Key' => $path, 'Body' => $bytes,
+            'IfNoneMatch' => '*', 'ContentType' => 'application/octet-stream',
+            'CacheControl' => 'private, no-store',
+        ]);
+    }
+}

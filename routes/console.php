@@ -24,6 +24,10 @@ Artisan::command('documents:check', function () {
 
 Schedule::command('documents:check')->dailyAt('03:45')->timezone('Europe/Paris')->withoutOverlapping(300)->runInBackground();
 
+Schedule::command('documents:backup')->dailyAt('04:30')->timezone('Europe/Paris')
+    ->when(fn () => config('document_backup.enabled') === true)
+    ->withoutOverlapping(360)->runInBackground();
+
 // Premier passage à 06 h 20 à Mayotte. Rattrapage après redémarrage et reprise des sources indisponibles.
 Schedule::command('regulations:check --due')->hourlyAt(20)->timezone('Indian/Mayotte')
     ->between('06:00', '23:59')->withoutOverlapping(15)->runInBackground();

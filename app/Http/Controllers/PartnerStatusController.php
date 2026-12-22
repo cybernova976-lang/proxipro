@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\EInvoicing\PartnerAccess;
 use App\Services\EInvoicing\PilotEvidence;
 use App\Services\EInvoicing\PilotHealth;
+use App\Services\Recovery\PrivateR2;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,8 +40,9 @@ final class PartnerStatusController extends Controller
         $evidence = PilotEvidence::counts();
         $sandbox = PilotEvidence::sandbox();
         $archiveCheck = \Illuminate\Support\Facades\DB::table('professional_archive_checks')->latest('id')->first();
+        $backup = PrivateR2::status();
 
-        return response()->view('admin.einvoices', compact('callback', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'pilots', 'decisions', 'health', 'archiveCheck'))
+        return response()->view('admin.einvoices', compact('callback', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'pilots', 'decisions', 'health', 'archiveCheck', 'backup'))
             ->header('Cache-Control', 'private, no-store');
     }
 

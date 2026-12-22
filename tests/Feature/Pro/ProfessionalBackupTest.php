@@ -1,0 +1,223 @@
+<?php
+
+namespace Tests\Feature\Pro;
+
+use App\Models\ProfessionalFile;
+use App\Models\User;
+use App\Services\EInvoicing\Archive;
+use App\Services\EInvoicing\Example;
+use App\Services\ProfessionalArchive;
+use App\Services\Recovery\BackupStore;
+use App\Services\Recovery\PrivateR2;
+use Aws\MockHandler;
+use Aws\Result;
+use Aws\S3\Exception\S3Exception;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Symfony\Component\Process\Process;
+use Tests\TestCase;
+
+final class ProfessionalBackupTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $key;
+
+    private BackupStore $store;
+
+    private User $member;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(now('UTC')->setDate(2026, 12, 23)->startOfDay());
+        $this->member = User::factory()->completeForVerification()->create(['account_type' => 'professionnel']);
+        $this->key = base64_encode(random_bytes(32));
+        config(['document_backup' => [
+            'enabled' => true, 'account' => str_repeat('b', 32), 'bucket' => 'private-test',
+            'access' => 'test-only-access', 'secret' => 'test-only-secret', 'key' => $this->key,
+        ]]);
+        Storage::fake('backup-test');
+        $this->store = new class implements BackupStore
+        {
+            public bool $broken = false;
+
+            public function read(string $path): ?string
+            {
+                return Storage::disk('backup-test')->get($path);
+            }
+
+            public function create(string $path, string $bytes): void
+            {
+                if ($this->read($path) !== null) {
+                    throw new RuntimeException('Unexpected overwrite');
+                }
+                Storage::disk('backup-test')->put($path, $this->broken ? 'corrupt' : $bytes);
+            }
+        };
+        $this->app->instance(PrivateR2::class, $this->store);
+    }
+
+    private function pdf(User $owner, string $kind = 'quote'): ProfessionalFile
+    {
+        return ProfessionalFile::preserve(ProfessionalFile::keyFor($owner->id, $kind, '15'), 'download', '%PDF-private-fixture');
+    }
+
+    private function recover(string $index, string $key, ?string $output = null): Process
+    {
+        $command = [PHP_BINARY, base_path('scripts/recover-professional-documents.php'), $index];
+        if ($output) {
+            $command[] = $output;
+        }
+        // Separate PHP process, no database, no application bootstrap, no primary key.
+        $process = new Process($command, base_path(), ['APP_KEY' => '', 'DB_CONNECTION' => 'unavailable']);
+        $process->setInput($key."\n")->run();
+
+        return $process;
+    }
+
+    public function test_recovers_exact_documents_xml_and_proofs_without_railway_or_app_key(): void
+    {
+        $user = $this->member;
+        $invoice = Example::invoice('sale');
+        $invoice->user_id = $user->id;
+        $invoice->client_email = 'client@example.test';
+        $invoice->save();
+        $doc = app(Archive::class)->member($user, $invoice->id, 'france', false, '0225:999999980');
+        ProfessionalArchive::capture($invoice, '%PDF-private-fixture', 'download');
+        $copy = ProfessionalFile::sole();
+        $this->pdf($user, 'upload');
+        $closed = User::factory()->create();
+        $this->pdf($closed);
+        $closed->delete();
+        app(Archive::class)->receive($user, ['id' => 28], '%PDF-sandbox', 'pdf');
+
+        $this->artisan('documents:backup')->assertSuccessful();
+        $run = PrivateR2::status()['success'];
+        $this->assertSame(2, (int) $run->documents);
+        $disk = Storage::disk('backup-test');
+        $this->assertCount(3, $disk->allFiles());
+        foreach ($disk->allFiles() as $name) {
+            $this->assertStringNotContainsString('private-fixture', $disk->get($name));
+            $this->assertStringNotContainsString($doc->reference, $disk->get($name));
+            $this->assertStringNotContainsString($user->email, $name);
+        }
+        $index = $disk->path($run->inventory);
+        $dir = $disk->path('extracted');
+        $this->assertFalse($this->recover($index, base64_encode(random_bytes(32)), $dir)->isSuccessful());
+        $this->assertDirectoryDoesNotExist($dir);
+        $recovered = $this->recover($index, $this->key, $dir);
+        $this->assertTrue($recovered->isSuccessful(), $recovered->getErrorOutput());
+        $this->assertSame($copy->bytes(), file_get_contents("$dir/$user->id-invoice-$copy->id/copie.pdf"));
+        $dossier = "$dir/$user->id-electronic-$doc->id";
+        $this->assertSame($doc->bytes(), file_get_contents("$dossier/original.pdf"));
+        $this->assertSame($doc->verifiedXml(), file_get_contents("$dossier/factur-x.xml"));
+        $this->assertStringContainsString($doc->digest, file_get_contents("$dossier/dossier.json"));
+        $this->assertFalse($this->recover($index, $this->key, $dir)->isSuccessful());
+
+        $this->artisan('documents:backup')->assertSuccessful();
+        $this->assertSame(0, (int) PrivateR2::status()['success']->added);
+        Archive::log($doc, 'another', 'download', ['test' => 'changed']);
+        $this->artisan('documents:backup')->assertSuccessful();
+        $this->assertSame(1, (int) PrivateR2::status()['success']->added);
+        $this->assertTrue($this->recover($index, $this->key)->isSuccessful());
+        $this->travel(32)->days();
+        $this->artisan('documents:backup')->assertSuccessful();
+        $this->assertSame(2, (int) PrivateR2::status()['success']->added);
+    }
+
+    public function test_never_overwrites_corruption_and_keeps_last_success_separate_from_failures(): void
+    {
+        $this->pdf($this->member);
+        $this->artisan('documents:backup')->assertSuccessful();
+        $disk = Storage::disk('backup-test');
+        $first = PrivateR2::status()['success'];
+        $object = $disk->allFiles('v1/documents')[0];
+        $disk->put($object, 'bad');
+        $this->artisan('documents:backup')->assertFailed();
+        $this->assertSame('bad', $disk->get($object));
+        $this->assertFalse($this->recover($disk->path($first->inventory), $this->key)->isSuccessful());
+        $this->assertCount(2, $disk->allFiles());
+        $this->assertNull(PrivateR2::status()['latest']->inventory);
+        $this->assertSame($first->id, PrivateR2::status()['success']->id);
+        $this->travel(37)->hours();
+        $this->actingAs(User::factory()->principalAdmin()->create())->get(route('admin.einvoices'))
+            ->assertOk()->assertSee('Dernière tentative en échec')->assertSee('depuis plus de 36 heures')
+            ->assertDontSee($first->inventory)->assertDontSee($this->key)->assertDontSee('test-only-secret');
+        config(['document_backup.key' => base64_encode(random_bytes(32))]);
+        $this->assertNull(PrivateR2::status()['success']);
+    }
+
+    public function test_empty_missing_or_unreadable_sources_and_failed_uploads_never_produce_a_valid_inventory(): void
+    {
+        $this->artisan('documents:backup')->assertFailed();
+        $file = $this->pdf($this->member);
+        $this->store->broken = true;
+        $this->artisan('documents:backup')->assertFailed();
+        $this->store->broken = false;
+        $file->update(['digest' => str_repeat('a', 64)]);
+        $this->artisan('documents:backup')->assertFailed();
+        $invoice = Example::invoice('sale');
+        $invoice->user_id = $this->member->id;
+        $invoice->client_email = 'client@example.test';
+        $invoice->save();
+        $file->delete();
+        $this->assertSame(1, ProfessionalArchive::missingPdfs());
+        $this->artisan('documents:backup')->assertFailed();
+        $this->assertNull(PrivateR2::status()['success']);
+        $this->assertCount(1, Storage::disk('backup-test')->allFiles());
+    }
+
+    public function test_configuration_is_isolated_and_probe_does_not_send_documents(): void
+    {
+        $this->pdf($this->member);
+        config(['document_backup.enabled' => false]);
+        $this->artisan('documents:backup')->assertFailed();
+        $this->artisan('documents:backup --probe')->assertSuccessful();
+        $disk = Storage::disk('backup-test');
+        $this->assertCount(1, $disk->allFiles());
+        $this->assertStringStartsWith('v1/sondes/', $disk->allFiles()[0]);
+        $this->assertDatabaseCount('professional_backup_runs', 0);
+        config(['document_backup.enabled' => true, 'filesystems.disks.s3.bucket' => 'public-test']);
+        foreach ([
+            'key' => base64_encode(app('encrypter')->getKey()), 'account' => 'other.example',
+            'bucket' => 'public-test', 'secret' => '', 'access' => '',
+        ] as $field => $bad) {
+            $before = config('document_backup.'.$field);
+            config(['document_backup.'.$field => $bad]);
+            $this->assertNull(PrivateR2::target());
+            $this->artisan('documents:backup --probe')->assertFailed();
+            config(['document_backup.'.$field => $before]);
+        }
+        $this->assertCount(1, $disk->allFiles());
+        $this->assertNotNull(PrivateR2::target());
+    }
+
+    public function test_s3_request_is_european_create_only_and_access_denied_is_not_a_missing_copy(): void
+    {
+        $r2 = new PrivateR2;
+        $client = (new \ReflectionProperty($r2, 'client'))->getValue($r2);
+        $mock = new MockHandler;
+        $client->getHandlerList()->setHandler($mock);
+        $mock->append(new Result);
+        $r2->create('v1/example.pkj', 'fixture');
+        $request = $mock->getLastRequest();
+        $this->assertSame(str_repeat('b', 32).'.eu.r2.cloudflarestorage.com', $request->getUri()->getHost());
+        $this->assertSame('/private-test/v1/example.pkj', $request->getUri()->getPath());
+        $this->assertSame('https', $request->getUri()->getScheme());
+        $this->assertSame('*', $request->getHeaderLine('If-None-Match'));
+        $this->assertFalse($request->hasHeader('x-amz-acl'));
+        $mock->append(new Result(['Body' => 'encrypted']));
+        $this->assertSame('encrypted', $r2->read('v1/example.pkj'));
+        foreach ([404 => 'NoSuchKey', 403 => 'AccessDenied'] as $status => $code) {
+            $mock->append(new S3Exception('mock', $client->getCommand('GetObject'), [
+                'response' => new Response($status), 'code' => $code,
+            ]));
+        }
+        $this->assertNull($r2->read('v1/missing.pkj'));
+        $this->expectException(S3Exception::class);
+        $r2->read('v1/forbidden.pkj');
+    }
+}

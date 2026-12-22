@@ -156,10 +156,15 @@ final class ProfessionalArchive
         return compact('copied', 'failed');
     }
 
+    public static function missingPdfs(): int
+    {
+        return array_sum(array_map(fn ($kind) => self::missing($kind)->count(), array_keys(self::CATEGORIES)));
+    }
+
     /** Read actual bytes, one file at a time. Never regenerate a damaged copy. */
     public static function check(): array
     {
-        $copies = $originals = $failed = $missing = 0;
+        $copies = $originals = $failed = 0;
         foreach (ProfessionalFile::query()->lazyById(1) as $file) {
             try {
                 $file->bytes();
@@ -183,9 +188,7 @@ final class ProfessionalArchive
                 $failed++;
             }
         }
-        foreach ([...array_keys(self::CATEGORIES), 'upload'] as $kind) {
-            $missing += self::missing($kind)->count();
-        }
+        $missing = self::missingPdfs() + self::missing('upload')->count();
         $result = compact('copies', 'originals', 'failed', 'missing');
         DB::table('professional_archive_checks')->insert(['checked_at' => now('UTC')] + $result);
 

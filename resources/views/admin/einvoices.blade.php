@@ -30,6 +30,39 @@
                     <p>Premier contrôle en attente.</p>
                 @endif
                 <small class="text-muted">Copie des PDF émis chaque heure, contrôle des fichiers chaque nuit. La restauration d’une sauvegarde se teste séparément.</small>
+                <div class="mt-3 pt-3 border-top">
+                    <h3 class="h6 fw-bold">Sauvegarde indépendante</h3>
+                    @if(!$backup['configured'])
+                        <p class="alert alert-warning py-2 px-3 mb-2"><strong>Stockage privé à configurer.</strong> La copie automatique hors de Railway est inactive.</p>
+                    @elseif(!$backup['enabled'])
+                        <p class="mb-1 text-danger">Sauvegarde automatique désactivée.</p>
+                    @elseif(!$backup['latest'])
+                        <p class="mb-1">Première sauvegarde en attente.</p>
+                    @elseif(!$backup['latest']->finished_at)
+                        @if(\Carbon\CarbonImmutable::parse($backup['latest']->started_at, 'UTC')->lt(now()->subHours(6)))
+                            <p role="alert" class="mb-1 text-danger">Copie interrompue ou anormalement longue.</p>
+                        @else
+                            <p class="mb-1">Copie en cours de vérification.</p>
+                        @endif
+                    @elseif(!$backup['latest']->inventory)
+                        <p role="alert" class="mb-1 text-danger">Dernière tentative en échec. Contrôlez le stockage et les fichiers sources.</p>
+                    @endif
+                    @if($last = $backup['success'])
+                        @php
+                            $copiedAt = \Carbon\CarbonImmutable::parse($last->finished_at, 'UTC')->setTimezone('Europe/Paris');
+                        @endphp
+                        <p class="mb-1">Dernière copie relue <strong class="d-inline-block">{{ $copiedAt->format('d/m/Y à H\hi') }} (Paris)</strong></p>
+                        <div class="d-flex flex-wrap gap-2 column-gap-3 mb-2">
+                            <span>Dossiers vérifiés <strong>{{ $last->documents }}</strong></span>
+                            <span>Fichiers ajoutés <strong>{{ $last->added }}</strong></span>
+                            <span>Volume vérifié <strong>{{ number_format($last->bytes / 1048576, 2, ',', ' ') }} Mio</strong></span>
+                        </div>
+                        @if($copiedAt->lt(now()->subHours(36)))
+                            <p role="alert" class="text-danger mb-1">Aucune copie confirmée depuis plus de 36 heures.</p>
+                        @endif
+                    @endif
+                    <small class="text-muted">Devis et factures conservés, originaux électroniques et journaux. Les justificatifs déposés séparément et les essais sont exclus.</small>
+                </div>
             </div>
         </section>
         @if(array_sum($health))

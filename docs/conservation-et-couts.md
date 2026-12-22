@@ -29,6 +29,10 @@ Dans Railway, ouvrir l’environnement de production, le service Postgres puis l
 
 Les [sauvegardes Railway](https://docs.railway.com/volumes/backups) dépendent du volume d’origine. Sa suppression efface également ses sauvegardes. Avant tout retrait du volume, vérifier une copie indépendante, la disponibilité des clés de déchiffrement séparées et la possibilité de restaurer les documents. Le contrôle nocturne de l’application vérifie les fichiers actifs et ne teste pas ces sauvegardes.
 
+## Copie de secours hors de Railway
+
+Le [guide de reprise](secours-documents.md) décrit le stockage privé européen, le contrôle d’intégrité et la récupération sans PostgreSQL. La fonction est inactive tant que les accès séparés manquent. Dans l’administration, distinguer la lecture de la base, la dernière copie externe relue et l’exercice de restauration sur un poste isolé.
+
 ## Contrôles et restauration
 
 1. Chaque heure à la minute 12, `php artisan documents:preserve` complète les copies absentes, par défaut jusqu’à vingt documents par catégorie. La commande ne délivre aucun nouveau numéro et ne contacte ni les clients ni SUPER PDP.
