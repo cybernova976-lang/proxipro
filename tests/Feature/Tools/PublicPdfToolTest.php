@@ -11,6 +11,27 @@ class PublicPdfToolTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_visitors_get_the_explained_invoice_journey_before_the_examples_and_outside_the_editor(): void
+    {
+        config(['einvoicing.partner.send' => false]);
+        $guide = $this->get(route('tools.e-invoicing'))->assertOk()
+            ->assertSeeInOrder(['<h1>Facturation électronique</h1>', 'sans ressaisie', 'Julien facture', 'Création',
+                'Vérification', 'SUPER PDP', 'Le restaurant', 'Les impôts', 'Suivi dans Prokejem', 'id="exemples"'], false);
+        $editor = $this->get(route('tools.create-invoice'))->assertOk()
+            ->assertSeeInOrder(['href="#parcours-facture"', 'id="commercial-form"', '</form>', 'id="parcours-facture"', 'href="#commercial-form"'], false);
+        foreach ([$guide, $editor] as $page) {
+            $page->assertSee('En attendant l’activation')->assertDontSee('Préparer mon envoi')
+                ->assertSee('sans compte Prokejem')->assertSee('données obligatoires')
+                ->assertSee('Voir pas à pas')->assertSee('Étape 4 sur 4')->assertSee('impayée')
+                ->assertSee('css/invoice-journey.css')->assertSee('js/invoice-journey.js');
+            $this->assertSame(1, substr_count($page->getContent(), 'id="parcours-facture"'));
+        }
+        $this->get(route('tools.create-quote'))->assertOk()->assertDontSee('id="parcours-facture"', false);
+        config(['einvoicing.partner.send' => true]);
+        $this->get(route('tools.e-invoicing'))->assertSee('Vérifier mon accès')->assertDontSee('Préparer mon envoi');
+        $this->assertDatabaseCount('electronic_documents', 0);
+    }
+
     public function test_the_electronic_invoice_guide_explains_the_same_bill_and_four_situations_without_sign_in(): void
     {
         $page = $this->get(route('tools.e-invoicing'))->assertOk()

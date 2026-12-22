@@ -7,22 +7,23 @@
 
 @section('content')
 <article class="fe-guide">
-    <header class="fe-intro">
+    <div class="fe-intro">
+        <h1>Facturation électronique</h1>
+        <x-invoice-journey context="guide" />
+        <nav class="fe-links" aria-label="Dans ce guide">
+            <a href="#exemples">Autres exemples ↓</a>
+            <a href="#calendrier">Mes échéances ↓</a>
+        </nav>
+    </div>
+
+    <section class="fe-reading" aria-labelledby="titre-format">
         <div>
-            <p class="category">Guide pratique · France</p>
-            <h1>Facturation électronique</h1>
-            <p>Votre client lit la facture. Son logiciel peut récupérer les montants <strong>sans les recopier</strong>.</p>
-            <p>Pour les ventes concernées entre entreprises, la facture passe par une <strong>plateforme agréée</strong>. C’est un service autorisé par l’État qui achemine la facture au bon client.</p>
-            <div class="fe-actions">
-                <a class="primary" href="#exemples">Voir les exemples <span aria-hidden="true">↓</span></a>
-                <a class="secondary" href="#calendrier">Mes échéances</a>
-            </div>
+            <h2 id="titre-format">Qu’est-ce que Factur-X ?</h2>
+            <p>La facture de Julien contient à la fois un <strong>PDF pour le restaurateur</strong> et des données pour son logiciel de comptabilité. Comparez les deux vues du même fichier.</p>
+            <p><a href="https://www.impots.gouv.fr/professionnel/questions/est-ce-quune-facture-envoyee-par-mail-est-une-facture-electronique">Un PDF ordinaire envoyé par e-mail ne suffit pas</a> quand la réforme impose une facture électronique.</p>
         </div>
         @include('tools.invoice-reading')
-    </header>
-    <div class="fe-pdf">
-        <p><strong>Qu’est-ce que Factur-X ?</strong> C’est un format qui réunit le PDF lisible et les données pour le logiciel dans un même fichier. <a href="https://www.impots.gouv.fr/professionnel/questions/est-ce-quune-facture-envoyee-par-mail-est-une-facture-electronique">Un PDF ordinaire envoyé par e-mail ne suffit pas</a> quand la réforme impose une facture électronique.</p>
-    </div>
+    </section>
 
     @include('tools.invoice-stories')
 
@@ -98,8 +99,8 @@
 
     <section class="fe-try" aria-labelledby="titre-essai">
         <h2 id="titre-essai">Essayez avec Prokejem</h2>
-        <p>Préparez vos Factur-X, classez vos factures fournisseurs et suivez les échéances. Vous pouvez essayer le circuit sur des exemples fictifs. L’envoi et la réception avec SUPER PDP sont réservés au pilote après vérification. Pour vos échanges réels, continuez à utiliser votre plateforme agréée tant que la connexion n’est pas confirmée.</p>
-        <p>Vous recevez une facture de 120 € à payer dans 30 jours ? Ajoutez son PDF, choisissez « Matériel et fournitures » et indiquez la date limite. Sept jours avant, elle apparaîtra dans les échéances proches. Une fois payée, inscrivez la date du règlement pour la retirer du reste à payer.</p>
+        <p>Utilisez les exemples fictifs de l’espace Pro pour tester le parcours sans envoyer de facture réelle. Vous pouvez aussi y classer vos factures fournisseurs et suivre les échéances.</p>
+        <p>Consultez « Mon entreprise » pour vérifier vos accès à l’envoi et à la réception avec SUPER PDP.</p>
         <div class="fe-actions">
             @guest
                 <a class="primary" href="{{ route('register',['continue'=>'e-invoicing','from_tool'=>'e-invoicing']) }}">Préparer mon espace Pro</a>

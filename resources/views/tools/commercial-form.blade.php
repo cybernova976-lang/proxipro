@@ -38,6 +38,9 @@
         @include('pro.partials.document-trial')
     @endif
     @if($invoice && !$special)
+        @if(!$privateDocument)
+            <a class="ij-jump" href="#parcours-facture">Comment envoyer une facture électronique ? ↓</a>
+        @endif
         @include('commercial.electronic-preparation')
     @endif
     @if(isset($recent) && $recent->isNotEmpty())
@@ -222,6 +225,9 @@
     <a class="doc-switch" href="{{ route($invoice ? 'tools.create-quote' : 'tools.create-invoice') }}">{{ $invoice ? 'Créer un devis' : 'Créer une facture' }} →</a>
     @endunless
 </div>
+@if($tool === 'create-invoice' && !$privateDocument)
+    <x-invoice-journey context="generator" />
+@endif
 @unless($privateDocument || ($access['readonly'] ?? false))
     @if($special)
         @include('tools.business-help')

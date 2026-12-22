@@ -6,13 +6,13 @@
 
     <div class="fe-sheet fe-paper">
         <div class="fe-sheet-head">
-            <span class="fe-monogram" aria-hidden="true">LD</span>
-            <strong>Lina Dépannage</strong>
+            <span class="fe-monogram" aria-hidden="true">JE</span>
+            <strong>Julien Électricité</strong>
             <span>F-027</span>
         </div>
-        <p>Facture pour <strong>Boulangerie du Parc</strong></p>
+        <p>Facture pour <strong>Restaurant du Parc</strong></p>
         <dl>
-            <div><dt>Dépannage informatique</dt><dd>100,00 €</dd></div>
+            <div><dt>Dépannage électrique</dt><dd>100,00 €</dd></div>
             <div><dt>TVA (20 %)</dt><dd>20,00 €</dd></div>
             <div><dt>Total à payer</dt><dd>120,00 €</dd></div>
         </dl>

@@ -167,6 +167,31 @@ final class SuperPdpPartnerTest extends TestCase
         return ['nonce' => session('partner_review.nonce'), 'confirm' => 'on'];
     }
 
+    public function test_journey_only_offers_preparation_for_a_verified_and_enabled_account_with_write_access(): void
+    {
+        $guide = route('tools.e-invoicing');
+        $this->get($guide)->assertOk()->assertSee('Vérifier mon entreprise')->assertDontSee('Préparer mon envoi');
+        $this->get(route('pro.einvoices.index'))->assertOk()->assertSee('id="parcours-facture"', false);
+        $this->get(route('pro.einvoices.index', ['tab' => 'demo']))->assertOk()->assertDontSee('id="parcours-facture"', false);
+        Http::assertNothingSent();
+        $this->connect();
+        foreach ([$guide, route('pro.invoices.create'), route('tools.create-invoice')] as $entry) {
+            $this->get($entry)->assertOk()->assertSee('Préparer mon envoi')
+                ->assertSee('href="'.route('pro.einvoices.index').'"', false)
+                ->assertDontSee('En attendant l’activation')->assertDontSee('Envoyer la facture électronique');
+        }
+        config(['einvoicing.partner.send' => false]);
+        $this->get($guide)->assertSee('En attendant l’activation')->assertDontSee('Préparer mon envoi');
+        config(['einvoicing.partner.send' => true, 'einvoicing.partner.pilot_ids' => []]);
+        $this->get($guide)->assertSee('entreprises pilotes')->assertDontSee('Préparer mon envoi');
+        config(['einvoicing.partner.pilot_ids' => [(string) $this->owner->id]]);
+        $this->assertDatabaseCount('document_trials', 0);
+        DB::table('document_trials')->insert(['user_id' => $this->owner->id, 'started_at' => now()->subDays(10)]);
+        $this->get($guide)->assertSee('lecture seule')->assertDontSee('Préparer mon envoi');
+        $this->assertSame([], $this->uploads);
+        $this->assertDatabaseCount('electronic_documents', 0);
+    }
+
     public function test_private_rollout_consent_state_and_account_are_required(): void
     {
         $this->post($this->url('start'))->assertSessionHasErrors('consent');

@@ -132,4 +132,10 @@
     @endforelse
     {{ $items->links() }}
 </section>
+@if($tab === 'prepare')
+    <details class="ij-fold">
+        <summary>Comment une facture arrive-t-elle chez mon client ?</summary>
+        <x-invoice-journey context="workspace" />
+    </details>
+@endif
 @endsection

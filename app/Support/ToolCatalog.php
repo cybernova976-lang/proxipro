@@ -33,7 +33,7 @@ final class ToolCatalog
             'short' => 'Chiffrez vos prestations et téléchargez le devis en PDF.',
         ],
         'create-invoice' => [
-            'path' => '/outils/creer-facture', 'updated' => '2026-12-18', 'model' => 'facture',
+            'path' => '/outils/creer-facture', 'updated' => '2026-12-22', 'model' => 'facture',
             'name' => 'Créer une facture',
             'title' => 'Créer une facture en ligne avec un modèle PDF | Prokejem',
             'description' => 'Créez une facture en ligne, calculez les montants HT, la TVA et le total TTC. Vérifiez les mentions et téléchargez votre première facture PDF sans inscription.',
@@ -43,8 +43,8 @@ final class ToolCatalog
         'e-invoicing' => [
             'path' => '/outils/facturation-electronique', 'updated' => '2026-12-22',
             'name' => 'Facturation électronique',
-            'title' => 'Facturation électronique en France – Exemples et dates 2026-2027 | Prokejem',
-            'description' => 'Découvrez la facturation électronique avec 4 exemples illustrés. Voyez comment recevoir et envoyer une facture, choisir une plateforme et vérifier vos échéances.',
+            'title' => 'Facturation électronique en France – Schéma et dates 2026-2027 | Prokejem',
+            'description' => 'Suivez le trajet d’une facture électronique avec un schéma pas à pas. Comprenez Factur-X, le rôle de la plateforme agréée et vos échéances.',
             'group' => 'guide',
         ],
         'pdf-form' => [

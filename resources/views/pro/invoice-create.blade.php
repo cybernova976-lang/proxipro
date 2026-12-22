@@ -53,7 +53,7 @@
     $editorSource = $quote ?? null;
     $editorDefaults = \App\Support\CommercialIdentity::defaults($user);
 @endphp
-<form class="ce-form" method="POST" action="{{ route('pro.invoices.store') }}">
+<form class="ce-form" id="commercial-form" method="POST" action="{{ route('pro.invoices.store') }}">
     @csrf
     @if($quote)
         <input type="hidden" name="quote_id" value="{{ $quote->id }}">
@@ -61,7 +61,7 @@
     @endif
     
     <div class="row g-4">
-        <div class="col-lg-8">
+        <div class="col-xl-8">
             @include('commercial.identity', ['proEditor' => true, 'source' => $editorSource, 'isInvoice' => true])
             <div class="pro-card">
                 <div class="pro-card-title"><i class="fas fa-user text-primary"></i> Client</div>
@@ -186,7 +186,7 @@
             </div>
         </div>
 
-        <div class="col-lg-4">
+        <div class="col-xl-4">
             @include('commercial.live', ['proEditor' => true, 'isInvoice' => true])
             <div class="pro-card" style="position: sticky; top: calc(var(--header-height) + 1.5rem);">
                 <div class="pro-card-title"><i class="fas fa-cog text-secondary"></i> Paramètres</div>
@@ -208,13 +208,14 @@
                 @include('pro.partials.free-watermark-notice', ['documentLabel' => 'cette facture'])
 
                 <div class="d-grid gap-2 mt-4">
-                    <button type="submit" class="btn btn-pro-primary"><i class="fas fa-file-invoice me-1"></i> Créer la facture en brouillon</button>
+                    <button type="submit" class="btn btn-pro-primary text-wrap"><i class="fas fa-file-invoice me-1"></i> Créer la facture en brouillon</button>
                     <a href="{{ route('pro.invoices') }}" class="btn btn-light" style="border-radius: 10px;">Annuler</a>
                 </div>
             </div>
         </div>
     </div>
 </form>
+<x-invoice-journey context="create" />
 @endsection
 
 @section('scripts')
