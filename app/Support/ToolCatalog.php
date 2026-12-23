@@ -302,11 +302,12 @@ final class ToolCatalog
         ],
     ];
 
+    // Regional advice remains available under "Outre-mer" in the national guide.
     public const DIRECTORY = [
         'PDF et Word' => ['pdf-editor', 'pdf-form', 'pdf-converter', 'pdf-image', 'pdf-compressor', 'word-image'],
         'Photos et fichiers' => ['photo-editor', 'image-pdf', 'image-converter', 'image-compressor', 'convert', 'compress'],
         'Devis et factures' => ['create-quote', 'work-quote', 'service-quote', 'quote-to-invoice', 'create-invoice', 'deposit-invoice'],
-        'Outils pro' => ['vat-calculator', 'micro-invoice', 'no-vat-invoice', 'e-invoicing', 'mayotte-invoicing', 'landing'],
+        'Outils pro' => ['vat-calculator', 'micro-invoice', 'no-vat-invoice', 'e-invoicing', 'landing'],
     ];
 
     /** The two most useful next actions come first on small screens. */

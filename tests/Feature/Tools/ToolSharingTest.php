@@ -69,7 +69,9 @@ class ToolSharingTest extends TestCase
                 $this->assertSame(1, $xpath->query($nav.'/details/summary')->length);
                 $quick = $xpath->query($nav.'/div/a');
                 $this->assertSame(4, $quick->length, $key);
-                $otherUrls = array_diff($urls, [ToolCatalog::shareUrl('index'), $url]);
+                $otherUrls = array_diff($urls, [
+                    ToolCatalog::shareUrl('index'), ToolCatalog::shareUrl('mayotte-invoicing'), $url,
+                ]);
                 foreach ($quick as $a) {
                     $this->assertContains($a->getAttribute('href'), $otherUrls);
                 }

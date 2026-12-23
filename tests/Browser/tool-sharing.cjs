@@ -14,7 +14,9 @@ async function checkDirectory(page, width, url, shot) {
     await toggle.click();
     await directory.waitFor();
     const links = await directory.locator('a').evaluateAll(as => as.map(a => a.href));
-    assert.equal(new Set(links).size, 23);
+    const regionalGuide = new URL('/outils/facturation-electronique-mayotte', base).href;
+    assert.ok(!links.includes(regionalGuide));
+    assert.equal(new Set(links).size, url === regionalGuide ? 23 : 22);
     assert.ok(!links.includes(url));
     assert.ok(links.every(link => new URL(link).origin === base.origin && !new URL(link).search));
     assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth));
