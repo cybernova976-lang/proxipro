@@ -60,15 +60,16 @@ class ProfileController extends Controller
     {
         $user = Auth::user();
 
+        $providerSetup = \App\Support\ClientSpaceNavigation::inProviderSetup($request, $user);
         $rules = [
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email,'.$user->id,
-            'phone' => 'nullable|string|max:20',
-            'bio' => 'nullable|string|max:500',
-            'country' => ['nullable', 'string', 'max:100', Rule::in(array_keys(config('locations.countries', [])))],
-            'city' => 'nullable|string|max:100',
-            'address' => 'nullable|string|max:500',
-            'postal_code' => 'nullable|string|max:30',
+            'phone' => [$providerSetup ? 'required' : 'nullable', 'string', 'max:20'],
+            'bio' => [$providerSetup ? 'required' : 'nullable', 'string', 'max:500'],
+            'country' => [$providerSetup ? 'required' : 'nullable', 'string', 'max:100', Rule::in(array_keys(config('locations.countries', [])))],
+            'city' => [$providerSetup ? 'required' : 'nullable', 'string', 'max:100'],
+            'address' => [$providerSetup ? 'required' : 'nullable', 'string', 'max:500'],
+            'postal_code' => [$providerSetup ? 'required' : 'nullable', 'string', 'max:30'],
             'profession' => 'nullable|string|max:255',
             'avatar' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
             'avatar_cropped' => 'nullable|string|max:7000000',
@@ -82,7 +83,12 @@ class ProfileController extends Controller
             'realization_captions.*' => ['nullable', 'string', 'max:140'],
         ];
 
-        $request->validate($rules);
+        if ($providerSetup && blank($user->avatar) && ! $request->filled('avatar_cropped')) {
+            $rules['avatar'] = 'required|image|mimes:jpeg,png,jpg,gif,webp|max:5120';
+        }
+        $request->validate($rules, [
+            'avatar.required' => 'Ajoutez une photo ou un logo pour votre profil prestataire.',
+        ]);
 
         $realizationPhotos = array_values($request->file('professional_realization_photos', []));
         $realizationCaptions = (array) $request->input('realization_captions', []);
@@ -284,7 +290,7 @@ class ProfileController extends Controller
         }
 
         // Réévaluer les prérequis après l'enregistrement, sans changer le statut du compte.
-        if (\App\Support\ClientSpaceNavigation::inProviderSetup($request, $user)) {
+        if ($providerSetup) {
             return redirect()->route('service-provider.start');
         }
 

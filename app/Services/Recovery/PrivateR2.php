@@ -49,6 +49,29 @@ final class PrivateR2 implements BackupStore
         return compact('enabled', 'latest', 'success') + ['configured' => $target !== null];
     }
 
+    /** Ne présenter la sauvegarde aux visiteurs que si elle fonctionne effectivement. */
+    public static function hasRecentBackup(): bool
+    {
+        if (config('document_backup.enabled') !== true) {
+            return false;
+        }
+
+        try {
+            $target = self::target();
+            if (! $target) {
+                return false;
+            }
+            $run = DB::table('professional_backup_runs')->where('target', $target)
+                ->whereNotNull('finished_at')->latest('id')->first(['finished_at', 'inventory', 'documents']);
+
+            return $run && $run->inventory && $run->documents > 0
+                && $run->finished_at >= now('UTC')->subHours(36)->toDateTimeString();
+        } catch (\Throwable) {
+            // Le guide et les formulaires restent disponibles si le suivi est indisponible.
+            return false;
+        }
+    }
+
     public function __construct()
     {
         if (! self::target()) {

@@ -8,7 +8,7 @@
     <div class="row justify-content-center">
         <div class="col-lg-8">
             @if($providerSetup)
-                @include('partials.provider-setup', ['step' => 1])
+                @include('partials.provider-setup')
             @endif
             <div class="card border-0 shadow-sm">
                 @unless($providerSetup)
@@ -55,7 +55,11 @@
                                 </div>
                             @endif
                             <div class="text-muted small mt-2">
-                                La photo de profil est obligatoire avant une demande de vérification. Recadrez-la avant l'enregistrement.
+                                @if($providerSetup)
+                                    Ajoutez une photo de profil ou votre logo pour que les clients vous reconnaissent.
+                                @else
+                                    La photo de profil est obligatoire avant une demande de vérification. Recadrez-la avant l'enregistrement.
+                                @endif
                             </div>
                             <div id="avatarFeedback" class="small mt-2 d-none" role="alert" aria-live="polite"></div>
                             @error('avatar')

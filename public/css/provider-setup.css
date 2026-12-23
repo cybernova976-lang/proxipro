@@ -1,4 +1,4 @@
-/* Parcours d'activation, partagé par le profil et la vérification d'identité. */
+/* Profil avant le choix des services. */
 .pk-setup {
     margin-bottom: 18px;
     padding: clamp(16px, 3vw, 26px);
@@ -47,7 +47,6 @@
 }
 .pk-setup__steps [aria-current] { color: #4338ca; font-weight: 800; }
 .pk-setup__steps [aria-current] span { color: #fff; background: #4f46e5; }
-.pk-setup__steps .is-done span { color: #07695b; background: #cefaeb; }
 .pk-setup h1 { font-size: clamp(1.25rem, 3vw, 1.6rem); font-weight: 800; margin: 0 0 8px; }
 .pk-setup p { color: #415071; font-size: .94rem; line-height: 1.5; margin: 0; }
 .pk-setup__missing { margin: 10px 0 0; flex-wrap: wrap; }

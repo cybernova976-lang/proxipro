@@ -1,11 +1,7 @@
 {{-- Membre sans activité de prestataire : le parcours pour en devenir un, avec ses vraies étapes. --}}
 @php
     $pkNextIndex = collect($joinSteps)->search(fn ($step) => ! $step['done']);
-    $pkJoinCta = match ($pkNextIndex) {
-        0 => 'Compléter mon profil',
-        1 => 'Faire vérifier mon profil',
-        default => 'Choisir mon métier',
-    };
+    $pkJoinCta = $pkNextIndex === 0 ? 'Compléter mon profil' : 'Choisir mon métier';
 @endphp
 <div class="pk-join">
     <header class="pk-join__head">
@@ -15,7 +11,7 @@
     </header>
 
     <section class="pk-join__card" aria-labelledby="pkJoinStepsTitle">
-        <h2 id="pkJoinStepsTitle" class="pk-dash__title">Trois étapes pour devenir prestataire</h2>
+        <h2 id="pkJoinStepsTitle" class="pk-dash__title">Deux étapes pour devenir prestataire</h2>
         <ol class="pk-join__steps">
             @foreach($joinSteps as $index => $step)
                 @php($pkState = $step['done'] ? 'done' : ($index === $pkNextIndex ? 'current' : 'todo'))
@@ -37,6 +33,9 @@
                 </li>
             @endforeach
         </ol>
+        @unless($user->hasVerifiedProfileBadge())
+            <p>La vérification d’identité est facultative. Vous pourrez demander le badge gratuit depuis votre profil.</p>
+        @endunless
         <div class="pk-join__action">
             <a href="{{ route('service-provider.start') }}" class="btn btn-pro-primary">{{ $pkJoinCta }}</a>
             <a href="{{ route('pricing.index') }}" class="pk-join__secondary">L’abonnement Premium est facultatif : voir les tarifs</a>

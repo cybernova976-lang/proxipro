@@ -220,8 +220,7 @@ class ClientSpaceNavigation
     public static function inProviderSetup(Request $request, ?User $user): bool
     {
         return $user !== null && $request->query('parcours') === 'prestataire'
-            && $request->routeIs('profile.edit', 'profile.update', 'verification.index', 'verification.store',
-                'verification.resubmit', 'verification.submit', 'verification.cancel')
+            && $request->routeIs('profile.edit', 'profile.update')
             && ! self::proEntry($user)['is_provider'];
     }
 

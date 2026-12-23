@@ -16,6 +16,7 @@
         </nav>
     </div>
 
+    @include('tools.document-protection')
     @include('tools.invoice-plan')
 
     <section class="fe-reading" aria-labelledby="titre-format">

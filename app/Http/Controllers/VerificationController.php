@@ -6,7 +6,6 @@ use App\Models\IdentityVerification;
 use App\Models\IdentityVerificationDocument;
 use App\Models\User;
 use App\Services\IdentityVerificationPaymentService;
-use App\Support\ClientSpaceNavigation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,9 +35,7 @@ class VerificationController extends Controller
 
     private function verificationPage(): RedirectResponse
     {
-        $guided = ClientSpaceNavigation::inProviderSetup(request(), Auth::user());
-
-        return redirect()->route('verification.index', $guided ? ['parcours' => 'prestataire'] : []);
+        return redirect()->route('verification.index');
     }
 
     /**
@@ -74,7 +71,7 @@ class VerificationController extends Controller
      */
     private function getProfileMissingFields($user): array
     {
-        return $user->verificationProfileMissingFields();
+        return $user->profileMissingFields();
     }
 
     /**

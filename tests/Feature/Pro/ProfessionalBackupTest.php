@@ -129,6 +129,17 @@ final class ProfessionalBackupTest extends TestCase
         $this->assertSame(2, (int) PrivateR2::status()['success']->added);
     }
 
+    public function test_public_protection_message_requires_recent_success(): void
+    {
+        $this->pdf($this->member);
+        $guide = route('tools.e-invoicing');
+        $this->get($guide)->assertOk()->assertDontSee('copie de secours chiffrée');
+        $this->artisan('documents:backup')->assertSuccessful();
+        $this->get($guide)->assertOk()->assertSee('copie de secours chiffrée')->assertDontSee($this->key);
+        $this->travel(37)->hours();
+        $this->get($guide)->assertOk()->assertDontSee('copie de secours chiffrée');
+    }
+
     public function test_never_overwrites_corruption_and_keeps_last_success_separate_from_failures(): void
     {
         $this->pdf($this->member);
@@ -142,6 +153,7 @@ final class ProfessionalBackupTest extends TestCase
         $this->assertFalse($this->recover($disk->path($first->inventory), $this->key)->isSuccessful());
         $this->assertCount(2, $disk->allFiles());
         $this->assertNull(PrivateR2::status()['latest']->inventory);
+        $this->assertFalse(PrivateR2::hasRecentBackup());
         $this->assertSame($first->id, PrivateR2::status()['success']->id);
         $this->travel(37)->hours();
         $this->actingAs(User::factory()->principalAdmin()->create())->get(route('admin.einvoices'))

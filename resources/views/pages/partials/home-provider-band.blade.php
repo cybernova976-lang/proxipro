@@ -12,7 +12,7 @@
             </div>
             <ul>
                 <li><i class="fas fa-bell" aria-hidden="true"></i><div><b>Des demandes ciblées</b><span>Selon vos métiers et votre zone d’intervention.</span></div></li>
-                <li><i class="fas fa-file-invoice" aria-hidden="true"></i><div><b>Devis et factures intégrés</b><span>Rédigés en ligne, remis au client en PDF.</span></div></li>
+                <li><i class="fas fa-file-invoice" aria-hidden="true"></i><div><b>Devis et factures intégrés</b><span>@if(\App\Services\Recovery\PrivateR2::hasRecentBackup())PDF privés avec sauvegarde chiffrée chaque nuit.@else Rédigés en ligne, remis au client en PDF.@endif</span></div></li>
                 <li><i class="fas fa-credit-card" aria-hidden="true"></i><div><b>Paiement en ligne</b><span>Versé après la confirmation de votre client.</span></div></li>
             </ul>
         </div>

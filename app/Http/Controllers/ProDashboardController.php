@@ -181,12 +181,10 @@ class ProDashboardController extends Controller
                 'user' => $user,
                 'isPro' => false,
                 'joinSteps' => [
-                    ['done' => $user->verificationProfileMissingFields() === [], 'label' => 'Compléter votre profil',
-                        'detail' => 'Nom, téléphone, adresse et photo : ce que les clients voient avant de vous contacter.'],
-                    ['done' => $user->hasVerifiedProfileBadge(), 'label' => 'Obtenir le badge « Profil vérifié »',
-                        'detail' => 'La vérification rassure les clients et protège la plateforme.'],
-                    ['done' => false, 'label' => 'Choisir votre métier et votre statut',
-                        'detail' => 'Particulier, auto-entrepreneur ou société : vous pourrez changer plus tard.'],
+                    ['done' => $user->hasCompleteProfile(), 'label' => 'Compléter votre profil',
+                        'detail' => 'Renseignez vos coordonnées, ajoutez une photo et présentez votre activité.'],
+                    ['done' => false, 'label' => 'Préciser votre statut et vos services',
+                        'detail' => 'Sélectionnez vos métiers pour recevoir les demandes qui vous correspondent.'],
                 ],
             ], 200, $headers);
         }

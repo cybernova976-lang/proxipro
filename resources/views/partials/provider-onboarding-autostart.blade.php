@@ -1,4 +1,4 @@
-@if(request()->routeIs('profile.show') && request()->query('activer_prestataire') === '1' && !auth()->user()->is_service_provider && auth()->user()->hasCompleteVerificationProfile() && auth()->user()->hasVerifiedProfileBadge())
+@if(request()->routeIs('profile.show') && request()->query('activer_prestataire') === '1' && !auth()->user()->is_service_provider && auth()->user()->hasCompleteProfile())
 <script>
     (() => {
         let attempts = 0;
@@ -6,7 +6,7 @@
         const openProviderOnboarding = () => {
             const modalElement = document.getElementById('becomeProviderModal');
             if (modalElement && window.bootstrap?.Modal) {
-                // Le profil et l'identité ont déjà été contrôlés par le serveur.
+                // Le profil est complet. Le badge reste facultatif.
                 modalElement.dataset.startAt = 'categories';
                 window.bootstrap.Modal.getOrCreateInstance(modalElement).show();
                 const url = new URL(window.location.href);

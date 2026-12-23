@@ -117,8 +117,6 @@
                     <a href="{{ route('password.request') }}" class="inline-block mt-2 text-sm font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-700" data-forgot-password>Mot de passe oublié ?</a>
                 </div>
 
-                <p class="text-sm text-gray-600">Pour votre sécurité, vous serez déconnecté après {{ \App\Services\SessionInactivity::TIMEOUT_LABEL }} d’inactivité.</p>
-
                 <button type="submit" id="loginSubmitBtn" class="w-full py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition disabled:opacity-50 disabled:cursor-not-allowed">
                     Se connecter
                 </button>

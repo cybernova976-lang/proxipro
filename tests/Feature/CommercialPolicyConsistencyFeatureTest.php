@@ -26,7 +26,7 @@ class CommercialPolicyConsistencyFeatureTest extends TestCase
         $this->actingAs($user)
             ->get(route('public.provider-offers'))
             ->assertOk()
-            ->assertSee('contrôle d’identité compris')
+            ->assertSee('Badge gratuit et facultatif')
             ->assertDontSee('pour le contrôle d’identité du profil')
             ->assertDontSee('se règle par carte')
             ->assertDontSee('Satisfait ou remboursé');

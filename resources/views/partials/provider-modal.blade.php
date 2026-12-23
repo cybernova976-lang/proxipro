@@ -43,7 +43,7 @@
                     <div class="step-connector"></div>
                     <div class="provider-step" data-step="2">
                         <div class="step-number">2</div>
-                        <span class="step-label">Catégories</span>
+                        <span class="step-label">Activité</span>
                     </div>
                     <div class="step-connector"></div>
                     <div class="provider-step" data-step="3">
@@ -164,7 +164,7 @@
                         <div class="alert mt-3 mb-0" style="background: linear-gradient(135deg, #fefce8, #fef9c3); border: 1px solid #fde047; border-radius: 12px; padding: 12px 16px; display: flex; align-items: flex-start; gap: 10px;">
                             <i class="fas fa-info-circle" style="color: #ca8a04; margin-top: 2px; flex-shrink: 0;"></i>
                             <div style="font-size: 0.85rem; color: #854d0e;">
-                                Ces informations seront visibles sur votre profil prestataire et permettront aux clients de vous contacter.
+                                Relisez vos coordonnées et votre zone d’intervention avant de continuer.
                             </div>
                         </div>
                     </div>
@@ -172,6 +172,25 @@
 
                 <!-- Step 2: Sélection des catégories -->
                 <div class="provider-step-content" id="step1Content">
+                    @if(!auth()->user()->isServiceProvider() && !auth()->user()->isProfessionnel())
+                        <div class="provider-activity mb-4">
+                            <label for="providerBusinessType" class="form-label fw-bold">Votre statut</label>
+                            <select class="form-select" id="providerBusinessType">
+                                <option value="particulier">Particulier</option>
+                                <option value="auto_entrepreneur">Auto-entrepreneur</option>
+                                <option value="entreprise">Société</option>
+                            </select>
+                            <div id="providerBusinessFields" hidden>
+                                <label class="form-label fw-semibold mt-3" for="providerCompany">Nom de l’entreprise&nbsp;*</label>
+                                <input class="form-control" type="text" id="providerCompany" maxlength="255" autocomplete="organization" value="{{ auth()->user()->company_name }}">
+                                <label class="form-label fw-semibold mt-3" for="providerRegistration">SIRET ou immatriculation (facultatif)</label>
+                                <input class="form-control" type="text" id="providerRegistration" maxlength="64" value="{{ auth()->user()->siret }}" placeholder="En France, 14 chiffres">
+                            </div>
+                            @unless(auth()->user()->hasVerifiedProfileBadge())
+                                <p class="small text-muted mb-0 mt-2">Le badge « Profil vérifié » est facultatif. Vous pourrez le demander gratuitement depuis votre profil.</p>
+                            @endunless
+                        </div>
+                    @endif
                     <h6 class="step-title">
                         <i class="fas fa-th-large"></i>
                         Sélectionnez vos domaines d'expertise
@@ -262,26 +281,23 @@
                         Récapitulatif complet
                     </h6>
                     <p class="step-description">
-                        Vérifiez attentivement vos informations personnelles et vos services avant de valider votre inscription.
+                        Relisez votre activité et vos coordonnées avant de confirmer.
                     </p>
                     
                     <div class="services-summary" id="servicesSummary">
                         <!-- Généré dynamiquement -->
                     </div>
                     
-                    <div class="alert" style="background: linear-gradient(135deg, #eff6ff, #dbeafe); border: 1px solid #93c5fd; border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; display: flex; align-items: flex-start; gap: 10px;">
-                        <i class="fas fa-info-circle" style="color: #2563eb; margin-top: 2px; flex-shrink: 0;"></i>
-                        <div style="font-size: 0.88rem; color: #1e40af;">
-                            <strong>Note :</strong> Ces informations s'ajouteront à votre profil existant. Vos catégories et services déjà enregistrés ne seront pas supprimés. Vous pouvez les modifier à tout moment depuis votre profil.
-                        </div>
-                    </div>
+                    @if(auth()->user()->isServiceProvider())
+                        <p class="small text-muted">Vos services existants seront conservés.</p>
+                    @endif
 
                     <div class="provider-benefits">
                         <h6><i class="fas fa-gift"></i> Avantages du statut Prestataire</h6>
                         <ul>
                             <li><i class="fas fa-check text-success"></i> Apparaître dans les recherches de professionnels</li>
                             <li><i class="fas fa-check text-success"></i> Recevoir des demandes de service directes</li>
-                            <li><i class="fas fa-check text-success"></i> Badge "Prestataire" sur votre profil</li>
+                            <li><i class="fas fa-check text-success"></i> Vos services visibles sur votre profil</li>
                             <li><i class="fas fa-check text-success"></i> Accès aux outils de gestion de services</li>
                         </ul>
                     </div>
@@ -382,6 +398,15 @@
     border-radius: 14px;
     background: #f8fafc;
 }
+
+#becomeProviderModal .provider-activity {
+    background: #f5f7ff;
+    border: 1px solid #dfe4fa;
+    border-radius: 14px;
+    padding: clamp(12px, 3vw, 18px);
+    color: #242d50;
+}
+#becomeProviderModal .provider-activity :is(select, input) { min-height: 44px; font-size: 1rem; }
 
 .provider-avatar-picker.is-missing {
     border-color: #ef4444;
@@ -749,59 +774,36 @@
     min-height: 60px;
 }
 
-/* Services Summary (Step 3) */
-.services-summary {
-    background: white;
-    border-radius: 14px;
-    padding: 20px;
-    margin-bottom: 20px;
-}
-
-.summary-service-item {
-    display: flex;
-    align-items: flex-start;
+#becomeProviderModal .services-summary {
+    display: grid;
     gap: 12px;
-    padding: 12px 0;
-    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 16px;
+    overflow-wrap: anywhere;
 }
-
-.summary-service-item:last-child {
-    border-bottom: none;
+#becomeProviderModal .provider-review {
+    min-width: 0;
+    background: white;
+    padding: clamp(12px, 3vw, 18px);
+    border: 1px solid #dfe4ed;
+    border-radius: 14px;
 }
-
-.summary-service-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
+#becomeProviderModal .provider-review header {
     display: flex;
     align-items: center;
-    justify-content: center;
-    font-size: 0.9rem;
-    color: white;
-    flex-shrink: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
 }
-
-.summary-service-info h6 {
-    font-weight: 600;
-    font-size: 0.95rem;
-    color: #1e293b;
-    margin: 0 0 4px;
-}
-
-.summary-service-info p {
-    font-size: 0.8rem;
-    color: #64748b;
+#becomeProviderModal .provider-review button { min-height: 40px; white-space: nowrap; border-radius: 10px; }
+#becomeProviderModal .provider-review dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+    gap: 12px;
     margin: 0;
 }
-
-.summary-service-badge {
-    font-size: 0.7rem;
-    padding: 3px 8px;
-    border-radius: 10px;
-    background: #e2e8f0;
-    color: #475569;
-    margin-left: auto;
-}
+#becomeProviderModal .provider-review dt { color: #55647b; font-size: .82rem; font-weight: 500; }
+#becomeProviderModal .provider-review dd { color: #17213d; font-size: .94rem; font-weight: 600; margin: 0; }
 
 /* Provider Benefits */
 .provider-benefits {
@@ -1113,12 +1115,6 @@
 }
 </style>
 
-@php
-    $providerCurrentUser = Auth::check()
-        ? Auth::user()->only(['name', 'email', 'phone', 'city', 'country', 'address', 'postal_code', 'detected_city', 'detected_country', 'avatar'])
-        : [];
-@endphp
-
 <script>
 (function() {
     // State
@@ -1131,7 +1127,7 @@
     let providerUserHasAvatar = Boolean(@json(Auth::check() ? Auth::user()->avatar : null));
     
     // User info for recap (editable copy)
-    const currentUser = @json($providerCurrentUser);
+    const accountEmail = @json(auth()->user()->email);
     const providerSubscriptionPlans = @json($providerSubscriptionPlans);
 
     function getProviderPlanLabel(plan) {
@@ -1145,6 +1141,29 @@
     const modal = document.getElementById('becomeProviderModal');
     if (!modal) return;
     
+    const businessType = modal.querySelector('#providerBusinessType');
+    const company = modal.querySelector('#providerCompany');
+    const registration = modal.querySelector('#providerRegistration');
+    function updateBusinessFields() {
+        if (!businessType) return;
+        const professional = businessType.value !== 'particulier';
+        modal.querySelector('#providerBusinessFields').hidden = !professional;
+        company.required = professional;
+        company.disabled = registration.disabled = !professional;
+    }
+    businessType?.addEventListener('change', updateBusinessFields);
+    updateBusinessFields();
+
+    function activityData() {
+        if (!businessType) return {};
+        const activity = { business_type: businessType.value };
+        if (businessType.value !== 'particulier') {
+            activity.company_name = company.value.trim();
+            activity.siret = registration.value.trim();
+        }
+        return activity;
+    }
+
     const stepsIndicator = document.getElementById('providerSteps');
     const subtitle = modal.querySelector('.provider-modal-subtitle');
     const defaultSubtitle = subtitle.textContent;
@@ -1168,7 +1187,6 @@
     
     modal.addEventListener('show.bs.modal', () => {
         if (modal.dataset.startAt === 'categories') {
-            // Conserver les trois étapes du parcours depuis l'en-tête.
             stepsIndicator.style.display = 'none';
             goToStep(2);
         }
@@ -1236,6 +1254,8 @@
         if (!profile.phone) errors.push('Le téléphone est obligatoire pour que les clients puissent vous contacter');
         if (!profile.city) errors.push('La ville est obligatoire');
         if (!profile.country) errors.push('Le pays ou département est obligatoire');
+        if (businessType && !profile.address) errors.push('Renseignez votre adresse.');
+        if (businessType && !profile.postal_code) errors.push('Renseignez votre code postal.');
         if (!providerUserHasAvatar && !(providerAvatarInput?.files?.length)) {
             errors.push('Ajoutez une photo de profil pour rassurer les clients');
         }
@@ -1395,128 +1415,58 @@
     };
     
     function renderSummary() {
-        let html = '';
-        let totalServices = 0;
+        servicesSummary.replaceChildren();
+
+        function append(parent, tag, text = '') {
+            const node = document.createElement(tag);
+            node.textContent = text;
+            parent.append(node);
+            return node;
+        }
+
+        function section(title, step, entries) {
+            const card = append(servicesSummary, 'section');
+            card.className = 'provider-review';
+            const header = append(card, 'header');
+            append(header, 'strong', title);
+            const edit = append(header, 'button', 'Modifier');
+            edit.type = 'button';
+            edit.className = 'btn btn-sm btn-outline-primary';
+            edit.setAttribute('aria-label', 'Modifier · ' + title);
+            edit.addEventListener('click', () => goToStep(step));
+
+            const fields = append(card, 'dl');
+            for (const [label, value] of entries) {
+                if (!value) continue;
+                const pair = append(fields, 'div');
+                append(pair, 'dt', label);
+                append(pair, 'dd', value);
+            }
+        }
+
+        const activity = activityData();
+        section('Mon activité', 2, [
+            ['Statut', businessType?.selectedOptions[0]?.textContent],
+            ['Entreprise', activity.company_name],
+            ['Immatriculation', activity.siret],
+            ...Object.entries(selectedCategories).map(([category, items]) =>
+                [category, items.map(item => item.subcategory).join(', ')]),
+        ]);
+
         const profile = collectProfileData();
-        
-        // Personal info recap with edit button
-        html += `
-            <div style="margin-bottom: 20px; padding: 18px; background: linear-gradient(135deg, #f0f9ff, #e0f2fe); border-radius: 14px; border: 1px solid #7dd3fc;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <div style="width: 40px; height: 40px; background: linear-gradient(135deg, #0284c7, #0369a1); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                            <i class="fas fa-user-circle" style="color: white; font-size: 1.1rem;"></i>
-                        </div>
-                        <strong style="color: #0c4a6e; font-size: 1rem;">Informations personnelles</strong>
-                    </div>
-                    <button type="button" onclick="goToStep(1)" class="btn btn-sm btn-outline-primary" style="border-radius: 8px; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 6px;" translate="no">
-                        <i class="fas fa-pen"></i><span>Modifier</span>
-                    </button>
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.88rem;">
-                    <div style="padding: 8px 12px; background: rgba(255,255,255,0.7); border-radius: 8px;">
-                        <span style="color: #64748b; font-size: 0.78rem; display: block;">Nom</span>
-                        <strong style="color: #1e293b;">${profile.name || '—'}</strong>
-                    </div>
-                    <div style="padding: 8px 12px; background: rgba(255,255,255,0.7); border-radius: 8px;">
-                        <span style="color: #64748b; font-size: 0.78rem; display: block;">Email</span>
-                        <strong style="color: #1e293b;">${currentUser.email || '—'}</strong>
-                    </div>
-                    <div style="padding: 8px 12px; background: rgba(255,255,255,0.7); border-radius: 8px;">
-                        <span style="color: #64748b; font-size: 0.78rem; display: block;">Téléphone</span>
-                        <strong style="color: #1e293b;">${profile.phone || '<span class=&quot;text-danger&quot;>Non renseigné</span>'}</strong>
-                    </div>
-                    <div style="padding: 8px 12px; background: rgba(255,255,255,0.7); border-radius: 8px;">
-                        <span style="color: #64748b; font-size: 0.78rem; display: block;">Ville</span>
-                        <strong style="color: #1e293b;">${profile.city || '<span class=&quot;text-danger&quot;>Non renseigné</span>'}</strong>
-                    </div>
-                    <div style="padding: 8px 12px; background: rgba(255,255,255,0.7); border-radius: 8px;">
-                        <span style="color: #64748b; font-size: 0.78rem; display: block;">Pays / Département</span>
-                        <strong style="color: #1e293b;">${profile.country || '—'}</strong>
-                    </div>
-                    ${profile.postal_code ? `<div style="padding: 8px 12px; background: rgba(255,255,255,0.7); border-radius: 8px;">
-                        <span style="color: #64748b; font-size: 0.78rem; display: block;">Code postal</span>
-                        <strong style="color: #1e293b;">${profile.postal_code}</strong>
-                    </div>` : ''}
-                    ${profile.address ? `<div style="padding: 8px 12px; background: rgba(255,255,255,0.7); border-radius: 8px; grid-column: span 2;">
-                        <span style="color: #64748b; font-size: 0.78rem; display: block;">Adresse</span>
-                        <strong style="color: #1e293b;">${profile.address}</strong>
-                    </div>` : ''}
-                </div>
-            </div>
-        `;
-        
-        // Services recap with edit button
-        html += `<div style="margin-bottom: 20px; padding: 18px; background: white; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <div style="width: 40px; height: 40px; background: linear-gradient(135deg, #10b981, #059669); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                        <i class="fas fa-briefcase" style="color: white; font-size: 1.1rem;"></i>
-                    </div>
-                    <strong style="color: #1e293b; font-size: 1rem;">Services proposés</strong>
-                </div>
-                <button type="button" onclick="goToStep(2)" class="btn btn-sm btn-outline-success" style="border-radius: 8px; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 6px;" translate="no">
-                    <i class="fas fa-pen"></i><span>Modifier</span>
-                </button>
-            </div>`;
-        
-        for (const [categoryName, services] of Object.entries(selectedCategories)) {
-            const categoryData = categoriesData[categoryName];
-            if (!categoryData || services.length === 0) continue;
-            
-            html += `<div style="margin-bottom: 12px;">
-                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
-                    <div style="width: 28px; height: 28px; border-radius: 7px; background: ${categoryData.color}; display: flex; align-items: center; justify-content: center; color: white; font-size: 0.75rem;">
-                        <i class="${categoryData.icon}"></i>
-                    </div>
-                    <strong style="font-size: 0.9rem; color: #374151;">${categoryName}</strong>
-                </div>
-                <div style="display: flex; flex-wrap: wrap; gap: 6px; padding-left: 36px;">`;
-            
-            services.forEach(service => {
-                totalServices++;
-                html += `<span style="padding: 5px 12px; background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.2); border-radius: 20px; font-size: 0.82rem; color: #065f46; font-weight: 500;">${service.subcategory}</span>`;
-            });
-            
-            html += `</div></div>`;
-        }
-        
-        if (totalServices === 0) {
-            html += '<div class="text-center text-muted py-3">Aucun service sélectionné</div>';
-        } else {
-            html = html.replace('Services proposés', `Services proposés <span style="font-size: 0.8rem; color: #64748b; font-weight: 400;">(${totalServices})</span>`);
-        }
-        
-        html += '</div>';
-        
-        // Subscription recap
-        if (selectedPlan) {
-            const planLabel = getProviderPlanLabel(selectedPlan);
-            html += `
-                <div style="margin-top: 16px; padding: 14px; background: linear-gradient(135deg, rgba(16,185,129,0.06), rgba(5,150,105,0.06)); border-radius: 12px; border: 1px solid rgba(16,185,129,0.2);">
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <i class="fas fa-crown" style="color: #059669; font-size: 1.2rem;"></i>
-                        <div>
-                            <strong style="color: #166534;">Abonnement ${planLabel}</strong>
-                            <p style="margin: 0; font-size: 0.8rem; color: #64748b;">Accès complet aux outils professionnels</p>
-                        </div>
-                    </div>
-                </div>
-            `;
-        } else {
-            html += `
-                <div style="margin-top: 16px; padding: 14px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;">
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <i class="fas fa-info-circle" style="color: #64748b;"></i>
-                        <p style="margin: 0; font-size: 0.85rem; color: #64748b;">Sans abonnement — Vous pourrez souscrire plus tard depuis votre espace pro.</p>
-                    </div>
-                </div>
-            `;
-        }
-        
-        servicesSummary.innerHTML = html;
+        section('Mes coordonnées', 1, [
+            ['Nom', profile.name],
+            ['E-mail', accountEmail],
+            ['Téléphone', profile.phone],
+            ['Adresse', [profile.address, [profile.postal_code, profile.city].filter(Boolean).join(' '),
+                profile.country].filter(Boolean).join(', ')],
+        ]);
+
+        const plan = selectedPlan ? 'Abonnement ' + getProviderPlanLabel(selectedPlan)
+            : 'Sans abonnement. Vous pourrez souscrire plus tard depuis votre espace Pro.';
+        append(servicesSummary, 'p', plan).className = 'provider-activity mb-0';
     }
-    
+
     async function nextStep() {
         hideError();
         
@@ -1538,6 +1488,11 @@
             }
             goToStep(2);
         } else if (currentStep === 2) {
+            if (businessType && businessType.value !== 'particulier' && !company.value.trim()) {
+                showError('Indiquez le nom de votre entreprise ou votre raison sociale.');
+                company.focus();
+                return;
+            }
             // Validate at least one category selected
             if (Object.keys(selectedCategories).length === 0) {
                 showError('Veuillez sélectionner au moins une catégorie.');
@@ -1624,7 +1579,7 @@
         const guided = modal.dataset.startAt === 'categories';
         if (guided) {
             const label = stepsIndicator.querySelector(`[data-step="${step}"] .step-label`).textContent;
-            subtitle.textContent = step === 1 ? 'Modifier mon profil' : 'Étape 3 sur 3 · Services · ' + label;
+            subtitle.textContent = step === 1 ? 'Modifier mon profil' : 'Étape 2 sur 2 · ' + label;
             modal.querySelector('.provider-modal-body').scrollTop = 0;
         }
         
@@ -1674,7 +1629,7 @@
             });
         }
         
-        const bodyData = { services, enforce_profile_completion: true };
+        const bodyData = { services, ...activityData() };
         if (selectedPlan) {
             bodyData.plan = selectedPlan;
         }
@@ -1704,7 +1659,12 @@
                 showSuccessStep(data);
                 showError(data.message);
             } else {
-                showError(data.message || 'Une erreur est survenue.');
+                const field = data.errors?.company_name ? company : (data.errors?.siret ? registration : null);
+                if (field) {
+                    goToStep(2);
+                    field.focus();
+                }
+                showError(data.message || Object.values(data.errors || {}).flat()[0] || 'Une erreur est survenue.');
                 if (data.redirect) {
                     setTimeout(() => {
                         window.location.href = data.redirect;
@@ -1789,8 +1749,8 @@
                     <h5 style="color: #1f2937; font-weight: 700; margin-bottom: 0.5rem;">Félicitations ! 🎉</h5>
                     <p style="color: #6b7280; margin-bottom: 1.5rem;">Votre profil prestataire est maintenant actif.</p>
                     @if(!auth()->user()->isServiceProvider() && !auth()->user()->isProfessionnel())
-                        <p>Vous exercez en tant qu’auto-entrepreneur ou en société ? Indiquez votre statut professionnel.</p>
-                        <a class="btn btn-primary mb-3" href="{{ route('pro.account-status') }}">Choisir mon statut professionnel</a>
+                        <p>Votre statut est enregistré. Vous pouvez le modifier dans votre espace Pro.</p>
+                        <a class="btn btn-primary mb-3" href="{{ route('pro.account-status') }}">Gérer mon statut</a>
                     @endif
                     
                     ${subscriptionInfo}
@@ -1810,12 +1770,6 @@
             successDiv.classList.add('active');
         }
     }
-    
-    // Aller à la vérification
-    window.providerGoToVerification = function() {
-        bootstrap.Modal.getInstance(modal).hide();
-        window.location.href = '{{ route("verification.index") }}';
-    };
     
     function showError(message) {
         errorText.textContent = message;

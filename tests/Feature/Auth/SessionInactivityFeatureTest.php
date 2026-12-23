@@ -12,6 +12,11 @@ class SessionInactivityFeatureTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_login_does_not_advertise_the_idle_timeout(): void
+    {
+        $this->get(route('login'))->assertOk()->assertDontSee('3 heures')->assertDontSee('vous serez déconnecté');
+    }
+
     private function signIn(): User
     {
         $this->freezeTime();
@@ -38,7 +43,7 @@ class SessionInactivityFeatureTest extends TestCase
         $this->signIn();
         $this->travel(3)->hours();
         $this->get(route('feed'))->assertRedirect(route('login'))
-            ->assertSessionHas('error', 'Vous avez été déconnecté après 3 heures d’inactivité. Veuillez vous reconnecter.');
+            ->assertSessionHas('error', 'Votre session a expiré. Veuillez vous reconnecter.');
         $this->assertGuest();
     }
 

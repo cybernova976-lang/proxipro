@@ -52,6 +52,27 @@ class BecomeProviderDeclaredStatusTest extends TestCase
         $this->assertSame('Particulier', AdDisclosure::advertiserStatus($user));
     }
 
+    public function test_alternative_activation_requires_complete_details_but_no_badge(): void
+    {
+        $user = User::factory()->completeForVerification()->create([
+            'user_type' => 'particulier', 'account_type' => 'particulier', 'is_service_provider' => false,
+            'phone' => null, 'identity_verified' => false, 'is_verified' => false,
+        ]);
+        $this->actingAs($user)->getJson(route('become-provider.data'))->assertUnprocessable()
+            ->assertJsonPath('redirect', route('profile.edit', ['parcours' => 'prestataire']));
+        $this->postJson(route('become-provider.store'), $this->payload())->assertUnprocessable();
+        $this->assertFalse((bool) $user->fresh()->is_service_provider);
+        $user->update(['phone' => '+33612345678']);
+        $this->getJson(route('become-provider.data'))->assertOk();
+        $this->postJson(route('become-provider.store'), $this->payload([
+            'business_type' => 'auto_entrepreneur', 'company_name' => 'Atelier de test',
+        ]))->assertOk()->assertJsonPath('success', true);
+        $user->refresh();
+        $this->assertTrue((bool) $user->is_service_provider);
+        $this->assertSame('auto_entrepreneur', $user->business_type);
+        $this->assertFalse($user->hasVerifiedProfileBadge());
+    }
+
     private function verifiedMember(): User
     {
         return User::factory()->completeForVerification()->create([

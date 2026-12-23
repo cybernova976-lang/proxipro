@@ -87,9 +87,9 @@
         </section>
         <section class="offers-card" aria-labelledby="offers-identity">
             <h2 id="offers-identity">Activer votre profil prestataire</h2>
-            <span class="offers-price">Gratuit <small>contrôle d’identité compris</small></span>
-            <p>Le parcours d’activation prestataire demande un profil complété et le badge « Profil vérifié ».</p>
-            <p class="offers-small">Pour obtenir le badge, vous envoyez une pièce d’identité, et un justificatif d’entreprise si vous êtes professionnel. Notre équipe les examine : le badge n’est attribué qu’après cet examen.</p>
+            <span class="offers-price">Gratuit <small>sans abonnement obligatoire</small></span>
+            <p>Complétez votre profil, indiquez votre statut et sélectionnez vos métiers. Vous pouvez commencer sans envoyer de pièce d’identité.</p>
+            <p class="offers-small"><strong>Badge gratuit et facultatif.</strong> Pour rassurer vos clients, vous pouvez demander une vérification d’identité depuis votre profil. Notre équipe examine vos justificatifs et vous accorde le badge « Profil vérifié » si elle valide votre demande.</p>
         </section>
     </div>
 
@@ -110,7 +110,7 @@
                 @endforeach
             </div>
         @else
-            <p class="offers-note">Les abonnements PRO ne sont pas proposés à la souscription actuellement. Le contrôle d’identité et les éventuelles options de visibilité restent des coûts distincts.</p>
+            <p class="offers-note">Les abonnements PRO ne sont pas proposés à la souscription actuellement. La vérification d’identité reste gratuite et facultative.</p>
         @endif
     </section>
 

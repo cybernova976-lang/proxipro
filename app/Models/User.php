@@ -326,11 +326,11 @@ class User extends Authenticatable
     }
 
     /**
-     * Champs indispensables avant de pouvoir demander la vérification du profil.
+     * Le profil sert à proposer des services ou à demander séparément le badge.
      *
      * @return array<int, array{field: string, label: string}>
      */
-    public function verificationProfileMissingFields(): array
+    public function profileMissingFields(): array
     {
         $requirements = [
             ['field' => 'name', 'label' => 'Nom complet', 'complete' => filled($this->name)],
@@ -354,9 +354,9 @@ class User extends Authenticatable
             ->all();
     }
 
-    public function hasCompleteVerificationProfile(): bool
+    public function hasCompleteProfile(): bool
     {
-        return $this->verificationProfileMissingFields() === [];
+        return $this->profileMissingFields() === [];
     }
 
     /**
@@ -432,11 +432,8 @@ class User extends Authenticatable
         if (! $this->isProfessionnel()) {
             $missing[] = 'Déclarer un statut professionnel';
         }
-        if (! $this->hasCompleteVerificationProfile()) {
+        if (! $this->hasCompleteProfile()) {
             $missing[] = 'Compléter toutes les informations du profil';
-        }
-        if (! $this->hasVerifiedProfileBadge()) {
-            $missing[] = 'Obtenir le badge « Profil vérifié »';
         }
         if (blank($this->company_name)) {
             $missing[] = 'Renseigner la raison sociale';
@@ -467,12 +464,17 @@ class User extends Authenticatable
 
     public function hasValidBusinessRegistrationNumber(): bool
     {
-        $number = preg_replace('/[^A-Z0-9]/i', '', (string) $this->siret);
+        return self::validBusinessRegistrationNumber((string) $this->siret, (string) $this->country);
+    }
+
+    public static function validBusinessRegistrationNumber(string $number, string $country): bool
+    {
+        $number = preg_replace('/[^A-Z0-9]/i', '', $number);
         if ($number === '') {
             return false;
         }
 
-        $country = Str::lower(Str::ascii((string) $this->country));
+        $country = Str::lower(Str::ascii($country));
         if (in_array($country, ['france', 'mayotte'], true)) {
             return (bool) preg_match('/^\d{14}$/', $number);
         }

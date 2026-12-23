@@ -38,7 +38,7 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
             ->assertOk()
             ->assertSee('openProviderOnboarding', false)
             ->assertSee("modalElement.dataset.startAt = 'categories'", false)
-            ->assertSee('Choisir mon statut professionnel')
+            ->assertSee('Gérer mon statut')
             ->assertSee('becomeProviderModal', false);
         $this->getJson(route('service-provider.my-services'))->assertOk()
             ->assertJsonPath('success', true)->assertJsonCount(0, 'services')
@@ -68,12 +68,13 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
 
         $this->actingAs($unverified)
             ->get(route('service-provider.start'))
-            ->assertRedirect(route('verification.index', ['parcours' => 'prestataire']))
+            ->assertRedirect(route('profile.show', ['activer_prestataire' => 1]))
             ->assertSessionMissing('error');
 
         $this->get(route('profile.show', ['activer_prestataire' => 1]))
             ->assertOk()
-            ->assertDontSee('openProviderOnboarding', false);
+            ->assertSee('openProviderOnboarding', false)
+            ->assertSee('providerBusinessType', false);
     }
 
     public function test_saving_the_guided_profile_resumes_activation_but_normal_edits_stay_independent(): void
@@ -90,16 +91,15 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
             ->assertSee('Enregistrer et continuer')->assertDontSee('Zone dangereuse')
             ->assertDontSee('class="workbench"', false);
         $this->from($edit)->put($update, ['email' => 'incorrect'])->assertRedirect($edit)->assertSessionHasErrors('email');
-        $profile = $user->only(['name', 'email']);
-        $this->put($update, $profile)->assertRedirect(route('service-provider.start'));
+        $profile = $user->only(['name', 'email', 'city', 'country', 'address', 'postal_code', 'bio']);
+        $this->from($edit)->put($update, $profile)->assertRedirect($edit)->assertSessionHasErrors('phone');
         $this->get(route('service-provider.start'))->assertRedirect($edit);
 
         $this->put($update, $profile + ['phone' => '+33612345678'])->assertRedirect(route('service-provider.start'));
-        $identity = $this->followingRedirects()->get(route('service-provider.start'))->assertOk()
-            ->assertSee('data-provider-step="2"', false)->assertDontSee('class="workbench"', false)
-            ->assertDontSee('aria-label="Mon espace particulier"', false)
-            ->assertDontSee('openProviderOnboarding', false);
-        $this->assertMatchesRegularExpression('/data-header-pro-mobile\s+aria-current="page"/', $identity->getContent());
+        $this->followingRedirects()->get(route('service-provider.start'))->assertOk()
+            ->assertSee('openProviderOnboarding', false)->assertSee('Étape 2 sur 2')
+            ->assertDontSee('data-provider-step="2"', false);
+        $this->assertSame($profile, $user->fresh()->only(array_keys($profile)));
         $this->assertFalse((bool) $user->fresh()->is_service_provider);
         $this->assertDatabaseCount('user_services', 0);
 
@@ -152,7 +152,6 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
         Storage::disk('public')->assertExists($user->avatar);
 
         $registerResponse = $this->postJson(route('service-provider.register'), [
-            'enforce_profile_completion' => true,
             'services' => [
                 [
                     'main_category' => 'Nettoyage & Entretien',
@@ -227,7 +226,7 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
             ->assertSee('Particulier prestataire non professionnel');
     }
 
-    public function test_provider_registration_can_require_completed_profile(): void
+    public function test_provider_registration_requires_a_complete_profile_even_without_a_client_flag(): void
     {
         $user = User::factory()->create([
             'phone' => null,
@@ -239,7 +238,6 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
         $this->actingAs($user);
 
         $response = $this->postJson(route('service-provider.register'), [
-            'enforce_profile_completion' => true,
             'services' => [
                 [
                     'main_category' => 'Nettoyage & Entretien',
@@ -256,7 +254,7 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
         $this->assertFalse($user->fresh()->is_service_provider);
     }
 
-    public function test_completed_but_unverified_user_cannot_become_a_provider(): void
+    public function test_completed_but_unverified_user_can_become_a_provider_without_a_badge(): void
     {
         $user = User::factory()->completeForVerification()->create([
             'user_type' => 'particulier',
@@ -282,13 +280,38 @@ class ServiceProviderOnboardingFeatureTest extends TestCase
             ]],
         ]);
 
-        $response->assertStatus(422)
-            ->assertJsonPath('success', false)
-            ->assertJsonPath('profile_verification_required', true)
-            ->assertJsonPath('redirect', route('verification.index'));
+        $response->assertOk()->assertJsonPath('success', true)->assertJsonPath('is_service_provider', true);
+        $user->refresh();
+        $this->assertTrue((bool) $user->is_service_provider);
+        $this->assertFalse($user->hasVerifiedProfileBadge());
+        $this->assertSame('particulier', $user->account_type);
+        $this->assertDatabaseCount('identity_verifications', 0);
+        $this->assertDatabaseHas('user_services', ['user_id' => $user->id, 'subcategory' => 'Femme/Homme de ménage']);
+    }
 
-        $this->assertFalse($user->fresh()->is_service_provider);
+    public function test_new_professional_declares_activity_and_existing_status_survives_service_edits(): void
+    {
+        $user = User::factory()->completeForVerification()->create([
+            'user_type' => 'particulier', 'account_type' => 'particulier',
+            'is_service_provider' => false, 'identity_verified' => false, 'is_verified' => false,
+        ]);
+        $route = route('service-provider.register');
+        $services = [['main_category' => 'Nettoyage & Entretien', 'subcategory' => 'Femme/Homme de ménage']];
+        $data = ['business_type' => 'entreprise', 'services' => $services];
+        $this->actingAs($user)->postJson($route, $data)->assertUnprocessable()->assertJsonValidationErrors('company_name');
+        $data['company_name'] = 'Atelier Test';
+        $this->postJson($route, $data + ['siret' => '123'])->assertUnprocessable()->assertJsonValidationErrors('siret');
+        $this->assertFalse((bool) $user->fresh()->is_service_provider);
         $this->assertDatabaseCount('user_services', 0);
+
+        $this->postJson($route, $data + ['siret' => '123 456 789 00012'])->assertOk()->assertJsonPath('success', true);
+        $this->postJson($route, ['services' => $services, 'business_type' => 'particulier'])->assertOk();
+        $user->refresh();
+        $this->assertSame('professionnel', $user->account_type);
+        $this->assertSame('entreprise', $user->business_type);
+        $this->assertSame('Atelier Test', $user->company_name);
+        $this->assertSame('12345678900012', $user->siret);
+        $this->assertFalse($user->hasVerifiedProfileBadge());
     }
 
     private function fakeAvatarUpload(): UploadedFile

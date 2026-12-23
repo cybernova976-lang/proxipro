@@ -21,7 +21,6 @@
     $isOwnProfile = auth()->check() && auth()->id() === $user->id;
     $profileVerified = $user->hasVerifiedProfileBadge();
     $professionalVerified = $user->isProVerified();
-    $profileCompleteForVerification = $user->hasCompleteVerificationProfile();
     $isParticularAccount = $user->user_type !== 'professionnel' && $user->account_type !== 'professionnel';
     $isProviderProfile = $user->is_service_provider
         || $user->user_type === 'professionnel'

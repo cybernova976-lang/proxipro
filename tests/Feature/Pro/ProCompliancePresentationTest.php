@@ -37,7 +37,7 @@ class ProCompliancePresentationTest extends TestCase
             ->assertSee('Votre identité d’émetteur')
             ->assertSee('Atelier du Lagon')
             ->assertSee('Prochaine étape : Numéro d’immatriculation renseigné au format attendu')
-            ->assertSee('5 / 7 étapes complétées')
+            ->assertSee('4 / 6 étapes complétées')
             ->assertDontSee('13177594200017');
 
         $this->assertNull($user->fresh()->siret);
@@ -47,6 +47,7 @@ class ProCompliancePresentationTest extends TestCase
     public function test_ready_professional_has_no_remaining_step(): void
     {
         $user = $this->provider([
+            'identity_verified' => false, 'is_verified' => false,
             'pro_terms_accepted_at' => now(),
             'pro_terms_version' => config('legal.pro_terms_version'),
         ]);
@@ -54,7 +55,7 @@ class ProCompliancePresentationTest extends TestCase
         $this->actingAs($user)->get(route('pro.compliance'))
             ->assertOk()
             ->assertSee('Identité complète')
-            ->assertSee('7 / 7 étapes complétées')
+            ->assertSee('6 / 6 étapes complétées')
             ->assertDontSee('Prochaine étape :')
             ->assertDontSee('id="acceptProTerms"', false);
 

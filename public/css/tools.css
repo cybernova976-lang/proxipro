@@ -435,3 +435,23 @@ body:has(.model-dialog[open]) { overflow:hidden; }
     #compression-level:has([data-level="original"][hidden]) small { font-size:11px; }
     .preview-actions button { padding:4px 7px; }
 }
+
+/* Devis et factures conservés dans le compte */
+.doc-protection {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: #edf9f6;
+    border: 1px solid #bce6db;
+    border-radius: 16px;
+    margin: 20px auto;
+    padding: clamp(14px, 2vw, 22px);
+    color: #174940;
+    font-size: .95rem;
+    line-height: 1.5;
+}
+.doc-protection > svg { flex: none; color: #087361; margin-top: 2px; }
+.doc-protection strong { display: block; color: #084b41; font-size: 1.05rem; }
+.doc-protection p { margin: 4px 0 0; color: inherit; }
+.doc-protection a { color: #06594b; text-decoration: underline; text-underline-offset: 3px; }
+@media print { .doc-protection { display: none; } }

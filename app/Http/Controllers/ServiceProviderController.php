@@ -8,6 +8,7 @@ use App\Services\ProviderSkills;
 use App\Services\ProviderSubscriptionService;
 use App\Support\MarketplaceCategoryRegistry;
 use App\Support\PlatformFeatures;
+use App\Support\ProviderActivation;
 use App\Support\ProviderSubscriptionPlans;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,12 +37,8 @@ class ServiceProviderController extends Controller
             return redirect()->route('service-provider.mes-services');
         }
 
-        if (! $user->hasCompleteVerificationProfile()) {
+        if (! $user->hasCompleteProfile()) {
             return redirect()->route('profile.edit', ['parcours' => 'prestataire']);
-        }
-
-        if (! $user->hasVerifiedProfileBadge()) {
-            return redirect()->route('verification.index', ['parcours' => 'prestataire']);
         }
 
         return redirect()->route('profile.show', ['activer_prestataire' => 1]);
@@ -62,29 +59,6 @@ class ServiceProviderController extends Controller
         }
 
         return $categories;
-    }
-
-    /**
-     * Affiche le formulaire pour devenir prestataire (modal content)
-     */
-    public function showForm()
-    {
-        $user = Auth::user();
-
-        if (! $user->is_service_provider && ! $user->hasCompleteVerificationProfile()) {
-            return redirect()->route('profile.edit')
-                ->with('error', 'Complétez toutes les informations de votre profil avant de devenir prestataire.');
-        }
-
-        if (! $user->is_service_provider && ! $user->hasVerifiedProfileBadge()) {
-            return redirect()->route('verification.index')
-                ->with('error', 'Vous devez obtenir le badge « Profil vérifié » avant de devenir prestataire.');
-        }
-
-        $categories = $this->getServiceCategories();
-        $existingServices = $user->services()->get();
-
-        return view('service-provider.form-modal', compact('categories', 'existingServices'));
     }
 
     /**
@@ -114,6 +88,7 @@ class ServiceProviderController extends Controller
 
         // Validation
         $validator = Validator::make($request->all(), [
+            ...ProviderActivation::statusRules((string) $user->country),
             'services' => 'required|array|min:1',
             'services.*.main_category' => ['required', 'string', 'max:100', Rule::in(array_keys($enabledServices))],
             'services.*.subcategory' => ['required', 'string', 'max:100', Rule::in($enabledSubcategories)],
@@ -121,6 +96,7 @@ class ServiceProviderController extends Controller
             'services.*.description' => 'nullable|string|max:500',
             'plan' => 'nullable|in:monthly',
         ], [
+            'company_name.required_if' => 'Indiquez le nom de votre entreprise ou votre raison sociale.',
             'services.required' => 'Veuillez sélectionner au moins un service.',
             'services.min' => 'Veuillez sélectionner au moins un service.',
             'services.*.main_category.required' => 'La catégorie est requise.',
@@ -143,26 +119,8 @@ class ServiceProviderController extends Controller
             }
         }
 
-        if (! $user->is_service_provider) {
-            $missingProfileFields = $user->verificationProfileMissingFields();
-
-            if ($missingProfileFields !== []) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Complétez toutes les informations de votre profil avant de devenir prestataire.',
-                    'missing_profile_fields' => array_column($missingProfileFields, 'label'),
-                    'redirect' => route('profile.edit'),
-                ], 422);
-            }
-
-            if (! $user->hasVerifiedProfileBadge()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vous devez obtenir le badge « Profil vérifié » avant de devenir prestataire.',
-                    'profile_verification_required' => true,
-                    'redirect' => route('verification.index'),
-                ], 422);
-            }
+        if (! $user->is_service_provider && ($incomplete = ProviderActivation::incompleteProfile($user))) {
+            return $incomplete;
         }
 
         try {
@@ -201,12 +159,7 @@ class ServiceProviderController extends Controller
                 'pro_onboarding_step' => max((int) ($user->pro_onboarding_step ?? 0), 4),
             ];
 
-            if ($user->user_type !== 'professionnel' && $user->account_type !== 'professionnel') {
-                $profileUpdate['user_type'] = 'particulier';
-                $profileUpdate['account_type'] = 'particulier';
-            }
-
-            $user->update($profileUpdate);
+            $user->update($profileUpdate + ProviderActivation::declaredStatus($user, $validator->validated()));
             $this->providerSkills->sync($user);
 
             // Enregistrer les préférences de notification si fournies

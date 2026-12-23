@@ -47,7 +47,7 @@
                         </div>
                         <div class="advantage-text">
                             <strong>Badge de confiance</strong>
-                            <span>Obtenez un badge vérifié pour rassurer vos clients</span>
+                            <span>Demandez gratuitement le badge si vous le souhaitez</span>
                         </div>
                     </div>
                     <div class="advantage-item">
@@ -63,7 +63,7 @@
 
                 <div class="welcome-note">
                     <i class="fas fa-info-circle"></i>
-                    <span>L'inscription est gratuite et ne prend que 2 minutes !</span>
+                    <span>Vous pouvez activer votre profil gratuitement, sans pièce d’identité.</span>
                 </div>
             </div>
 
@@ -72,19 +72,9 @@
                 <button type="button" class="btn btn-outline-secondary btn-later" data-bs-dismiss="modal">
                     <i class="fas fa-clock"></i> Plus tard
                 </button>
-                @if(!Auth::user()->hasCompleteVerificationProfile())
-                    <a href="{{ route('profile.edit') }}" class="btn btn-become-pro">
-                        <i class="fas fa-user-edit"></i> Compléter mon profil
-                    </a>
-                @elseif(!Auth::user()->hasVerifiedProfileBadge())
-                    <a href="{{ route('verification.index') }}" class="btn btn-become-pro">
-                        <i class="fas fa-shield-alt"></i> Vérifier mon profil
-                    </a>
-                @else
-                    <button type="button" class="btn btn-become-pro" id="welcomeBecomeProviderBtn">
-                        <i class="fas fa-rocket"></i> Devenir prestataire
-                    </button>
-                @endif
+                <a href="{{ route('service-provider.start') }}" class="btn btn-become-pro">
+                    <i class="fas fa-rocket"></i> Devenir prestataire
+                </a>
             </div>
         </div>
     </div>
@@ -282,28 +272,5 @@ document.addEventListener('DOMContentLoaded', function() {
         modal.show();
     }, 1000);
 
-    // Bouton "Devenir prestataire" : fermer le welcome modal et ouvrir le modal d'inscription
-    const becomeBtn = document.getElementById('welcomeBecomeProviderBtn');
-    if (becomeBtn) {
-        becomeBtn.addEventListener('click', function() {
-            // Fermer le modal de bienvenue
-            const welcomeInstance = bootstrap.Modal.getInstance(welcomeModal);
-            if (welcomeInstance) {
-                welcomeInstance.hide();
-            }
-
-            // Attendre la fermeture puis ouvrir le modal d'inscription professionnel
-            welcomeModal.addEventListener('hidden.bs.modal', function openProviderModal() {
-                welcomeModal.removeEventListener('hidden.bs.modal', openProviderModal);
-                
-                // Ouvrir le formulaire commun aux particuliers prestataires
-                const providerFormModal = document.getElementById('becomeProviderModal');
-                if (providerFormModal) {
-                    const providerModal = new bootstrap.Modal(providerFormModal);
-                    providerModal.show();
-                }
-            }, { once: true });
-        });
-    }
 });
 </script>

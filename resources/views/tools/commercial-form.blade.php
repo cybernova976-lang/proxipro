@@ -221,6 +221,9 @@
     </form>
     @include('commercial.live', ['isInvoice' => $invoice, 'proEditor' => false])
     </div>
+    @unless($special)
+        @include('tools.document-protection')
+    @endunless
     <p class="doc-footnote">Vérifiez la numérotation, la TVA et les mentions propres à votre activité. Les données saisies sont enregistrées sous forme chiffrée sur Prokejem à la validation ou à la demande de connexion. Les documents sans compte sont conservés {{ \App\Models\ToolDocument::DAYS }} jours.</p>
     <a class="doc-switch" href="{{ route($invoice ? 'tools.create-quote' : 'tools.create-invoice') }}">{{ $invoice ? 'Créer un devis' : 'Créer une facture' }} →</a>
     @endunless

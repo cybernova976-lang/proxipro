@@ -6,6 +6,7 @@ use App\Models\UserService;
 use App\Services\ProviderSubscriptionService;
 use App\Support\MarketplaceCategoryRegistry;
 use App\Support\PlatformFeatures;
+use App\Support\ProviderActivation;
 use App\Support\ProviderSubscriptionPlans;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -57,23 +58,8 @@ class BecomeProviderController extends Controller
     {
         $user = Auth::user();
 
-        $missingProfileFields = $user->verificationProfileMissingFields();
-        if ($missingProfileFields !== []) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Complétez toutes les informations de votre profil avant de devenir prestataire.',
-                'missing_profile_fields' => array_column($missingProfileFields, 'label'),
-                'redirect' => route('profile.edit'),
-            ], 422);
-        }
-
-        if (! $user->hasVerifiedProfileBadge()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Vous devez obtenir le badge « Profil vérifié » avant de devenir prestataire.',
-                'profile_verification_required' => true,
-                'redirect' => route('verification.index'),
-            ], 422);
+        if ($incomplete = ProviderActivation::incompleteProfile($user)) {
+            return $incomplete;
         }
 
         return response()->json([
@@ -97,23 +83,8 @@ class BecomeProviderController extends Controller
     {
         $user = Auth::user();
 
-        $missingProfileFields = $user->verificationProfileMissingFields();
-        if ($missingProfileFields !== []) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Complétez toutes les informations de votre profil avant de devenir prestataire.',
-                'missing_profile_fields' => array_column($missingProfileFields, 'label'),
-                'redirect' => route('profile.edit'),
-            ], 422);
-        }
-
-        if (! $user->hasVerifiedProfileBadge()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Vous devez obtenir le badge « Profil vérifié » avant de devenir prestataire.',
-                'profile_verification_required' => true,
-                'redirect' => route('verification.index'),
-            ], 422);
+        if ($incomplete = ProviderActivation::incompleteProfile($user)) {
+            return $incomplete;
         }
 
         $enabledServices = MarketplaceCategoryRegistry::enabledServices();
@@ -125,8 +96,7 @@ class BecomeProviderController extends Controller
 
         // Validation
         $rules = [
-            'business_type' => 'nullable|in:entreprise,auto_entrepreneur',
-            'company_name' => 'nullable|string|max:255',
+            ...ProviderActivation::statusRules(is_string($request->country) ? $request->country : ''),
             'category' => ['required', 'string', 'max:100', Rule::in(array_keys($enabledServices))],
             'subcategory' => ['required', 'string', 'max:100', Rule::in($enabledSubcategories)],
             'country' => 'required|string|max:100',
@@ -136,6 +106,7 @@ class BecomeProviderController extends Controller
 
         $messages = [
             'business_type.in' => 'Type d\'activité invalide.',
+            'company_name.required_if' => 'Indiquez le nom de votre entreprise ou votre raison sociale.',
             'category.required' => 'Veuillez sélectionner une catégorie.',
             'subcategory.required' => 'Veuillez sélectionner une sous-catégorie (métier).',
             'country.required' => 'Veuillez sélectionner votre pays.',
@@ -161,7 +132,6 @@ class BecomeProviderController extends Controller
         try {
             DB::beginTransaction();
 
-            // Mettre à jour le nom si différent
             $updateData = [
                 'profession' => $request->subcategory, // Le métier est la sous-catégorie
                 'country' => $request->country,
@@ -170,26 +140,9 @@ class BecomeProviderController extends Controller
                 'service_provider_since' => now(),
                 'profile_completed' => true,
                 'profile_completed_at' => now(),
-                'max_active_ads' => $user->max_active_ads ?? 5,
             ];
 
-            // Le statut choisi dans la modale (entreprise, auto-entrepreneur) est conservé :
-            // il fonde la mention « Particulier / Professionnel » affichée aux clients.
-            // Quotas identiques à ProDashboardController::updateAccountStatus.
-            if (in_array($request->business_type, ['entreprise', 'auto_entrepreneur'], true)) {
-                $updateData['account_type'] = 'professionnel';
-                $updateData['user_type'] = 'professionnel';
-                $updateData['business_type'] = $request->business_type;
-                $updateData['max_active_ads'] = $request->business_type === 'entreprise' ? 20 : 10;
-                if ($request->filled('company_name')) {
-                    $updateData['company_name'] = $request->company_name;
-                }
-            } elseif ($user->user_type !== 'professionnel' && $user->account_type !== 'professionnel') {
-                $updateData['account_type'] = 'particulier';
-                $updateData['user_type'] = 'particulier';
-            }
-
-            $user->update($updateData);
+            $user->update($updateData + ProviderActivation::declaredStatus($user, $validator->validated()));
 
             // Créer ou mettre à jour le service principal (sans supprimer les existants).
             // Les métiers de l'ancien profil deviennent d'abord des compétences, puis

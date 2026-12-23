@@ -6,8 +6,7 @@
 @php
     $checks = [
         ['ok' => $user->isProfessionnel(), 'label' => 'Statut professionnel déclaré', 'route' => route('pro.account-status')],
-        ['ok' => $user->hasCompleteVerificationProfile(), 'label' => 'Profil entièrement complété', 'route' => route('profile.edit')],
-        ['ok' => $user->hasVerifiedProfileBadge(), 'label' => 'Badge « Profil vérifié » obtenu', 'route' => route('verification.index')],
+        ['ok' => $user->hasCompleteProfile(), 'label' => 'Profil entièrement complété', 'route' => route('profile.edit')],
         ['ok' => filled($user->company_name), 'label' => 'Raison sociale renseignée', 'route' => route('pro.account-status')],
         ['ok' => $user->hasValidBusinessRegistrationNumber(), 'label' => 'Numéro d’immatriculation renseigné au format attendu', 'route' => route('pro.account-status')],
         ['ok' => filled($user->address) && filled($user->city) && filled($user->country), 'label' => 'Adresse professionnelle complète', 'route' => route('pro.profile.edit')],

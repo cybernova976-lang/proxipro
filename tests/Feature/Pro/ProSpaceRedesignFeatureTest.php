@@ -96,7 +96,7 @@ class ProSpaceRedesignFeatureTest extends TestCase
 
         $html = $this->actingAs($member)->get(route('pro.dashboard'))->assertOk()
             ->assertSee('Proposez vos services sur Prokejem')
-            ->assertSee('Faire vérifier mon profil')
+            ->assertSee('Choisir mon métier')->assertDontSee('Faire vérifier mon profil')
             ->assertSee(route('service-provider.start'), false)
             ->assertDontSee('Jean Dupont')
             ->getContent();

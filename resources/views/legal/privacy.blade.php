@@ -36,7 +36,7 @@
         <h4 class="mt-4">4. Destinataires</h4>
         <p>Les données utiles au profil ou à une annonce sont visibles selon vos paramètres de confidentialité. Elles peuvent aussi être transmises aux prestataires indispensables au service, notamment l’hébergeur, le service d’envoi d’e-mails, Stripe pour les paiements et les autorités légalement habilitées. Elles ne sont pas vendues.</p>
 
-        <h4 class="mt-4">5. Durées de conservation</h4>
+        <h4 class="mt-4" id="conservation">5. Durées de conservation</h4>
         <div class="table-responsive"><table class="table table-sm align-middle">
             <thead><tr><th>Données</th><th>Durée de référence</th></tr></thead>
             <tbody>

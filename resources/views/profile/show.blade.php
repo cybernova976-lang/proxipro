@@ -5,7 +5,7 @@
 @section('content')
 @php
     $profileVerified = $user->hasVerifiedProfileBadge();
-    $profileCompleteForVerification = $user->hasCompleteVerificationProfile();
+    $profileComplete = $user->hasCompleteProfile();
     $isParticularAccount = $user->user_type !== 'professionnel' && $user->account_type !== 'professionnel';
     $primaryService = $user->relationLoaded('services') ? $user->services->first() : null;
     $displayProfession = $user->profession
@@ -311,15 +311,15 @@
                     <div class="own-profile-readiness-grid">
                         <a href="{{ $profileVerified && ! $user->isInvisibleAdmin() ? route('profile.public', $user) : route('verification.index') }}" class="own-profile-readiness-item {{ $profileVerified ? 'is-ready' : 'is-action' }}">
                             <i class="fas {{ $profileVerified ? 'fa-check-circle' : 'fa-clock' }}"></i>
-                            <span><strong>{{ $profileVerified ? 'Profil vérifié' : 'Profil à vérifier' }}</strong><small>{{ $profileVerified ? 'Votre identité a été validée' : 'Finalisez la vérification d’identité' }}</small></span>
+                            <span><strong>{{ $profileVerified ? 'Profil vérifié' : 'Badge facultatif' }}</strong><small>{{ $profileVerified ? 'Votre identité a été validée' : 'Faites vérifier votre identité pour rassurer vos clients' }}</small></span>
                         </a>
                         <a href="{{ route('settings.index') }}#privacy" class="own-profile-readiness-item {{ $user->hasPublicProfile() ? 'is-ready' : 'is-action' }}">
                             <i class="fas {{ $user->hasPublicProfile() ? 'fa-globe' : 'fa-lock' }}"></i>
                             <span><strong>{{ $user->hasPublicProfile() ? 'Profil public' : 'Profil privé' }}</strong><small>{{ $user->isInvisibleAdmin() ? 'Mode invisible activé' : ($user->profile_public ? 'Visible et partageable' : 'Activez sa visibilité publique') }}</small></span>
                         </a>
-                        <a href="{{ route('profile.edit') }}" class="own-profile-readiness-item {{ $profileCompleteForVerification ? 'is-ready' : 'is-action' }}">
-                            <i class="fas {{ $profileCompleteForVerification ? 'fa-list-check' : 'fa-user-pen' }}"></i>
-                            <span><strong>{{ $profileCompleteForVerification ? 'Informations complètes' : 'Profil à compléter' }}</strong><small>{{ $profileCompleteForVerification ? 'Les informations essentielles sont présentes' : 'Ajoutez les informations manquantes' }}</small></span>
+                        <a href="{{ route('profile.edit') }}" class="own-profile-readiness-item {{ $profileComplete ? 'is-ready' : 'is-action' }}">
+                            <i class="fas {{ $profileComplete ? 'fa-list-check' : 'fa-user-pen' }}"></i>
+                            <span><strong>{{ $profileComplete ? 'Informations complètes' : 'Profil à compléter' }}</strong><small>{{ $profileComplete ? 'Les informations essentielles sont présentes' : 'Ajoutez les informations manquantes' }}</small></span>
                         </a>
                     </div>
                 </div>
