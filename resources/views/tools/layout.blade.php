@@ -7,14 +7,6 @@
     <meta name="description" content="{{ $meta['description'] }}">
     <meta name="robots" content="{{ ($privateDocument ?? false) ? 'noindex,nofollow' : 'index,follow,max-image-preview:large' }}">
     <link rel="canonical" href="{{ route('tools.'.$tool) }}">
-    <meta property="og:url" content="{{ route('tools.'.$tool) }}">
-    <meta property="og:type" content="{{ in_array($tool, ['e-invoicing', 'mayotte-invoicing'], true) ? 'article' : 'website' }}">
-    <meta property="og:locale" content="fr_FR">
-    <meta property="og:site_name" content="Prokejem Outils">
-    <meta property="og:title" content="{{ $meta['title'] }}">
-    <meta property="og:description" content="{{ $meta['description'] }}">
-    <meta property="og:image" content="{{ asset(isset($meta['model']) ? 'images/outils/modele-'.$meta['model'].'.png' : 'images/social-card.png') }}">
-    <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#4f46e5">
     <link rel="icon" href="{{ asset('images/brand/prokejem-symbol.png') }}">
     @include('partials.structured-data')
@@ -29,6 +21,9 @@
         <link rel="stylesheet" href="{{ asset('css/business-tools.css') }}?v={{ filemtime(public_path('css/business-tools.css')) }}">
     @endif
     @stack('head')
+    @unless($privateDocument ?? false)
+        @include('tools.share-head')
+    @endunless
 </head>
 <body>
     <a class="skip" href="#content">Aller au contenu</a>
@@ -103,9 +98,12 @@
         <nav class="crumbs" aria-label="Fil d’Ariane">
             <a href="{{ route('homepage') }}">Accueil</a><span aria-hidden="true">›</span>
             @if($tool !== 'index')
-                <a href="{{ route('tools.index') }}">Prokejem Outils</a><span aria-hidden="true">›</span>
+                <a href="{{ route('tools.index') }}">Prokejem Outils</a><span class="tool-current" aria-hidden="true">›</span>
             @endif
-            <span aria-current="page">{{ $meta['name'] }}</span>
+            <span aria-current="page" @class(['tool-current' => $tool !== 'index'])>{{ $meta['name'] }}</span>
+            @unless($privateDocument ?? false)
+                @include('tools.share')
+            @endunless
         </nav>
         @yield('content')
     </main>
@@ -118,5 +116,6 @@
         <a href="{{ route('legal.privacy') }}">Confidentialité</a>
         <a href="{{ route('legal.mentions') }}">Mentions légales</a>
     </footer>
+    @stack('shareDialog')
 </body>
 </html>

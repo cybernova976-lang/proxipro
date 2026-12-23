@@ -7,24 +7,28 @@ final class ToolCatalog
     // One entry per public URL. The same list drives routing, menus, metadata and the sitemap.
     public const PAGES = [
         'index' => [
+            'share' => 'Un devis à préparer, un PDF à signer ou une photo à alléger ? Essayez Prokejem Outils gratuitement sur votre téléphone ou votre ordinateur, sans rien installer.',
             'path' => '/outils', 'updated' => '2026-12-22',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
             'description' => 'Créez vos devis et factures en ligne, découvrez la facturation électronique en France, modifiez vos PDF et photos, convertissez ou compressez vos fichiers.',
         ],
         'convert' => [
+            'share' => 'On vous demande un autre format ? Avec Prokejem, passez d’un PDF à Word, d’un document à une image ou de plusieurs photos à un PDF, sans rien installer.',
             'path' => '/outils/convertir-fichier', 'updated' => '2026-12-18',
             'name' => 'Convertir un fichier',
             'title' => 'Convertir un fichier en ligne gratuitement | Prokejem',
             'description' => 'Passez du PDF à Word, de Word à une image ou de plusieurs photos à un seul PDF. Choisissez le format de sortie et convertissez sans inscription.',
         ],
         'compress' => [
+            'share' => 'Pièce jointe refusée car trop lourde ? Indiquez la taille demandée et comparez le résultat avec votre fichier d’origine sur Prokejem. Ça marche pour les PDF et les photos.',
             'path' => '/outils/compresser-fichier', 'updated' => '2026-12-18',
             'name' => 'Compresser un fichier',
             'title' => 'Compresser un fichier gratuitement en ligne | Prokejem',
             'description' => 'Réduisez le poids d’un PDF ou d’une image JPG, PNG ou WebP. Choisissez une taille maximale ou réglez la qualité, puis comparez les deux versions sans inscription.',
         ],
         'create-quote' => [
+            'share' => 'Un client vous demande un devis ? Listez vos prestations et fixez l’acompte sur Prokejem. Votre premier devis PDF est gratuit, sans inscription.',
             'path' => '/outils/creer-devis', 'updated' => '2026-12-18', 'model' => 'devis',
             'name' => 'Créer un devis',
             'title' => 'Créer un devis en ligne avec un modèle PDF | Prokejem',
@@ -33,6 +37,7 @@ final class ToolCatalog
             'short' => 'Chiffrez vos prestations et téléchargez le devis en PDF.',
         ],
         'create-invoice' => [
+            'share' => 'Votre client attend sa facture ? Indiquez vos prestations et Prokejem calcule les totaux. Téléchargez votre première facture PDF gratuitement, sans inscription.',
             'path' => '/outils/creer-facture', 'updated' => '2026-12-22', 'model' => 'facture',
             'name' => 'Créer une facture',
             'title' => 'Créer une facture en ligne avec un modèle PDF | Prokejem',
@@ -41,6 +46,7 @@ final class ToolCatalog
             'short' => 'Préparez les mentions de la facturation électronique et calculez la TVA.',
         ],
         'e-invoicing' => [
+            'share' => 'Facturation électronique, quelles dates vous concernent ? Avec Prokejem, vérifiez vos échéances selon votre activité et suivez un exemple pas à pas.',
             'path' => '/outils/facturation-electronique', 'updated' => '2026-12-22',
             'name' => 'Facturation électronique',
             'title' => 'Facturation électronique en France – Obligations 2026 et 2027 | Prokejem',
@@ -48,6 +54,7 @@ final class ToolCatalog
             'group' => 'guide',
         ],
         'pdf-form' => [
+            'share' => 'Un formulaire à renvoyer aujourd’hui ? Remplissez-le et signez-le sur votre téléphone avec Prokejem. Pas besoin d’imprimante ni de scanner.',
             'path' => '/outils/remplir-formulaire-pdf', 'updated' => '2026-12-18',
             'name' => 'Remplir un formulaire PDF',
             'title' => 'Remplir et signer un formulaire PDF en ligne | Prokejem',
@@ -56,6 +63,7 @@ final class ToolCatalog
             'short' => 'Écrire, cocher des cases et signer un PDF ou une photo.',
         ],
         'pdf-editor' => [
+            'share' => 'Une erreur sur un PDF scanné ? Avec Prokejem, corrigez le texte directement sur la page en gardant la mise en page. Essayez sur un exemple sans inscription.',
             'path' => '/outils/modifier-pdf', 'updated' => '2026-12-18',
             'name' => 'Modifier un PDF scanné',
             'title' => 'Modifier un PDF scanné en ligne gratuitement | Prokejem Outils',
@@ -64,6 +72,7 @@ final class ToolCatalog
             'short' => 'Corriger le texte et les images en conservant la mise en page.',
         ],
         'photo-editor' => [
+            'share' => 'Besoin de montrer exactement où se trouve le problème ? Ajoutez une flèche ou entourez un détail sur votre photo avec Prokejem, sans installer d’application.',
             'path' => '/outils/modifier-photo', 'updated' => '2026-12-19',
             'name' => 'Modifier une photo',
             'title' => 'Modifier une photo et son texte en ligne gratuitement | Prokejem',
@@ -72,6 +81,7 @@ final class ToolCatalog
             'short' => 'Recadrer, dessiner, détourer une photo ou annoter une capture d’écran.',
         ],
         'pdf-converter' => [
+            'share' => 'Un PDF à modifier dans Word ? Prokejem récupère le texte de votre document, même scanné, pour vous éviter de tout retaper.',
             'path' => '/outils/pdf-en-word',
             'name' => 'PDF en Word',
             'title' => 'Convertir un PDF en Word modifiable avec OCR gratuit | Prokejem',
@@ -80,6 +90,7 @@ final class ToolCatalog
             'short' => 'Récupérer le texte d’un PDF ou d’une photo dans un document Word.',
         ],
         'word-image' => [
+            'share' => 'Envie de montrer une page Word dans une conversation ? Avec Prokejem, enregistrez-la en JPG ou PNG. Votre destinataire pourra la lire sans ouvrir Word.',
             'path' => '/outils/word-en-image',
             'name' => 'Word en image',
             'title' => 'Convertir un document Word en image JPG ou PNG | Prokejem',
@@ -88,6 +99,7 @@ final class ToolCatalog
             'short' => 'Enregistrer une page Word en JPG ou PNG, ou toutes les pages dans un ZIP.',
         ],
         'pdf-compressor' => [
+            'share' => 'Votre PDF dépasse la limite du site ? Choisissez la taille visée sur Prokejem, puis vérifiez que les pages restent lisibles avant de télécharger la copie allégée.',
             'path' => '/outils/compresser-pdf', 'updated' => '2026-12-18',
             'name' => 'Compresser un PDF',
             'title' => 'Compresser un PDF scanné en ligne gratuitement | Prokejem',
@@ -96,6 +108,7 @@ final class ToolCatalog
             'short' => 'Viser une taille maximale ou régler la qualité d’un document scanné.',
         ],
         'image-pdf' => [
+            'share' => 'Plusieurs justificatifs à envoyer en un seul fichier ? Avec Prokejem, mettez vos photos dans le bon ordre et téléchargez un PDF unique depuis votre téléphone.',
             'path' => '/outils/image-en-pdf',
             'name' => 'Image en PDF',
             'title' => 'Convertir des images JPG, PNG ou WebP en PDF | Prokejem',
@@ -104,6 +117,7 @@ final class ToolCatalog
             'short' => 'Réunir une ou plusieurs photos dans un seul fichier PDF.',
         ],
         'pdf-image' => [
+            'share' => 'Une seule page de votre PDF vous intéresse ? Avec Prokejem, récupérez-la en JPG ou PNG pour la partager sans transmettre le reste du document.',
             'path' => '/outils/pdf-en-image',
             'name' => 'PDF en image',
             'title' => 'Convertir une page PDF en image JPG ou PNG | Prokejem',
@@ -112,6 +126,7 @@ final class ToolCatalog
             'short' => 'Extraire une page de votre PDF au format JPG ou PNG.',
         ],
         'image-converter' => [
+            'share' => 'Le site refuse le format de votre photo ? Convertissez-la en JPG, PNG ou WebP sur Prokejem, directement dans votre navigateur.',
             'path' => '/outils/convertir-image',
             'name' => 'Convertir une image',
             'title' => 'Convertir une image en JPG, PNG ou WebP en ligne | Prokejem',
@@ -120,6 +135,7 @@ final class ToolCatalog
             'short' => 'Changer le format d’une photo entre JPG, PNG et WebP.',
         ],
         'image-compressor' => [
+            'share' => 'Votre photo est trop lourde pour le formulaire ? Avec Prokejem, ajustez son poids et comparez la qualité avant de télécharger la version allégée.',
             'path' => '/outils/compresser-image', 'updated' => '2026-12-18',
             'name' => 'Compresser une image',
             'title' => 'Compresser une image JPG, PNG ou WebP en ligne | Prokejem',
@@ -128,6 +144,7 @@ final class ToolCatalog
             'short' => 'Choisir une taille maximale ou réduire le poids d’une photo avant l’envoi.',
         ],
         'micro-invoice' => [
+            'share' => 'Auto-entrepreneur, vous préparez votre première facture ? Le modèle Prokejem vous guide pour renseigner votre SIRET, choisir votre régime de TVA et obtenir un PDF.',
             'path' => '/outils/facture-auto-entrepreneur', 'updated' => '2026-12-18',
             'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
             'name' => 'Créer une facture auto-entrepreneur', 'label' => 'Facture auto-entrepreneur',
@@ -136,6 +153,7 @@ final class ToolCatalog
             'short' => 'Identité EI et choix du régime de TVA.',
         ],
         'work-quote' => [
+            'share' => 'Un chantier à chiffrer ? Séparez la main-d’œuvre, les matériaux et les déplacements avec le modèle de devis Prokejem. Votre client voit le détail de chaque poste.',
             'path' => '/outils/devis-travaux', 'updated' => '2026-12-18',
             'group' => 'business', 'kind' => 'quote', 'model' => 'devis',
             'name' => 'Créer un devis de travaux', 'label' => 'Devis de travaux',
@@ -144,6 +162,7 @@ final class ToolCatalog
             'short' => 'Main-d’œuvre, matériaux et chantier.',
         ],
         'no-vat-invoice' => [
+            'share' => 'Une facture sans TVA à préparer ? Le modèle Prokejem vous aide à choisir le motif, à vérifier la mention correspondante et à calculer le montant à régler.',
             'path' => '/outils/facture-sans-tva', 'updated' => '2026-12-22',
             'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
             'name' => 'Modèle de facture sans TVA', 'label' => 'Facture sans TVA',
@@ -152,6 +171,7 @@ final class ToolCatalog
             'short' => 'Taux zéro et motif à vérifier.',
         ],
         'deposit-invoice' => [
+            'share' => 'Votre client verse un acompte ? Saisissez le montant du contrat et le pourcentage sur Prokejem pour calculer l’acompte et voir le solde restant.',
             'path' => '/outils/facture-acompte', 'updated' => '2026-12-18',
             'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
             'name' => 'Créer une facture d’acompte', 'label' => 'Facture d’acompte',
@@ -160,6 +180,7 @@ final class ToolCatalog
             'short' => 'Calcul par taux et solde à prévoir.',
         ],
         'service-quote' => [
+            'share' => 'Vous facturez à l’heure, à la journée ou au forfait ? Avec le modèle Prokejem, précisez votre tarif, les délais et ce qui est inclus dans la prestation.',
             'path' => '/outils/devis-prestation-de-service', 'updated' => '2026-12-18',
             'group' => 'business', 'kind' => 'quote', 'model' => 'devis',
             'name' => 'Créer un devis de prestation de service', 'label' => 'Devis de prestation de service',
@@ -168,6 +189,7 @@ final class ToolCatalog
             'short' => 'Tarif horaire, journalier ou forfait.',
         ],
         'mayotte-invoicing' => [
+            'share' => 'Vous facturez à Mayotte ou travaillez avec un client mahorais ? Retrouvez sur Prokejem des exemples concrets pour comprendre les démarches selon la situation de votre client.',
             'path' => '/outils/facturation-electronique-mayotte', 'updated' => '2026-12-18',
             'group' => 'business', 'regional' => true,
             'name' => 'Facturation électronique à Mayotte', 'label' => 'Facturation électronique à Mayotte',
@@ -176,6 +198,7 @@ final class ToolCatalog
             'short' => 'Cas locaux et échanges avec la métropole.',
         ],
         'vat-calculator' => [
+            'share' => 'Vous avez le prix TTC et cherchez le montant hors taxes ? Entrez votre prix et le taux sur Prokejem. Le calcul fonctionne dans les deux sens, sans inscription.',
             'path' => '/outils/calculateur-tva', 'updated' => '2026-12-22',
             'group' => 'business',
             'name' => 'Calculateur de TVA HT et TTC', 'label' => 'Calculateur de TVA',
@@ -184,6 +207,7 @@ final class ToolCatalog
             'short' => 'Du HT au TTC et du TTC au HT.',
         ],
         'quote-to-invoice' => [
+            'share' => 'Votre devis est accepté ? Reprenez les coordonnées du client et les prestations de votre devis Prokejem pour préparer la facture sans tout ressaisir.',
             'path' => '/outils/transformer-devis-en-facture', 'updated' => '2026-12-18',
             'group' => 'business', 'kind' => 'invoice', 'model' => 'facture',
             'name' => 'Transformer un devis en facture', 'label' => 'Du devis à la facture',
@@ -192,6 +216,21 @@ final class ToolCatalog
             'short' => 'Reprenez les lignes de votre devis.',
         ],
     ];
+
+    // The Espace Pro presentation has its own public route outside /outils.
+    public const SHARE_PAGES = self::PAGES + [
+        'landing' => [
+            'group' => 'create',
+            'name' => 'Devis et factures en ligne',
+            'share' => 'Votre client a accepté le devis ? Avec Prokejem, transformez-le en facture et suivez le règlement au même endroit. Créez votre premier devis sans inscription.',
+        ],
+    ];
+
+    /** Public routes only. Never reuse the current URL, which may contain a private document ID. */
+    public static function shareUrl(string $key): string
+    {
+        return route($key === 'landing' ? 'quote-tool.landing' : 'tools.'.$key);
+    }
 
     public static function documentPage(string $kind, mixed $source): string
     {

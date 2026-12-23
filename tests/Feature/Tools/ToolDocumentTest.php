@@ -90,6 +90,7 @@ class ToolDocumentTest extends TestCase
             $locked = $this->make($kind, 'N-02');
             $this->assertFalse($locked->canDownload());
             $this->get(route('tool-documents.show', $locked))->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+                ->assertDontSee('id="tool-share"', false)->assertDontSee('js/tool-share.js')->assertDontSee('og:image')
                 ->assertSee('APERÇU')->assertDontSee('4,99')->assertSee('7 jours gratuits sans carte')->assertDontSee(route('tool-documents.download', $locked));
             $this->get(route('tool-documents.edit', $locked))->assertOk()->assertSee('Exemple privé');
             $this->get(route('tool-documents.download', $locked).'?paid=1')->assertForbidden();
@@ -166,6 +167,7 @@ class ToolDocumentTest extends TestCase
         $link = route('tools.quote-to-invoice', ['devis' => $quote->id]);
         $this->get(route('tools.quote-to-invoice'))->assertOk()->assertSee($link, false);
         $this->get($link)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertDontSee('id="tool-share"', false)->assertDontSee('js/tool-share.js')->assertDontSee('og:image')
             ->assertSee('data-count-view="1"', false)->assertSee($quote->payload['number'])->assertSee('Exemple privé')
             ->assertViewHas('data', fn ($d) => ! isset($d['previous_number']) && $d['items'][0]['discount_percent'] == 10);
         $invoice = ['tool_page' => 'quote-to-invoice'] + $this->fields($quote->payload['number']);

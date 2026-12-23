@@ -1,0 +1,52 @@
+<?php
+
+namespace Tests\Feature\Tools;
+
+use App\Support\ToolCatalog;
+use DOMDocument;
+use DOMXPath;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ToolSharingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_each_public_tool_has_its_own_message_image_and_clean_link(): void
+    {
+        $pages = ToolCatalog::SHARE_PAGES;
+        $messages = array_column($pages, 'share');
+        $this->assertCount(count($pages), array_unique($messages));
+        $urls = array_map(fn ($key) => ToolCatalog::shareUrl($key), array_keys($pages));
+
+        foreach ($pages as $key => $entry) {
+            $url = $key === 'landing' ? route('quote-tool.landing') : url($entry['path']);
+            $image = 'images/outils/partage/'.$key.'.jpg';
+            $this->assertSame([1200, 630, IMAGETYPE_JPEG], array_slice(getimagesize(public_path($image)), 0, 3));
+            $this->assertNotEmpty($entry['share']);
+            $response = $this->get($url.'?utm_source=tracking&token=private-test')->assertOk()
+                ->assertSee('property="og:url" content="'.$url.'"', false)
+                ->assertSee('property="og:description" content="'.e($entry['share']).'"', false)
+                ->assertSee('property="og:image" content="'.asset($image).'"', false)
+                ->assertSee('name="twitter:image" content="'.asset($image).'"', false)
+                ->assertSee('js/tool-share.js')->assertSee('css/tool-share.css');
+
+            $dom = new DOMDocument;
+            $dom->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+            $xpath = new DOMXPath($dom);
+            $this->assertSame(1, $xpath->query('//*[@aria-controls="tool-share"]')->length);
+            $this->assertSame(1, $xpath->query('//meta[@property="og:title"]')->length);
+            $options = '//dialog[@id="tool-share"]//select/descendant::option';
+            $selected = $xpath->query($options.'[@selected]');
+            $this->assertSame(1, $selected->length, $key);
+            $this->assertSame($url, $selected->item(0)->getAttribute('value'));
+            $this->assertSame($entry['share'], $selected->item(0)->getAttribute('data-message'));
+
+            $links = [];
+            foreach ($xpath->query($options) as $option) {
+                $links[] = $option->getAttribute('value');
+            }
+            $this->assertEqualsCanonicalizing($urls, $links);
+        }
+    }
+}

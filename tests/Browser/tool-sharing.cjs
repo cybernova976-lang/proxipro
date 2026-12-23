@@ -1,0 +1,110 @@
+// node tests/Browser/tool-sharing.cjs [origin]. No submissions or external messages.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const base = new URL(process.argv[2] || 'http://127.0.0.1:8963');
+const screenshots = process.env.PK_TEST_SCREENSHOTS;
+
+async function check(browser, width, path, mode) {
+    const mobile = width < 600;
+    const context = await browser.newContext({
+        viewport: { width, height: width === 320 ? 620 : 840 },
+        isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await context.route('**/*', route => {
+        const request = route.request();
+        if (request.method() !== 'GET' || new URL(request.url()).origin !== base.origin) return route.abort();
+        return route.continue();
+    });
+    await page.addInitScript(mode => {
+        Object.defineProperty(navigator, 'clipboard', {value: {
+            writeText: async text => {
+                if (mode === 'blocked') throw new Error('Permission denied');
+                window.copied = text;
+            },
+        }});
+        Object.defineProperty(navigator, 'share', {value: mode === 'desktop' ? undefined : async payload => {
+            if (mode === 'blocked') throw new DOMException('Cancelled', 'AbortError');
+            window.shared = payload;
+        }});
+    }, mode);
+    const url = new URL(path, base).href;
+    const result = await page.goto(url + '?token=private-test#trace', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    assert.equal(result.status(), 200);
+    const trigger = page.locator('.tool-share-open');
+    const dialog = page.locator('#tool-share');
+    const picker = dialog.locator('select');
+    await trigger.waitFor();
+    if (path === '/outils/creer-facture') {
+        await page.locator('input[name=client_name]').evaluate(input => { input.value = 'Client confidentiel'; });
+    }
+    const shot = async name => {
+        if (screenshots) await page.screenshot({path: `${screenshots}/share-${width}-${name}.png`});
+    };
+    await shot('page');
+    assert.ok(await trigger.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+    await trigger.click();
+    assert.equal(await picker.inputValue(), url);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await dialog.locator('[data-native]').isVisible(), mode !== 'desktop');
+    await shot('dialog');
+    const text = await page.locator('meta[property="og:description"]').getAttribute('content');
+    const message = text + '\n\n' + url;
+    assert.equal(await dialog.locator('p[data-message]').textContent(), text);
+    assert.doesNotMatch(await dialog.innerText(), /private-test|#trace|Client confidentiel/);
+    const channel = async name => new URL(await dialog.locator(`[data-channel="${name}"]`).getAttribute('href'));
+    assert.equal((await channel('whatsapp')).searchParams.get('text'), message);
+    assert.equal((await channel('email')).searchParams.get('body'), message);
+    assert.equal((await channel('facebook')).searchParams.get('u'), url);
+    assert.equal((await channel('linkedin')).searchParams.get('url'), url);
+    await dialog.locator('[data-copy=message]').click();
+    if (mode === 'blocked') {
+        assert.equal(await dialog.locator('textarea').inputValue(), message);
+        await dialog.locator('[data-native]').click();
+        assert.equal(await dialog.locator('[role=status]').innerText(), '');
+    } else {
+        assert.equal(await page.evaluate(() => window.copied), message);
+        await dialog.locator('[data-copy=link]').click();
+        assert.equal(await page.evaluate(() => window.copied), url);
+    }
+
+    const other = new URL(path === '/outils' ? '/outils/pdf-en-word' : '/outils', base).href;
+    await picker.selectOption(other);
+    assert.equal(await dialog.locator('[data-url]').textContent(), other);
+    assert.notEqual(await dialog.locator('p[data-message]').textContent(), text);
+    assert.equal(await dialog.locator('textarea').isVisible(), false);
+    assert.ok((await channel('whatsapp')).searchParams.get('text').endsWith('\n\n' + other));
+    await page.keyboard.press('Escape');
+    await trigger.click();
+    assert.equal(await picker.inputValue(), url);
+    if (mode === 'mobile') {
+        await dialog.locator('[data-native]').click();
+        const payload = await page.evaluate(() => window.shared);
+        assert.deepEqual(payload, {title: payload.title, text, url});
+    } else {
+        await dialog.locator('[data-close]').click();
+    }
+    await dialog.waitFor({state: 'hidden'});
+    if (path === '/outils/creer-facture') {
+        assert.equal(await page.locator('input[name=client_name]').inputValue(), 'Client confidentiel');
+    }
+    assert.deepEqual(errors, []);
+    console.log('OK', path, width, mode);
+    await context.close();
+}
+
+(async () => {
+    const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
+    try {
+        await check(browser, 375, '/outils', 'mobile');
+        await check(browser, 320, '/outils/remplir-formulaire-pdf', 'blocked');
+        await check(browser, 390, '/outils/creer-facture', 'mobile');
+        await check(browser, 1366, '/outils/pdf-en-word', 'desktop');
+        await check(browser, 414, '/creer-devis-facture-gratuit', 'desktop');
+    } finally {
+        await browser.close();
+    }
+})().catch(error => { console.error(error); process.exitCode = 1; });

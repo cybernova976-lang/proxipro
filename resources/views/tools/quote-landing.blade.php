@@ -10,6 +10,7 @@
     @include('partials.pwa-head')
     @include('tools.measure', ['tool' => 'landing'])
     <link rel="stylesheet" href="{{ asset('css/quote-landing.css') }}?v={{ filemtime(public_path('css/quote-landing.css')) }}">
+    @include('tools.share-head', ['tool' => 'landing'])
 </head>
 <body class="pk-docs">
 @php
@@ -46,7 +47,10 @@
 </header>
 <main class="pk-docs__wrap pk-docs__main">
     <section class="pk-docs__hero" aria-labelledby="pk-docs-title">
-        <span class="pk-docs__eyebrow">Espace Pro</span>
+        <div class="tool-share-row">
+            <span class="pk-docs__eyebrow">Espace Pro</span>
+            @include('tools.share', ['tool' => 'landing'])
+        </div>
         <h1 id="pk-docs-title">Vos devis et vos factures, sans crédits à acheter.</h1>
         <div class="pk-docs__start">
             <div>
@@ -121,5 +125,6 @@
         <a href="{{ route('contact.index') }}">Contact</a>
     </div>
 </footer>
+@stack('shareDialog')
 </body>
 </html>
