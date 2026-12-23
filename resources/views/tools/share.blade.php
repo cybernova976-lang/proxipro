@@ -27,7 +27,7 @@
                 <optgroup label="{{ $label }}">
                     @foreach($pages as $key => $entry)
                         @if((($entry['regional'] ?? false) ? 'guide' : ($entry['group'] ?? $key)) === $group)
-                            <option value="{{ \App\Support\ToolCatalog::shareUrl($key) }}" data-message="{{ $entry['share'] }}" @selected($tool === $key)>{{ $entry['label'] ?? $entry['name'] }}</option>
+                            <option value="{{ \App\Support\ToolCatalog::shareUrl($key) }}" data-message="{{ $entry['share'] }}" @selected($tool === $key)>{{ $entry['card_title'] }}</option>
                         @endif
                     @endforeach
                 </optgroup>

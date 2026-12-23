@@ -11,6 +11,7 @@
     @include('tools.measure', ['tool' => 'landing'])
     <link rel="stylesheet" href="{{ asset('css/quote-landing.css') }}?v={{ filemtime(public_path('css/quote-landing.css')) }}">
     @include('tools.share-head', ['tool' => 'landing'])
+    <link rel="stylesheet" href="{{ asset('css/other-tools.css') }}?v={{ filemtime(public_path('css/other-tools.css')) }}">
 </head>
 <body class="pk-docs">
 @php
@@ -51,6 +52,7 @@
             <span class="pk-docs__eyebrow">Espace Pro</span>
             @include('tools.share', ['tool' => 'landing'])
         </div>
+        @include('tools.other-tools', ['tool' => 'landing'])
         <h1 id="pk-docs-title">Vos devis et vos factures, sans crédits à acheter.</h1>
         <div class="pk-docs__start">
             <div>

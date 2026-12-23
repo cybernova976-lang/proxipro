@@ -23,6 +23,9 @@
     @stack('head')
     @unless($privateDocument ?? false)
         @include('tools.share-head')
+        @if($tool !== 'index')
+            <link rel="stylesheet" href="{{ asset('css/other-tools.css') }}?v={{ filemtime(public_path('css/other-tools.css')) }}">
+        @endif
     @endunless
 </head>
 <body>
@@ -105,6 +108,9 @@
                 @include('tools.share')
             @endunless
         </nav>
+        @if($tool !== 'index' && !($privateDocument ?? false))
+            @include('tools.other-tools')
+        @endif
         @yield('content')
     </main>
     <footer>

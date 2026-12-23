@@ -44,7 +44,7 @@ async function render() {
     try {
         const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
         for (const [key, entry] of Object.entries(pages)) {
-            const heading = key === 'index' ? 'Devis, factures, PDF et photos' : entry.label || entry.name;
+            const heading = entry.card_title;
             // Avoid illustrating specialised tax and deposit templates with a standard invoice.
             const art = entry.model && entry.group === 'create' ? `<img class="paper" src="${png('outils/modele-' + entry.model)}">`
                 : `<figure>${['create', 'guide', 'business'].includes(entry.group) ? invoices : tools}</figure>`;

@@ -4,6 +4,32 @@ const assert = require('node:assert/strict');
 const base = new URL(process.argv[2] || 'http://127.0.0.1:8963');
 const screenshots = process.env.PK_TEST_SCREENSHOTS;
 
+async function checkDirectory(page, width, url, shot) {
+    const nav = page.locator('.other-tools');
+    const toggle = nav.locator('summary');
+    const directory = nav.locator('.other-tools__groups');
+    const shortcuts = nav.locator('.other-tools__quick a:visible');
+    assert.equal(await shortcuts.count(), width <= 940 ? 2 : 4);
+    assert.ok(!(await directory.isVisible()));
+    await toggle.click();
+    await directory.waitFor();
+    const links = await directory.locator('a').evaluateAll(as => as.map(a => a.href));
+    assert.equal(new Set(links).size, 23);
+    assert.ok(!links.includes(url));
+    assert.ok(links.every(link => new URL(link).origin === base.origin && !new URL(link).search));
+    assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth));
+    const bounds = await directory.boundingBox();
+    for (const link of await shortcuts.all()) {
+        assert.ok(links.includes(await link.getAttribute('href')));
+        const box = await link.boundingBox();
+        assert.ok(box.y + box.height <= bounds.y + 1, 'Shortcut overlaps the open directory');
+    }
+    await shot('directory');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await directory.waitFor({state: 'hidden'});
+}
+
 async function check(browser, width, path, mode) {
     const mobile = width < 600;
     const context = await browser.newContext({
@@ -42,9 +68,10 @@ async function check(browser, width, path, mode) {
         await page.locator('input[name=client_name]').evaluate(input => { input.value = 'Client confidentiel'; });
     }
     const shot = async name => {
-        if (screenshots) await page.screenshot({path: `${screenshots}/share-${width}-${name}.png`});
+        if (screenshots) await page.screenshot({path: `${screenshots}/share-${width}-${path.split('/').pop()}-${name}.png`});
     };
     await shot('page');
+    if (path !== '/outils') await checkDirectory(page, width, url, shot);
     assert.ok(await trigger.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
     await trigger.click();
     assert.equal(await picker.inputValue(), url);
@@ -98,6 +125,11 @@ async function check(browser, width, path, mode) {
     if (path === '/outils/creer-facture') {
         assert.equal(await page.locator('input[name=client_name]').inputValue(), 'Client confidentiel');
     }
+    if (path === '/outils/modifier-photo') {
+        await page.locator('.other-tools__quick a').first().click();
+        await page.waitForURL(new URL('/outils/modifier-pdf', base).href);
+        assert.equal(await page.locator('h1').innerText(), 'Éditeur PDF efficace');
+    }
     assert.deepEqual(errors, []);
     console.log('OK', path, width, mode);
     await context.close();
@@ -107,6 +139,8 @@ async function check(browser, width, path, mode) {
     const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
     try {
         await check(browser, 375, '/outils', 'mobile');
+        await check(browser, 320, '/outils/modifier-pdf', 'mobile');
+        await check(browser, 375, '/outils/modifier-photo', 'mobile');
         await check(browser, 320, '/outils/remplir-formulaire-pdf', 'blocked');
         await check(browser, 390, '/outils/creer-facture', 'mobile');
         await check(browser, 1366, '/outils/pdf-en-word', 'desktop');

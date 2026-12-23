@@ -1,6 +1,15 @@
 <span class="tool-icon icon-{{ $color }}" aria-hidden="true">
     <svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
         @switch($icon)
+            @case('vat-calculator')
+                <rect x="5" y="2" width="22" height="28" rx="4"/><path d="M10 9h12m-12 6h1m5 0h1m5 0h.5M10 21h1m5 0h1m5 0v4M10 25h1m5 0h1"/>
+                @break
+            @case('e-invoicing')
+                <path d="M14 28H5V3h15l6 6v5M19 3v7h7M10 12h4m-4 5h5m5 7 3 3 7-8"/>
+                @break
+            @case('quote-to-invoice')
+                <path d="M3 9h24l-5-5m5 5-5 5m7 9H5l5 5m-5-5 5-5"/>
+                @break
             @case('create-quote')
                 <path d="M13 28H5V3h16l5 5v5M19 3v7h7M10 10h4m-4 5h9m-9 5h4M16 28l1-5 10-10 4 4-10 10-5 1ZM24 16l4 4"/>
                 @break

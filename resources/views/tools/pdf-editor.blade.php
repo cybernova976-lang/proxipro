@@ -11,15 +11,14 @@
     <div id="intro-editor">
         <div class="intro">
             @if($photo)
-                <h1>Modifier une <span>photo</span></h1>
-                <p>Détourez un sujet, effacez un objet ou créez un visuel pour les réseaux sociaux. Annotez vos captures, puis téléchargez gratuitement le résultat en JPG, PNG, WebP ou PDF.</p>
+                <h1>Éditeur <span>photo</span></h1>
+                <p>Retirez le fond, effacez un objet ou ajoutez du texte. Téléchargez votre photo en JPG, PNG, WebP ou PDF.</p>
                 @auth
                     <p><a href="{{ route('pro.creations.index') }}">Retrouver mes créations dans l’Espace Pro →</a></p>
                 @endauth
-                <p>Votre fichier est un PDF ? <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a></p>
             @else
-                <h1>Modifier un <span>PDF scanné</span></h1>
-                <p>Corrigez le texte d’un scan directement sur la page, remplacez une image ou ajoutez votre signature. Téléchargez gratuitement la copie sans inscription.</p>
+                <h1>Éditeur PDF <span>efficace</span></h1>
+                <p>Corrigez le texte de vos PDF, même scannés, sans refaire la mise en page. Téléchargez la copie sans inscription.</p>
             @endif
         </div>
         <section class="card converter" aria-label="{{ $meta['name'] }}">
@@ -54,12 +53,6 @@
                 @include('tools.photo-start')
                 </div>
             @endif
-            @unless($photo)
-                <nav class="editor-alternatives" aria-label="Autres outils de saisie">
-                    <a href="{{ route('tools.pdf-form') }}">Remplir un formulaire</a>
-                    <a href="{{ route('tools.photo-editor') }}">Modifier une photo</a>
-                </nav>
-            @endunless
             <p class="privacy">
                 <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="8" width="14" height="10" rx="2"/><path d="M5 8V6a4 4 0 1 1 8 0v2M9 12v3"/></svg>
                 @if($photo)

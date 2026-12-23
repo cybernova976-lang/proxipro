@@ -49,7 +49,7 @@
     document.getElementById('tool-filter')?.addEventListener('input', () => send('search'), {once:true});
     document.addEventListener('click', event => {
         if (event.target.closest('[data-model]')) send('model');
-        if (event.target.closest('.tool-card, .tool-shortcuts a, .editor-alternatives a, .faq a, .related a, .catalog-guide a, .pk-docs__start a, #model-dialog a, .guide-actions a, .generator-guide a, .biz-link, .biz-sources a, .biz-help a, .doc-next a')) send('open');
+        if (event.target.closest('.tool-card, .tool-shortcuts a, .other-tools a, .faq a, .related a, .catalog-guide a, .pk-docs__start a, #model-dialog a, .guide-actions a, .generator-guide a, .biz-link, .biz-sources a, .biz-help a, .doc-next a')) send('open');
         if (event.target.closest('#process-file, #convert, #create-zip, #apply')) send('process');
         if (event.target.closest('#file-save, #save-zip, #save, #download')) send('export');
     }, true);

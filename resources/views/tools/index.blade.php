@@ -103,7 +103,7 @@
     @else
         <section class="catalog-guide">
             <h2>Quel outil choisir ?</h2>
-            <p>Pour corriger du texte en gardant la mise en page, choisissez <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné</a>. Pour changer de format ou respecter une limite de taille, choisissez l’une des deux options ci-dessous.</p>
+            <p>Pour corriger du texte en gardant la mise en page, ouvrez <a href="{{ route('tools.pdf-editor') }}">l’éditeur PDF</a>. Pour changer de format ou respecter une limite de taille, choisissez l’une des deux options ci-dessous.</p>
             <div>
                 <a class="secondary" href="{{ route('tools.convert') }}">Convertir un fichier →</a>
                 <a class="secondary" href="{{ route('tools.compress') }}">Compresser un fichier →</a>

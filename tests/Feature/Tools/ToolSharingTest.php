@@ -17,22 +17,27 @@ class ToolSharingTest extends TestCase
         $pages = ToolCatalog::SHARE_PAGES;
         $messages = array_column($pages, 'share');
         $this->assertCount(count($pages), array_unique($messages));
+        $this->assertCount(count($pages), array_unique(array_column($pages, 'card_title')));
+        $this->assertCount(count($pages), array_unique(array_column($pages, 'share_title')));
         $this->assertCount(count($pages), array_unique(array_column($pages, 'share_preview')));
         $urls = array_map(fn ($key) => ToolCatalog::shareUrl($key), array_keys($pages));
 
         foreach ($pages as $key => $entry) {
             $url = $key === 'landing' ? route('quote-tool.landing') : url($entry['path']);
             $image = 'images/outils/partage/'.$key.'.jpg';
+            $imageUrl = asset($image).'?v='.filemtime(public_path($image));
             $this->assertSame([1200, 630, IMAGETYPE_JPEG], array_slice(getimagesize(public_path($image)), 0, 3));
             $this->assertNotEmpty($entry['share']);
             $this->assertNotEmpty($entry['share_preview']);
             $this->assertNotSame($entry['share_preview'], $entry['share'], $key);
             $response = $this->get($url.'?utm_source=tracking&token=private-test')->assertOk()
                 ->assertSee('property="og:url" content="'.$url.'"', false)
+                ->assertSee('property="og:title" content="'.e($entry['share_title']).'"', false)
+                ->assertSee('name="twitter:title" content="'.e($entry['share_title']).'"', false)
                 ->assertSee('property="og:description" content="'.e($entry['share_preview']).'"', false)
                 ->assertSee('name="twitter:description" content="'.e($entry['share_preview']).'"', false)
-                ->assertSee('property="og:image" content="'.asset($image).'"', false)
-                ->assertSee('name="twitter:image" content="'.asset($image).'"', false)
+                ->assertSee('property="og:image" content="'.$imageUrl.'"', false)
+                ->assertSee('name="twitter:image" content="'.$imageUrl.'"', false)
                 ->assertSee('js/tool-share.js')->assertSee('css/tool-share.css');
 
             $dom = new DOMDocument;
@@ -51,6 +56,29 @@ class ToolSharingTest extends TestCase
                 $links[] = $option->getAttribute('value');
             }
             $this->assertEqualsCanonicalizing($urls, $links);
+
+            if ($key !== 'index') {
+                $this->assertLessThanOrEqual(45, mb_strlen($entry['share_title']), $key);
+                $this->assertLessThanOrEqual(55, mb_strlen($entry['share_preview']), $key);
+                $this->assertLessThanOrEqual(115, mb_strlen($entry['share']), $key);
+                $this->assertNotSame($entry['card_title'], $entry['share_title']);
+                $this->assertSame($entry['card_title'], $selected->item(0)->textContent);
+                $this->assertStringNotContainsString('?', $entry['share']);
+
+                $nav = '//nav[@class="other-tools"]';
+                $this->assertSame(1, $xpath->query($nav.'/details/summary')->length);
+                $quick = $xpath->query($nav.'/div/a');
+                $this->assertSame(4, $quick->length, $key);
+                $otherUrls = array_diff($urls, [ToolCatalog::shareUrl('index'), $url]);
+                foreach ($quick as $a) {
+                    $this->assertContains($a->getAttribute('href'), $otherUrls);
+                }
+                $directory = [];
+                foreach ($xpath->query($nav.'/details//a') as $a) {
+                    $directory[] = $a->getAttribute('href');
+                }
+                $this->assertEqualsCanonicalizing($otherUrls, $directory, $key);
+            }
         }
     }
 

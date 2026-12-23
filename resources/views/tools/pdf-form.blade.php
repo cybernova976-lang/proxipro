@@ -103,7 +103,7 @@
             </details>
         </section>
         <div class="related">
-            <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a>
+            <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF →</a>
             <a href="{{ route('tools.image-pdf') }}">Regrouper des photos en PDF →</a>
             <a href="{{ route('tools.pdf-compressor') }}">Compresser le PDF →</a>
         </div>
