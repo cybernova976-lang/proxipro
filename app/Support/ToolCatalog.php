@@ -7,7 +7,7 @@ final class ToolCatalog
     // One entry per public URL. The same list drives routing, menus, metadata and the sitemap.
     public const PAGES = [
         'index' => [
-            'share' => 'Un devis à préparer, un PDF à signer ou une photo à alléger ? Essayez Prokejem Outils gratuitement sur votre téléphone ou votre ordinateur, sans rien installer.',
+            'share' => 'Un devis à préparer, un PDF à signer ou une photo à alléger ? Gardez ce lien sous la main. Prokejem Outils fonctionne sur téléphone et ordinateur, sans installation.',
             'path' => '/outils', 'updated' => '2026-12-22',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
@@ -37,7 +37,7 @@ final class ToolCatalog
             'short' => 'Chiffrez vos prestations et téléchargez le devis en PDF.',
         ],
         'create-invoice' => [
-            'share' => 'Votre client attend sa facture ? Indiquez vos prestations et Prokejem calcule les totaux. Téléchargez votre première facture PDF gratuitement, sans inscription.',
+            'share' => 'Votre client attend sa facture ? Indiquez vos prestations et Prokejem calcule les totaux. Votre première facture PDF est offerte, sans inscription.',
             'path' => '/outils/creer-facture', 'updated' => '2026-12-22', 'model' => 'facture',
             'name' => 'Créer une facture',
             'title' => 'Créer une facture en ligne avec un modèle PDF | Prokejem',
