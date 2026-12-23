@@ -187,7 +187,7 @@
                                 <input class="form-control" type="text" id="providerRegistration" maxlength="64" value="{{ auth()->user()->siret }}" placeholder="En France, 14 chiffres">
                             </div>
                             @unless(auth()->user()->hasVerifiedProfileBadge())
-                                <p class="small text-muted mb-0 mt-2">Le badge « Profil vérifié » est facultatif. Vous pourrez le demander gratuitement depuis votre profil.</p>
+                                <p class="small text-muted mb-0 mt-2">La vérification d’identité est facultative. Vous pourrez demander le badge gratuit depuis votre profil.</p>
                             @endunless
                         </div>
                     @endif
