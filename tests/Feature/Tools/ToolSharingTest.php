@@ -17,6 +17,7 @@ class ToolSharingTest extends TestCase
         $pages = ToolCatalog::SHARE_PAGES;
         $messages = array_column($pages, 'share');
         $this->assertCount(count($pages), array_unique($messages));
+        $this->assertCount(count($pages), array_unique(array_column($pages, 'share_preview')));
         $urls = array_map(fn ($key) => ToolCatalog::shareUrl($key), array_keys($pages));
 
         foreach ($pages as $key => $entry) {
@@ -24,9 +25,12 @@ class ToolSharingTest extends TestCase
             $image = 'images/outils/partage/'.$key.'.jpg';
             $this->assertSame([1200, 630, IMAGETYPE_JPEG], array_slice(getimagesize(public_path($image)), 0, 3));
             $this->assertNotEmpty($entry['share']);
+            $this->assertNotEmpty($entry['share_preview']);
+            $this->assertNotSame($entry['share_preview'], $entry['share'], $key);
             $response = $this->get($url.'?utm_source=tracking&token=private-test')->assertOk()
                 ->assertSee('property="og:url" content="'.$url.'"', false)
-                ->assertSee('property="og:description" content="'.e($entry['share']).'"', false)
+                ->assertSee('property="og:description" content="'.e($entry['share_preview']).'"', false)
+                ->assertSee('name="twitter:description" content="'.e($entry['share_preview']).'"', false)
                 ->assertSee('property="og:image" content="'.asset($image).'"', false)
                 ->assertSee('name="twitter:image" content="'.asset($image).'"', false)
                 ->assertSee('js/tool-share.js')->assertSee('css/tool-share.css');
@@ -47,6 +51,17 @@ class ToolSharingTest extends TestCase
                 $links[] = $option->getAttribute('value');
             }
             $this->assertEqualsCanonicalizing($urls, $links);
+        }
+    }
+
+    public function test_collection_preview_and_message_highlight_different_uses(): void
+    {
+        $page = ToolCatalog::SHARE_PAGES['index'];
+        foreach (['document scanné', 'formulaire PDF', 'photo'] as $term) {
+            $this->assertStringContainsString($term, $page['share_preview']);
+        }
+        foreach (['devis', 'factures électroniques', 'Factur-X', 'plateforme agréée'] as $term) {
+            $this->assertStringContainsString($term, $page['share']);
         }
     }
 }

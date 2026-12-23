@@ -51,7 +51,14 @@ async function check(browser, width, path, mode) {
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await dialog.locator('[data-native]').isVisible(), mode !== 'desktop');
     await shot('dialog');
-    const text = await page.locator('meta[property="og:description"]').getAttribute('content');
+    const preview = await page.locator('meta[property="og:description"]').getAttribute('content');
+    const text = await picker.locator('option:checked').getAttribute('data-message');
+    assert.ok(preview && text);
+    assert.notEqual(text, preview);
+    if (path === '/outils') {
+        assert.match(preview, /document scanné.*formulaire PDF.*photo/);
+        assert.match(text, /devis.*factures électroniques.*Factur-X/);
+    }
     const message = text + '\n\n' + url;
     assert.equal(await dialog.locator('p[data-message]').textContent(), text);
     assert.doesNotMatch(await dialog.innerText(), /private-test|#trace|Client confidentiel/);
