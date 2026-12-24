@@ -9,6 +9,10 @@ use App\Models\User;
 use App\Services\EInvoicing\Archive;
 use App\Services\EInvoicing\Example;
 use App\Services\EInvoicing\PartnerApi;
+use App\Services\EInvoicing\PartnerAccess;
+use App\Services\EInvoicing\PartnerSync;
+use App\Services\EInvoicing\PilotExchangeCheck;
+use App\Services\EInvoicing\PilotRollout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -384,6 +388,44 @@ final class SuperPdpPartnerTest extends TestCase
         Http::assertSent(fn ($r) => $r->url() === PartnerApi::HOST.'/v1.beta/invoices?processing_rule=B2B&external_id='.$doc->reference
             && $r->body() === $doc->bytes() && $r->hasHeader('Authorization', 'Bearer access-first'));
         $this->get(route('pro.einvoices.show', $doc))->assertDontSee('Envoyer la facture électronique');
+    }
+
+    public function test_pilot_proof_requires_an_acknowledgement_for_the_exact_uploaded_invoice(): void
+    {
+        $link = $this->connect();
+        $doc = $this->issued();
+        $this->post($this->url('send', $doc), $this->review($doc))->assertSessionHas('success');
+        $this->post($this->url('proofs'))->assertSessionHas('success');
+        $this->assertTrue(PilotExchangeCheck::last($link)['sent']);
+        $this->assertFalse(PilotExchangeCheck::last($link)['delivered']);
+        $this->assertSame(1, PilotRollout::volume()['sent']);
+        $event = ['id' => 994, 'invoice_id' => 451, 'status_code' => 'fr:203'];
+        PartnerSync::record($doc->fresh(), $event);
+        $this->post($this->url('proofs'))->assertSessionHas('success');
+        $this->assertTrue(PilotExchangeCheck::last($link)['delivered']);
+        $doc->events()->where('token', 'partner-994')->first()->update(['proof' => ['invoice_id' => 997] + $event]);
+        $this->post($this->url('proofs'))->assertSessionHas('error');
+        $this->assertFalse(PilotExchangeCheck::last($link)['delivered']);
+        $this->assertTrue(PilotExchangeCheck::last($link)['failed']);
+        $this->assertCount(1, $this->uploads);
+    }
+
+    public function test_verification_only_stays_closed_even_when_other_pilots_can_use_live_actions(): void
+    {
+        config(['einvoicing.partner.pilot_ids' => ['verify:'.$this->owner->id],
+            'einvoicing.partner.receive' => true, 'einvoicing.partner.auto_sync' => true]);
+        $this->post($this->url('start'), ['consent' => 'on', 'reception' => 1])->assertSessionHas('error');
+        $link = $this->connect();
+        $this->assertTrue(PartnerAccess::verified($this->owner, $link));
+        $this->assertFalse(PartnerAccess::ready($this->owner, $link));
+        $this->get($this->url('index'))->assertOk()->assertSee('Vérification terminée')->assertDontSee('Contrôler mes échanges');
+        $this->get(route('pro.einvoices.index'))->assertOk()->assertSee('Entreprise vérifiée · vérification seule');
+        $this->post($this->url('sync'))->assertSessionHas('error');
+        $this->post($this->url('proofs'))->assertSessionHas('error');
+        $this->post($this->url('review', $this->issued()))->assertSessionHas('error');
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/invoices') || str_contains($r->url(), '/invoice_events'));
+        config(['einvoicing.partner.pilot_ids' => ['verify:'.$this->owner->id, (string) $this->owner->id]]);
+        $this->assertFalse(PartnerAccess::ready($this->owner, $link));
     }
 
     public function test_disabled_delivery_expired_confirmation_and_changed_invoice_are_blocked(): void

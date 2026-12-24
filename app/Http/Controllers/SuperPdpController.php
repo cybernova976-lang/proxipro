@@ -9,6 +9,7 @@ use App\Services\EInvoicing\PartnerDelivery;
 use App\Services\EInvoicing\PartnerInbox;
 use App\Services\EInvoicing\PartnerReporting;
 use App\Services\EInvoicing\PartnerSync;
+use App\Services\EInvoicing\PilotExchangeCheck;
 use App\Services\EInvoicing\Routing;
 use App\Support\CommercialIdentity;
 use DomainException;
@@ -30,17 +31,21 @@ final class SuperPdpController extends Controller
         $link = PartnerAccess::link($user);
         $plan = DocumentAccess::for($user);
         $available = PartnerAccess::enabled($user);
+        $publisher = PartnerAccess::publisher($user);
         $siren = PartnerAccess::siren($user);
         $current = $available && $link && ! $link->disabled_at && $link->siren === $siren
             && $link->client_id === config('einvoicing.partner.client_id');
-        $ready = PartnerAccess::ready($user, $link);
-        $sending = $ready && ! $plan['readonly'] && config('einvoicing.partner.send') === true;
+        $ready = PartnerAccess::verified($user, $link);
+        $verificationOnly = $available && PartnerAccess::verificationOnly($user);
+        $proof = $ready && ! $verificationOnly ? PilotExchangeCheck::last($link) : null;
+        $sending = $ready && ! $verificationOnly && ! $plan['readonly'] && config('einvoicing.partner.send') === true;
         $step = match (true) {
             $plan['readonly'] => 'readonly',
             $link && ! $current => 'suspended',
             ! $siren => 'identity',
             ! $available => 'preview',
             ! $link => 'authorize',
+            $ready && $verificationOnly => 'checked',
             $sending => 'send',
             $ready => 'prepare',
             in_array('failed', [$link->company_status, $link->identity_status], true) => 'failed',
@@ -48,8 +53,8 @@ final class SuperPdpController extends Controller
             default => 'verify',
         };
 
-        return response()->view('pro.einvoices.company', compact('link', 'user', 'siren', 'available', 'ready',
-            'current', 'sending', 'step', 'plan') + ['readonly' => $plan['readonly']])
+        return response()->view('pro.einvoices.company', compact('link', 'user', 'siren', 'available', 'ready', 'publisher', 'verificationOnly',
+            'current', 'sending', 'step', 'plan', 'proof') + ['readonly' => $plan['readonly']])
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -65,9 +70,11 @@ final class SuperPdpController extends Controller
         return $this->attempt(function () use ($request) {
             $link = $this->access->complete($request);
 
-            return to_route(self::HOME)->with('success', $link->verified()
-                ? 'Votre entreprise est reliée. Vous pouvez vérifier vos destinataires.'
-                : 'Autorisation enregistrée. Consultez les vérifications en cours.');
+            return to_route(self::HOME)->with('success', match (true) {
+                ! $link->verified() => 'Autorisation enregistrée. Consultez les vérifications en cours.',
+                PartnerAccess::verificationOnly($request->user()) => 'Votre entreprise est reliée. Vérification seule, sans échange de facture.',
+                default => 'Votre entreprise est reliée. Vous pouvez vérifier vos destinataires.',
+            });
         });
     }
 
@@ -77,6 +84,20 @@ final class SuperPdpController extends Controller
             $this->access->inspect($request->user());
 
             return to_route(self::HOME)->with('success', 'Vérifications actualisées depuis SUPER PDP.');
+        });
+    }
+
+    public function checkExchanges(Request $request)
+    {
+        return $this->attempt(function () use ($request) {
+            $proof = PilotExchangeCheck::run($request->user());
+            if ($proof['failed']) {
+                return to_route(self::HOME)->with('error', 'Un original ou un retour doit être vérifié. Consultez le journal sans renvoyer la facture.');
+            }
+
+            return to_route(self::HOME)->with('success', $proof['sent'] || $proof['received']
+                ? 'Contrôle local terminé. Consultez les résultats dans « Mes échanges réels ».'
+                : 'Aucun échange réel à contrôler pour le moment. Les essais et imports manuels sont exclus.');
         });
     }
 

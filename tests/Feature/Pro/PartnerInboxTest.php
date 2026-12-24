@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Services\EInvoicing\Example;
 use App\Services\EInvoicing\PartnerApi;
 use App\Services\EInvoicing\PilotHealth;
+use App\Services\EInvoicing\PilotExchangeCheck;
+use App\Services\EInvoicing\PilotRollout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -113,6 +115,28 @@ final class PartnerInboxTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->get(route('pro.einvoices.download', [$doc, 'original']))->assertNotFound();
         $this->post($this->url('reply', $doc))->assertNotFound();
+    }
+
+    public function test_real_exchange_review_excludes_manual_documents_and_detects_a_damaged_original(): void
+    {
+        app(\App\Services\EInvoicing\Archive::class)->purchase($this->user, ['number' => 'Manual'], '%PDF-import');
+        $this->post($this->url('proofs'))->assertSessionHas('success');
+        $this->assertFalse(PilotExchangeCheck::last($this->link)['received']);
+        $this->assertEquals(0, PilotRollout::volume()['total']);
+        $this->load();
+        $doc = Doc::whereNotNull('remote_id')->sole();
+        $this->post($this->url('proofs'))->assertSessionHas('success');
+        $result = PilotExchangeCheck::last($this->link);
+        $this->assertTrue($result['received']);
+        $this->assertFalse($result['sent'] || $result['delivered'] || $result['failed']);
+        $this->assertEquals(1, PilotRollout::volume()['received']);
+        $this->get($this->url('index'))->assertOk()->assertSee('Original fournisseur et provenance vérifiés');
+        $doc->update(['original' => base64_encode('corrupt')]);
+        $this->post($this->url('proofs'))->assertSessionHas('error');
+        $this->assertTrue(PilotExchangeCheck::last($this->link)['failed']);
+        $this->assertFalse(PilotExchangeCheck::last($this->link)['received']);
+        $this->travel(25)->hours();
+        $this->assertNull(PilotExchangeCheck::last($this->link));
     }
 
     public function test_an_identical_manual_pdf_becomes_one_payable_with_its_existing_classification(): void

@@ -2,6 +2,7 @@
 
 namespace App\Services\EInvoicing;
 
+use App\Models\PublisherWorkspace;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\DocumentAccess;
@@ -35,14 +36,57 @@ final class PartnerAccess
         return true;
     }
 
+    /** The publisher entry can only resolve to the fresh account created by the private invitation. */
+    public static function pilotIds(): array
+    {
+        $selection = config('einvoicing.partner.pilot_ids', []);
+        $ids = [];
+        foreach ($selection as $entry) {
+            if (is_string($entry) && preg_match('/^(?:verify:)?([1-9][0-9]*)$/D', $entry, $matches)
+                && (string) (int) $matches[1] === $matches[1]) {
+                $ids[] = $matches[1];
+            }
+        }
+        if (in_array('publisher', $selection, true) && ($siret = PublisherWorkspace::registeredSiret())) {
+            $id = PublisherWorkspace::where('siret', $siret)->whereNotNull('activated_at')->value('user_id');
+            if ($id) {
+                $ids[] = (string) $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    public static function publisher(User $user): ?PublisherWorkspace
+    {
+        return $user->exists ? PublisherWorkspace::where('user_id', $user->id)->first() : null;
+    }
+
     public static function enabled(User $user): bool
     {
-        $config = config('einvoicing.partner');
+        if (! $user->exists || $user->id <= 0 || ! self::configured()) {
+            return false;
+        }
+        $selection = config('einvoicing.partner.pilot_ids', []);
+        $numbered = in_array((string) $user->id, $selection, true);
+        $publisher = in_array('publisher', $selection, true);
+        $review = in_array('verify:'.$user->id, $selection, true);
+        if (! $numbered && ! $publisher && ! $review) {
+            return false;
+        }
+        $space = self::publisher($user);
 
-        return $user->exists && $user->id > 0 && in_array((string) $user->id, $config['pilot_ids'], true)
-            && self::configured()
+        return ($space ? $publisher && $space->matches($user) : ($numbered || $review))
             && (str_starts_with(self::callback(), 'https://') || app()->environment('testing'))
             && self::lastDecision($user)?->decision !== 'pause';
+    }
+
+    /** Verification is a separate stage, even when other companies already have live traffic. */
+    public static function verificationOnly(User $user): bool
+    {
+        $selection = config('einvoicing.partner.pilot_ids', []);
+
+        return ! in_array((string) $user->id, $selection, true) || in_array('verify:'.$user->id, $selection, true);
     }
 
     public static function lastDecision(User $user): ?object
@@ -53,7 +97,7 @@ final class PartnerAccess
     /** The admin can restrict the server allowlist, never expand it or enable a feature. */
     public function changePilot(User $actor, User $user, string $decision, int $previous): void
     {
-        if (! $actor->isPrincipalAdmin() || ! in_array((string) $user->id, config('einvoicing.partner.pilot_ids'), true)) {
+        if (! $actor->isPrincipalAdmin() || ! in_array((string) $user->id, self::pilotIds(), true)) {
             throw new DomainException('Compte absent de la sélection du pilote.');
         }
         $this->exclusive($user, function () use ($user, $actor, $decision, $previous) {
@@ -94,10 +138,15 @@ final class PartnerAccess
         return Link::where('user_id', $user->id)->first();
     }
 
-    public static function ready(User $user, ?Link $link): bool
+    public static function verified(User $user, ?Link $link): bool
     {
         return $link?->verified() && (int) $link->user_id === (int) $user->id && self::enabled($user)
             && $link->siren === self::siren($user) && $link->client_id === config('einvoicing.partner.client_id');
+    }
+
+    public static function ready(User $user, ?Link $link): bool
+    {
+        return ! self::verificationOnly($user) && self::verified($user, $link);
     }
 
     private function eligible(User $user): string
@@ -127,6 +176,9 @@ final class PartnerAccess
     {
         $user = $request->user();
         $siren = $this->eligible($user);
+        if ($reception && (self::verificationOnly($user) || (self::publisher($user) && config('einvoicing.partner.receive') !== true))) {
+            throw new DomainException('La réception du pilote est fermée. Revenez à la vérification de l’entreprise.');
+        }
         if (self::link($user)) {
             throw new DomainException('Une entreprise est déjà associée à votre compte.');
         }
@@ -154,7 +206,7 @@ final class PartnerAccess
         if (! $attempt || ! is_string($state) || ! hash_equals($attempt['digest'], hash('sha256', $state))
             || $attempt['user'] !== $user->id || $attempt['until'] <= now()->timestamp
             || $attempt['client'] !== config('einvoicing.partner.client_id')
-            || $attempt['siren'] !== $this->eligible($user)
+            || $attempt['siren'] !== $this->eligible($user) || ($attempt['reception'] && self::verificationOnly($user))
             || ! Cache::store('database')->add('superpdp:used:'.$attempt['digest'], true, 960)) {
             throw new DomainException('Ce lien a expiré ou votre compte a changé. Relancez la connexion depuis Prokejem.');
         }
@@ -204,6 +256,9 @@ final class PartnerAccess
     public function inspect(User $user, ?callable $work = null): mixed
     {
         return $this->exclusive($user, function () use ($user, $work) {
+            if ($work && self::verificationOnly($user)) {
+                throw new DomainException('Seules l’identité, l’entreprise et ses adresses peuvent être vérifiées à cette étape.');
+            }
             $link = self::link($user);
             if (! $link || $link->disabled_at || $link->client_id !== config('einvoicing.partner.client_id')
                 || $link->siren !== $this->eligible($user)) {

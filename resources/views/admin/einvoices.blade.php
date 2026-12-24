@@ -6,6 +6,35 @@
     <a class="btn btn-outline-primary my-2" href="{{ route('admin.einvoices.economics') }}">Simuler les coûts et les marges</a>
     <p>Suivi de production · Les essais sont exclus des chiffres du pilote. Les clés et les factures restent confidentielles.</p>
     <div class="row g-3">
+        @if($progress)
+            <section class="col-12" aria-labelledby="publisher-title">
+                <div class="card p-3 border-primary">
+                    <h2 class="h5" id="publisher-title">Pilote privé · {{ config('legal.entity_name') }}</h2>
+                    <p class="alert alert-info py-2" role="status">{{ $progress['next'] }}</p>
+                    <div class="row g-2">
+                        @foreach($progress['steps'] as $label => $ok)
+                            <div class="col-12 col-lg-6"><div class="d-flex gap-2 align-items-start">
+                                <span class="badge {{ $ok ? 'bg-success' : 'bg-light text-dark border' }}">{{ $ok ? 'Confirmé' : 'À vérifier' }}</span>
+                                <span>{{ $label }}</span>
+                            </div></div>
+                        @endforeach
+                    </div>
+                    <small class="mt-3 text-muted">Le représentant contrôle les originaux depuis son espace. Le résultat reste visible 24 h. Aucune étape ne donne automatiquement accès à une autre entreprise.</small>
+                </div>
+            </section>
+        @endif
+        <section class="col-12" aria-labelledby="invoices-volume">
+            <div class="card p-3">
+                <h2 class="h5" id="invoices-volume">Usage de l’API · {{ $volume['month'] }}</h2>
+                <div class="d-flex gap-3 flex-wrap">
+                    <span>Dépôts confirmés <strong>{{ $volume['sent'] }}</strong></span>
+                    <span>Originaux reçus <strong>{{ $volume['received'] }}</strong></span>
+                    <span>Estimation du volume à 0,01 € HT par facture <strong>{{ number_format($volume['total'] / 100, 2, ',', ' ') }} € HT</strong></span>
+                </div>
+                <small class="mt-2 text-muted">Selon les événements enregistrés dans Prokejem. Les imports manuels et les essais sont exclus. Estimation au premier tarif, hors vérifications, dégressivité et minimum annuel. Le relevé SUPER PDP fait foi.</small>
+                <a class="mt-2" href="https://www.superpdp.tech/tarifs/" target="_blank" rel="noopener noreferrer">Voir les tarifs de SUPER PDP ↗</a>
+            </div>
+        </section>
         <section class="col-12" aria-labelledby="archive-check">
             <div class="card p-3">
                 <h2 class="h5" id="archive-check">Conservation des documents</h2>
@@ -153,6 +182,7 @@
                     <div class="d-flex flex-wrap gap-2 align-items-center">
                         <strong>{{ $pilot->company_name ?: 'Entreprise à compléter' }} · Compte n° {{ $pilot->id }}</strong>
                         <span class="badge {{ $paused ? 'bg-warning text-dark' : 'bg-secondary' }}">{{ $paused ? 'Suspendu' : 'Sélectionné' }}</span>
+                        <span class="badge bg-light text-dark border">{{ \App\Services\EInvoicing\PartnerAccess::verificationOnly($pilot) ? 'Vérification seule' : 'Échanges selon les fonctions ouvertes' }}</span>
                     </div>
                     @if($last)
                         <small class="d-block text-muted mt-1">{{ $paused ? 'Suspension' : 'Suspension levée' }} le {{ \Illuminate\Support\Carbon::parse($last->created_at)->timezone('Europe/Paris')->format('d/m/Y à H:i') }} (Paris) @if($last->actor_id) · Admin n° {{ $last->actor_id }} @endif</small>

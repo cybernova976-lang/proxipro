@@ -109,6 +109,10 @@ if (app()->environment('local')) {
 }
 
 // Authentication Routes...
+Route::get('/activation/espace-professionnel', [App\Http\Controllers\Auth\PublisherActivationController::class, 'show'])
+    ->name('auth.publisher.show');
+Route::post('/activation/espace-professionnel', [App\Http\Controllers\Auth\PublisherActivationController::class, 'activate'])
+    ->middleware('throttle:6,10,publisher-activation:')->name('auth.publisher.activate');
 Route::get('login', function () {
     \App\Support\DemandPublicationContinuation::remember(request());
     if (Auth::check()) {
@@ -675,6 +679,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
             Route::post('/entreprise/connexion', 'start')->middleware('throttle:6,1,pdp.connect:')->name('start');
             Route::get('/entreprise/retour', 'callback')->middleware('throttle:12,1,pdp.return:')->name('callback');
             Route::post('/entreprise/verifier', 'check')->middleware('throttle:8,1,pdp.check:')->name('check');
+            Route::post('/entreprise/echanges/verifier', 'checkExchanges')->middleware('throttle:4,1,pdp.proofs:')->name('proofs');
             Route::post('/entreprise/deconnexion', 'disconnect')->middleware('throttle:6,1,pdp.revoke:')->name('disconnect');
             Route::post('/entreprise/synchroniser', 'sync')->middleware('throttle:8,1,pdp.sync:')->name('sync');
             Route::post('/entreprise/automatique', 'automatic')->middleware('throttle:6,1,pdp.auto:')->name('automatic');

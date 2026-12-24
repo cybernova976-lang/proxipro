@@ -8,6 +8,26 @@
     <h1>Mon accès à SUPER&nbsp;PDP</h1>
     <span class="fx-state {{ $sending ? '' : 'alerted' }}">{{ $sending ? 'Envoi disponible' : 'Envoi réel fermé' }}</span>
 </div>
+@if($publisher)
+    <section class="fx-card">
+        <div class="fx-kicker">Espace privé · {{ $publisher->company_name }}</div>
+        @if(!$publisher->matches($user))
+            <h2>Vérifiez votre accès privé</h2>
+            <p>Les informations du profil ne correspondent plus à l’invitation. Les échanges sont suspendus. Contactez le support avant de poursuivre.</p>
+        @elseif(!$available)
+            <h2>Le pilote est suspendu</h2>
+            <p>L’espace reste accessible. La connexion à SUPER PDP doit être ouverte pour ce compte sur le serveur.</p>
+        @elseif(!$link)
+            <h2>Confirmez votre entreprise chez SUPER PDP</h2>
+            <p>Choisissez l’entreprise existante {{ $publisher->company_name }} (SIREN {{ $siren }}). Si une inscription dans l’annuaire ou un changement d’adresse vous est proposé, arrêtez-vous et vérifiez le dossier.</p>
+        @elseif($ready)
+            <h2>Entreprise confirmée par SUPER PDP</h2>
+            <p>Consultez ci-dessous l’état de votre adresse de réception. Aucune inscription dans l’annuaire n’est effectuée par Prokejem.</p>
+        @else
+            <p>La vérification de l’entreprise doit aboutir avant tout échange.</p>
+        @endif
+    </section>
+@endif
 <div class="fx-grid">
     <section class="fx-card fx-tint" aria-labelledby="fx-next">
         <div class="fx-kicker" id="fx-next">Votre prochaine étape</div>
@@ -19,6 +39,12 @@
                 @unless($available)<small>L’activation de SUPER PDP reste réservée aux entreprises pilotes.</small>@endunless
                 @break
             @case('preview')
+                @if($publisher)
+                    <h2>Accès en attente</h2>
+                    <p>Vous pouvez consulter l’espace professionnel en attendant la réouverture de la connexion.</p>
+                    <a class="fx-btn alt" href="{{ route('pro.dashboard') }}">Mon tableau de bord →</a>
+                    @break
+                @endif
                 <h2>Essayez avec une facture fictive</h2>
                 <p>Découvrez comment vérifier le destinataire et suivre une facture. Vous pouvez déjà préparer vos fichiers Factur-X. L’envoi réel reste réservé aux entreprises pilotes.</p>
                 <div class="fx-actions">
@@ -35,10 +61,14 @@
                 </div>
                 <form method="post" class="fx-stack" action="{{ route('pro.einvoices.partner.start') }}">@csrf
                     <label class="fx-check"><input type="checkbox" name="consent" required> Je représente cette entreprise et j’autorise sa connexion à Prokejem.</label>
+                    @if(!$verificationOnly && (!$publisher || config('einvoicing.partner.receive') === true))
                     <div>
                         <label class="fx-check"><input type="checkbox" name="reception" value="1" aria-describedby="fx-optional"> Examiner aussi la réception</label>
                         <small id="fx-optional">Facultatif. Si vos factures arrivent déjà sur une autre plateforme, laissez cette case vide.</small>
                     </div>
+                    @else
+                        <small>Vérification seule. La collecte des factures et la relève automatique restent fermées.</small>
+                    @endif
                     <button class="fx-btn">Continuer sur SUPER PDP →</button>
                     <small>Cette connexion n’envoie aucune facture.</small>
                 </form>
@@ -52,6 +82,11 @@
                 <h2>Connexion à vérifier</h2>
                 <p>La connexion à SUPER PDP est suspendue ou ne correspond plus à votre compte. Vérifiez le SIRET et l’autorisation associée avant de la retirer.</p>
                 <div class="fx-actions"><a class="fx-btn" href="{{ route('pro.account-status') }}">Vérifier mon profil →</a></div>
+                @break
+            @case('checked')
+                <h2>Vérification terminée</h2>
+                <p>Votre connexion est limitée à l’identité de l’entreprise et à la consultation de ses adresses. L’envoi, la relève et les réponses sont fermés pour votre compte.</p>
+                <div class="fx-actions"><a class="fx-btn alt" href="{{ route('pro.einvoices.index',['tab'=>'demo']) }}">Essayer sur un exemple →</a></div>
                 @break
             @case('send')
             @case('prepare')
@@ -130,6 +165,25 @@
         </ol>
     </section>
 </div>
+@if($ready && !$verificationOnly)
+    <section class="fx-card">
+        <h2>Mes échanges réels</h2>
+        <p>Vérifiez la dernière vente électronique nationale déposée et la dernière facture fournisseur reçue. Le contrôle utilise vos fichiers conservés dans Prokejem, sans contacter SUPER PDP.</p>
+        @if($proof)
+            <small>Dernier contrôle le {{ \Carbon\CarbonImmutable::createFromTimestampUTC($proof['checked'])->timezone('Europe/Paris')->format('d/m/Y à H:i') }} (Paris) · visible pendant 24 h</small>
+            @if($proof['failed'])<p class="fx-notice">Un dossier demande une vérification. Consultez son historique avant toute nouvelle action.</p>@endif
+            <ol class="fx-steps">
+                @foreach(['sent' => 'Original, XML et accusé de dépôt concordants', 'delivered' => 'Même vente reçue ou mise à disposition du client (202 ou 203)', 'received' => 'Original fournisseur et provenance vérifiés'] as $key => $label)
+                    <li @class(['done' => $proof[$key]])><div><strong>{{ $label }}</strong><p>{{ $proof[$key] ? 'Confirmé' : 'Non confirmé' }}</p></div></li>
+                @endforeach
+            </ol>
+        @endif
+        <div class="fx-actions">
+            @unless($readonly)<form method="post" action="{{ route('pro.einvoices.partner.proofs') }}">@csrf<button class="fx-btn alt">Contrôler mes échanges</button></form>@endunless
+            <a href="{{ route('pro.einvoices.index',['tab'=>'archive']) }}">Mes documents →</a>
+        </div>
+    </section>
+@endif
 <div class="fx-grid">
     <section class="fx-card">
         <h2>Réception des factures fournisseurs</h2>
@@ -145,7 +199,9 @@
                     <p>Aucune adresse de réception trouvée chez SUPER PDP.</p>
                 @endforelse
             @endif
-            @if(\App\Services\EInvoicing\PartnerInbox::open($link))
+            @if($verificationOnly)
+                <small>La présence d’une adresse active ne déclenche aucune relève dans Prokejem.</small>
+            @elseif(\App\Services\EInvoicing\PartnerInbox::open($link))
                 <a href="{{ route('pro.einvoices.index',['tab'=>'inbox']) }}">Accéder aux factures fournisseurs →</a>
             @elseif(! $link->request_reception)
                 <small>Votre autorisation porte uniquement sur l’envoi.</small>

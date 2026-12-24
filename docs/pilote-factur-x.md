@@ -23,14 +23,25 @@ Cette URL est construite avec `APP_URL`. Vérifier le domaine HTTPS canonique, l
 | Paramètre | Fonction |
 | --- | --- |
 | `SUPERPDP_OAUTH_CLIENT_ID` et `SUPERPDP_OAUTH_CLIENT_SECRET` | Application de production de l’éditeur. Leur présence seule ne donne aucun accès. |
-| `SUPERPDP_OAUTH_PILOT_IDS` | Identifiants numériques des comptes Prokejem autorisés, séparés par des virgules. Liste vide par défaut. |
+| `SUPERPDP_OAUTH_PILOT_IDS` | Sélection individuelle séparée par des virgules. Liste vide par défaut. Voir les niveaux ci-dessous. |
 | `SUPERPDP_OAUTH_SEND` | Laisser à `false` pendant la vérification des accès et de l’annuaire. Seule la valeur booléenne `true` autorise la validation du fichier puis son dépôt après confirmation individuelle. |
 | `SUPERPDP_OAUTH_RECEIVE` | Ouvrir la réception des originaux aux entreprises vérifiées ayant demandé la réception. |
 | `SUPERPDP_OAUTH_REPLY` | Autoriser les réponses individuelles aux factures fournisseurs éligibles, après vérification de la réception. |
 | `SUPERPDP_OAUTH_AUTO_SYNC` | Proposer la relève périodique aux entreprises. Chaque utilisateur l’active ou la suspend dans son espace. |
 | `SUPERPDP_OAUTH_REPORT` | Autoriser la remise manuelle des données de vente et d’encaissement éligibles. Un dépôt international exige également `SUPERPDP_OAUTH_SEND`. |
 
-1. Renseigner le SIRET dans **Statut et conformité**. Ouvrir la connexion et autoriser l’entreprise chez SUPER PDP. Par défaut, le choix de réception est masqué. L’option de réception permet de décider chez le partenaire. Prokejem ne remplace ni ne supprime de ligne dans l’annuaire.
+### Espace de l’éditeur et ouverture progressive
+
+1. Réserver le siège déclaré dans les mentions légales avec `php artisan einvoices:publisher`. La réservation ne crée aucun accès de connexion. La commande refuse de reprendre un compte existant, même supprimé.
+2. Après accord sur le destinataire, lancer `php artisan einvoices:publisher --invite=<adresse>`. Le code envoyé par e-mail expire après 24 h ou cinq erreurs. Le renouveler au besoin avec la même commande complétée par `--resend`. Le nouveau code invalide immédiatement le précédent. Ne jamais enregistrer le code ou le mot de passe dans un ticket.
+3. Renseigner uniquement `publisher` dans la sélection du service web. Cette valeur exige le compte créé par l’invitation, son adresse vérifiée et le SIRET du siège. Un compte existant qui saisit le même SIRET ne peut pas obtenir cet accès. Le destinataire active l’espace en navigation privée et confirme lui-même les conditions. La connexion à SUPER PDP exige son autorisation séparée.
+4. Le mode **Vérification seule** contrôle l’identité, l’entreprise et les adresses. Il bloque les appels métier, même si les fonctions sont ouvertes à d’autres. Pour un professionnel volontaire ultérieur, utiliser `verify:<id>`. Cette restriction reste prioritaire si le même identifiant numérique apparaît aussi dans la liste.
+5. Pour permettre des échanges approuvés, remplacer l’entrée `verify:<id>` du professionnel par son numéro. Pour l’éditeur, conserver `publisher` et ajouter séparément le numéro de son nouveau compte. Chaque fonction reste fermée tant que son propre paramètre est désactivé. Ouvrir seulement les fonctions convenues. Une autorisation limitée à l’envoi ne suffit pas pour la relève. L’entreprise choisit elle-même la réception lors d’une nouvelle autorisation.
+6. Après de vrais échanges, **Contrôler mes échanges** relit la dernière vente électronique nationale déposée et le dernier original fournisseur reçu. Le contrôle rapproche les fichiers, l’entreprise et les événements de la même facture. L’administration voit des résultats sans contenu pendant 24 h, la situation de sauvegarde et une estimation du volume mensuel d’après les événements locaux. Comparer les coûts au relevé du partenaire. Aucun résultat n’ouvre automatiquement un autre compte.
+
+### Contrôles par entreprise
+
+1. Renseigner le SIRET dans **Statut et conformité**. Ouvrir la connexion et autoriser l’entreprise chez SUPER PDP. En vérification seule, le choix de réception est masqué. L’option de réception permet ensuite de décider chez le partenaire. Prokejem ne remplace ni ne supprime de ligne dans l’annuaire.
 2. Vérifier les deux statuts de la session, l’environnement, l’entreprise et le SIREN. Un contrôle en attente ou un refus empêche l’usage métier. Une seule entreprise vérifiée est reliée par compte et un SIREN vérifié ne peut être attribué à deux comptes. Les jetons chiffrés sont renouvelés sous verrou partagé. Le retrait révoque le jeton de renouvellement. En cas d’échec, l’accès local reste suspendu et le retrait peut être relancé.
 3. Rapprocher les adresses de réception des lignes actives de l’annuaire national. Vérifier la désignation de la plateforme. Dans **Fournisseurs**, relever les factures, contrôler l’original, le fournisseur et le montant avant toute approbation ou tout refus motivé. La réponse ne donne aucun ordre de paiement.
 4. Choisir une facture interentreprises française émise, préciser le territoire et le lieu d’imposition puis interroger l’annuaire. Les résultats d’affichage sont chiffrés et conservés cinq minutes. Une copie non déposée peut être remplacée avec une autre adresse active. L’ancienne copie conserve son original et son journal.

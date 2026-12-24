@@ -28,6 +28,7 @@ final class EInvoiceController extends Controller
 
         return response()->view('pro.einvoices.'.$view, $data + [
             'ready' => PartnerAccess::ready($user, $partner), 'partner' => $partner,
+            'checkedOnly' => PartnerAccess::verificationOnly($user) && PartnerAccess::verified($user, $partner),
             'readonly' => DocumentAccess::for($user)['readonly'], 'sandbox' => SuperPdp::enabled($user),
         ])->header('Cache-Control', 'private, no-store');
     }
