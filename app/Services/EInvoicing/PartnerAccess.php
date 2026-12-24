@@ -104,7 +104,7 @@ final class PartnerAccess
             default => $numbered || $review || PilotAdmission::matches($user, PilotAdmission::current($user)),
         };
 
-        return $selected
+        return $selected && PilotTrial::permits($user, 'connect')
             && (str_starts_with(self::callback(), 'https://') || app()->environment('testing'))
             && self::lastDecision($user)?->decision !== 'pause';
     }
@@ -222,7 +222,7 @@ final class PartnerAccess
     /** A new connection is required to request reception. It never inherits the previous grant. */
     public static function canRequestReception(User $user): bool
     {
-        if (self::privatePilot($user)) {
+        if (self::privatePilot($user) || ! PilotTrial::permits($user, 'receive')) {
             return false;
         }
         if (! self::verificationOnly($user)) {
@@ -253,12 +253,15 @@ final class PartnerAccess
         if (PartnerOnboarding::current($user)?->stage === 'started' && ! $request->boolean('restart')) {
             throw new DomainException('Une connexion est déjà en cours. Terminez-la ou choisissez de la reprendre.');
         }
+        $trial = PilotTrial::find($user);
         $state = Str::random(64);
+        PilotTrial::reserve($user, 'connect', $state);
         $verifier = Str::random(80);
         $client = config('einvoicing.partner.client_id');
         $previous = $request->session()->get(self::ATTEMPT);
         $request->session()->put(self::ATTEMPT, [
             'previous' => ($previous['user'] ?? null) === $user->id ? $previous['digest'] : null,
+            'trial' => $trial?->revision,
             'attempt' => PartnerOnboarding::save($user, 'started'),
             'user' => $user->id, 'siren' => $siren, 'client' => $client, 'reception' => $reception,
             'digest' => hash('sha256', $state), 'verifier' => $verifier, 'until' => now()->addMinutes(PartnerOnboarding::MINUTES)->timestamp,
@@ -302,6 +305,9 @@ final class PartnerAccess
 
         return $this->exclusive($user, function () use ($user, $attempt, $code) {
             $this->eligible($user);
+            if (($attempt['trial'] ?? null) !== PilotTrial::find($user)?->revision) {
+                throw new DomainException('Les conditions du pilote ont changé. Reprenez la connexion.');
+            }
             if (self::link($user)) {
                 throw new DomainException('Une entreprise est déjà associée à votre compte.');
             }

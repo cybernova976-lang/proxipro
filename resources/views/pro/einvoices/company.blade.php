@@ -369,7 +369,9 @@
             @else
                 <p>Lecture seule. Vous pouvez récupérer les originaux et l’export CSV.</p>
             @endif
-            @if($verificationOnly || $privatePilot || $publisher)
+            @if($commercial['key'] === 'pilot' && ! $commercial['included'])
+                <p><strong>Pilote sur invitation.</strong> L’exercice est indépendant du raccordement. Aucun abonnement supplémentaire n’est nécessaire pour le tester.</p>
+            @elseif($verificationOnly || $privatePilot || $publisher)
                 <p><strong>Vérification seule.</strong> Aucun changement d’abonnement n’est nécessaire pour cette vérification.</p>
             @elseif($commercial['included'])
                 <p><strong>{{ $commercial['label'] }} · formule éligible.</strong> Une autorisation distincte reste nécessaire pour chaque sens d’échange.</p>

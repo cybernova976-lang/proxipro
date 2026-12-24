@@ -136,6 +136,7 @@ final class PartnerReporting
                     'payload' => $entry['data'], 'previous' => $current->state])) {
                     throw new DomainException('Demande déjà enregistrée.');
                 }
+                PilotTrial::reserve($owner, 'report', $doc->id.'|'.$key);
                 $current->update(['state' => 'pending']);
             });
             try {

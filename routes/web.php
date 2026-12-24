@@ -688,6 +688,12 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
         Route::get('/pdf/{id}', 'download')->whereNumber('id')->name('legacyFile');
     });
 
+    Route::prefix('facturation-electronique/pilote')->name('trial.')->controller(\App\Http\Controllers\InvoiceTrialController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/participation', 'decide')->middleware('throttle:10,1,fx.trial:')->name('decide');
+        Route::post('/exercice', 'play')->middleware('throttle:90,1,fx.play:')->name('play');
+        Route::post('/avis', 'feedback')->middleware('throttle:5,1,fx.feedback:')->name('feedback');
+    });
     Route::prefix('facturation-electronique')->name('einvoices.partner.')
         ->controller(\App\Http\Controllers\SuperPdpController::class)->group(function () {
             Route::get('/entreprise', 'index')->name('index');
@@ -854,6 +860,10 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::match(['get','post'], '/facturation-electronique/invitations', [\App\Http\Controllers\InvoiceTrialController::class, 'overview'])
+        ->middleware('throttle:40,1,admin.einvoice.search:')->name('admin.einvoices.trials');
+    Route::post('/facturation-electronique/invitations/{id}', [\App\Http\Controllers\InvoiceTrialController::class, 'manage'])
+        ->whereNumber('id')->middleware('throttle:15,1,admin.einvoice.trials:')->name('admin.einvoices.manage');
     Route::post('/facturation-electronique/pilotes/{id}/selection', [\App\Http\Controllers\PartnerStatusController::class, 'admission'])
         ->whereNumber('id')->middleware('throttle:10,1,admin.einvoice.admission:')->name('admin.einvoices.admission');
     Route::post('/facturation-electronique/formules', [\App\Http\Controllers\PartnerStatusController::class, 'commerce'])

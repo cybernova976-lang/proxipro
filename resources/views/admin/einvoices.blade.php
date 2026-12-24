@@ -3,6 +3,9 @@
 @section('content')
 <div class="container-fluid py-3">
     <h1 class="h3 fw-bold">Facturation électronique</h1>
+    @if(auth()->user()->isPrincipalAdmin())
+        <a class="btn btn-primary my-2" href="{{ route('admin.einvoices.trials') }}">Invitations et essais de 30 jours</a>
+    @endif
     <a class="btn btn-primary my-2" href="{{ route('admin.einvoices.preparation') }}">Préparer un autre pilote</a>
     <a class="btn btn-outline-primary my-2" href="{{ route('admin.einvoices.economics') }}">Simuler les coûts et les marges</a>
     <p>Suivi de production · Les essais sont exclus des chiffres du pilote. Les clés et les factures restent confidentielles.</p>

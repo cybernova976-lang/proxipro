@@ -27,6 +27,7 @@ final class PartnerGrants
     private static function permitted(User $user, Link $link, string $direction): bool
     {
         return in_array($direction, ['send', 'receive'], true)
+            && PilotTrial::permits($user, $direction)
             && config('einvoicing.partner.'.$direction) === true
             && ($direction !== 'receive' || $link->request_reception)
             && PartnerAccess::ready($user, $link) && $user->is_active && ! DocumentAccess::for($user)['readonly'];
@@ -48,8 +49,8 @@ final class PartnerGrants
         return match ($operation) {
             'send' => $send,
             'receive' => $receive,
-            'reply' => $receive && config('einvoicing.partner.reply') === true,
-            'report' => $send && config('einvoicing.partner.report') === true,
+            'reply' => $receive && PilotTrial::permits($user, 'reply') && config('einvoicing.partner.reply') === true,
+            'report' => $send && PilotTrial::permits($user, 'report') && config('einvoicing.partner.report') === true,
             'sync' => $receive || $send,
             'automatic' => ($receive || $send) && config('einvoicing.partner.auto_sync') === true,
             default => false,

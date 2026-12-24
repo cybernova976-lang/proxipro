@@ -14,7 +14,10 @@
             <a href="{{ route('pro.einvoices.index') }}">Facturation électronique</a>
         @endif
     </nav>
-    @if($readonly)
+    @unless(request()->routeIs('pro.trial.*'))
+        @include('pro.partials.trial-link')
+    @endunless
+    @if($readonly && ! request()->routeIs('pro.trial.*'))
         <p class="fx-notice">Votre essai est terminé. Vous pouvez consulter vos dossiers et télécharger vos copies.
             @if(\App\Support\PlatformFeatures::proSubscriptionsEnabled())<a href="{{ route('pro.subscription') }}">Choisir un abonnement Prokejem</a>@endif
         </p>

@@ -75,6 +75,15 @@ final class PartnerCommerce
     /** Never infer exchange rights from the document trial or the status of another account. */
     public static function access(User $user, ?array $rules = null): array
     {
+        $trial = PilotTrial::find($user);
+        if ($trial?->accepted_at && PilotTrial::state($trial, $user) === 'active') {
+            $included = PilotTrial::permits($user, 'connect', $trial);
+
+            return [
+                'key' => 'pilot', 'label' => 'Pilote invité · 30 jours', 'included' => $included, 'grace' => false,
+                'reference' => $included ? hash('sha256', 'pilot|'.$trial->revision.'|'.$trial->siret) : null,
+            ];
+        }
         $subscription = $user->proSubscription()->first();
         $key = $subscription?->plan;
         $plan = ProviderSubscriptionPlans::catalog()[$key] ?? null;

@@ -46,9 +46,12 @@ final class PilotEvidence
         ];
     }
 
-    public static function counts(): array
+    public static function counts(?array $participants = null): array
     {
         $base = Document::where('scope', 'member');
+        if ($participants !== null) {
+            $base->whereIn('user_id', $participants);
+        }
         $sales = (clone $base)->where('direction', 'out');
         $sent = (clone $sales)->whereNotNull('remote_id');
         $in = (clone $base)->where('direction', 'in')->whereNotNull('remote_id');

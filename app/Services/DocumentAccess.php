@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Services\EInvoicing\PilotTrial;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -16,8 +17,15 @@ final class DocumentAccess
         if ($user->hasActiveProSubscription()) {
             return ['state' => 'premium', 'end' => null, 'readonly' => false];
         }
+        $trial = PilotTrial::find($user);
+        if ($trial?->accepted_at && PilotTrial::state($trial, $user) === 'active') {
+            return ['state' => 'trial', 'end' => CarbonImmutable::parse($trial->ends_at), 'readonly' => false, 'pilot' => true];
+        }
         $start = DB::table('document_trials')->where('user_id', $user->id)->value('started_at');
         $end = $start ? CarbonImmutable::parse($start)->addDays(self::DAYS) : null;
+        if ($trial?->accepted_at && (! $end || $end->lte(now()))) {
+            return ['state' => 'expired', 'end' => CarbonImmutable::parse($trial->ends_at), 'readonly' => true, 'pilot' => true];
+        }
         $expired = $end && $end->lessThanOrEqualTo(now());
 
         return ['state' => $expired ? 'expired' : ($end ? 'trial' : 'available'), 'end' => $end, 'readonly' => (bool) $expired];

@@ -24,7 +24,7 @@ final class PartnerInbox
 
     public static function canReply(Document $doc, ?Link $link): bool
     {
-        return self::open($link) && config('einvoicing.partner.reply') === true
+        return self::open($link) && PartnerGrants::allows(User::findOrFail($link->user_id), $link, 'reply') && config('einvoicing.partner.reply') === true
             && $doc->scope === 'member' && $doc->direction === 'in' && $doc->remote_id
             && $link->user_id == $doc->user_id && $doc->metadata['company'] === $link->company_id
             && $doc->metadata['buyer'] === $link->siren && ($doc->metadata['rule'] ?? 'B2B') === 'B2B'
@@ -108,6 +108,7 @@ final class PartnerInbox
                 throw new DomainException('Ce document est rattaché à une autre entreprise.');
             }
             if (! $existing) {
+                PilotTrial::reserve($user, 'receive', $link->company_id.'|'.$id);
                 $row = $this->detail($api, $link, $id);
                 [$file, $format] = $this->original($api, $id);
                 DB::transaction(function () use ($user, $link, $row, $file, $format) {
@@ -161,6 +162,7 @@ final class PartnerInbox
                     || ! Archive::log($current, 'intent-reply', 'request', ['by' => $owner->id, 'decision' => $payload])) {
                     throw new DomainException('Réponse déjà traitée ou indisponible. Vérifiez les derniers événements.');
                 }
+                PilotTrial::reserve($owner, 'reply', (string) $doc->id);
                 $current->update(['state' => 'pending']);
             });
             try {

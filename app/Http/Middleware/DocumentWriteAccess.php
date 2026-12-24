@@ -25,7 +25,9 @@ final class DocumentWriteAccess
                 || ($request->routeIs('pro.invoices.reminder') && in_array($request->input('enabled'), [0,'0',false],true))) {
                 return $next($request);
             }
-            $notice = 'Votre essai de 7 jours est terminé. Vos devis et factures restent disponibles en lecture seule.';
+            $notice = ! empty(DocumentAccess::for($request->user())['pilot'])
+                ? 'Votre accès pilote est terminé ou suspendu. Vos documents restent consultables.'
+                : 'Votre essai de 7 jours est terminé. Vos devis et factures restent disponibles en lecture seule.';
             if ($request->expectsJson()) {
                 return response()->json(['message' => $notice], 403);
             }

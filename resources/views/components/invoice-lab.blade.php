@@ -2,14 +2,19 @@
 <link rel="stylesheet" href="{{ asset('css/invoice-lab.css') }}?v={{ filemtime(public_path('css/invoice-lab.css')) }}">
 <script type="module" src="{{ asset('js/invoice-lab.js') }}?v={{ filemtime(public_path('js/invoice-lab.js')) }}"></script>
 @endpush
-<div class="il" data-lab id="simulateur">
+<div class="il" data-lab id="simulateur"
+    @isset($savedTrial)
+        data-play="{{ route('pro.trial.play') }}" data-csrf="{{ csrf_token() }}"
+        data-history="{{ $savedTrial->exercise ?? '[]' }}" data-revision="{{ $savedTrial->revision }}" data-sequence="{{ $savedTrial->sequence }}"
+    @endisset
+>
     <div class="il-head">
         <div>
-            <div class="fx-kicker">Simulation locale · Sans valeur commerciale</div>
-            @if($public)<h2>Essayez le parcours d’une facture</h2>@else<h1>De la facture au paiement</h1>@endif
-            <p>Vous vendez une prestation à une entreprise en France. Jouez les deux rôles, sans envoi ni paiement réel. L’exercice s’efface en quittant la page.</p>
+            <div class="fx-kicker">{{ isset($savedTrial) ? 'Exercice privé' : 'Simulation locale' }} · Sans valeur commerciale</div>
+            @if($public || isset($savedTrial))<h2>Essayez le parcours d’une facture</h2>@else<h1>De la facture au paiement</h1>@endif
+            <p>Vous vendez une prestation à une entreprise en France. Jouez les deux rôles, sans envoi ni paiement réel. {{ isset($savedTrial) ? 'Chaque étape validée est enregistrée sur votre compte.' : 'L’exercice s’efface en quittant la page.' }}</p>
         </div>
-        @unless($public)<a class="fx-btn alt" href="{{ route('pro.einvoices.index',['tab'=>'demo']) }}">Tous les essais</a>@endunless
+        @unless($public || isset($savedTrial))<a class="fx-btn alt" href="{{ route('pro.einvoices.index',['tab'=>'demo']) }}">Tous les essais</a>@endunless
     </div>
     <noscript>Activez JavaScript pour jouer les deux rôles.</noscript>
     <div class="il-work" hidden>
@@ -46,6 +51,7 @@
                     <button class="fx-btn" type="submit" data-save>Créer la facture fictive</button>
                 </form>
                 <div data-actions></div>
+                @isset($savedTrial)<p data-sync role="status">Progression à jour</p>@endisset
                 <p data-feedback role="status" aria-live="polite"></p>
                 <div class="il-reset"><button type="button" data-reset>Recommencer</button></div>
             </section>

@@ -26,7 +26,9 @@ class DemandPublicationContinuation
 
     public static function remember(Request $request): void
     {
-        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form', 'pdf-editor', 'e-invoicing'], true)) {
+        $trial = $request->routeIs('login') && ! $request->has('continue')
+            && $request->session()->get('url.intended') === route('pro.trial.index');
+        if ($trial || in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form', 'pdf-editor', 'e-invoicing'], true)) {
             $request->session()->forget([ToolDocument::RESUME, ToolDocument::SIGNUP]);
             $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::PROFILE_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
@@ -35,7 +37,10 @@ class DemandPublicationContinuation
         if (! $request->user() && is_string($page)) {
             ToolUsage::beginAuth($request, $page, $request->route()->getName());
         }
-        if ($request->query('continue') === 'e-invoicing') {
+        if ($trial) {
+            $request->session()->forget('url.intended');
+            $request->session()->put(ToolDocument::RESUME, 'invoice-trial');
+        } elseif ($request->query('continue') === 'e-invoicing') {
             $request->session()->put(ToolDocument::RESUME, 'e-invoicing');
         } elseif (in_array($request->query('continue'), ['pdf-form', 'pdf-editor'], true)) {
             $request->session()->put(ToolDocument::RESUME, $request->query('continue'));
@@ -114,6 +119,9 @@ class DemandPublicationContinuation
         $document = is_string($documentId) && \Illuminate\Support\Str::isUuid($documentId);
         $destination = $document ? ToolDocument::resume($request, $documentId) : null;
         ToolUsage::finishAuth($request, $signup, $destination !== null || $documentId === 'e-invoicing');
+        if ($documentId === 'invoice-trial') {
+            return route('pro.trial.index');
+        }
         if ($documentId === 'e-invoicing') {
             return route('pro.einvoices.partner.index');
         }

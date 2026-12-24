@@ -57,6 +57,7 @@
         <label class="pd-budget">M’avertir à partir de (€ HT par mois)
             <input class="form-control" type="number" step="0.01" min="0.01" max="1000000" name="budget" value="{{ $rules['budget'] / 100 }}" required>
         </label>
+        <p>Pour les comptes invités au pilote de 30 jours, ce montant limite aussi les réservations internes du groupe chaque mois. Les coûts externes restent à vérifier sur le relevé.</p>
         <div class="pd-offers">
             @foreach($offers as $key => $offer)
                 <fieldset>

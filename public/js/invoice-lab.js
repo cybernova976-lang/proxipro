@@ -1,4 +1,4 @@
-// Deliberately local. No user fields, storage, server request or real invoice number.
+// Public sessions stay local. Only the authenticated trial has a same-origin checkpoint endpoint.
 const services = ['Création d’une affiche', 'Atelier de formation', 'Retouche de photos'];
 const reasons = ['Quantité incorrecte', 'Prix à corriger', 'Prestation à préciser'];
 const format = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -38,10 +38,14 @@ export function step(state, action, input) {
             return record('draft', label + ' · ' + item.service + ' · ' + item.quantity + ' × ' + euros(item.unit) +
                 ' HT · ' + euros(item.total) + ' TTC', { serial: next, bill: item, reason: null });
         }
-        if (action === 'edit' && ['draft','packed','missing','routed'].includes(stage)) return { ...state, stage: 'editing' };
+        if (action === 'edit' && ['draft','packed','missing','routed','rejected'].includes(stage)) return { ...state, stage: 'editing' };
         if (action === 'pack' && stage === 'draft') return record('packed', 'Factur-X simulé · PDF et données intégrées');
         if (action === 'missing' && stage === 'packed') return record('missing', 'Aucune adresse active · envoi bloqué');
         if (action === 'route' && ['packed', 'missing'].includes(stage)) return record('routed', 'Adresse de Studio Horizon confirmée dans l’annuaire fictif');
+        if (action === 'reject' && stage === 'routed') return record('rejected', 'Rejet technique simulé · donnée manquante');
+        if (action === 'timeout' && stage === 'routed') return record('uncertain', 'Interruption après dépôt · résultat inconnu');
+        if (action === 'reconcile' && stage === 'uncertain') return record('sent', 'Dépôt retrouvé avec la même référence · aucun renvoi');
+        if (action === 'report' && stage === 'paid') return record('reported', 'Accusé fictif de transmission des données d’encaissement');
         if (action === 'send' && stage === 'routed') return record('sent', 'SUPER PDP → plateforme du client · transmission simulée');
         if (action === 'confirm' && stage === 'transferred') return record('paid', 'Encaissement vérifié sur le relevé fictif', {paid: bill.total});
         if (action === 'correct' && stage === 'refused') return { ...state, stage: 'correcting' };
@@ -73,6 +77,9 @@ const stages = {
     packed: [2, 'Factur-X prêt', 'Où livrer la facture ?', 'La plateforme consulte l’annuaire à partir du SIREN du client. Elle retrouve son adresse de facturation et sa plateforme de réception.', 'Cette adresse électronique est distincte de son e-mail. Vous pouvez aussi essayer le cas d’une adresse manquante.'],
     missing: [2, 'Envoi bloqué', 'Adresse introuvable', 'Demandez au client de vérifier son adresse auprès de sa plateforme. La facture reste chez le fournisseur.', 'Pour continuer, imaginez que le client vient de faire activer son adresse.'],
     routed: [3, 'Prête à envoyer', 'Confirmez le destinataire', 'Studio Horizon a une adresse active. Dans cet exemple, SUPER PDP contrôle le fichier puis le transmet à la plateforme choisie par le client.', 'Les données requises sont également transmises à l’administration. Le dépôt seul ne prouve pas la réception.'],
+    rejected: [3, 'Rejet technique', 'Une donnée manque au fichier', 'La plateforme fictive a rejeté le fichier avant livraison. Revenez au brouillon et refaites les contrôles.', 'Le destinataire n’a encore rien reçu.'],
+    uncertain: [3, 'À vérifier', 'La connexion a été interrompue', 'Cherchez la référence du dépôt dans le journal de la plateforme avant toute nouvelle tentative.', 'Un nouvel envoi pourrait créer un doublon.'],
+    reported: [7, 'Accusé fictif', 'Données d’encaissement reçues', 'L’exercice est terminé. Aucune information n’a été transmise à l’administration.', 'Il s’agit uniquement d’une simulation de suivi de paiement.'],
     sent: [4, 'Transmise', 'Ouvrez la boîte du client', 'La livraison est en cours. Passez chez Studio Horizon pour voir la facture arriver dans ses achats.', 'Le client peut utiliser une autre plateforme et recevoir la facture sans compte Prokejem.'],
     received: [5, 'Reçue', 'La prestation est-elle conforme ?', 'Studio Horizon retrouve l’original dans ses factures fournisseurs. Comparez les quantités et le prix avec la commande.', 'Simulez une approbation ou un refus motivé. Recevoir une facture ne veut pas dire qu’elle est payée.'],
     refused: [5, 'Refusée', 'Expliquez le refus au fournisseur', 'Le motif remonte au fournisseur. Passez de son côté pour corriger la facture.', 'Le refus du client est une décision commerciale. Un rejet technique concerne le fichier ou son traitement.'],
@@ -85,8 +92,12 @@ const stages = {
 
 export function position(stage) {
     const index = stages[stage][0];
-    const complete = stage === 'paid' || stage === 'credited';
+    const complete = ['paid','credited','reported'].includes(stage);
     return { index, complete, expected: index < 4 || stage === 'refused' || index === 7 ? 'seller' : 'buyer' };
+}
+
+export function restore(history) {
+    return history.reduce((state, [action, input]) => step(state, action, input), start());
 }
 
 function mount(root) {
@@ -95,7 +106,58 @@ function mount(root) {
     const form = find('edit');
     const data = () => Object.fromEntries(new FormData(form));
     services.forEach(name => form.elements.service.add(new Option(name, name)));
-    let state = start();
+    const endpoint = root.dataset.play;
+    let state = endpoint ? restore(JSON.parse(root.dataset.history)) : start();
+    let sequence = Number(root.dataset.sequence);
+    let busy = false;
+
+    function fillDraft() {
+        if (!state.bill) return;
+        form.elements.service.value = state.bill.service;
+        form.elements.quantity.value = state.bill.quantity;
+        form.elements.price.value = (state.bill.unit / 100).toFixed(2).replace('.', ',');
+    }
+
+    async function checkpoint(action, input) {
+        const payload = { action, sequence, revision: root.dataset.revision };
+        if (action === 'switch') payload.role = input;
+        if (action === 'refuse') payload.reason = input;
+        if (action === 'save') Object.assign(payload, { service: input.service, price: input.price.trim(), quantity: input.quantity });
+        const status = find('sync');
+        status.setAttribute('role', 'status');
+        status.textContent = 'Enregistrement…';
+        busy = true;
+        root.setAttribute('aria-busy', 'true');
+        const controls = [...root.querySelectorAll('button,input,select')].filter(el => !el.disabled);
+        controls.forEach(el => { el.disabled = true; });
+        try {
+            const response = await fetch(endpoint, { method: 'POST', mode: 'same-origin', redirect: 'error',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': root.dataset.csrf },
+                body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) });
+            if (response.status === 413) throw new Error('limit');
+            if (response.status === 409) throw new Error('stale');
+            if (!response.ok || (await response.json()).sequence !== sequence + 1) throw new Error();
+            sequence++;
+            status.textContent = 'Progression enregistrée';
+            if (['credit','confirm'].includes(action)) {
+                const count = document.querySelector('[data-count]');
+                if (count) count.textContent = String(Number(count.textContent) + 1);
+            }
+            return true;
+        } catch (error) {
+            status.setAttribute('role', 'alert');
+            status.textContent = error.message === 'stale' ? 'Progression modifiée ailleurs. Rechargez la page pour la retrouver.'
+                : error.message === 'limit' ? 'Historique complet. Cliquez sur Recommencer pour un nouvel exercice.'
+                : 'Sauvegarde non confirmée. Rechargez la page pour vérifier votre dernière étape.';
+            return false;
+        } finally {
+            busy = false;
+            controls.forEach(el => { el.disabled = false; });
+            root.removeAttribute('aria-busy');
+        }
+    }
+
+    fillDraft();
 
     function preview() {
         const editing = !form.hidden;
@@ -113,13 +175,17 @@ function mount(root) {
             : state.serial > 1 ? 'Corrige ' + number(state.serial - 1) : '');
     }
 
-    function dispatch(action, input) {
+    async function dispatch(action, input) {
+        if (busy) return;
         const next = step(state, action, input);
         if (next === state) {
             write('feedback', 'Indiquez une quantité de 1 à 99 et un prix de 0,01 à 99 999,99 € avec deux décimales au maximum.');
             return;
         }
+        if (endpoint && !await checkpoint(action, input)) return;
         state = next;
+        if (action === 'reset') form.reset();
+        if (action === 'edit' || action === 'correct') fillDraft();
         render();
         find('title').focus({ preventScroll: true });
         const route = root.querySelector('.il-route');
@@ -188,7 +254,16 @@ function mount(root) {
             if (stage === 'packed') button('Tester une adresse manquante', 'missing', null, true);
         } else if (stage === 'routed') {
             button('Simuler l’envoi', 'send');
+            button('Tester une coupure après le dépôt', 'timeout', null, true);
+            button('Tester un rejet technique', 'reject', null, true);
             button('Modifier le brouillon', 'edit', null, true);
+        } else if (stage === 'uncertain') {
+            button('Retrouver le dépôt sans renvoyer', 'reconcile');
+        } else if (stage === 'rejected') {
+            button('Reprendre le brouillon', 'edit');
+        } else if (stage === 'paid') {
+            if (seller) button('Simuler la déclaration de l’encaissement', 'report');
+            else switchTo('seller');
         } else if (stage === 'transferred') {
             button('Confirmer la réception de ' + euros(bill.total), 'confirm');
         } else if (stage === 'sent') {
@@ -225,8 +300,7 @@ function mount(root) {
     form.addEventListener('input', () => { write('feedback', ''); preview(); });
     root.querySelectorAll('[data-role]').forEach(el => el.addEventListener('click', () => dispatch('switch', el.dataset.role)));
     find('reset').addEventListener('click', () => {
-        if (state.log.length && !window.confirm('Effacer cet exercice et son historique local ?')) return;
-        form.reset();
+        if (state.log.length && !window.confirm('Effacer cet exercice et son historique ?')) return;
         dispatch('reset');
     });
     root.querySelector('.il-work').hidden = false;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { start, step, totals, position } from '../../public/js/invoice-lab.js';
+import { start, step, totals, position, restore } from '../../public/js/invoice-lab.js';
 
 const item = { service: 'Retouche de photos', quantity: '3', price: '1,13' };
 const draft = step(start(), 'save', item);
@@ -82,4 +82,21 @@ test('credit cancels an accepted unpaid invoice and closes both sides', () => {
     assert.match(credited.log[0], /AV-TEST-001.*-4,07/);
     assert.equal(step(credited, 'credit'), credited);
     assert.equal(step(step(credited, 'switch', 'buyer'), 'pay').paid, 0);
+});
+
+test('resume an interrupted submission without a duplicate and simulate reporting', () => {
+    const item = {service:'Atelier de formation', price:'120,50', quantity:2};
+    const history = [['save',item],['pack'],['route'],['timeout']];
+    const offline = restore(history);
+    assert.equal(offline.stage, 'uncertain');
+    assert.equal(step(offline,'send'), offline);
+    const done = restore([...history,['reconcile'],['switch','buyer'],['receive'],['accept'],['half'],['pay'],
+        ['switch','seller'],['confirm'],['report']]);
+    assert.equal(done.serial,1);
+    assert.equal(done.stage,'reported');
+    assert.equal(done.paid,28920);
+    assert.equal(position(done.stage).complete,true);
+    const rejected = restore([...history.slice(0,3),['reject']]);
+    assert.equal(step(rejected,'send'),rejected);
+    assert.equal(step(step(rejected,'edit'),'save',item).stage,'draft');
 });

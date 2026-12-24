@@ -3,6 +3,7 @@
 return [
     // Independent from client_credentials. No live access by default, even with a test secret installed.
     'partner' => [
+        'trial_network' => env('SUPERPDP_TRIAL_NETWORK', false),
         'self_service' => env('SUPERPDP_SELF_SERVICE', false),
         'client_id' => env('SUPERPDP_OAUTH_CLIENT_ID'),
         'secret' => env('SUPERPDP_OAUTH_CLIENT_SECRET'),

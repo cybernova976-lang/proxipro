@@ -11,6 +11,7 @@
 @endpush
 
 @section('content')
+@include('pro.partials.trial-link')
 @include('pro.dashboard.commercial')
 @if($isPro)
     <div class="pk-dash">

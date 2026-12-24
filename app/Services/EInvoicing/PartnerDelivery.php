@@ -141,6 +141,7 @@ final class PartnerDelivery
                     ])) {
                     throw new DomainException('Dossier modifié ou dépôt déjà demandé. Vérifiez le journal.');
                 }
+                PilotTrial::reserve($owner, 'send', (string) $doc->id);
                 $current->update(['state' => 'pending']);
             });
             try {

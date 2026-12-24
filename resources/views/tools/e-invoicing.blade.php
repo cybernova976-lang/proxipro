@@ -90,6 +90,9 @@
         <h2 id="titre-essai">Essayez avec Prokejem</h2>
         <p>Utilisez les exemples fictifs de l’espace Pro pour tester le parcours sans envoyer de facture réelle. Vous pouvez aussi y classer vos factures fournisseurs et suivre les échéances.</p>
         <h3>Participer au pilote de facturation électronique</h3>
+        <p><strong>Déjà invité ?</strong> Connectez-vous avec votre compte professionnel habituel. Vous disposez de 30 jours à partir de votre accord, sans carte ni renouvellement. Retrouvez votre exercice sur ordinateur et téléphone et donnez votre avis.</p>
+        <p><a class="primary" href="{{ route('pro.trial.index') }}">Retrouver mon invitation →</a></p>
+        <p>Les essais utilisent deux entreprises fictives. Ils ne modifient ni votre annuaire ni votre comptabilité. Tout passage à des échanges réels fera l’objet d’une étape distincte.</p>
         <p>Vous facturez des professionnels en France ? Préparez votre SIRET et indiquez si vous souhaitez envoyer ou recevoir des factures. Vous pourrez demander à être accompagné.</p>
         <p>Après examen de votre demande, retrouvez la décision dans « Mon entreprise ». Si vous êtes sélectionné, vous pourrez vérifier votre identité chez SUPER PDP. Cette étape laisse les échanges réels fermés.</p>
         <div class="fe-actions">
