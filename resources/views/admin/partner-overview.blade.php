@@ -96,6 +96,10 @@
                 </div>
                 <div><span>Activité Prokejem</span>
                     <strong>{{ $countLabel($row['activity']->out, 'envoi') }} · {{ $countLabel($row['activity']->in, 'réception') }}</strong>
+                    @if($row['volume']['threshold'])
+                        <small @class(['pd-attention' => $row['volume']['level']])>Seuil actuel · {{ $row['volume']['threshold'] }} factures</small>
+                        @if($row['volume']['level'])<small class="pd-attention">{{ $row['volume']['level'] === 100 ? 'Volume à réexaminer' : 'Seuil bientôt atteint' }}</small>@endif
+                    @endif
                     <small @class(['pd-attention' => $issues])>{{ $countLabel($issues, 'dossier') }} à contrôler</small>
                     @if($link?->failures)<small class="pd-attention">{{ $countLabel($link->failures, 'échec') }} de relève</small>@endif
                 </div>

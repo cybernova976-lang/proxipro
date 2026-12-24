@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { start, step, totals } from '../../public/js/invoice-lab.js';
+import { start, step, totals, position } from '../../public/js/invoice-lab.js';
 
 const item = { service: 'Retouche de photos', quantity: '3', price: '1,13' };
 const draft = step(start(), 'save', item);
-const sent = step(draft, 'send');
+const route = state => step(step(state, 'pack'), 'route');
+const send = state => step(route(state), 'send');
+const settle = state => step(step(state, 'switch', 'seller'), 'confirm');
+const sent = send(draft);
 const received = step(step(sent, 'switch', 'buyer'), 'receive');
 const accepted = step(received, 'accept');
 
@@ -39,8 +42,8 @@ test('correct a refusal with a separate reference and history, then pay', () => 
     assert.equal(refused.bill.total, 407);
     assert.match(changed.log[0], /TEST-002.*TEST-001/);
     assert.match(changed.log[1], /Quantité incorrecte/);
-    const client = step(step(changed, 'send'), 'switch', 'buyer');
-    const paid = step(step(step(client, 'receive'), 'accept'), 'pay');
+    const client = step(send(changed), 'switch', 'buyer');
+    const paid = settle(step(step(step(client, 'receive'), 'accept'), 'pay'));
     assert.equal(paid.paid, 271);
     assert.equal(step(paid, 'pay'), paid);
     assert.deepEqual(step(paid, 'reset'), start());
@@ -51,9 +54,26 @@ test('partial payment never overpays, even for an odd number of cents', () => {
     assert.equal(half.paid, 203);
     assert.equal(step(half, 'half'), half);
     assert.equal(step(step(half, 'switch', 'seller'), 'credit').stage, 'partial');
-    const done = step(half, 'pay');
+    const transferred = step(half, 'pay');
+    assert.equal(transferred.stage, 'transferred');
+    assert.equal(step(transferred, 'confirm'), transferred);
+    assert.equal(step(transferred, 'pay'), transferred);
+    const done = settle(transferred);
     assert.equal(done.stage, 'paid');
     assert.equal(done.paid, done.bill.total);
+});
+
+test('illustrated steps require a file, an address, a delivery and a bank confirmation', () => {
+    const packed = step(draft, 'pack');
+    const missing = step(packed, 'missing');
+    for (const blocked of [draft, packed, missing]) assert.equal(step(blocked, 'send'), blocked);
+    assert.equal(step(step(missing, 'route'), 'send').stage, 'sent');
+    const transfer = step(accepted, 'pay');
+    assert.deepEqual([start(), draft, packed, route(draft), sent, received, accepted, transfer]
+        .map(state => position(state.stage).index), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert.equal(position(transfer.stage).complete, false);
+    assert.equal(position(settle(transfer).stage).complete, true);
+    assert.equal(step(step(route(draft), 'edit'), 'send').stage, 'editing');
 });
 
 test('credit cancels an accepted unpaid invoice and closes both sides', () => {

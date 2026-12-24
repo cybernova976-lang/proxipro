@@ -38,7 +38,7 @@ final class PartnerDashboard
             'client_id', 'checked_at', 'disabled_at', 'failures', 'request_reception', 'identity_status', 'company_status',
             'auto_sync', 'synced_at', 'addresses'])->keyBy('user_id');
         $counts = self::activity($pageIds, $month);
-        $companies = $pilots->getCollection()->mapWithKeys(function (User $user) use ($links, $usage, $counts, $meter, $rules) {
+        $companies = $pilots->getCollection()->mapWithKeys(function (User $user) use ($links, $usage, $counts, $meter, $rules, $offers) {
             $link = $links->get($user->id);
             $journey = PartnerOnboarding::current($user);
             $commercial = PartnerCommerce::access($user, $rules);
@@ -80,17 +80,18 @@ final class PartnerDashboard
                 $available[$direction] = $verified && PartnerGrants::available($user, $link, $direction);
             }
             $activity = $counts->get($user->id);
+            $volume = PartnerVolume::evaluate($activity->out + $activity->in, $commercial, $offers);
             $history = DB::table('einvoice_grants')->where('user_id', $user->id)->latest('id')->limit(5)
                 ->get(['action', 'created_at', 'actor_id', 'send', 'receive', 'siren']);
 
             return [$user->id => compact('siren', 'link', 'stage', 'verified', 'grant', 'address', 'open',
-                'available', 'history', 'only', 'activity', 'cost', 'local', 'commercial')];
+                'available', 'history', 'only', 'activity', 'cost', 'local', 'commercial', 'volume')];
         });
 
         return compact('pilots', 'requests', 'usage', 'companies', 'month', 'search', 'meter', 'rules', 'alerts', 'offers');
     }
 
-    private static function activity(Collection $ids, string $month): Collection
+    public static function activity(Collection $ids, string $month): Collection
     {
         $from = CarbonImmutable::parse($month.'-01', 'Europe/Paris')->startOfMonth();
         $until = $from->addMonth()->utc();

@@ -24,6 +24,10 @@ Artisan::command('documents:check', function () {
 
 Schedule::command('documents:check')->dailyAt('03:45')->timezone('Europe/Paris')->withoutOverlapping(300)->runInBackground();
 
+Schedule::command('documents:restore-check')->dailyAt('05:30')->timezone('Europe/Paris')
+    ->when(fn () => config('document_backup.enabled') === true)
+    ->withoutOverlapping(360)->runInBackground();
+
 Schedule::command('documents:backup')->dailyAt('04:30')->timezone('Europe/Paris')
     ->when(fn () => config('document_backup.enabled') === true)
     ->withoutOverlapping(360)->runInBackground();

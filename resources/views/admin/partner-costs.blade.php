@@ -65,6 +65,10 @@
                     <label>Factures estimées / mois
                         <input type="number" class="form-control" min="0" max="100000" required name="plans[{{ $key }}][volume]" value="{{ $offer['volume'] }}">
                     </label>
+                    <label>Seuil de suivi mensuel
+                        <input type="number" class="form-control" min="1" max="100000" required name="plans[{{ $key }}][threshold]" value="{{ $offer['threshold'] }}">
+                    </label>
+                    @if($offer['threshold'] > $offer['limit'])<small class="pd-attention">Le seuil dépasse le volume rentable estimé.</small>@endif
                     <span @class(['pd-margin','pd-loss' => $offer['balance'] < 0])>{{ $eur($offer['balance']) }} / mois</span>
                     <small>Marge estimée pour {{ $offer['volume'] }} factures par abonné</small>
                     <small>{{ $offer['limit'] < 0 ? 'Déficit dès la première facture' : 'Équilibre jusqu’à '.$offer['limit'].' factures' }}</small>
@@ -72,6 +76,7 @@
                 </fieldset>
             @endforeach
         </div>
+        <p>Le professionnel et l’administrateur sont avertis à 80 % puis à 100 % du seuil. Au-delà, examinez les besoins du client avant de proposer une offre adaptée. Aucun blocage de réception, aucun supplément automatique.</p>
         <p>La simulation se recalcule après enregistrement. Elle suppose 25 abonnés, 25 vérifications par an et 20 % de TVA incluse. Elle déduit les frais de paiement, le stockage, l’assistance et les frais fixes. Le volume sert à la simulation, sans quota ni supplément.</p>
         <a href="{{ route('admin.einvoices.economics') }}">Ajuster les hypothèses dans le simulateur →</a>
         <label><input type="checkbox" name="confirm" required> Je confirme ces règles. Retirer une formule bloque ses échanges et impose une nouvelle autorisation si elle redevient éligible.</label>

@@ -76,6 +76,7 @@ final class SnapshotCodec
         if ($output !== null) {
             self::directory($output);
         }
+        $destinations = [];
         foreach ($objects as $name => $digest) {
             if (! preg_match('~^[a-f0-9]{64}\.pkj$~D', $name)) {
                 throw new RuntimeException('Nom de copie invalide.');
@@ -86,7 +87,11 @@ final class SnapshotCodec
             if (! hash_equals($digest, hash('sha256', $file)) || ! hash_equals($object, $this->name($month, $json))) {
                 throw new RuntimeException('Copie incohérente.');
             }
-            self::unpack(json_decode($json, true, flags: JSON_THROW_ON_ERROR), $output);
+            $destination = self::unpack(json_decode($json, true, flags: JSON_THROW_ON_ERROR), $output);
+            if (isset($destinations[$destination])) {
+                throw new RuntimeException('Dossier dupliqué dans la sauvegarde.');
+            }
+            $destinations[$destination] = true;
             unset($file, $json);
         }
         if ($output !== null) {
@@ -96,7 +101,7 @@ final class SnapshotCodec
         return count($objects);
     }
 
-    private static function unpack(array $record, ?string $output): void
+    private static function unpack(array $record, ?string $output): string
     {
         $kind = $record['kind'];
         $id = $record['id'];
@@ -106,6 +111,12 @@ final class SnapshotCodec
             throw new RuntimeException('Dossier invalide.');
         }
 
+        $names = array_keys($record['files']);
+        $originals = array_intersect($names, ['original.pdf', 'original.xml', 'original.bin']);
+        if (array_keys($record['sha256'] ?? []) !== $names
+            || ($kind === 'electronic' ? count($originals) !== 1 || in_array('copie.pdf', $names, true) : $names !== ['copie.pdf'])) {
+            throw new RuntimeException('Pièces du dossier incomplètes.');
+        }
         $dir = "$output/$owner-$kind-$id";
         if ($output !== null) {
             self::directory($dir);
@@ -124,6 +135,8 @@ final class SnapshotCodec
             unset($record['files']);
             self::write($dir.'/dossier.json', json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         }
+
+        return $dir;
     }
 
     private static function directory(string $path): void

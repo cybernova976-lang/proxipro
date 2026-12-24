@@ -22,6 +22,14 @@ final class PartnerAlerts
         $totals = [];
         foreach ($months as $i => $month) {
             $meter = ($selected['month'] ?? null) === $month ? $selected : PartnerMeter::month($month);
+            if ($i === 0) {
+                foreach (PartnerVolume::warnings($meter) as $id => $volume) {
+                    $level = $volume['level'];
+                    $add("volume-$month-$id-$level", $level === 100 ? 'Volume à réexaminer' : 'Volume proche du seuil',
+                        $volume['count'].' factures sur un seuil de '.$volume['threshold'].'. Examinez les besoins du professionnel.',
+                        $month, $volume['siren']);
+                }
+            }
             $statement = $meter['statement'];
             $totals[] = $meter['cost'];
             $exposure = max($meter['cost'], $meter['estimate']);
@@ -92,7 +100,9 @@ final class PartnerAlerts
 
     public static function monitor(): void
     {
-        $alerts = self::review(PartnerCommerce::rules()['budget']);
+        $meter = PartnerMeter::month(now('Europe/Paris')->format('Y-m'));
+        $alerts = self::review(PartnerCommerce::rules()['budget'], $meter);
+        PartnerVolume::notify($meter);
         $cache = Cache::store('database');
         $key = 'einvoices:monitor:costs';
         if (! $alerts) {

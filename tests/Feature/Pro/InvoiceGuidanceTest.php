@@ -52,6 +52,26 @@ final class InvoiceGuidanceTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_public_walkthrough_has_eight_steps_and_the_actual_progress_never_assumes_payment(): void
+    {
+        Http::fake();
+        $content = $this->get(route('tools.e-invoicing'))->assertOk()
+            ->assertSee('id="simulateur"', false)->assertSee('invoice-lab.js')
+            ->assertSee('Créer la facture fictive')->getContent();
+        $this->assertSame(8, substr_count($content, 'data-art="'));
+        $doc = new ElectronicDocument(['circuit' => 'invoice', 'direction' => 'out', 'scope' => 'member']);
+        foreach (['prepared' => 2, 'directory' => 3, 'fr:200' => 4, 'fr:203' => 5, 'fr:210' => 6, 'fr:211' => 7, 'fr:212' => 8] as $state => $index) {
+            $doc->state = $state;
+            $this->assertSame($index, \App\Services\EInvoicing\InvoiceProgress::locate($doc)['number']);
+        }
+        $doc->state = 'uncertain';
+        $this->assertNull(\App\Services\EInvoicing\InvoiceProgress::locate($doc));
+        $doc->fill(['circuit' => 'supplier', 'direction' => 'in', 'state' => 'incoming']);
+        $this->assertNull(\App\Services\EInvoicing\InvoiceProgress::locate($doc));
+        $this->assertDatabaseCount('electronic_documents', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_territories_discriminate_partial_answers_and_examples(): void
     {
         foreach ([

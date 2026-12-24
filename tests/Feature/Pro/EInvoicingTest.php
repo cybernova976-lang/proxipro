@@ -112,7 +112,9 @@ final class EInvoicingTest extends TestCase
         $xmp = gzuncompress(substr($doc->bytes(), $match[0][1] + strlen($match[0][0]), (int) $match[1][0]));
         $this->assertStringContainsString('pdfaid:part>3', $xmp);
         $this->assertStringContainsString('fx:ConformanceLevel>EN 16931', $xmp);
-        $this->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('Factur-X prêt')->assertDontSee('Déposer la facture fictive');
+        $this->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('Factur-X prêt')->assertDontSee('Déposer la facture fictive')
+            ->assertSee('Étape 2 sur 8 · Factur-X')->assertSee('data-art="1"', false)->assertDontSee('data-art="7"', false)
+            ->assertSee('aria-current="step"', false)->assertSee('Essayer le parcours complet');
         $this->get(route('pro.einvoices.download', [$doc, 'original']))->assertOk()->assertContent($doc->bytes());
         $this->get(route('pro.einvoices.download', [$doc, 'xml']))->assertOk()->assertContent($doc->xml);
         $this->get(route('pro.einvoices.download', [$doc, 'journal']))->assertOk()->assertJsonPath('sha256', $doc->digest);

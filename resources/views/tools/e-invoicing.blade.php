@@ -11,10 +11,13 @@
         <h1>Facturation électronique</h1>
         <x-invoice-journey context="guide" />
         <nav class="fe-links" aria-label="Dans ce guide">
+            <a class="fe-go" href="#simulateur">Essayer une facture fictive →</a>
             <a href="#exemples">Autres exemples ↓</a>
             <a class="fe-go" href="#calendrier">Mes démarches ↓</a>
         </nav>
     </div>
+
+    @include('components.invoice-lab', ['public' => true])
 
     @include('tools.document-protection')
     @include('tools.invoice-plan')

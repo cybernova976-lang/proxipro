@@ -107,6 +107,23 @@
                             <p role="alert" class="text-danger mb-1">Aucune copie confirmée depuis plus de 36 heures.</p>
                         @endif
                     @endif
+                    @if($backup['enabled'] && $backup['configured'])
+                        <h4 class="h6 mt-3 fw-bold">Essai de restauration indépendant</h4>
+                        @if($restore = $backup['recovery'])
+                            @if($restore->passed)
+                                <p class="mb-1 text-success">Restauration vérifiée en mémoire · {{ $restore->documents }} dossiers</p>
+                            @elseif($restore->finished_at)
+                                <p role="alert" class="mb-1 text-danger">Restauration en échec. Conservez les copies précédentes.</p>
+                            @else
+                                <p class="mb-1">Vérification en cours.</p>
+                            @endif
+                            <small>{{ \Carbon\CarbonImmutable::parse($restore->finished_at ?? $restore->started_at, 'UTC')->tz('Europe/Paris')->format('d/m/Y à H\hi') }} (Paris) · sauvegarde n° {{ $restore->run_id ?? '—' }}</small>
+                        @endif
+                        @if(!$restore || ($last && $restore->run_id !== $last->id))
+                            <p class="mb-1">La dernière copie attend encore son contrôle.</p>
+                        @endif
+                        <p class="small text-muted">Chaque jour à 5 h 30 (Paris), Prokejem relit les dossiers chiffrés et contrôle chaque fichier sans remplacer les originaux.</p>
+                    @endif
                     <small class="text-muted">Devis et factures conservés, originaux électroniques et journaux. Les justificatifs déposés séparément et les essais sont exclus.</small>
                 </div>
             </div>

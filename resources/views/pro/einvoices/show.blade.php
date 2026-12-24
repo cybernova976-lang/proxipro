@@ -18,6 +18,23 @@
 @if(! $member && ! session('success'))
     <p class="fx-notice">{{ $doc->scope === 'demo' ? 'Simulation locale avec des données fictives. Aucun envoi externe.' : 'Compte de test SUPER PDP. Ces échanges ne produisent aucune déclaration fiscale réelle.' }}</p>
 @endif
+@if($progress = \App\Services\EInvoicing\InvoiceProgress::locate($doc))
+    <section class="fx-trace" aria-label="Position dans le parcours de facturation">
+        @include('components.invoice-scene', ['sceneIndex' => $progress['number'] - 1])
+        <div>
+            <strong>Étape {{ $progress['number'] }} sur 8 · {{ $progress['title'] }}</strong>
+            <p>{{ $progress['hint'] }}</p>
+        </div>
+        <a href="{{ route('pro.einvoices.simulator') }}">Essayer le parcours complet →</a>
+        <ol aria-label="Repères du parcours">
+            @foreach(\App\Services\EInvoicing\InvoiceProgress::STEPS as $label)
+                <li @if($loop->iteration === $progress['number']) aria-current="step" @endif>
+                    <span>{{ $loop->iteration }}</span> {{ $label }}
+                </li>
+            @endforeach
+        </ol>
+    </section>
+@endif
 <div class="fx-grid">
     <div class="fx-stack">
         <section class="fx-card">

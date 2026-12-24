@@ -46,7 +46,32 @@ final class PrivateR2 implements BackupStore
         $latest = $target ? (clone $runs)->first() : null;
         $success = $target ? $runs->whereNotNull('inventory')->first() : null;
 
-        return compact('enabled', 'latest', 'success') + ['configured' => $target !== null];
+        $recovery = $target ? DB::table('professional_recovery_checks')->where('target', $target)->latest('id')->first() : null;
+
+        return compact('enabled', 'latest', 'success', 'recovery') + ['configured' => $target !== null];
+    }
+
+    /** Includes abandoned runs, failed reads and gaps in the scheduled recovery exercise. */
+    public static function issue(?array $status = null): ?string
+    {
+        $status ??= self::status();
+        if (! $status['enabled']) {
+            return null;
+        }
+        $last = $status['success'];
+        $test = $status['recovery'];
+        $cutoff = now('UTC')->subHours(36)->toDateTimeString();
+        if (! $last || $last->finished_at < $cutoff) {
+            return 'Aucune sauvegarde indépendante récente';
+        }
+        if ($test && ! $test->passed && ($test->finished_at || $test->started_at < now('UTC')->subHours(6)->toDateTimeString())) {
+            return 'Restauration à contrôler';
+        }
+        if (($test && $test->started_at < $cutoff) || (! $test && $last->finished_at < now('UTC')->subHours(6)->toDateTimeString())) {
+            return 'Contrôle de restauration en retard';
+        }
+
+        return null;
     }
 
     /** Ne présenter la sauvegarde aux visiteurs que si elle fonctionne effectivement. */
@@ -64,7 +89,7 @@ final class PrivateR2 implements BackupStore
             $run = DB::table('professional_backup_runs')->where('target', $target)
                 ->whereNotNull('finished_at')->latest('id')->first(['finished_at', 'inventory', 'documents']);
 
-            return $run && $run->inventory && $run->documents > 0
+            return self::issue() === null && $run && $run->inventory && $run->documents > 0
                 && $run->finished_at >= now('UTC')->subHours(36)->toDateTimeString();
         } catch (\Throwable) {
             // Le guide et les formulaires restent disponibles si le suivi est indisponible.

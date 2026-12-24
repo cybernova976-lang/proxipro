@@ -38,8 +38,12 @@ export function step(state, action, input) {
             return record('draft', label + ' · ' + item.service + ' · ' + item.quantity + ' × ' + euros(item.unit) +
                 ' HT · ' + euros(item.total) + ' TTC', { serial: next, bill: item, reason: null });
         }
-        if (action === 'edit' && stage === 'draft') return { ...state, stage: 'editing' };
-        if (action === 'send' && stage === 'draft') return record('sent', 'Envoi simulé à Studio Horizon');
+        if (action === 'edit' && ['draft','packed','missing','routed'].includes(stage)) return { ...state, stage: 'editing' };
+        if (action === 'pack' && stage === 'draft') return record('packed', 'Factur-X simulé · PDF et données intégrées');
+        if (action === 'missing' && stage === 'packed') return record('missing', 'Aucune adresse active · envoi bloqué');
+        if (action === 'route' && ['packed', 'missing'].includes(stage)) return record('routed', 'Adresse de Studio Horizon confirmée dans l’annuaire fictif');
+        if (action === 'send' && stage === 'routed') return record('sent', 'SUPER PDP → plateforme du client · transmission simulée');
+        if (action === 'confirm' && stage === 'transferred') return record('paid', 'Encaissement vérifié sur le relevé fictif', {paid: bill.total});
         if (action === 'correct' && stage === 'refused') return { ...state, stage: 'correcting' };
         if (action === 'credit' && stage === 'accepted' && !paid) {
             return record('credited', 'Avoir total AV-' + number(serial) + ' · ' + euros(-bill.total));
@@ -54,7 +58,7 @@ export function step(state, action, input) {
         if (['pay', 'half'].includes(action) && ['accepted', 'partial'].includes(stage)) {
             if (action === 'half' && (paid || bill.total < 2)) return state;
             const amount = action === 'half' ? Math.floor(bill.total / 2) : bill.total - paid;
-            return record(amount + paid === bill.total ? 'paid' : 'partial', 'Règlement simulé de ' + euros(amount),
+            return record(amount + paid === bill.total ? 'transferred' : 'partial', 'Virement simulé de ' + euros(amount),
                 { paid: paid + amount });
         }
     }
@@ -62,18 +66,28 @@ export function step(state, action, input) {
 }
 
 const stages = {
-    new: [0, 'Aperçu', 'Préparez votre première facture', 'Choisissez une prestation et modifiez le prix pour observer les calculs.'],
-    editing: [0, 'Brouillon', 'Modifiez le brouillon', 'Vous pouvez ajuster les montants avant l’envoi fictif.'],
-    correcting: [0, 'Correction', 'Corrigez la facture refusée', 'Une nouvelle référence permettra de suivre la correction.'],
-    draft: [1, 'Brouillon', 'Vérifiez les montants', 'La facture est prête pour un envoi fictif à Studio Horizon.'],
-    sent: [2, 'Envoyée', 'Ouvrez la boîte du client', 'L’envoi est simulé. Accusez réception dans le rôle du client.'],
-    received: [3, 'Reçue', 'Contrôlez la facture reçue', 'Vérifiez la prestation, la quantité et le tarif. Pour tester une correction, choisissez un motif de refus.'],
-    refused: [3, 'Refusée', 'Retour au fournisseur', 'La facture refusée reste dans l’historique. Corrigez-la avant un nouvel envoi.'],
-    accepted: [4, 'Acceptée', 'Choisissez la suite', 'Le client peut simuler un règlement. Le fournisseur peut créer un avoir total avant tout paiement.'],
-    partial: [4, 'Règlement partiel', 'Réglez le solde', 'Le premier versement est déduit du total.'],
-    paid: [5, 'Payée', 'Facture soldée', 'Le fournisseur a reçu le règlement fictif. Retrouvez toutes les étapes ci-dessous.'],
-    credited: [5, 'Avoir total', 'Solde annulé par un avoir', 'Le montant négatif de l’avoir compense intégralement la facture initiale.']
+    new: [0, 'Aperçu', 'Que facturez-vous ?', 'Atelier Indigo a travaillé pour Studio Horizon. Choisissez la prestation, la quantité et le prix. Le total se met à jour sous vos yeux.', 'Dans une vraie facture, renseignez aussi les identités, les dates et les conditions de paiement.'],
+    editing: [0, 'Brouillon', 'Modifiez le brouillon', 'Vérifiez votre prix et la quantité avant de préparer le fichier.', 'Recommencez les contrôles si le brouillon change.'],
+    correcting: [0, 'Correction', 'Corrigez la facture refusée', 'Reprenez les éléments contestés. La nouvelle version aura une référence distincte.', 'La facture initiale reste dans l’historique de l’exercice.'],
+    draft: [1, 'Brouillon', 'Un fichier, deux lectures', 'Le client lit la facture en PDF. Son logiciel peut récupérer les montants dans le fichier XML intégré, sans les ressaisir.', 'Ici, vous simulez la préparation d’un Factur-X. Aucun fichier comptable n’est créé.'],
+    packed: [2, 'Factur-X prêt', 'Où livrer la facture ?', 'La plateforme consulte l’annuaire à partir du SIREN du client. Elle retrouve son adresse de facturation et sa plateforme de réception.', 'Cette adresse électronique est distincte de son e-mail. Vous pouvez aussi essayer le cas d’une adresse manquante.'],
+    missing: [2, 'Envoi bloqué', 'Adresse introuvable', 'Demandez au client de vérifier son adresse auprès de sa plateforme. La facture reste chez le fournisseur.', 'Pour continuer, imaginez que le client vient de faire activer son adresse.'],
+    routed: [3, 'Prête à envoyer', 'Confirmez le destinataire', 'Studio Horizon a une adresse active. Dans cet exemple, SUPER PDP contrôle le fichier puis le transmet à la plateforme choisie par le client.', 'Les données requises sont également transmises à l’administration. Le dépôt seul ne prouve pas la réception.'],
+    sent: [4, 'Transmise', 'Ouvrez la boîte du client', 'La livraison est en cours. Passez chez Studio Horizon pour voir la facture arriver dans ses achats.', 'Le client peut utiliser une autre plateforme et recevoir la facture sans compte Prokejem.'],
+    received: [5, 'Reçue', 'La prestation est-elle conforme ?', 'Studio Horizon retrouve l’original dans ses factures fournisseurs. Comparez les quantités et le prix avec la commande.', 'Simulez une approbation ou un refus motivé. Recevoir une facture ne veut pas dire qu’elle est payée.'],
+    refused: [5, 'Refusée', 'Expliquez le refus au fournisseur', 'Le motif remonte au fournisseur. Passez de son côté pour corriger la facture.', 'Le refus du client est une décision commerciale. Un rejet technique concerne le fichier ou son traitement.'],
+    accepted: [6, 'Approuvée', 'Simulez le virement', 'Le client règle la facture par sa banque. Testez un paiement complet ou un premier versement.', 'L’approbation ne déclenche aucun prélèvement. Le fournisseur peut aussi simuler un avoir total avant le premier versement.'],
+    partial: [6, 'Paiement partiel', 'Réglez le solde', 'Le premier versement est déduit du total. Le reste à payer est affiché sur la facture.', 'Le montant déjà versé ne sera pas demandé deux fois.'],
+    transferred: [7, 'Virement simulé', 'Confirmez l’encaissement', 'Revenez chez Atelier Indigo. Comparez la référence et la somme reçue sur le relevé fictif avec la facture.', 'Dans la réalité, vérifiez les fonds sur votre compte bancaire avant de déclarer un encaissement.'],
+    paid: [7, 'Payée', 'Encaissement confirmé', 'Le fournisseur a retrouvé le règlement. Les deux entreprises conservent leur original et le suivi de la facture.', 'Parcours terminé. Recommencez pour essayer un refus, un paiement partiel ou un avoir.'],
+    credited: [7, 'Avoir total', 'Facture compensée par un avoir', 'Le montant de l’avoir annule le solde de la facture. Aucun virement n’a eu lieu.', 'La facture initiale et l’avoir restent deux documents distincts.']
 };
+
+export function position(stage) {
+    const index = stages[stage][0];
+    const complete = stage === 'paid' || stage === 'credited';
+    return { index, complete, expected: index < 4 || stage === 'refused' || index === 7 ? 'seller' : 'buyer' };
+}
 
 function mount(root) {
     const find = key => root.querySelector('[data-' + key + ']');
@@ -108,18 +122,28 @@ function mount(root) {
         state = next;
         render();
         find('title').focus({ preventScroll: true });
-        const box = find('title').getBoundingClientRect();
-        if (box.top < 80 || box.bottom > window.innerHeight - 120) find('title').scrollIntoView({ block: 'center' });
+        const route = root.querySelector('.il-route');
+        const top = route.getBoundingClientRect().top;
+        if (top < 76 || top > window.innerHeight / 3) {
+            route.scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
     }
 
     function render() {
         const { role, stage, log, bill, paid } = state;
         const seller = role === 'seller';
-        const [index, label, title, guide] = stages[stage];
+        const [, label, title, guide, tip] = stages[stage];
+        const {index, expected, complete} = position(stage);
+        const names = [...root.querySelectorAll('.il-track b')].map(el => el.textContent);
+        write('position', complete ? 'Parcours terminé · ' + label : 'Étape ' + (index + 1) + ' sur 8 · ' + names[index]);
+        write('next-step', complete ? 'Simulation terminée' : 'À suivre · ' + (names[index+1] && stage !== 'refused' && stage !== 'missing' ? names[index+1] : stage === 'refused' ? 'Correction' : stage === 'missing' ? 'Nouvelle vérification' : 'Confirmation'));
+        root.querySelectorAll('[data-art]').forEach(el => el.style.display = Number(el.dataset.art) === index ? '' : 'none');
+        write('tip', tip);
         root.querySelectorAll('[data-role]').forEach(button => button.setAttribute('aria-pressed', button.dataset.role === role));
         root.querySelectorAll('.il-track li').forEach((li, i) => {
-            li.classList.toggle('done', i < index);
-            if (i === index) li.setAttribute('aria-current', 'step');
+            li.classList.toggle('done', complete ? stage !== 'credited' || i < 6 : i < index);
+            li.querySelector('span').textContent = li.classList.contains('done') ? '✓' : String(i+1);
+            if (!complete && i === index) li.setAttribute('aria-current', 'step');
             else li.removeAttribute('aria-current');
         });
         write('perspective', seller ? 'Atelier Indigo · Fournisseur' : 'Studio Horizon · Client');
@@ -128,8 +152,15 @@ function mount(root) {
         write('guide', guide + (state.reason ? ' Motif retenu · ' + state.reason + '.' : ''));
         write('feedback', '');
         const editor = index === 0;
+        find('structured').hidden = !['packed','missing','routed'].includes(stage);
+        write('fields', bill ? 'Quantité  ' + bill.quantity + '\nTVA        ' + euros(bill.vat) + '\nTotal TTC  ' + euros(bill.total) : '');
+        write('receipt', stage === 'transferred' && seller ? 'Relevé fictif · Virement reçu de Studio Horizon · ' + number(state.serial) + ' · +' + euros(bill.total) : '');
+        if (stage === 'accepted' && seller) {
+            write('title', 'Une erreur après approbation ?');
+            write('guide', 'Testez un avoir qui annule la totalité de cette facture ou revenez côté client pour simuler un paiement.');
+        }
         form.hidden = !seller || !editor;
-        root.querySelector('.il-sheet').hidden = !seller && index < 2;
+        root.querySelector('.il-sheet').hidden = !seller && index < 4;
         write('save', stage === 'new' ? 'Créer la facture fictive' : stage === 'editing' ? 'Enregistrer le brouillon' : 'Créer la correction');
         const actions = find('actions');
         actions.replaceChildren();
@@ -142,15 +173,24 @@ function mount(root) {
             actions.append(el);
         };
         const switchTo = (target, secondary = false) => button(target === 'buyer' ? 'Passer côté client' : 'Passer côté fournisseur', 'switch', target, secondary);
-        if (index < 5 && stage !== 'accepted' && seller !== (index < 2 || stage === 'refused')) {
-            if (index < 2) {
+        if (!complete && stage !== 'accepted' && role !== expected) {
+            if (index < 4) {
                 write('title', 'En attente de l’envoi');
                 write('guide', 'Le fournisseur prépare la facture. Reprenez son rôle pour continuer.');
+                write('tip', 'La boîte de réception du client est vide.');
             }
             switchTo(seller ? 'buyer' : 'seller');
         } else if (stage === 'draft') {
+            button('Préparer le Factur-X fictif', 'pack');
+            button('Modifier le brouillon', 'edit', null, true);
+        } else if (stage === 'packed' || stage === 'missing') {
+            button(stage === 'missing' ? 'Revérifier après activation fictive' : 'Vérifier l’adresse fictive', 'route');
+            if (stage === 'packed') button('Tester une adresse manquante', 'missing', null, true);
+        } else if (stage === 'routed') {
             button('Simuler l’envoi', 'send');
             button('Modifier le brouillon', 'edit', null, true);
+        } else if (stage === 'transferred') {
+            button('Confirmer la réception de ' + euros(bill.total), 'confirm');
         } else if (stage === 'sent') {
             button('Recevoir la facture', 'receive');
         } else if (stage === 'received') {
@@ -165,7 +205,7 @@ function mount(root) {
         } else if (stage === 'refused') {
             button('Corriger la facture', 'correct');
         } else if (stage === 'accepted' && seller) {
-            button('Créer un avoir total', 'credit');
+            button('Créer un avoir total fictif', 'credit');
             switchTo('buyer', true);
         } else if (['accepted', 'partial'].includes(stage)) {
             button('Simuler le paiement de ' + euros(bill.total - paid), 'pay');

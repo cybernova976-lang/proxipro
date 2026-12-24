@@ -11,6 +11,7 @@ use App\Services\EInvoicing\Exchange;
 use App\Services\EInvoicing\PartnerAccess;
 use App\Services\EInvoicing\PartnerDirectory;
 use App\Services\EInvoicing\PartnerGrants;
+use App\Services\EInvoicing\PartnerVolume;
 use App\Services\EInvoicing\Reporting;
 use App\Services\EInvoicing\Routing;
 use App\Services\EInvoicing\SuperPdp;
@@ -64,7 +65,9 @@ final class EInvoiceController extends Controller
         ])->appends(['tab' => $tab, 'todo' => (int) $request->boolean('todo')]);
         $addresses = $request->session()->get('fx_addresses', []);
 
-        return $this->screen($user, 'index', compact('tab', 'counts', 'items', 'addresses'));
+        $monthlyVolume = PartnerVolume::personal($user);
+
+        return $this->screen($user, 'index', compact('tab', 'counts', 'items', 'addresses', 'monthlyVolume'));
     }
 
     public function simulator(Request $request)

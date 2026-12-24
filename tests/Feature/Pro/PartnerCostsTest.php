@@ -198,6 +198,37 @@ final class PartnerCostsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_individual_monthly_thresholds_are_advisory_scoped_and_exclude_simulated_invoices(): void
+    {
+        $link = $this->connection();
+        config(['einvoicing.partner.pilot_ids' => [(string) $this->owner->id]]);
+        $data = $this->policy(['monthly']);
+        $data['plans']['monthly']['threshold'] = 5;
+        PartnerCommerce::save($this->admin, $data);
+        ApprovedPilot::subscriber($this->owner);
+        $this->event('demo', 'out', 15, 'result-submit', 'fr:200');
+        $this->event('member', 'in', null, 'original', 'incoming');
+        foreach (range(1, 4) as $id) {
+            $this->event('member', 'in', $id, 'original', 'incoming');
+        }
+        $this->actingAs($this->owner)->get(route('pro.einvoices.index'))->assertOk()
+            ->assertSee('4 factures échangées')->assertSee('Vous approchez du seuil')->assertDontSee('Marge estimée');
+        $this->assertSame(0, \App\Services\EInvoicing\PartnerVolume::personal($this->admin)['count']);
+        $this->artisan('einvoices:monitor-pilot')->assertSuccessful();
+        $this->artisan('einvoices:monitor-pilot')->assertSuccessful();
+        $this->assertSame(1, $this->owner->notifications()->count());
+        $this->event('member', 'out', 17, 'result-submit', 'fr:200');
+        $this->artisan('einvoices:monitor-pilot')->assertSuccessful();
+        $this->assertSame(2, $this->owner->notifications()->count());
+        $this->get(route('pro.einvoices.partner.index'))->assertSee('Seuil atteint');
+        $this->assertFalse(PartnerGrants::allows($this->owner, $link, 'send'));
+        $this->assertDatabaseCount('einvoice_grants', 0);
+        $this->assertDatabaseCount('pro_subscriptions', 1);
+        $this->travel(32)->days();
+        $this->assertSame(0, \App\Services\EInvoicing\PartnerVolume::personal($this->owner)['count']);
+        Http::assertNothingSent();
+    }
+
     public function test_prepaid_grace_expiry_and_trial_are_separate_from_verification(): void
     {
         PartnerCommerce::save($this->admin, $this->policy(['pass_3m']));

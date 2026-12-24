@@ -14,7 +14,7 @@
     <div><h1>Facturation électronique</h1><p>Préparez vos Factur-X et suivez chaque dossier.</p></div>
     <div class="fx-actions">
         <a class="fx-btn alt" href="{{ route('pro.einvoices.orientation') }}">Quel circuit choisir ?</a>
-        @if($tab !== 'demo')<a class="fx-btn" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Essayer avec un exemple <span aria-hidden="true">→</span></a>@endif
+        @if($tab !== 'demo')<a class="fx-btn" href="{{ route('pro.einvoices.simulator') }}">Essayer avec un exemple <span aria-hidden="true">→</span></a>@endif
     </div>
 </div>
 @if(in_array($tab, ['prepare', 'archive']))
@@ -26,6 +26,9 @@
         </div>
         <a class="fx-btn alt" href="{{ route('pro.einvoices.partner.index') }}">{{ $partner ? 'Gérer ma connexion' : 'Préparer mon entreprise' }} →</a>
     </div>
+@endif
+@if($tab !== 'demo')
+    @include('pro.einvoices.volume')
 @endif
 <nav aria-label="Dossiers de facturation" class="fx-tabs">
     @foreach($tabs as $name => $label)

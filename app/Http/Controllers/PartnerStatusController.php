@@ -82,7 +82,8 @@ final class PartnerStatusController extends Controller
         $data = $request->validate([
             'previous' => 'required|integer|min:0', 'confirm' => 'accepted',
             'budget' => 'required|numeric|decimal:0,2|min:0.01|max:1000000',
-            'plans' => 'present|array', 'plans.*' => 'array:included,volume',
+            'plans' => 'present|array', 'plans.*' => 'array:included,volume,threshold',
+            'plans.*.threshold' => 'sometimes|required|integer|min:1|max:100000',
             'plans.*.included' => 'sometimes|boolean', 'plans.*.volume' => 'required|integer|min:0|max:100000',
         ]);
         try {

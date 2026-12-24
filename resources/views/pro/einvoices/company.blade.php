@@ -312,6 +312,7 @@
     <div class="fx-stack">
         <section class="fx-card">
             <h2>Mon accès Prokejem</h2>
+            @include('pro.einvoices.volume')
             @if($plan['state'] === 'premium')
                 <p>Abonnement actif. Vous pouvez créer et classer vos documents.</p>
             @elseif($plan['state'] === 'trial')
@@ -340,7 +341,7 @@
         <section class="fx-card">
             <h2>Mon client utilise une autre plateforme</h2>
             <p>Vous pouvez conserver la vôtre. L’annuaire permet de retrouver son adresse de facturation à partir de son SIREN.</p>
-            <a href="{{ url('/outils/facturation-electronique') }}">Voir un exemple étape par étape →</a>
+            <a href="{{ route('pro.einvoices.simulator') }}">Suivre une facture de la création au règlement →</a>
         </section>
     </div>
 </div>

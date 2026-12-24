@@ -129,6 +129,50 @@ final class ProfessionalBackupTest extends TestCase
         $this->assertSame(2, (int) PrivateR2::status()['success']->added);
     }
 
+    public function test_recovery_drill_verifies_exact_inventory_and_alerts_on_missing_or_changed_copies(): void
+    {
+        $this->pdf($this->member);
+        $this->pdf(User::factory()->create());
+        $this->artisan('documents:backup')->assertSuccessful();
+        $disk = Storage::disk('backup-test');
+        $before = $disk->allFiles();
+        $this->artisan('documents:restore-check')->assertSuccessful();
+        $status = PrivateR2::status();
+        $this->assertSame(2, $status['recovery']->documents);
+        $this->assertSame($status['success']->id, $status['recovery']->run_id);
+        $this->assertTrue((bool) $status['recovery']->passed);
+        $this->assertSame($before, $disk->allFiles());
+        $this->assertNull(PrivateR2::issue());
+        $this->actingAs(User::factory()->principalAdmin()->create())->get(route('admin.einvoices'))
+            ->assertOk()->assertSee('Restauration vérifiée en mémoire')->assertDontSee($status['success']->inventory);
+        $path = $disk->allFiles('v1/documents')[0];
+        $disk->put($path, 'damaged');
+        $this->artisan('documents:restore-check')->assertFailed();
+        $this->assertFalse(PrivateR2::hasRecentBackup());
+        $this->assertSame('Restauration à contrôler', PrivateR2::issue());
+        $this->assertSame('damaged', $disk->get($path));
+        $disk->delete($path);
+        $this->artisan('documents:restore-check')->assertFailed();
+        $this->assertDatabaseCount('professional_recovery_checks', 3);
+        $this->assertDatabaseCount('professional_backup_runs', 1);
+    }
+
+    public function test_recovery_is_scoped_to_the_current_destination_and_fails_closed(): void
+    {
+        config(['document_backup.enabled' => false]);
+        $this->artisan('documents:restore-check')->assertFailed();
+        $this->assertDatabaseCount('professional_recovery_checks', 0);
+        config(['document_backup.enabled' => true]);
+        $this->artisan('documents:restore-check')->assertFailed();
+        $this->pdf($this->member);
+        $this->artisan('documents:backup')->assertSuccessful();
+        \Illuminate\Support\Facades\DB::table('professional_backup_runs')->update(['documents' => 999]);
+        $this->artisan('documents:restore-check')->assertFailed();
+        config(['document_backup.key' => base64_encode(random_bytes(32))]);
+        $this->assertNull(PrivateR2::status()['recovery']);
+        $this->assertNull(PrivateR2::status()['success']);
+    }
+
     public function test_public_protection_message_requires_recent_success(): void
     {
         $this->pdf($this->member);

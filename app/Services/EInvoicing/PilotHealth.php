@@ -6,6 +6,7 @@ use App\Models\ElectronicDocument as Document;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Notifications\EInvoicePilotAlert;
+use App\Services\Recovery\PrivateR2;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
@@ -29,7 +30,10 @@ final class PilotHealth
     {
         $base = Document::where('scope', 'member');
 
+        $issue = PrivateR2::issue();
+
         return [
+            ...($issue ? [$issue => 1] : []),
             'Connexions à vérifier' => self::connections()->count(),
             'Demandes sans réponse certaine ou en attente depuis plus de 15 minutes' => (clone $base)
                 ->where(fn ($q) => $q->where('state', 'uncertain')

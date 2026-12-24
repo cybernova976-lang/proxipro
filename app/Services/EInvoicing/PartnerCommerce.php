@@ -35,6 +35,7 @@ final class PartnerCommerce
             $projection = (new InvoiceEconomics)->project($inputs, [$key => $plan])[$key];
             $offers[$key] = $projection + [
                 'included' => ! empty($rules['plans'][$key]['revision']), 'volume' => $inputs['volume'],
+                'threshold' => $rules['plans'][$key]['threshold'] ?? max(1, $projection['limit']),
             ];
         }
 
@@ -55,6 +56,7 @@ final class PartnerCommerce
             $enabled = (bool) ($choice['included'] ?? false);
             $plans[$key] = [
                 'volume' => (int) $choice['volume'],
+                'threshold' => (int) ($choice['threshold'] ?? $offers[$key]['threshold']),
                 'revision' => $enabled ? ($current['plans'][$key]['revision'] ?? (string) Str::uuid()) : null,
             ];
         }
@@ -86,7 +88,7 @@ final class PartnerCommerce
         };
 
         return [
-            'label' => $label, 'included' => $included, 'grace' => $active && $subscription->inPaymentGrace(),
+            'key' => $active ? $key : null, 'label' => $label, 'included' => $included, 'grace' => $active && $subscription->inPaymentGrace(),
             'reference' => $included ? hash('sha256', $key.'|'.$revision.'|'.$subscription->id) : null,
         ];
     }
