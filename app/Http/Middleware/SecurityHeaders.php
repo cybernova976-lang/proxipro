@@ -14,8 +14,14 @@ class SecurityHeaders
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
-        $response->headers->set('Referrer-Policy', $request->routeIs('pro.einvoices.partner.*')
+        $response->headers->set('Referrer-Policy', $request->routeIs('pro.einvoices.partner.*', 'auth.publisher.*')
             ? 'no-referrer' : 'strict-origin-when-cross-origin');
+        if ($request->routeIs('auth.publisher.*')) {
+            // This invitation never needs a script, including analytics injected by the CDN.
+            $response->headers->set('Content-Security-Policy', "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+            $response->headers->set('X-Frame-Options', 'DENY');
+            $response->headers->set('Cache-Control', 'private, no-store, no-transform');
+        }
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=(self)');
 
         // Authentication pages must remain crawlable so engines can read noindex.

@@ -61,7 +61,9 @@ final class PublisherWorkspaceTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->flushSession();
         $this->get(route('auth.publisher.show'))->assertOk()->assertDontSee(self::ADDRESS)
-            ->assertDontSee($data['code'])->assertHeader('X-Robots-Tag', 'noindex, follow');
+            ->assertDontSee($data['code'])->assertHeader('X-Robots-Tag', 'noindex, follow')
+            ->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('Content-Security-Policy', "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
         $this->post(route('auth.publisher.activate'), $data)->assertRedirectToRoute('pro.einvoices.partner.index');
         $new = User::whereEmail(self::ADDRESS)->sole();
         $this->assertAuthenticatedAs($new);
