@@ -4,6 +4,13 @@
 <div class="container-fluid py-3">
     <h1 class="h3 fw-bold">Facturation électronique</h1>
     @if(auth()->user()->isPrincipalAdmin())
+        @if(\App\Services\EInvoicing\OperationApproval::enforced())
+            <div class="card p-3 mb-3">
+                <strong>{{ config('einvoicing.controlled') ? 'Production contrôlée' : 'Validation préalable' }} · SUPER PDP</strong>
+                <p>Chaque action réelle exige un accord. Pour dispenser une entreprise de validation avant chaque envoi, ouvrez sa fiche ci-dessous après activation de l’envoi.</p>
+                <div><a class="btn btn-primary" href="{{ route('admin.einvoices.approvals') }}">Validations et journal · {{ \App\Services\EInvoicing\OperationApproval::pending() }} en attente</a></div>
+            </div>
+        @endif
         <a class="btn btn-primary my-2" href="{{ route('admin.einvoices.trials') }}">Invitations et essais de 30 jours</a>
     @endif
     <a class="btn btn-primary my-2" href="{{ route('admin.einvoices.preparation') }}">Préparer un autre pilote</a>

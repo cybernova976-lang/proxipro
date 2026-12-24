@@ -25,6 +25,13 @@
         </form>
     @endif
 @elseif($checklist['canReview'] ?? false)
+    @if(\App\Services\EInvoicing\OperationApproval::enforced())
+        @if(\App\Services\EInvoicing\InvoiceTrust::active(auth()->user(), $partner, 'send'))
+            <p class="fx-notice"><strong>Envoi direct.</strong> Après votre confirmation, Prokejem vérifiera le destinataire et déposera la facture sans attendre de validation administrative.</p>
+        @else
+            <p class="fx-notice"><strong>Validation préalable.</strong> Chaque contrôle d’adresse et chaque dépôt exigent un accord. Sans accord, le bouton enregistre une demande. Après validation, revenez confirmer l’action. L’adresse sera vérifiée à nouveau avant le dépôt.</p>
+        @endif
+    @endif
     @if($review && $review['link'] === $partner->id)
         @php($active = isset($review['entries'][$meta['address']]))
         @if($active)

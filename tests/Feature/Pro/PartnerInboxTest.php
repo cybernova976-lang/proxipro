@@ -100,6 +100,34 @@ final class PartnerInboxTest extends TestCase
         return Doc::firstOrFail();
     }
 
+    public function test_controlled_sync_is_manual_and_consent_is_bound_to_the_actual_reply(): void
+    {
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $this->assertFalse(\App\Services\EInvoicing\PartnerGrants::allows($this->user, $this->link, 'automatic'));
+        $this->post($this->url('sync'));
+        $this->assertSame(0, $this->link->fresh()->failures);
+        Http::assertNothingSent();
+        $authorize = function () use ($admin) {
+            $item = DB::table('einvoice_approvals')->latest('id')->first();
+            $this->actingAs($admin)->post(route('admin.einvoices.decide', $item->id), [
+                'siren' => $item->siren, 'confirm' => 'on', 'decision' => 'approved', 'fingerprint' => $item->fingerprint,
+            ])->assertSessionHas('success');
+            $this->actingAs($this->user);
+        };
+        $authorize();
+        $doc = $this->load();
+        Http::assertSent(fn ($r) => str_contains($r->url(), '/invoices?') && $r['limit'] == 1);
+        $url = $this->url('reply', $doc);
+        $this->post($url, ['decision' => 'approve', 'confirm' => 1]);
+        $authorize();
+        $this->post($url, ['decision' => 'refuse', 'confirm' => 1, 'reason' => array_key_first(\App\Services\EInvoicing\Exchange::REASONS)]);
+        $this->assertCount(0, $this->posts);
+        $this->assertDatabaseHas('einvoice_approvals', ['action' => 'reply', 'state' => 'pending']);
+        $this->post($url, ['decision' => 'approve', 'confirm' => 1])->assertSessionHas('success');
+        $this->assertCount(1, $this->posts);
+    }
+
     public function test_incoming_original_is_encrypted_downloadable_and_separate_from_tests(): void
     {
         $doc = $this->load();

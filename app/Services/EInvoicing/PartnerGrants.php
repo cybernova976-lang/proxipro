@@ -52,7 +52,7 @@ final class PartnerGrants
             'reply' => $receive && PilotTrial::permits($user, 'reply') && config('einvoicing.partner.reply') === true,
             'report' => $send && PilotTrial::permits($user, 'report') && config('einvoicing.partner.report') === true,
             'sync' => $receive || $send,
-            'automatic' => ($receive || $send) && config('einvoicing.partner.auto_sync') === true,
+            'automatic' => ! OperationApproval::enforced() && ($receive || $send) && config('einvoicing.partner.auto_sync') === true,
             default => false,
         };
     }

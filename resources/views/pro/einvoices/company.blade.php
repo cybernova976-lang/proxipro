@@ -20,7 +20,25 @@
         @endforeach
     </ol>
 @endunless
-@if($privatePilot)
+@if(config('einvoicing.controlled') && $ready && ($privatePilot || $publisher))
+    <section class="fx-card">
+        <div class="fx-kicker">Production contrôlée · SIREN {{ $siren }}</div>
+        <h2>{{ $link->controlled_ref ? 'Votre demande de passage en production' : 'Passer aux échanges réels' }}</h2>
+        <p>Chaque sens doit être ouvert par l’administration. Une validation est ensuite requise pour chaque action réelle, sauf dispense explicite pour les envois. Aucun document ne part automatiquement.</p>
+        @if(!$link->request_reception)
+            <p>Votre connexion actuelle couvre uniquement l’envoi. Pour recevoir, une nouvelle connexion avec la réception demandée sera nécessaire. Ne modifiez pas l’annuaire pour effectuer un essai.</p>
+        @endif
+        <form class="fx-stack" method="post" action="{{ route('pro.einvoices.partner.consent') }}">
+            @csrf
+            <input type="hidden" name="connection" value="{{ $link->id }}">
+            <label class="fx-check"><input name="confirm" type="checkbox" required>
+                {{ $link->controlled_ref ? 'Je veux fermer les échanges de cet espace.' : 'Je demande l’ouverture contrôlée des échanges pour mon entreprise.' }}
+            </label>
+            <button class="fx-btn" name="choice" value="{{ $link->controlled_ref ? 'stop' : 'request' }}">{{ $link->controlled_ref ? 'Revenir en vérification seule' : 'Demander la production contrôlée' }}</button>
+        </form>
+    </section>
+@endif
+@if($privatePilot && $verificationOnly)
     <section class="fx-card">
         <div class="fx-kicker">Espace indépendant · Vérification seule</div>
         <h2>{{ $privatePilot->identity['company_name'] }} · SIREN {{ $privatePilot->siren }}</h2>
@@ -371,7 +389,7 @@
             @endif
             @if($commercial['key'] === 'pilot' && ! $commercial['included'])
                 <p><strong>Pilote sur invitation.</strong> L’exercice est indépendant du raccordement. Aucun abonnement supplémentaire n’est nécessaire pour le tester.</p>
-            @elseif($verificationOnly || $privatePilot || $publisher)
+            @elseif($verificationOnly || (!config('einvoicing.controlled') && ($privatePilot || $publisher)))
                 <p><strong>Vérification seule.</strong> Aucun changement d’abonnement n’est nécessaire pour cette vérification.</p>
             @elseif($commercial['included'])
                 <p><strong>{{ $commercial['label'] }} · formule éligible.</strong> Une autorisation distincte reste nécessaire pour chaque sens d’échange.</p>

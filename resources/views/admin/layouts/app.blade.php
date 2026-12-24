@@ -316,6 +316,14 @@
             <li><a href="{{ route('admin.einvoices') }}" class="{{ request()->routeIs('admin.einvoices') ? 'active' : '' }}">
                 <i class="fas fa-file-invoice me-2"></i> Facturation électronique
             </a></li>
+            @if(auth()->user()?->isPrincipalAdmin() && \App\Services\EInvoicing\OperationApproval::enforced())
+                <li><a href="{{ route('admin.einvoices.approvals') }}" class="{{ request()->routeIs('admin.einvoices.approvals') ? 'active' : '' }}">
+                    <i class="fas fa-shield-alt me-2"></i> Validations SUPER PDP
+                    @if($pendingInvoices = \App\Services\EInvoicing\OperationApproval::pending())
+                        <span class="badge bg-danger">{{ $pendingInvoices }}</span>
+                    @endif
+                </a></li>
+            @endif
             <li><a href="{{ route('admin.regulations.index') }}" class="{{ request()->routeIs('admin.regulations.*') ? 'active' : '' }}">
                 <i class="fas fa-scale-balanced me-2" aria-hidden="true"></i> Veille réglementaire
                 @if(\App\Services\RegulatoryWatch::needsAttention())

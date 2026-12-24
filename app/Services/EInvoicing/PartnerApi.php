@@ -14,6 +14,8 @@ final class PartnerApi
 
     private static function request(): PendingRequest
     {
+        OperationApproval::guardNetwork();
+
         return Http::withoutRedirecting()->connectTimeout(4)->timeout(12)->acceptJson();
     }
 

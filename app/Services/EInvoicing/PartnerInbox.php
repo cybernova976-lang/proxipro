@@ -96,9 +96,9 @@ final class PartnerInbox
             return [0, false];
         }
         $page = PartnerApi::data((clone $api)->get('invoices', array_filter([
-            'direction' => 'in', 'order' => 'asc', 'limit' => 3, 'starting_after_id' => $link->incoming_cursor,
+            'direction' => 'in', 'order' => 'asc', 'limit' => OperationApproval::enforced() ? 1 : 3, 'starting_after_id' => $link->incoming_cursor,
         ])));
-        $rows = PartnerSync::page($page, $link->incoming_cursor, 3);
+        $rows = PartnerSync::page($page, $link->incoming_cursor, OperationApproval::enforced() ? 1 : 3);
         $count = 0;
         foreach ($rows as $item) {
             $id = $item['id'];
@@ -137,7 +137,9 @@ final class PartnerInbox
             throw new DomainException('Réponse indisponible. Vérifiez le dossier et le motif éventuel.');
         }
         $doc->bytes();
-        $this->access->operate($user, 'reply', function (PendingRequest $api, Link $link) use ($user, $doc, $choice, $reason) {
+        $this->access->operate($user, 'reply', OperationApproval::document('reply', $doc, [
+            'Décision' => $choice === 'approve' ? 'Accepter' : 'Refuser', 'Motif' => $reason ?? 'Aucun',
+        ]), function (PendingRequest $api, Link $link) use ($user, $doc, $choice, $reason) {
             $row = $this->detail($api, $link, $doc->remote_id);
             $meta = $doc->metadata;
             if ($row['en_invoice']['number'] !== $meta['number'] || data_get($row, 'en_invoice.seller.name') !== $meta['counterparty']

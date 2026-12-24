@@ -11,7 +11,7 @@ final class SuperPdpConnection extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['tokens', 'client_id', 'addresses', 'company_name'];
+    protected $hidden = ['tokens', 'client_id', 'addresses', 'company_name', 'controlled_ref'];
 
     protected $casts = [
         'tokens' => 'encrypted:array', 'addresses' => 'encrypted:array', 'company_name' => 'encrypted',

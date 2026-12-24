@@ -128,6 +128,36 @@ final class VerificationWorkspaceTest extends TestCase
         $this->assertDatabaseCount('users', 1);
     }
 
+    public function test_controlled_private_workspace_requires_owner_consent_then_independent_grant_and_withdrawal_closes_both(): void
+    {
+        $data = $this->invitation();
+        $this->post(route('auth.pilot.activate', $this->space->id), $data)->assertRedirectToRoute('pro.einvoices.partner.index');
+        $user = User::whereEmail(self::EMAIL)->sole();
+        $link = Link::create(['user_id' => $user->id, 'client_id' => 'app-testing', 'siren' => '732829320',
+            'verified_siren' => '732829320', 'identity_status' => 'verified', 'company_status' => 'verified',
+            'tokens' => ['access' => 'fake'], 'company_id' => 17, 'company_name' => 'Workspace']);
+        config(['einvoicing.controlled' => true, 'einvoicing.partner.send' => true, 'einvoicing.partner.receive' => true]);
+        $this->assertFalse(PartnerAccess::ready($user, $link));
+        $route = route('pro.einvoices.partner.consent');
+        $this->get(route('pro.einvoices.partner.index'))->assertOk()->assertSee('Demander la production contrôlée');
+        $this->post($route, ['connection' => $link->id + 1, 'confirm' => 'on', 'choice' => 'request'])->assertSessionHas('error');
+        $this->post($route, ['connection' => $link->id, 'confirm' => 'on', 'choice' => 'request'])->assertSessionHas('success');
+        $this->assertTrue(PartnerAccess::ready($user, $link->refresh()));
+        $grants = app(\App\Services\EInvoicing\PartnerGrants::class);
+        $this->assertFalse($grants::allows($user, $link, 'send'));
+        $this->assertFalse($grants::available($user, $link, 'receive'));
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        foreach (['draft','activate'] as $action) {
+            $grants->decide($admin, $user, ['action' => $action, 'siren' => $link->siren, 'connection' => $link->id,
+                'confirm' => 1, 'directions' => ['send'], 'previous' => $grants::latest($link)?->id ?? 0]);
+        }
+        $this->assertTrue($grants::allows($user, $link, 'send'));
+        $this->post($route, ['connection' => $link->id, 'confirm' => 'on', 'choice' => 'stop'])->assertSessionHas('success');
+        $this->assertFalse($grants::allows($user, $link->refresh(), 'send'));
+        $this->assertTrue(PartnerAccess::verificationOnly($user));
+        $this->assertDatabaseCount('einvoice_approvals', 0);
+    }
+
     public function test_two_separate_verified_companies_with_no_real_exchanges_even_if_flags_are_enabled(): void
     {
         $data = $this->invitation();

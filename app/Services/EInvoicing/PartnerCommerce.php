@@ -75,6 +75,12 @@ final class PartnerCommerce
     /** Never infer exchange rights from the document trial or the status of another account. */
     public static function access(User $user, ?array $rules = null): array
     {
+        if ($consent = PartnerAccess::privateConsent($user)) {
+            return [
+                'key' => 'private', 'label' => 'Espace privé · production contrôlée', 'included' => true, 'grace' => false,
+                'reference' => hash('sha256', 'private|'.$user->id.'|'.$consent),
+            ];
+        }
         $trial = PilotTrial::find($user);
         if ($trial?->accepted_at && PilotTrial::state($trial, $user) === 'active') {
             $included = PilotTrial::permits($user, 'connect', $trial);

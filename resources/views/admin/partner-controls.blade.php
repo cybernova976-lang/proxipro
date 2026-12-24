@@ -1,4 +1,32 @@
 <div class="pd-controls">
+    @if(config('einvoicing.controlled') && !$row['open']['send'])
+        <p>Validation avant envoi · <strong>systématique par défaut</strong>. L’option « Entreprise de confiance » devient disponible une fois l’envoi ouvert pour cet établissement.</p>
+    @endif
+    @if(config('einvoicing.controlled') && $row['open']['send'] && $grant)
+        @php($policy = \App\Services\EInvoicing\InvoiceTrust::latest($pilot->id, $grant->id))
+        <section class="border rounded-3 p-3 mb-3">
+            <h4 class="h6 fw-bold">Validation avant envoi</h4>
+            <form method="post" action="{{ route('admin.einvoices.trust', $pilot->id) }}">
+                @csrf
+                <input type="hidden" name="grant" value="{{ $grant->id }}">
+                <input type="hidden" name="previous" value="{{ $policy?->id ?? 0 }}">
+                @if($policy?->trusted)
+                    <p>{{ \App\Services\EInvoicing\InvoiceTrust::active($pilot, $link, 'send') ? 'Entreprise de confiance · envois directs autorisés' : 'Dispense suspendue' }} · SIRET {{ $policy->siret }}</p>
+                    <button class="btn btn-outline-danger" name="mode" value="manual">Rétablir ma validation à chaque envoi</button>
+                @else
+                    <strong>Mon accord est requis pour chaque envoi.</strong>
+                    <details>
+                        <summary>Autoriser les envois sans mon accord à chaque fois</summary>
+                        <p>Pour ce seul établissement, la vérification des destinataires et les dépôts de factures nationales pourront entraîner des frais sans nouvelle validation. Les contrôles techniques, le consentement du professionnel et les limites du pilote restent obligatoires.</p>
+                        <p>La dispense prend fin si vous la retirez ou si cette autorisation d’envoi est fermée. Les demandes en attente seront annulées. Les déclarations, réponses et réceptions restent soumises à validation.</p>
+                        <label>Recopiez le SIREN {{ $link->siren }}<input class="form-control" name="siren" inputmode="numeric" pattern="[0-9]{9}" required autocomplete="off"></label>
+                        <label><input type="checkbox" name="confirm" required> Je confirme les envois directs pour le SIRET {{ $pilot->siret }} et les frais associés.</label>
+                        <button class="btn btn-primary" name="mode" value="trusted">Déclarer cette entreprise de confiance</button>
+                    </details>
+                @endif
+            </form>
+        </section>
+    @endif
     @if($admission = $row['admission'])
         <p>{{ \App\Services\EInvoicing\PartnerOnboarding::GOALS[$row['journey']?->goal] ?? 'Accès pilote' }}
             @if($row['journey']?->assistance) · Accompagnement demandé @endif

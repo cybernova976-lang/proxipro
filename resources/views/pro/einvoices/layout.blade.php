@@ -22,6 +22,9 @@
             @if(\App\Support\PlatformFeatures::proSubscriptionsEnabled())<a href="{{ route('pro.subscription') }}">Choisir un abonnement Prokejem</a>@endif
         </p>
     @endif
+    @if(\App\Services\EInvoicing\OperationApproval::enforced() && !request()->routeIs('pro.trial.*'))
+        @include('pro.einvoices.approvals')
+    @endif
     @yield('workspace')
     <footer>@if(empty($sending) || $readonly)Le dépôt réel est désactivé pour ce compte. @endif
         Pensez à conserver vos originaux. Ce service ne fournit pas d’archivage légal.

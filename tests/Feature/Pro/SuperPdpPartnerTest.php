@@ -181,6 +181,138 @@ final class SuperPdpPartnerTest extends TestCase
         return ['nonce' => session('partner_review.nonce'), 'confirm' => 'on'];
     }
 
+    private function decision(User $admin, object $row, string $decision = 'approved'): void
+    {
+        $this->actingAs($admin)->post(route('admin.einvoices.decide', $row->id), [
+            'decision' => $decision, 'siren' => $row->siren, 'confirm' => 'on', 'fingerprint' => $row->fingerprint,
+        ])->assertSessionHas('success')->assertSessionMissing('error');
+        $this->actingAs($this->owner);
+    }
+
+    public function test_controlled_secondary_admin_is_denied_and_an_uncertain_deposit_never_reuses_approval(): void
+    {
+        $this->connect();
+        $doc = $this->issued();
+        $review = $this->review($doc);
+        config(['einvoicing.controlled' => true]);
+        $this->post($this->url('send', $doc), $review);
+        $row = DB::table('einvoice_approvals')->first();
+        $delegate = User::factory()->delegatedAdmin('view_statistics')->create(['is_active' => true]);
+        $this->actingAs($delegate)->get(route('admin.einvoices.approvals'))->assertForbidden();
+        $this->post(route('admin.einvoices.decide', $row->id), [
+            'decision' => 'approved', 'siren' => $row->siren, 'confirm' => 'on', 'fingerprint' => $row->fingerprint,
+        ])->assertForbidden();
+        $this->post(route('admin.einvoices.trust', $this->owner), ['mode' => 'trusted'])->assertForbidden();
+        $this->assertDatabaseCount('einvoice_trust_events', 0);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $this->decision($admin, $row);
+        $this->lost = true;
+        $this->post($this->url('send', $doc), $review)->assertSessionHas('error');
+        $this->assertDatabaseHas('einvoice_approvals', ['action' => 'send', 'state' => 'failed']);
+        $this->post($this->url('send', $doc), $review)->assertSessionHas('error');
+        $this->assertCount(1, $this->uploads);
+        $this->assertSame('uncertain', $doc->fresh()->state);
+    }
+
+    public function test_controlled_connection_and_deposit_require_separate_explicit_single_use_approvals(): void
+    {
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $queue = route('admin.einvoices.approvals');
+        for ($i = 0; $i < 2; $i++) {
+            $this->post($this->url('start'), ['consent' => 'on'])->assertRedirectToRoute('pro.einvoices.partner.index');
+        }
+        $this->assertDatabaseCount('einvoice_approvals', 1);
+        $row = DB::table('einvoice_approvals')->first();
+        $this->assertSame(200, $row->estimated_cents);
+        $this->assertSame(1, $admin->notifications()->count());
+        $this->get($this->url('index'))->assertOk()->assertSee('Mes demandes de validation');
+        $this->actingAs($admin)->get($queue)->assertOk()->assertSee('Raccordement')->assertSee('2,00 € HT')
+            ->assertDontSee('fake-secret')->assertDontSee('first-refresh');
+        $this->post(route('admin.einvoices.decide', $row->id), [
+            'decision' => 'approved', 'siren' => '123456789', 'confirm' => 'on', 'fingerprint' => $row->fingerprint,
+        ])->assertSessionHas('error');
+        $this->decision($admin, $row);
+        Http::assertNothingSent();
+        $this->connect();
+        $this->assertDatabaseHas('einvoice_approvals', ['action' => 'connect', 'state' => 'done']);
+        $doc = $this->issued();
+        $this->post($this->url('review', $doc))->assertSessionMissing('partner_review');
+        $this->decision($admin, DB::table('einvoice_approvals')->where('action', 'review')->first());
+        $review = $this->review($doc);
+        $url = $this->url('send', $doc);
+        $this->post($url, $review)->assertSessionHas('partner_review');
+        $send = DB::table('einvoice_approvals')->where('action', 'send')->first();
+        $this->assertStringNotContainsString('0225:', $send->summary);
+        $this->actingAs($admin)->get($queue)->assertOk()->assertSee('0225:999999980')->assertSee('0,01 € HT');
+        $this->decision($admin, $send);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'validation_reports'));
+        $this->assertCount(0, $this->uploads);
+        $this->actingAs($this->owner)->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('Validation préalable.');
+        $this->post($url, $review)->assertSessionHas('success')->assertSessionMissing('error');
+        $this->post($url, $review)->assertSessionHas('error');
+        $this->assertCount(1, $this->uploads);
+        $this->assertDatabaseHas('einvoice_approvals', ['id' => $send->id, 'state' => 'done']);
+        $this->actingAs($admin)->get($queue.'?history=1')->assertOk()->assertSee('Action exécutée');
+    }
+
+    public function test_controlled_expired_withdrawn_or_refused_approval_cannot_authorize_a_transmission(): void
+    {
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $url = $this->url('start');
+        $this->post($url, ['consent' => 'on']);
+        $table = DB::table('einvoice_approvals');
+        $first = $table->first();
+        $this->decision($admin, $first, 'denied');
+        $this->post($url, ['consent' => 'on'])->assertRedirectToRoute('pro.einvoices.partner.index');
+        $next = $table->latest('id')->first();
+        $this->decision($admin, $next);
+        $this->decision($admin, $next, 'withdrawn');
+        $this->post($url, ['consent' => 'on'])->assertRedirectToRoute('pro.einvoices.partner.index');
+        $this->decision($admin, $table->first());
+        $this->travel(61)->minutes();
+        $this->post($url, ['consent' => 'on'])->assertRedirectToRoute('pro.einvoices.partner.index');
+        $this->assertDatabaseCount('einvoice_approvals', 4);
+        Http::assertNothingSent();
+    }
+
+    public function test_trusted_sender_is_bound_to_one_grant_does_not_send_pending_work_or_exempt_other_actions(): void
+    {
+        $link = $this->connect();
+        $doc = $this->issued();
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $url = route('admin.einvoices.trust', $this->owner);
+        $grant = DB::table('einvoice_grants')->first();
+        $this->post($this->url('review', $doc));
+        $this->actingAs($admin)->get(route('admin.einvoices'))->assertOk()->assertSee('Déclarer cette entreprise de confiance');
+        $data = ['mode' => 'trusted', 'grant' => $grant->id, 'previous' => 0, 'confirm' => 'on', 'siren' => $link->siren];
+        $this->post($url, ['siren' => '000000000'] + $data)->assertSessionHas('error');
+        $this->post($url, $data)->assertSessionHas('success');
+        $this->post($url, $data)->assertSessionHas('error');
+        $this->assertDatabaseHas('einvoice_approvals', ['action' => 'review', 'state' => 'withdrawn']);
+        $this->assertCount(0, $this->uploads);
+        $this->get(route('admin.einvoices'))->assertOk()->assertSee('Rétablir ma validation à chaque envoi');
+        $this->actingAs($this->owner)->post($this->url('check'));
+        $this->assertDatabaseHas('einvoice_approvals', ['action' => 'inspect', 'state' => 'pending']);
+        foreach (['report', 'reply', 'sync', 'connect', 'revoke'] as $action) {
+            $this->assertNull(\App\Services\EInvoicing\InvoiceTrust::active($this->owner, $link, $action));
+        }
+        $review = $this->review($doc);
+        $this->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('Envoi direct.');
+        $this->post($this->url('send', $doc), $review)->assertSessionMissing('error');
+        $this->assertCount(1, $this->uploads);
+        $event = DB::table('einvoice_trust_events')->first();
+        $this->assertDatabaseHas('einvoice_approvals', ['action' => 'send', 'state' => 'done', 'trust_id' => $event->id]);
+        $this->actingAs($admin)->post($url, ['mode' => 'manual', 'grant' => $grant->id, 'previous' => $event->id])->assertSessionHas('success');
+        $this->assertNull(\App\Services\EInvoicing\InvoiceTrust::active($this->owner, $link, 'send'));
+        $this->post($url, ['previous' => DB::table('einvoice_trust_events')->max('id')] + $data)->assertSessionHas('success');
+        ApprovedPilot::seed($link);
+        $this->assertNull(\App\Services\EInvoicing\InvoiceTrust::active($this->owner, $link, 'send'));
+        $this->assertDatabaseCount('einvoice_trust_events', 3);
+    }
+
     public function test_journey_only_offers_preparation_for_a_verified_and_enabled_account_with_write_access(): void
     {
         $guide = route('tools.e-invoicing');

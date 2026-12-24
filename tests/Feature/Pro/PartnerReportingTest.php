@@ -170,6 +170,31 @@ final class PartnerReportingTest extends TestCase
         $this->assertArrayNotHasKey('payment', $report);
     }
 
+    public function test_controlled_reporting_requires_approval_even_for_a_trusted_sender(): void
+    {
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $doc = app(Archive::class)->member($this->user, $this->issue()->id, 'france', false, null);
+        $link = Link::sole();
+        \App\Services\EInvoicing\InvoiceTrust::change($admin, $this->user, [
+            'mode' => 'trusted', 'grant' => \App\Services\EInvoicing\PartnerGrants::latest($link)->id,
+            'siren' => $link->siren, 'confirm' => 'on', 'previous' => 0,
+        ]);
+        $this->send($doc);
+        Http::assertNothingSent();
+        $row = \Illuminate\Support\Facades\DB::table('einvoice_approvals')->first();
+        $this->assertSame('report', $row->action);
+        $this->actingAs($admin)->get(route('admin.einvoices.approvals'))->assertOk()->assertSee('Vente à un particulier');
+        $this->post(route('admin.einvoices.decide', $row->id), [
+            'decision' => 'approved', 'siren' => $row->siren, 'confirm' => 'on', 'fingerprint' => $row->fingerprint,
+        ])->assertSessionHas('success');
+        Http::assertNothingSent();
+        $this->actingAs($this->user);
+        $this->send($doc);
+        $this->assertCount(1, $this->submitted);
+        $this->assertDatabaseHas('einvoice_approvals', ['action' => 'report', 'state' => 'done']);
+    }
+
     public function test_consumer_transactions_and_receipts_are_distinct_and_anonymous(): void
     {
         $invoice = $this->issue();

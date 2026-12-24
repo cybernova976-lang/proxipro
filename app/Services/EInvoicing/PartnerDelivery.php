@@ -37,7 +37,8 @@ final class PartnerDelivery
     {
         [, $buyer] = $this->parties($user, $invoice, $route);
 
-        return $this->access->operate($user, 'send', function (PendingRequest $api, Link $link) use ($invoice, $buyer) {
+        $operation = ['lookup', ['SIREN du client' => $buyer, 'Référence' => $invoice->invoice_number], $invoice->id];
+        return $this->access->operate($user, 'send', $operation, function (PendingRequest $api, Link $link) use ($invoice, $buyer) {
             $entries = PartnerDirectory::recipients($api, $buyer);
             PartnerDirectory::remember($link, $invoice, $entries);
 
@@ -87,7 +88,8 @@ final class PartnerDelivery
     {
         $this->preflight($user, $doc);
 
-        return $this->access->operate($user, 'send', fn (PendingRequest $api, Link $link) => [
+        $operation = OperationApproval::document('review', $doc);
+        return $this->access->operate($user, 'send', $operation, fn (PendingRequest $api, Link $link) => [
             'user' => $user->id, 'company' => $link->company_id, 'link' => $link->id, 'reference' => $doc->reference,
             'digest' => $doc->digest, 'until' => now()->addMinutes(10)->timestamp,
             'entries' => PartnerDirectory::recipients($api, $doc->metadata['buyer']),
@@ -113,7 +115,8 @@ final class PartnerDelivery
             throw new DomainException('Envoi indisponible ou confirmation expirée. Vérifiez à nouveau le destinataire.');
         }
         $pdf = $this->preflight($user, $doc);
-        $this->access->operate($user, 'send', function (PendingRequest $api, Link $link) use ($user, $doc, $review, $pdf) {
+        $operation = OperationApproval::document('send', $doc, [], $review['entries'][$doc->metadata['address']]);
+        $this->access->operate($user, 'send', $operation, function (PendingRequest $api, Link $link) use ($user, $doc, $review, $pdf) {
             if ($review['company'] !== $link->company_id || $review['link'] !== $link->id) {
                 throw new DomainException('L’autorisation a changé. Vérifiez de nouveau le destinataire.');
             }
@@ -122,6 +125,8 @@ final class PartnerDelivery
             if (! isset($entries[$address]) || $entries[$address] !== $review['entries'][$address]) {
                 throw new DomainException('Le destinataire a changé dans l’annuaire. Aucun dépôt. Vérifiez à nouveau son adresse.');
             }
+            // The partner receives the original even during validation. Reserve before the first upload.
+            PilotTrial::reserve($user, 'send', (string) $doc->id);
             $report = PartnerApi::data((clone $api)->attach('file', $pdf, 'factur-x.pdf', ['Content-Type' => 'application/pdf'])
                 ->post('validation_reports'));
             if (! is_array($report['data'] ?? null) || count($report['data']) !== 1 || data_get($report, 'data.0.is_valid') !== true) {
@@ -187,7 +192,8 @@ final class PartnerDelivery
             throw new DomainException('Aucun dépôt à vérifier.');
         }
         $intent = $doc->events()->where('token', 'intent-submit')->firstOrFail()->proof;
-        $this->access->operate($user, 'send', function (PendingRequest $api, Link $link) use ($intent, $doc) {
+        $operation = OperationApproval::document('reconcile', $doc, [], $intent);
+        $this->access->operate($user, 'send', $operation, function (PendingRequest $api, Link $link) use ($intent, $doc) {
             if ($intent['company'] !== $link->company_id || $intent['reference'] !== $doc->reference
                 || $intent['sha256'] !== $doc->digest || $doc->metadata['seller'] !== $link->siren) {
                 throw new DomainException('Ce dépôt dépend d’une autre autorisation.');

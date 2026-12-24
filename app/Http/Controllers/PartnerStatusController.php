@@ -47,7 +47,13 @@ final class PartnerStatusController extends Controller
         $report = null;
         if ($request->isMethod('post')) {
             $siret = $request->validate(['siret' => ['required', 'string', 'max:24']])['siret'];
-            $report = PilotCandidate::assess($siret);
+            $siret = preg_replace('/\s+/', '', $siret);
+            try {
+                $report = \App\Services\EInvoicing\OperationApproval::execute($request->user(), null, ['register', ['SIRET' => $siret]],
+                    fn () => PilotCandidate::assess($siret));
+            } catch (DomainException $e) {
+                return to_route('admin.einvoices.approvals')->with('error', $e->getMessage());
+            }
         }
 
         return response()->view('admin.pilot-preparation', compact('siret', 'report'))

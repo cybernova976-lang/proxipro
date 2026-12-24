@@ -103,7 +103,7 @@ final class PartnerSync
 
     public function dossier(User $user, Document $doc): void
     {
-        $this->access->operate($user, $doc->direction === 'in' ? 'receive' : 'send', function (PendingRequest $api, Link $link) use ($doc) {
+        $this->access->operate($user, $doc->direction === 'in' ? 'receive' : 'send', OperationApproval::document('dossier', $doc), function (PendingRequest $api, Link $link) use ($doc) {
             if (! self::owns($link, $doc)) {
                 throw new DomainException('Vérifiez l’entreprise associée à ce dossier.');
             }
@@ -119,7 +119,9 @@ final class PartnerSync
             throw new DomainException('Vérifiez votre connexion SUPER PDP avant de synchroniser.');
         }
         try {
-            return $this->access->operate($user, $scope, function (PendingRequest $api, Link $link) use ($user, $before, $automatic) {
+            return $this->access->operate($user, $scope, ['sync', [
+                'Réception' => PartnerGrants::allows($user, $before, 'receive') ? 'Un original au maximum' : 'Statuts uniquement',
+            ], [$before->incoming_cursor, $before->event_cursor]], function (PendingRequest $api, Link $link) use ($user, $before, $automatic) {
                 if ($link->id !== $before->id || ($automatic && ! $link->auto_sync)) {
                     throw new DomainException('Autorisation modifiée. Relancez la synchronisation.');
                 }
@@ -168,6 +170,8 @@ final class PartnerSync
 
                 return compact('received', 'changed', 'more');
             });
+        } catch (ApprovalRequired $e) {
+            throw $e;
         } catch (Throwable $e) {
             DB::transaction(function () use ($before, $user) {
                 $link = Link::lockForUpdate()->find($before->id);

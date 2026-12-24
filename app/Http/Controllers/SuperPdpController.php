@@ -92,6 +92,19 @@ final class SuperPdpController extends Controller
         });
     }
 
+    public function consent(Request $request)
+    {
+        $data = $request->validate(['connection' => 'required|integer', 'choice' => 'required|in:request,stop', 'confirm' => 'accepted']);
+
+        return $this->attempt(function () use ($request, $data) {
+            $this->access->consent($request->user(), (int) $data['connection'], $data['choice'] === 'request');
+
+            return to_route(self::HOME)->with('success', $data['choice'] === 'request'
+                ? 'Demande enregistrée. L’administration doit encore autoriser les échanges.'
+                : 'Retour en vérification seule. Les échanges sont fermés.');
+        });
+    }
+
     public function start(Request $request)
     {
         $request->validate(['consent' => 'accepted', 'reception' => 'nullable|boolean']);
@@ -211,11 +224,12 @@ final class SuperPdpController extends Controller
         $data = $request->validate(['confirm' => 'accepted', 'nonce' => 'required|string|size:48']);
 
         return $this->attempt(function () use ($request, $doc, $data) {
-            $review = $request->session()->pull('partner_review');
+            $review = $request->session()->get('partner_review');
             if (! $review || ! hash_equals($review['nonce'], $data['nonce'])) {
                 throw new DomainException('Demande déjà traitée ou expirée. Consultez le journal.');
             }
             $this->delivery->send($request->user(), $doc, $review);
+            $request->session()->forget('partner_review');
 
             return to_route('pro.einvoices.show', $doc)->with('success', 'Dépôt confirmé par SUPER PDP. La transmission au client reste à confirmer.');
         }, route('pro.einvoices.show', $doc));
@@ -313,6 +327,8 @@ final class SuperPdpController extends Controller
     {
         try {
             $response = $work();
+        } catch (\App\Services\EInvoicing\ApprovalRequired $pending) {
+            $response = redirect($target ?? route(self::HOME))->with('success', $pending->getMessage());
         } catch (DomainException|ConnectionException|DecryptException $error) {
             $response = redirect($target ?? route(self::HOME))->with('error', $error instanceof DomainException
                 ? $error->getMessage() : 'Contrôle impossible. Consultez l’état de la connexion et le journal avant de réessayer.');

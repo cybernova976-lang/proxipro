@@ -59,7 +59,8 @@ final class PilotAdmission
         if (! PartnerOnboarding::canApply($user) || ($select && ! self::automatic($user))) {
             throw new DomainException('Vérifiez votre profil ou demandez un accompagnement.');
         }
-        $entry = PilotCandidate::assess($siret);
+        $entry = OperationApproval::execute($user, null, ['register', ['SIRET' => $siret, 'Sélection' => $select ? 'Oui' : 'Non'], $goal],
+            fn () => PilotCandidate::assess($siret));
         $help = 'Demandez un accompagnement pour vérifier l’établissement et éviter une double connexion.';
         if ($entry['status'] !== 'active') {
             throw new DomainException(match ($entry['status']) {

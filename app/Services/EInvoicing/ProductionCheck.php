@@ -31,6 +31,19 @@ final class ProductionCheck
 
     public function run(): void
     {
+        if (! OperationApproval::enforced()) {
+            $this->check();
+            return;
+        }
+        $actor = auth()->user();
+        if (! $actor?->isPrincipalAdmin()) {
+            throw new DomainException('Demandez ce contrôle dans l’administration de Prokejem.');
+        }
+        OperationApproval::execute($actor, null, ['publisher', [], $this->key()], fn () => $this->check());
+    }
+
+    private function check(): void
+    {
         $siren = Cii::siren(config('legal.registration_number'));
         if (! $siren || ! PartnerAccess::configured() || ! str_starts_with(PartnerAccess::callback(), 'https://')) {
             throw new DomainException('Vérifiez le SIREN de l’éditeur, les accès de production et le retour HTTPS.');

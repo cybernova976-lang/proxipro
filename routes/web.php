@@ -697,6 +697,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     Route::prefix('facturation-electronique')->name('einvoices.partner.')
         ->controller(\App\Http\Controllers\SuperPdpController::class)->group(function () {
             Route::get('/entreprise', 'index')->name('index');
+            Route::post('/entreprise/production', 'consent')->middleware('throttle:6,1,pdp.consent:')->name('consent');
             Route::get('/dossiers/{id}/etat', 'status')->whereNumber('id')->middleware('throttle:30,1,pdp.status:')->name('status');
             Route::post('/entreprise/participation', 'application')->middleware('throttle:5,1,pdp.apply:')->name('application');
             Route::post('/entreprise/connexion', 'start')->middleware('throttle:6,1,pdp.connect:')->name('start');
@@ -860,6 +861,11 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::prefix('facturation-electronique/validations')->controller(\App\Http\Controllers\InvoiceApprovalController::class)->group(function () {
+        Route::get('/', 'index')->name('admin.einvoices.approvals');
+        Route::post('/{id}', 'decide')->whereNumber('id')->middleware('throttle:40,1,fx.decision:')->name('admin.einvoices.decide');
+        Route::post('/entreprise/{id}', 'trust')->whereNumber('id')->middleware('throttle:12,1,fx.trust:')->name('admin.einvoices.trust');
+    });
     Route::match(['get','post'], '/facturation-electronique/invitations', [\App\Http\Controllers\InvoiceTrialController::class, 'overview'])
         ->middleware('throttle:40,1,admin.einvoice.search:')->name('admin.einvoices.trials');
     Route::post('/facturation-electronique/invitations/{id}', [\App\Http\Controllers\InvoiceTrialController::class, 'manage'])

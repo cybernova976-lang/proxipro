@@ -107,7 +107,12 @@ final class PartnerReporting
             throw new DomainException('Transmission désactivée.');
         }
         $pdf = $doc->bytes();
-        $this->access->operate($user, 'report', function (PendingRequest $api, Link $link, array $company) use ($doc, $user, $key, $fingerprint, $pdf) {
+        $entry = $this->source($user, $doc, PartnerAccess::link($user) ?? throw new DomainException('Reconnexion nécessaire.'), $key, $fingerprint);
+        $operation = OperationApproval::document('report', $doc, [
+            'Remise' => $entry['label'], 'Date' => $entry['date'] ?? 'Voir le dossier',
+            'Montant déclaré' => $entry['amount'] ?? 'Facture complète', 'Circuit' => $entry['endpoint'],
+        ], [$key, $fingerprint]);
+        $this->access->operate($user, 'report', $operation, function (PendingRequest $api, Link $link, array $company) use ($doc, $user, $key, $fingerprint, $pdf) {
             $entry = $this->source($user, $doc, $link, $key, $fingerprint);
             if (! in_array($company['vat_regime'] ?? null, ['monthly', 'quarterly', 'simplified'], true)
                 || ($company['has_vat_on_debits'] ?? null) !== $entry['debits']) {
@@ -116,6 +121,7 @@ final class PartnerReporting
             $endpoint = $entry['endpoint'];
             $external = $doc->reference.'-'.$key;
             if ($endpoint === 'invoices') {
+                PilotTrial::reserve($user, 'report', $doc->id.'|'.$key);
                 $report = PartnerApi::data((clone $api)->attach('file', $pdf, 'factur-x.pdf', ['Content-Type' => 'application/pdf'])->post('validation_reports'));
                 if (! is_array($report['data'] ?? null) || count($report['data']) !== 1 || data_get($report, 'data.0.is_valid') !== true) {
                     throw new DomainException('Factur-X international non validé. Aucun dépôt.');
@@ -207,7 +213,7 @@ final class PartnerReporting
             || ! in_array($intent['endpoint'] ?? null, ['b2c_transactions', 'b2c_payments'], true)) {
             throw new DomainException('Aucune remise B2C à vérifier.');
         }
-        $this->access->operate($user, 'report', function (PendingRequest $api, Link $link) use ($doc, $key, $intent) {
+        $this->access->operate($user, 'report', OperationApproval::document('report_status', $doc, ['Remise' => $key], $intent), function (PendingRequest $api, Link $link) use ($doc, $key, $intent) {
             if ($intent['company'] !== $link->company_id || $doc->metadata['seller'] !== $link->siren) {
                 throw new DomainException('Entreprise différente de celle du dépôt.');
             }

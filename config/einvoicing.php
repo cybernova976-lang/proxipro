@@ -1,18 +1,22 @@
 <?php
 
+// A rollback to a pre-approval build must never open the legacy switches.
+$controlled = env('SUPERPDP_CONTROLLED_PRODUCTION', false) === true;
+
 return [
+    'controlled' => $controlled,
     // Independent from client_credentials. No live access by default, even with a test secret installed.
     'partner' => [
-        'trial_network' => env('SUPERPDP_TRIAL_NETWORK', false),
-        'self_service' => env('SUPERPDP_SELF_SERVICE', false),
+        'trial_network' => $controlled || env('SUPERPDP_TRIAL_NETWORK', false),
+        'self_service' => $controlled || env('SUPERPDP_SELF_SERVICE', false),
         'client_id' => env('SUPERPDP_OAUTH_CLIENT_ID'),
         'secret' => env('SUPERPDP_OAUTH_CLIENT_SECRET'),
         'pilot_ids' => array_map('trim', explode(',', (string) env('SUPERPDP_OAUTH_PILOT_IDS', ''))),
-        'send' => env('SUPERPDP_OAUTH_SEND', false),
-        'receive' => env('SUPERPDP_OAUTH_RECEIVE', false),
+        'send' => $controlled || env('SUPERPDP_OAUTH_SEND', false),
+        'receive' => $controlled || env('SUPERPDP_OAUTH_RECEIVE', false),
         'auto_sync' => env('SUPERPDP_OAUTH_AUTO_SYNC', false),
-        'reply' => env('SUPERPDP_OAUTH_REPLY', false),
-        'report' => env('SUPERPDP_OAUTH_REPORT', false),
+        'reply' => $controlled || env('SUPERPDP_OAUTH_REPLY', false),
+        'report' => $controlled || env('SUPERPDP_OAUTH_REPORT', false),
     ],
     'auto_sync' => env('SUPERPDP_TEST_AUTO_SYNC', false),
     // Only the designated tester can reach the external sandbox.
