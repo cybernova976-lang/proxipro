@@ -697,6 +697,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     Route::prefix('facturation-electronique')->name('einvoices.partner.')
         ->controller(\App\Http\Controllers\SuperPdpController::class)->group(function () {
             Route::get('/entreprise', 'index')->name('index');
+            Route::post('/entreprise/alertes', 'alerts')->middleware('throttle:12,1,pdp.alerts:')->name('alerts');
             Route::post('/entreprise/production', 'consent')->middleware('throttle:6,1,pdp.consent:')->name('consent');
             Route::get('/dossiers/{id}/etat', 'status')->whereNumber('id')->middleware('throttle:30,1,pdp.status:')->name('status');
             Route::post('/entreprise/participation', 'application')->middleware('throttle:5,1,pdp.apply:')->name('application');
@@ -863,6 +864,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
     Route::prefix('facturation-electronique/validations')->controller(\App\Http\Controllers\InvoiceApprovalController::class)->group(function () {
         Route::get('/', 'index')->name('admin.einvoices.approvals');
+        Route::get('/alertes', 'alerts')->name('admin.einvoices.alerts');
+        Route::post('/alertes', 'settings')->middleware('throttle:12,1,fx.settings:')->name('admin.einvoices.settings');
         Route::post('/{id}', 'decide')->whereNumber('id')->middleware('throttle:40,1,fx.decision:')->name('admin.einvoices.decide');
         Route::post('/entreprise/{id}', 'trust')->whereNumber('id')->middleware('throttle:12,1,fx.trust:')->name('admin.einvoices.trust');
     });

@@ -5,8 +5,6 @@ namespace App\Services\EInvoicing;
 use App\Models\ElectronicDocument;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
-use App\Notifications\EInvoiceNotice;
-use App\Notifications\EInvoicePilotAlert;
 use DomainException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -85,14 +83,6 @@ final class OperationApproval
         return $row;
     }
 
-    public static function alert(bool $incident = false): void
-    {
-        $principal = config('admin.principal_admin.email');
-        if (filled($principal)) {
-            User::where('email', $principal)->first()?->notify(new EInvoicePilotAlert(approval: true, incident: $incident));
-        }
-    }
-
     public static function decide(User $actor, int $id, array $data): void
     {
         abort_unless($actor->is_active && $actor->isPrincipalAdmin(), 403);
@@ -112,9 +102,7 @@ final class OperationApproval
                 'expires_at' => $approve ? now()->addHour() : now(),
             ]);
             $owner = User::findOrFail($row->user_id);
-            if ($owner->id !== $actor->id) {
-                $owner->notify(new EInvoiceNotice('Opération n° '.$id.' · '.self::STATES[$data['decision']], pilot: true));
-            }
+            InvoiceAlerts::decision($owner, $id, $data['decision']);
         });
     }
 
@@ -144,7 +132,12 @@ final class OperationApproval
         $fields = ['Entreprise' => $action === 'publisher' ? 'PROKEJEM' : ($link?->company_name ?: $user->company_name ?: 'Compte n° '.$user->id),
             'SIRET ou SIREN' => $siret] + ($operation[1] ?? []);
         $cost = self::ACTIONS[$action][2];
+        // PartnerAccess serializes all operations for this company. Recheck the daily budget under lock.
         $trust = InvoiceTrust::active($user, $link, $action);
+        if ($trust && $action === 'send' && InvoiceTrust::used($siren) >= $trust->daily_limit) {
+            $fields['Validation'] = 'Plafond quotidien atteint · accord individuel requis';
+            $trust = null;
+        }
         $fingerprint = hash_hmac('sha256', serialize([
             self::ACTIONS[$action], $operation, $fields, $user->id, $siren, config('einvoicing.partner.client_id'),
             $link?->id, $link?->company_id, $link?->request_reception, $link?->controlled_ref,
@@ -182,7 +175,7 @@ final class OperationApproval
                 'estimated_cents' => $cost, 'state' => $trust ? 'claimed' : 'pending', 'created_at' => now(), 'expires_at' => now()->addDay(),
             ]);
             if (! $trust) {
-                self::alert();
+                InvoiceAlerts::approval($id);
             }
 
             return [$id, (bool) $trust];
@@ -199,7 +192,22 @@ final class OperationApproval
         if (! self::enforced()) {
             return $work(null);
         }
-        $id = self::claim($user, $link, $operation);
+        // A SIREN may have several establishments. Serialize the daily check and the reservation,
+        // never the partner request. A failed lock acquisition must not start a transmission.
+        if (($operation[0] ?? null) === 'send') {
+            $siren = substr(preg_replace('/\s+/', '', (string) $user->siret), 0, 9);
+            $lock = \Illuminate\Support\Facades\Cache::store('database')->lock('einvoices:daily:'.$siren, 60);
+            if (! $lock->get()) {
+                throw new DomainException('Un dépôt est en préparation pour cette entreprise. Réessayez dans quelques instants.');
+            }
+            try {
+                $id = self::claim($user, $link, $operation);
+            } finally {
+                $lock->release();
+            }
+        } else {
+            $id = self::claim($user, $link, $operation);
+        }
 
         return self::perform($id, $work, $operation[0] === 'connect' ? 'redirected' : 'done');
     }
@@ -233,8 +241,10 @@ final class OperationApproval
             self::$authorized = false;
             DB::table('einvoice_approvals')->where('id', $id)->where('state', 'claimed')
                 ->update(['state' => $state, 'finished_at' => now()]);
-            if ($state === 'failed') {
-                self::alert(incident: true);
+            try {
+                InvoiceAlerts::finished($id, $state);
+            } catch (\Throwable) {
+                logger()->error('Suivi de la validation indisponible', ['ticket' => $id]);
             }
         }
     }

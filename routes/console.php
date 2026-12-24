@@ -6,6 +6,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+Artisan::command('einvoices:deliver-alerts', function () {
+    \App\Services\EInvoicing\InvoiceAlerts::drain();
+})->purpose('Envoyer les alertes et rappels de validation en attente');
+Schedule::command('einvoices:deliver-alerts')->everyMinute()->withoutOverlapping(10)->runInBackground();
+
 Artisan::command('documents:preserve {--limit=20}', function () {
     $result = \App\Services\ProfessionalArchive::catchUp(max(1, min(100, (int) $this->option('limit'))));
     $this->line("Copies créées {$result['copied']} · Échecs {$result['failed']}");

@@ -7,7 +7,9 @@ use Illuminate\Notifications\Notification;
 
 final class EInvoicePilotAlert extends Notification
 {
-    public function __construct(private bool $application = false, private bool $approval = false, private bool $privateAccess = false, private bool $incident = false) {}
+    use Concerns\SendsWebPushNotifications;
+
+    public function __construct(private ?array $signal = null, private bool $application = false, private bool $approval = false, private bool $privateAccess = false, private bool $incident = false) {}
 
     public function via(object $notifiable): array
     {
@@ -17,6 +19,9 @@ final class EInvoicePilotAlert extends Notification
 
     public function toArray(object $notifiable): array
     {
+        if ($this->signal) {
+            return $this->signal;
+        }
         if ($this->privateAccess) {
             return [
                 'type' => 'electronic_invoice', 'icon' => 'fas fa-file-invoice', 'color' => '#4f46e5',

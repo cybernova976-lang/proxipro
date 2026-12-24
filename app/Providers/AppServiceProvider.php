@@ -112,6 +112,7 @@ class AppServiceProvider extends ServiceProvider
             }
         });
         $this->applyDynamicMailSettings();
+        Event::listen(\Illuminate\Mail\Events\MessageSending::class, [\App\Support\TransactionalEmail::class, 'prepare']);
         // Résolution au moment du rendu : les commandes Artisan et les migrations
         // ne doivent pas dépendre de la disponibilité de la table settings.
         View::composer('*', function ($view) {

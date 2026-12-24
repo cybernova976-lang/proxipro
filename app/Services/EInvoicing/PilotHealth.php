@@ -5,7 +5,6 @@ namespace App\Services\EInvoicing;
 use App\Models\ElectronicDocument as Document;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
-use App\Notifications\EInvoicePilotAlert;
 use App\Services\Recovery\PrivateR2;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -98,7 +97,7 @@ final class PilotHealth
         }
         $summary = [$admin->id, $counts];
         if ($cache->get($key) !== $summary) {
-            $admin->notify(new EInvoicePilotAlert);
+            InvoiceAlerts::admin('failure', 'incident');
             $cache->put($key, $summary, now()->addDay());
         }
     }

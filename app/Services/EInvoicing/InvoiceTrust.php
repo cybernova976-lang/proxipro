@@ -33,6 +33,13 @@ final class InvoiceTrust
         return $event;
     }
 
+    /** All attempts for this company count, including uncertain results, across reconnects and rule changes. */
+    public static function used(string $siren): int
+    {
+        return DB::table('einvoice_approvals')->where('siren', $siren)->where('action', 'send')
+            ->where('used_at', '>=', now('Europe/Paris')->startOfDay()->timezone(config('app.timezone')))->count();
+    }
+
     public static function change(User $admin, User $owner, array $data): void
     {
         abort_unless($admin->is_active && $admin->isPrincipalAdmin() && $admin->id !== $owner->id, 403);
@@ -43,8 +50,9 @@ final class InvoiceTrust
                 $grant = $link ? PartnerGrants::latest($link) : null;
                 $enable = $data['mode'] === 'trusted';
                 $last = self::latest($user->id, $data['grant']);
-                if (! $grant || $grant->id != $data['grant'] || ($last?->id ?? 0) != $data['previous']
-                    || (bool) ($last?->trusted) === $enable || ($enable && (
+                $limit = (int) ($data['daily_limit'] ?? $last?->daily_limit ?? 30);
+                if ($limit < 1 || $limit > 10000 || ! $grant || $grant->id != $data['grant'] || ($last?->id ?? 0) != $data['previous']
+                    || ((bool) ($last?->trusted) === $enable && (! $enable || (int) $last->daily_limit === $limit)) || ($enable && (
                         ! config('einvoicing.controlled') || ! PartnerGrants::allows($user, $link, 'send')
                         || $link->siren !== ($data['siren'] ?? '') || ! filter_var($data['confirm'] ?? null, FILTER_VALIDATE_BOOLEAN)
                     ))) {
@@ -53,12 +61,17 @@ final class InvoiceTrust
                 DB::table('einvoice_trust_events')->insert([
                     'user_id' => $user->id, 'actor_id' => $admin->id, 'grant_id' => $grant->id,
                     'siret' => $enable ? preg_replace('/\s+/', '', $user->siret) : $last->siret,
-                    'trusted' => $enable, 'created_at' => now(),
+                    'trusted' => $enable, 'daily_limit' => $limit, 'created_at' => now(),
                 ]);
                 // Never execute waiting requests on a mode change, or resurrect an old one-off approval.
-                DB::table('einvoice_approvals')->where('user_id', $user->id)->whereIn('action', self::ACTIONS)
+                $waiting = DB::table('einvoice_approvals')->where('user_id', $user->id)->whereIn('action', self::ACTIONS)
                     ->whereIn('state', ['approved', 'pending'])->where('expires_at', '>', now())
+                    ->lockForUpdate()->pluck('id');
+                DB::table('einvoice_approvals')->whereIn('id', $waiting)
                     ->update(['state' => 'withdrawn', 'actor_id' => $admin->id, 'decided_at' => now(), 'expires_at' => now()]);
+                foreach ($waiting as $id) {
+                    InvoiceAlerts::decision($user, $id, 'withdrawn');
+                }
             });
         });
     }

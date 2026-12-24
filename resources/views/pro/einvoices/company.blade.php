@@ -1,5 +1,8 @@
 @extends('pro.einvoices.layout')
 @section('workspace')
+@if(!$user->isAdmin() && $user->email_verified_at && \App\Services\EInvoicing\OperationApproval::enforced())
+    <div style="text-align:right"><a href="#alertes">Mes alertes de validation ↓</a></div>
+@endif
 @php
     $labels = \App\Models\SuperPdpConnection::LABELS;
     $lines = $ready ? $link->addresses : null;
@@ -412,4 +415,7 @@
         </section>
     </div>
 </div>
+@if(!$user->isAdmin() && $user->email_verified_at && \App\Services\EInvoicing\OperationApproval::enforced())
+    @include('pro.einvoices.alerts')
+@endif
 @endsection

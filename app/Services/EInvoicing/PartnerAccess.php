@@ -133,8 +133,8 @@ final class PartnerAccess
                 }
                 PartnerGrants::close($owner, $link);
                 $link->update(['controlled_ref' => $enable ? (string) Str::uuid() : null]);
-                if ($enable && filled($email = config('admin.principal_admin.email'))) {
-                    User::where('email', $email)->first()?->notify(new \App\Notifications\EInvoicePilotAlert(privateAccess: true));
+                if ($enable) {
+                    InvoiceAlerts::admin('connect', 'private');
                 }
             });
         });

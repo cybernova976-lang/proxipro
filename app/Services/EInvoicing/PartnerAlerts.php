@@ -3,7 +3,6 @@
 namespace App\Services\EInvoicing;
 
 use App\Models\User;
-use App\Notifications\EInvoiceCostAlert;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -120,7 +119,7 @@ final class PartnerAlerts
         $state = $cache->get($key);
         $ids = array_keys($alerts);
         if (($state['admin'] ?? null) !== $admin->id || array_diff($ids, $state['ids']) || $state['until'] <= now()->timestamp) {
-            $admin->notify(new EInvoiceCostAlert);
+            InvoiceAlerts::admin('cost', 'cost');
             $state = ['admin' => $admin->id, 'until' => now()->addDay()->timestamp];
         }
         $state['ids'] = $ids;

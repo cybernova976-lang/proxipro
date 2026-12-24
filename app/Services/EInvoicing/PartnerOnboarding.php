@@ -3,7 +3,6 @@
 namespace App\Services\EInvoicing;
 
 use App\Models\User;
-use App\Notifications\EInvoicePilotAlert;
 use App\Services\DocumentAccess;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -71,10 +70,7 @@ final class PartnerOnboarding
             DB::table('einvoice_onboardings')->where('user_id', $user->id)->update([
                 'goal' => $goal, 'assistance' => $assistance, 'application_ref' => (string) Str::uuid(),
             ]);
-            $principal = config('admin.principal_admin.email');
-            if (filled($principal)) {
-                User::where('email', $principal)->first()?->notify(new EInvoicePilotAlert(application: true));
-            }
+            InvoiceAlerts::admin('connect', 'access');
         }
     }
 

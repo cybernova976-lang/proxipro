@@ -26,7 +26,10 @@
     @endif
 @elseif($checklist['canReview'] ?? false)
     @if(\App\Services\EInvoicing\OperationApproval::enforced())
-        @if(\App\Services\EInvoicing\InvoiceTrust::active(auth()->user(), $partner, 'send'))
+        @php($trustRule = \App\Services\EInvoicing\InvoiceTrust::active(auth()->user(), $partner, 'send'))
+        @if($trustRule && \App\Services\EInvoicing\InvoiceTrust::used($partner->siren) >= $trustRule->daily_limit)
+            <p class="fx-notice"><strong>Plafond quotidien atteint.</strong> Pour poursuivre aujourd’hui, demandez la validation de chaque dépôt. Les envois directs reprennent à minuit, heure de Paris, si votre autorisation reste valide.</p>
+        @elseif($trustRule)
             <p class="fx-notice"><strong>Envoi direct.</strong> Après votre confirmation, Prokejem vérifiera le destinataire et déposera la facture sans attendre de validation administrative.</p>
         @else
             <p class="fx-notice"><strong>Validation préalable.</strong> Chaque contrôle d’adresse et chaque dépôt exigent un accord. Sans accord, le bouton enregistre une demande. Après validation, revenez confirmer l’action. L’adresse sera vérifiée à nouveau avant le dépôt.</p>

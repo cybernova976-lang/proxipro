@@ -6,24 +6,30 @@
         @php($policy = \App\Services\EInvoicing\InvoiceTrust::latest($pilot->id, $grant->id))
         <section class="border rounded-3 p-3 mb-3">
             <h4 class="h6 fw-bold">Validation avant envoi</h4>
-            <form method="post" action="{{ route('admin.einvoices.trust', $pilot->id) }}">
-                @csrf
+            @if($policy?->trusted)
+                <form method="post" action="{{ route('admin.einvoices.trust', $pilot->id) }}">@csrf
+                    <input type="hidden" name="grant" value="{{ $grant->id }}">
+                    <input type="hidden" name="previous" value="{{ $policy->id }}">
+                    <p>{{ \App\Services\EInvoicing\InvoiceTrust::active($pilot, $link, 'send') ? 'Entreprise de confiance · envois directs autorisés' : 'Dispense suspendue' }} · SIRET {{ $policy->siret }}</p>
+                    <p>{{ \App\Services\EInvoicing\InvoiceTrust::used($link->siren) }} tentative(s) de dépôt aujourd’hui · seuil de validation {{ $policy->daily_limit }}</p>
+                    <button class="btn btn-outline-danger" name="mode" value="manual">Rétablir ma validation à chaque envoi</button>
+                </form>
+            @else
+                <strong>Mon accord est requis pour chaque envoi.</strong>
+            @endif
+            <form method="post" action="{{ route('admin.einvoices.trust', $pilot->id) }}">@csrf
                 <input type="hidden" name="grant" value="{{ $grant->id }}">
                 <input type="hidden" name="previous" value="{{ $policy?->id ?? 0 }}">
-                @if($policy?->trusted)
-                    <p>{{ \App\Services\EInvoicing\InvoiceTrust::active($pilot, $link, 'send') ? 'Entreprise de confiance · envois directs autorisés' : 'Dispense suspendue' }} · SIRET {{ $policy->siret }}</p>
-                    <button class="btn btn-outline-danger" name="mode" value="manual">Rétablir ma validation à chaque envoi</button>
-                @else
-                    <strong>Mon accord est requis pour chaque envoi.</strong>
                     <details>
-                        <summary>Autoriser les envois sans mon accord à chaque fois</summary>
+                        <summary>{{ $policy?->trusted ? 'Modifier le plafond quotidien' : 'Autoriser les envois sans mon accord à chaque fois' }}</summary>
+                        <label>Envois par jour avant validation individuelle<input name="daily_limit" class="form-control" type="number" min="1" max="10000" value="{{ $policy?->daily_limit ?? 30 }}" required></label>
+                        <p>Au-delà, chaque dépôt exige votre accord. Toutes les tentatives de dépôt du même SIREN comptent, même interrompues. Le compteur repart à minuit, heure de Paris.</p>
                         <p>Pour ce seul établissement, la vérification des destinataires et les dépôts de factures nationales pourront entraîner des frais sans nouvelle validation. Les contrôles techniques, le consentement du professionnel et les limites du pilote restent obligatoires.</p>
                         <p>La dispense prend fin si vous la retirez ou si cette autorisation d’envoi est fermée. Les demandes en attente seront annulées. Les déclarations, réponses et réceptions restent soumises à validation.</p>
                         <label>Recopiez le SIREN {{ $link->siren }}<input class="form-control" name="siren" inputmode="numeric" pattern="[0-9]{9}" required autocomplete="off"></label>
                         <label><input type="checkbox" name="confirm" required> Je confirme les envois directs pour le SIRET {{ $pilot->siret }} et les frais associés.</label>
-                        <button class="btn btn-primary" name="mode" value="trusted">Déclarer cette entreprise de confiance</button>
+                        <button class="btn btn-primary" name="mode" value="trusted">{{ $policy?->trusted ? 'Mettre à jour le plafond' : 'Déclarer cette entreprise de confiance' }}</button>
                     </details>
-                @endif
             </form>
         </section>
     @endif

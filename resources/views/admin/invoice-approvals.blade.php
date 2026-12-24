@@ -29,6 +29,7 @@
     <nav class="mt-3 d-flex flex-wrap gap-2" aria-label="Suivi des validations">
         <a class="btn {{ !$history ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('admin.einvoices.approvals') }}">À traiter · {{ $pending }} en attente</a>
         <a class="btn {{ $history ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('admin.einvoices.approvals',['history'=>1]) }}">Journal des opérations</a>
+        <a class="btn btn-outline-primary" href="{{ route('admin.einvoices.alerts') }}">Mes alertes et leur suivi</a>
         <a class="btn btn-outline-secondary" href="{{ route('admin.einvoices') }}">Gérer les entreprises de confiance</a>
     </nav>
     @forelse($rows as $item)
@@ -87,7 +88,7 @@
     @if($events->count())
         <details class="gate"><summary>Dernières décisions de confiance</summary>
         @foreach($events as $event)
-            <p class="mt-2 mb-0">N° {{ $event->id }} · {{ $when($event->created_at) }} · SIRET {{ $event->siret }} · {{ $event->trusted ? 'Envois directs autorisés' : 'Validation systématique rétablie' }} · Admin n° {{ $event->actor_id }}</p>
+            <p class="mt-2 mb-0">N° {{ $event->id }} · {{ $when($event->created_at) }} · SIRET {{ $event->siret }} · {{ $event->trusted ? 'Envois directs autorisés · plafond de '.$event->daily_limit.' par jour' : 'Validation systématique rétablie' }} · Admin n° {{ $event->actor_id }}</p>
         @endforeach
         </details>
     @endif

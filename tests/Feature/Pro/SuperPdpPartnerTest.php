@@ -277,6 +277,37 @@ final class SuperPdpPartnerTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_daily_threshold_requires_manual_approval_without_changing_trust_or_making_a_second_upload(): void
+    {
+        $link = $this->connect();
+        $doc = $this->issued();
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $rule = ['mode' => 'trusted', 'grant' => DB::table('einvoice_grants')->value('id'), 'previous' => 0,
+            'confirm' => 'on', 'siren' => $link->siren, 'daily_limit' => 1];
+        $url = route('admin.einvoices.trust', $this->owner);
+        $this->actingAs($admin)->post($url, ['daily_limit' => 0] + $rule)->assertSessionHasErrors('daily_limit');
+        $this->post($url, $rule)->assertSessionHas('success');
+        $this->actingAs($this->owner);
+        $this->post($this->url('send', $doc), $this->review($doc))->assertSessionMissing('error');
+        $this->assertCount(1, $this->uploads);
+        $this->assertDatabaseHas('einvoice_alerts', ['event' => 'limit', 'channel' => 'bell', 'status' => 'sent']);
+        $this->assertDatabaseHas('einvoice_alerts', ['event' => 'direct', 'channel' => 'bell', 'status' => 'sent']);
+        $this->assertSame(1, \App\Services\EInvoicing\InvoiceTrust::used($link->siren));
+        try {
+            \App\Services\EInvoicing\OperationApproval::execute($this->owner, $link, ['send', ['Référence' => 'TEST2']], fn () => $this->fail());
+            $this->fail();
+        } catch (\App\Services\EInvoicing\ApprovalRequired) {
+            $this->assertDatabaseHas('einvoice_approvals', ['action' => 'send', 'state' => 'pending', 'trust_id' => null]);
+        }
+        $this->actingAs($admin)->post($url, ['daily_limit' => 2, 'previous' => DB::table('einvoice_trust_events')->value('id')] + $rule)
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('einvoice_approvals', ['action' => 'send', 'state' => 'withdrawn']);
+        $this->assertSame(1, \App\Services\EInvoicing\InvoiceTrust::used($link->siren));
+        $this->travelTo(now('Europe/Paris')->addDay()->startOfDay()->addMinute()->timezone(config('app.timezone')));
+        $this->assertSame(0, \App\Services\EInvoicing\InvoiceTrust::used($link->siren));
+    }
+
     public function test_trusted_sender_is_bound_to_one_grant_does_not_send_pending_work_or_exempt_other_actions(): void
     {
         $link = $this->connect();

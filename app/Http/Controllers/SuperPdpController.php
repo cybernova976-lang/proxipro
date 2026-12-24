@@ -29,6 +29,24 @@ final class SuperPdpController extends Controller
 
     public function __construct(private PartnerAccess $access, private PartnerDelivery $delivery) {}
 
+    public function alerts(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->is_active && ! $user->isAdmin() && $user->email_verified_at, 403);
+        $data = $request->only(['action', 'push', 'code']);
+        if (validator($data, ['action' => 'required|in:request,verify,email,push',
+            'push' => 'sometimes|boolean', 'code' => 'required_if:action,verify|digits:6'])->fails()) {
+            return back()->with('error', 'Vérifiez votre choix et le code à six chiffres.');
+        }
+        try {
+            $message = \App\Services\EInvoicing\InvoiceContacts::update($user, $data);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return to_route(self::HOME)->withFragment('alertes')->with('success', $message);
+    }
+
     public function index(Request $request)
     {
         $user = $request->user();
