@@ -17,6 +17,7 @@ export default defineConfig({
                 'resources/js/pdf-editor/index.js',
                 'resources/js/pdf-form/index.js',
                 'resources/js/purchase-reader.js',
+                'resources/js/partner-statement.js',
                 'resources/js/file-tools.js',
                 'resources/js/word-image.js',
             ],

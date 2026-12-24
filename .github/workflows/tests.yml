@@ -55,7 +55,7 @@ jobs:
         run: npm ci
 
       - name: Test supplier invoice extraction and local invoice simulator
-        run: node --test tests/js/purchase-fields.test.mjs tests/js/invoice-lab.test.mjs
+        run: node --test tests/js/purchase-fields.test.mjs tests/js/invoice-lab.test.mjs tests/js/partner-statement.test.mjs
 
       - name: Build assets for Blade views
         run: npm run build

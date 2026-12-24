@@ -1,4 +1,5 @@
 @push('page-styles')
+@vite('resources/js/partner-statement.js')
 <link rel="stylesheet" href="{{ asset('css/admin-partners.css') }}?v={{ filemtime(public_path('css/admin-partners.css')) }}">
 @endpush
 @php
@@ -31,12 +32,13 @@
     <details class="pd-import">
         <summary>Relevé de consommation {{ $usage['imported'] ? '· import du '.$when($usage['imported']).' (Paris)' : '· importer le fichier SUPER PDP' }}</summary>
         <p>Choisissez le relevé mensuel complet du contrat. Seuls les identifiants des entreprises et les compteurs du fichier <code>price_breakdown.csv</code> sont conservés. Le fichier ne contient pas la période. Vérifiez le mois avant de confirmer.</p>
-        <form method="post" action="{{ route('admin.einvoices.usage') }}" enctype="multipart/form-data">
+        <form method="post" action="{{ route('admin.einvoices.usage') }}" enctype="multipart/form-data" data-partner-statement>
             @csrf
             <div class="pd-filter">
-                <label>CSV ou ZIP · 8 Mo maximum<input type="file" name="statement" required accept=".csv,.zip" class="form-control"></label>
+                <label><span data-statement-format>Fichier price_breakdown.csv · 2 Mo maximum</span><input type="file" name="statement" required accept=".csv" class="form-control"></label>
                 <label>Mois du relevé<input type="month" name="month" value="{{ $month }}" required class="form-control" max="{{ now('Europe/Paris')->format('Y-m') }}"></label>
             </div>
+            <p role="status" aria-live="polite"></p>
             <label><input type="checkbox" name="confirm" required> J’ai vérifié le contrat et le mois du fichier.</label>
             <label><input type="checkbox" name="replace" value="1"> Remplacer le relevé de ce mois s’il existe déjà.</label>
             <button class="btn btn-primary">Importer le relevé</button>
