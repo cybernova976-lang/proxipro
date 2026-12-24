@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ElectronicDocument as Document;
+use App\Services\EInvoicing\FollowUp;
 use App\Models\User;
 use App\Services\DocumentAccess;
 use App\Services\EInvoicing\Archive;
@@ -70,17 +71,15 @@ final class EInvoiceController extends Controller
             'alerts' => (clone $all)->where('scope', 'member')->where(fn ($query) => PilotHealth::alerts($query)),
         ];
         $counts = array_map(fn ($query) => (clone $query)->count(), $queries);
-        if ($tab === 'inbox' && $request->boolean('todo')) {
-            $queries[$tab]->whereIn('state', Document::TO_REVIEW);
-        }
-        $items = $queries[$tab]->orderByDesc('id')->paginate(10, $tab === 'prepare' ? ['*'] : [
+        $box = $tab === 'inbox' ? \App\Services\EInvoicing\SupplierBox::page($user, $request) : null;
+        $items = $box['items'] ?? $queries[$tab]->orderByDesc('id')->paginate(10, $tab === 'prepare' ? ['*'] : [
             'id', 'direction', 'scope', 'state', 'circuit', 'metadata', 'created_at', 'remote_id',
-        ])->appends(['tab' => $tab, 'todo' => (int) $request->boolean('todo')]);
+        ])->appends(['tab' => $tab]);
         $addresses = $request->session()->get('fx_addresses', []);
 
         $monthlyVolume = PartnerVolume::personal($user);
 
-        return $this->screen($user, 'index', compact('tab', 'counts', 'items', 'addresses', 'monthlyVolume'));
+        return $this->screen($user, 'index', compact('tab', 'box', 'counts', 'items', 'addresses', 'monthlyVolume'));
     }
 
     public function simulator(Request $request)
@@ -213,7 +212,19 @@ final class EInvoiceController extends Controller
             $review = null;
         }
 
-        return $this->screen($user, 'show', compact('doc', 'events', 'reporting', 'connected', 'actions', 'review', 'expired'));
+        $history = $doc->scope === 'member' ? FollowUp::history($user, $doc) : null;
+
+        return $this->screen($user, 'show', compact('history', 'doc', 'events', 'reporting', 'connected', 'actions', 'review', 'expired'));
+    }
+
+    public function followUp(Request $request, int $id)
+    {
+        FollowUp::append($request->user(), $id, $request->validate([
+            'state' => 'required|string|max:64', 'previous' => 'required|integer|min:0',
+            'action' => ['required', Rule::in(array_keys(FollowUp::ACTIONS))], 'note' => 'nullable|string|max:600',
+        ]));
+
+        return redirect(route('pro.einvoices.show', $id).'#suivi-interne')->with('success', 'Suivi interne enregistré. Aucun message envoyé.');
     }
 
     public function act(Request $request, int $id, Exchange $exchange)

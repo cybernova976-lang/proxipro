@@ -14,6 +14,7 @@
                     <p class="pk-billing-card__price">{{ $pkPlan['price'] }} {{ $pkPlan['period'] }} · sans engagement de durée</p>
                 </div>
             </header>
+            @include('pro.einvoices.offer', ['fxKey' => $pkPlanKey])
             @if($pkFeatures)
                 <ul class="pk-billing-card__features">
                     @foreach(array_slice($pkFeatures, 0, 4) as $pkFeature)

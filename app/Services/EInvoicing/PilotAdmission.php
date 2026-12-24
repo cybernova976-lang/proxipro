@@ -44,6 +44,76 @@ final class PilotAdmission
                 ->where('siren', $row->siren)->whereNull('disabled_at')->exists();
     }
 
+    /** No bank, network, invoice or directory permission can be issued here. */
+    public static function automatic(User $user): bool
+    {
+        return config('einvoicing.partner.self_service') === true && PartnerAccess::configured()
+            && PartnerOnboarding::canApply($user) && PartnerCommerce::access($user)['included']
+            && $user->isProfessionnel() && ! self::current($user) && ! PartnerAccess::lastDecision($user)
+            && ! DB::table('einvoice_admission_events')->where('user_id', $user->id)->exists();
+    }
+
+    public static function checkCompany(User $user, bool $select, string $goal): string
+    {
+        $siret = preg_replace('/\s+/', '', (string) $user->siret);
+        if (! PartnerOnboarding::canApply($user) || ($select && ! self::automatic($user))) {
+            throw new DomainException('Vérifiez votre profil ou demandez un accompagnement.');
+        }
+        $entry = PilotCandidate::assess($siret);
+        $help = 'Demandez un accompagnement pour vérifier l’établissement et éviter une double connexion.';
+        if ($entry['status'] !== 'active') {
+            throw new DomainException(match ($entry['status']) {
+                'closed' => 'Établissement fermé. Corrigez le SIRET dans votre profil professionnel.',
+                'unavailable' => 'Registre indisponible. Réessayez plus tard ou demandez un accompagnement.',
+                default => 'Établissement non confirmé. Vérifiez le SIRET ou demandez un accompagnement.',
+            });
+        }
+        if (! $entry['aligned'] || $entry['connected'] || $entry['admin'] || $entry['check']) {
+            throw new DomainException($help);
+        }
+
+        try {
+            return DB::transaction(function () use ($user, $select, $goal, $siret, $entry, $help) {
+                $profile = User::lockForUpdate()->findOrFail($user->id);
+                $siren = substr($siret, 0, 9);
+                if (preg_replace('/\s+/', '', (string) $profile->siret) !== $siret
+                    || ! PartnerOnboarding::canApply($profile) || self::protectedCompany($siren)
+                    || Link::where('siren', $siren)->exists()
+                    || User::where('id', '!=', $profile->id)->whereRaw("substr(replace(siret, ' ', ''), 1, 9) = ?", [$siren])->exists()
+                    || DB::table('einvoice_admissions')->where('siren', $siren)->exists()) {
+                    throw new DomainException($help);
+                }
+                $label = $entry['name'].' · '.$entry['legal'].' · SIRET '.$siret;
+                if (! $select) {
+                    return $label.'. Établissement actif. Vérifiez ce nom avant de poursuivre.';
+                }
+                if (! self::automatic($profile) || PartnerOnboarding::current($profile)
+                    || ! PilotCandidate::alignedForm($profile, $entry['ei'])
+                    || ! isset(PartnerOnboarding::GOALS[$goal])
+                    || Str::lower(trim((string) $profile->company_name)) !== Str::lower($entry['name'])) {
+                    throw new DomainException($help);
+                }
+                $ref = (string) Str::uuid();
+                PartnerOnboarding::save($profile, 'selected');
+                DB::table('einvoice_onboardings')->where('user_id', $profile->id)->update([
+                    'goal' => $goal, 'assistance' => false, 'application_ref' => $ref,
+                ]);
+                DB::table('einvoice_admissions')->insert([
+                    'user_id' => $profile->id, 'siren' => $siren, 'siret' => $siret, 'application_ref' => $ref,
+                    'version' => (string) Str::uuid(), 'created_at' => now(), 'updated_at' => now(),
+                ]);
+                DB::table('einvoice_admission_events')->insert([
+                    'user_id' => $profile->id, 'actor_id' => $profile->id, 'action' => 'self_check',
+                    'application_ref' => $ref, 'created_at' => now(),
+                ]);
+
+                return $label.'. Votre dossier est prêt pour la vérification d’identité. Les échanges restent fermés.';
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw new DomainException($help);
+        }
+    }
+
     public static function decide(User $actor, User $candidate, array $data): void
     {
         if (! $actor->isPrincipalAdmin() || $actor->is($candidate)) {

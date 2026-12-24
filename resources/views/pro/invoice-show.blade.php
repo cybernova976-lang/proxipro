@@ -34,18 +34,30 @@
             <a class="btn btn-pro-outline" href="{{ route('pro.einvoices.prepare', $invoice) }}">Factur-X et suivi</a>
         @endif
         <span class="pro-status pro-status-{{ $invoice->getStatusColor() }}" style="font-size: 0.88rem; padding: 8px 16px;">{{ $invoice->getStatusLabel() }}</span>
-        @include('pro.partials.record-payment')
+        @if($invoice->status !== 'draft')
+            @include('pro.partials.record-payment')
+        @endif
     </div>
 </div>
 
+@isset($preflight)
+    @include('pro.einvoices.preflight')
+@endisset
 @if($invoice->status === 'draft')
     <section class="pro-card mb-3" id="finaliser" style="scroll-margin-top:6rem">
         <h2 class="pro-card-title">Finaliser la facture</h2>
         <p>Vérifiez les lignes et les coordonnées. Le numéro définitif sera attribué et la facture ne sera plus modifiable. Aucun envoi à cette étape.</p>
         <form method="POST" action="{{ route('pro.invoices.status', $invoice) }}">
             @csrf @method('PUT')
+            @include('pro.einvoices.strict')
             <button type="submit" class="btn btn-pro-primary" name="status" value="finalize">Finaliser la facture</button>
         </form>
+        @if(($preflight['due'] ?? $invoice->balance()) > 0)
+            <details class="mt-3">
+                <summary>Le client a déjà payé la totalité</summary>
+                @include('pro.partials.record-payment')
+            </details>
+        @endif
     </section>
 @else
     <section class="pro-card mb-3" aria-label="Suivi des envois">
@@ -90,6 +102,7 @@
     <p>Le PDF est envoyé par e-mail uniquement. Pour un dépôt électronique, utilisez « Factur-X et suivi ».@if($invoice->status === 'draft') L’envoi par e-mail finalise aussi la facture.@endif</p>
     <form method="POST" action="{{ route('pro.invoices.sendEmail', $invoice->id) }}" class="row g-3">
         @csrf
+        @include('pro.einvoices.strict')
         <div class="col-md-5">
             <label class="form-label fw-semibold">Destinataire</label>
             <input type="email" name="email" value="{{ $invoice->client_email }}" class="form-control" required>

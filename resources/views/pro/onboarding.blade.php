@@ -675,6 +675,7 @@
                             <div class="ob-plan-desc">{{ $obPlan['description'] }}</div>
                             <div class="ob-plan-price">{{ $obPlan['price'] }}</div>
                             <div class="ob-plan-period">{{ $obPlan['period'] }}</div>
+                            @include('pro.einvoices.offer', ['fxKey' => $obPlanKey])
                             <ul class="ob-plan-features">
                                 @foreach($obPlan['features'] as $obPlanFeature)
                                     <li><i class="fas fa-check"></i> {{ $obPlanFeature }}</li>

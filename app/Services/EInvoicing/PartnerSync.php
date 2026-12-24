@@ -57,9 +57,18 @@ final class PartnerSync
             if ($id > (int) $last && (! $waiting || $decision) && (! $fiscal || $state === 'ppf-error')
                 && ! ($current->direction === 'in' && in_array($code, ['api:uploaded', 'api:validated', 'api:sent', 'fr:200', 'fr:201'], true))
                 && ! (str_starts_with($current->state, 'fr:') && str_starts_with($code, 'api:') && ! in_array($code, Document::ALERTS, true))) {
+                $changed = $current->state !== $state;
                 $current->update(['state' => $state]);
-                if (in_array($state, Document::ALERTS, true)) {
-                    User::findOrFail($doc->user_id)->notify(new EInvoiceNotice('Facture électronique à vérifier', $doc->id));
+                if ($changed && $current->scope === 'member') {
+                    $title = match (true) {
+                        in_array($state, Document::ALERTS, true) => 'Facture électronique à vérifier',
+                        $current->direction === 'out' && in_array($state, ['fr:203', 'fr:205', 'fr:206', 'fr:211', 'fr:212'], true)
+                            => 'Facture client · '.Document::STATES[$state],
+                        default => null,
+                    };
+                    if ($title) {
+                        User::findOrFail($current->user_id)->notify(new EInvoiceNotice($title, $current->id));
+                    }
                 }
             }
 
@@ -150,7 +159,12 @@ final class PartnerSync
                     });
                 }
                 $more = $remaining || $page['has_after'];
-                $link->update(['more' => $more, 'synced_at' => now(), 'failures' => 0, 'retry_at' => null]);
+                DB::transaction(function () use ($user, $link, $more) {
+                    if ($link->failures) {
+                        $user->notify(new EInvoiceNotice('Synchronisation rétablie', recovered: true));
+                    }
+                    $link->update(['more' => $more, 'synced_at' => now(), 'failures' => 0, 'retry_at' => null]);
+                });
 
                 return compact('received', 'changed', 'more');
             });

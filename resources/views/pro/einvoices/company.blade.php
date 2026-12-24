@@ -92,6 +92,10 @@
                         @endif
                         <h2>Participer aux vérifications</h2>
                         <p>{{ $user->company_name }} · SIREN {{ $siren }}. Demandez à l’équipe Prokejem d’examiner votre candidature. Cette demande ne crée aucun compte chez SUPER PDP et n’entraîne aucun frais.</p>
+                        <form method="post" action="{{ route('pro.einvoices.partner.application') }}" class="fx-actions">@csrf
+                            <button class="fx-btn alt" name="choice" value="lookup">Vérifier mon SIRET au registre public</button>
+                            <a href="{{ route('pro.account-status', ['from'=>'einvoice']) }}#siret">Corriger mon profil</a>
+                        </form>
                         <form method="post" class="fx-stack fx-application" action="{{ route('pro.einvoices.partner.application') }}">@csrf
                             <div class="fx-stack">
                                 <label>Mon objectif
@@ -101,6 +105,18 @@
                                         @endforeach
                                     </select>
                                 </label>
+                                <label>Recevez-vous déjà vos factures sur une plateforme agréée ?
+                                    <select name="platform" class="form-select">
+                                        <option value="unknown">Je ne sais pas encore</option>
+                                        <option value="existing">Oui, je garde ma plateforme</option>
+                                        <option value="none">Non, c’est ma première connexion</option>
+                                    </select>
+                                </label>
+                                <small>Si vous êtes déjà équipé, nous vous accompagnons sans transférer votre adresse de réception.</small>
+                                @if(!$journey && \App\Services\EInvoicing\PilotAdmission::automatic($user))
+                                    <button class="fx-btn" name="choice" value="self">Préparer ma première connexion en autonomie</button>
+                                    <small>Le registre public sert à vérifier votre dossier. La validation de votre identité et l’ouverture des échanges restent distinctes.</small>
+                                @endif
                                 <label class="fx-check"><input type="checkbox" name="assistance" value="1"> J’aimerais être accompagné pour la première vérification.</label>
                                 <small>Après sélection, vous confirmerez votre identité chez SUPER PDP. Vous gardez la main sur chaque autorisation.</small>
                             </div>

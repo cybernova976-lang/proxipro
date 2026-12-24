@@ -70,11 +70,21 @@ final class SuperPdpController extends Controller
 
     public function application(Request $request)
     {
-        $request->validate(['choice' => 'required|in:apply,withdraw', 'goal' => 'nullable|in:send,receive,both', 'assistance' => 'sometimes|boolean']);
+        $request->validate(['choice' => 'required|in:apply,withdraw,lookup,self', 'platform' => 'required_if:choice,self|nullable|in:none,existing,unknown', 'goal' => 'nullable|in:send,receive,both', 'assistance' => 'sometimes|boolean']);
 
         return $this->attempt(function () use ($request) {
+            if (in_array($request->input('choice'), ['lookup', 'self'], true)) {
+                $select = $request->input('choice') === 'self';
+                if ($select && ($request->input('platform') !== 'none' || $request->boolean('assistance'))) {
+                    throw new DomainException('Conservez votre plateforme actuelle et demandez un accompagnement avant tout changement.');
+                }
+
+                return to_route(self::HOME)->with('success', \App\Services\EInvoicing\PilotAdmission::checkCompany(
+                    $request->user(), $select, (string) $request->input('goal')
+                ));
+            }
             $withdraw = $request->input('choice') === 'withdraw';
-            PartnerOnboarding::apply($request->user(), $withdraw, $request->input('goal'), $request->boolean('assistance'));
+            PartnerOnboarding::apply($request->user(), $withdraw, $request->input('goal'), $request->boolean('assistance') || $request->input('platform') === 'existing');
 
             return to_route(self::HOME)->with('success', $withdraw
                 ? 'Votre demande a été retirée.'

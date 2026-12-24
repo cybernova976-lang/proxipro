@@ -2,9 +2,10 @@
     <form method="POST" action="{{ route('pro.invoices.status', $invoice->id) }}" class="d-flex flex-wrap align-items-center gap-2 my-2">
         @csrf @method('PUT')
         <input type="hidden" name="status" value="paid">
-        <label for="pkPayment">Règlement de {{ number_format($invoice->balance(), 2, ',', ' ') }} €</label>
-        @if($invoice->isIssued())
-            <input type="hidden" name="expected_balance" value="{{ $invoice->balance() }}">
+        @include('pro.einvoices.strict')
+        <label for="pkPayment">Règlement de {{ number_format($preflight['due'] ?? $invoice->balance(), 2, ',', ' ') }} €</label>
+        @if($invoice->isIssued() || !empty($preflight['draft']))
+            <input type="hidden" name="expected_balance" value="{{ $preflight['due'] ?? $invoice->balance() }}">
         @endif
         <select class="form-select form-select-sm w-auto" name="payment_method" id="pkPayment" required>
             @foreach(['virement' => 'Virement', 'carte' => 'Carte', 'especes' => 'Espèces', 'cheque' => 'Chèque', 'other' => 'Autre'] as $code => $method)

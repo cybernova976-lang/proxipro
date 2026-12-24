@@ -7,6 +7,9 @@
             <p class="fx-notice" role="alert">Relève interrompue. La reprise repart du dernier élément conservé. Vérifiez la connexion et les originaux chez SUPER PDP.</p>
         @endif
         <p>{{ $reception ? 'La relève récupère les factures fournisseurs et les statuts de vos dossiers.' : 'Seuls les statuts de vos envois sont relevés. Consultez vos achats sur votre plateforme de réception.' }}</p>
+        @if($partner->failures && $partner->retry_at && $partner->auto_sync && config('einvoicing.partner.auto_sync'))
+            <p class="fx-notice">Relève interrompue. Nouvelle tentative à partir de {{ $partner->retry_at->timezone('Europe/Paris')->format('H:i') }} (Paris). Les dossiers déjà récupérés sont conservés.</p>
+        @endif
         <small>{{ $partner->synced_at ? 'Dernière relève le '.$partner->synced_at->timezone('Europe/Paris')->format('d/m/Y à H:i').' (Paris)' : 'Aucune relève effectuée' }}{{ $partner->more ? ' · Suite disponible' : '' }}</small>
         @unless($readonly)
             <div class="fx-actions">

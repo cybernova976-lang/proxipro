@@ -16,6 +16,9 @@
     <strong @class(['fx-state','alerted' => $alert])>{{ $states[$doc->state] ?? $doc->state }}</strong>
 </div>
 @if($member)
+    @if($alert || $doc->state === 'pending' || $history->total())
+        @include('pro.einvoices.follow')
+    @endif
     @if($doc->remote_id || in_array($doc->state, ['pending','uncertain','prepared'], true))
         <div class="fx-monitor" data-status-url="{{ route('pro.einvoices.partner.status', $doc) }}"
             data-state="{{ $doc->state }}" data-event="{{ (int) $doc->events()->max('id') }}">

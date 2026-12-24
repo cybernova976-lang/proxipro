@@ -127,6 +127,7 @@
                 <div class="pk-sub-offer__main">
                     <h2 id="pkSubOffer-{{ $planKey }}">Premium · {{ $plan['label'] }}</h2>
                     @if(!empty($plan['description']))<p class="pk-sub-offer__desc">{{ $plan['description'] }}</p>@endif
+                    @include('pro.einvoices.offer', ['fxKey' => $planKey])
                     <ul class="pk-sub-features">
                         @foreach($plan['features'] ?? [] as $feature)
                             <li><i class="fas fa-check" aria-hidden="true"></i><span>{{ $feature }}</span></li>
@@ -147,6 +148,7 @@
     @elseif($pkActive && $pkCurrentPlan)
         <section class="pro-card sub-page-card" aria-labelledby="pkSubIncluded">
             <h2 class="pk-sub__h2" id="pkSubIncluded">{{ $pkOneTime ? 'Ce que votre accès Premium vous ouvre' : 'Ce que votre abonnement vous ouvre' }}</h2>
+            @include('pro.einvoices.offer', ['fxKey' => $subscription->plan])
             <ul class="pk-sub-features pk-sub-features--columns">
                 @foreach($pkCurrentPlan['features'] ?? [] as $feature)
                     <li><i class="fas fa-check" aria-hidden="true"></i><span>{{ $feature }}</span></li>

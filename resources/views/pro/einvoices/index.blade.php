@@ -101,7 +101,25 @@
     <h2>{{ $tabs[$tab] }}</h2>
     <p>{{ $hints[$tab] }}</p>
     @if($tab === 'inbox')
-        <a href="{{ route('pro.einvoices.index',['tab'=>'inbox','todo'=>(int)!request()->boolean('todo')]) }}">{{ request()->boolean('todo') ? 'Voir toutes les factures fournisseurs' : 'Afficher uniquement les factures à examiner' }} →</a>
+        @php $hasReception = !$readonly && $checkedOnly && in_array('active', $partner->addresses ?? [], true) && \App\Services\EInvoicing\PartnerGrants::allows(auth()->user(), $partner, 'receive'); @endphp
+        <p><strong>{{ $hasReception ? ($partner->auto_sync && config('einvoicing.partner.auto_sync') ? 'Relève automatique activée' : 'Réception manuelle') : 'Réception automatique fermée' }}</strong>
+            · {{ $checkedOnly && in_array('active', $partner->addresses ?? [], true) ? 'Adresse active chez SUPER PDP' : 'Adresse de réception à vérifier' }}
+            <a href="{{ route('pro.einvoices.partner.index') }}">Vérifier ma connexion →</a>
+        </p>
+        <form class="fx-actions mb-3" method="get" action="{{ route('pro.einvoices.index') }}">
+            <input type="hidden" name="tab" value="inbox">
+            <input type="hidden" name="folder" value="{{ $box['folder'] }}">
+            <input class="form-control w-auto mw-100" type="search" aria-label="Fournisseur ou numéro de facture" placeholder="Fournisseur ou numéro" name="q" maxlength="80" value="{{ $box['q'] }}">
+            <button class="fx-btn alt">Rechercher</button>
+            @if($box['q'] !== '')<a href="{{ route('pro.einvoices.index',['tab'=>'inbox']) }}">Effacer la recherche</a>@endif
+        </form>
+        <nav class="fx-actions mb-3" aria-label="Suivi des fournisseurs">
+            @foreach(\App\Services\EInvoicing\SupplierBox::FOLDERS as $key => $title)
+                <a class="fx-btn {{ $box['folder'] === $key ? '' : 'alt' }}" @if($box['folder'] === $key) aria-current="page" @endif
+                   href="{{ route('pro.einvoices.index',['tab'=>'inbox','folder'=>$key,'q'=>$box['q']]) }}">{{ $title }} · {{ $box['counts'][$key] }}</a>
+            @endforeach
+        </nav>
+        <small>Une facture peut apparaître dans plusieurs listes. Les retards font partie des montants à payer.</small>
     @endif
     @forelse($items as $item)
         @php
@@ -120,6 +138,10 @@
                     <small>{{ \App\Support\CommercialIdentity::TERRITORIES[$item->seller_snapshot['commercial']['territory'] ?? ''] ?? 'Territoire à préciser' }}</small>
                 @else
                     <small>{{ $item->source() }}</small>
+                    @if(isset($box['rows'][$item->id]))
+                        @php $expense = $box['rows'][$item->id]; @endphp
+                        <small>{{ \App\Services\EInvoicing\PurchaseLedger::STATES[$expense['state']] }} @if($expense['due']) · échéance {{ implode('/', array_reverse(explode('-', $expense['due']))) }} @endif</small>
+                    @endif
                     <b>{{ \App\Models\ElectronicDocument::STATES[$item->state] ?? $item->state }}</b>
                 @endif
             </span>

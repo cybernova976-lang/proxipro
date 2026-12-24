@@ -254,6 +254,9 @@ final class PartnerInboxTest extends TestCase
         $this->artisan('einvoices:sync-partners')->assertSuccessful();
         $this->assertDatabaseCount('electronic_documents', 1);
         $this->assertSame(0, $this->link->refresh()->failures);
+        $notices = $this->user->notifications()->get()->pluck('data.title')->all();
+        $this->assertContains('Synchronisation interrompue', $notices);
+        $this->assertContains('Synchronisation rétablie', $notices);
         $this->post($this->url('automatic'), ['active' => 0])->assertSessionHas('success');
         $this->assertFalse($this->link->refresh()->auto_sync);
         $this->assertEmpty($this->posts);

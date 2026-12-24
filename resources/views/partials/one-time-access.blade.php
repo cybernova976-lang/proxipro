@@ -28,6 +28,7 @@
                     <p class="pk-once__duration">{{ $pkOnce['duration'] }}</p>
                     <p class="pk-once__price">{{ $pkOnce['price'] }}</p>
                     <p class="pk-once__per-month">soit {{ $pkOnce['per_month'] }} par mois</p>
+                    @include('pro.einvoices.offer', ['fxKey' => $pkOnceKey])
                     <button type="submit" name="plan" value="{{ $pkOnceKey }}" class="pk-once__btn">Prendre {{ $pkOnce['duration'] }}</button>
                 </li>
             @endforeach

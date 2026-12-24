@@ -2,6 +2,7 @@
 @section('title', 'Mes Clients - Espace Pro')
 
 @section('content')
+<div class="mb-3"><a href="{{ route('pro.einvoices.transfer') }}">Importer ou exporter mes clients en CSV →</a></div>
 <div class="pro-content-header">
     <div>
         <h1>Mes clients</h1>

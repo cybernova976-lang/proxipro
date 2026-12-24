@@ -99,11 +99,12 @@
             <p>Les abonnements donnent accès aux fonctions PRO indiquées dans chaque offre. Les conditions, le renouvellement et le paiement sont présentés dans votre compte avant la souscription.</p>
             @include('partials.subscription-transparency')
             <div class="offers-grid">
-                @foreach($subscriptionPlans as $plan)
+                @foreach($subscriptionPlans as $fxPlanKey => $plan)
                     <article class="offers-card">
                         <h3>{{ $plan['label'] }}</h3>
                         <span class="offers-price">{{ number_format((float) $plan['amount'], 2, ',', ' ') }} € <small>{{ $plan['period'] ?? '' }}</small></span>
                         <p>{{ $plan['description'] ?? '' }}</p>
+                        @include('pro.einvoices.offer', ['fxKey' => $fxPlanKey])
                         <ul>@foreach($plan['features'] ?? [] as $feature)<li>{{ $feature }}</li>@endforeach</ul>
                         <div class="offers-actions"><a class="offers-button" href="{{ route('pro.subscription') }}">Choisir cette formule →</a></div>
                     </article>

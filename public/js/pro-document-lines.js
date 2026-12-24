@@ -118,7 +118,55 @@
     if (advanced && !advanced.checked) { advanced.checked = true; showAdvanced(); }
   };
 
+  function updateProgress() {
+    var panel = root.querySelector('[data-pk-progress]');
+    var form = root.closest('form');
+    if (!panel || !form) return;
+    function value(key) { return (form.elements.namedItem(key)?.value || '').trim(); }
+    var missing = [];
+    if (!value('seller_name') || !value('seller_address') || !/^\d{14}$/.test(value('siret'))) missing.push('entreprise');
+    if (!value('client_name') || !value('client_address')) missing.push('client et adresse');
+    if (value('client_type') === 'business' && !value('client_registration_number')) missing.push('identifiant du client');
+    if (!value('due_date')) missing.push('échéance');
+    if (rows().some(function (row) {
+      return !row.querySelector('input[type="text"]').value.trim() || number(row.querySelector('.item-qty')) <= 0 ||
+        !row.querySelector('.item-price').value || number(row.querySelector('.item-price')) < 0;
+    })) missing.push('lignes de facture');
+    var message = missing.length ? 'À vérifier · ' + missing.join(', ') : 'Enregistrez le brouillon pour contrôler le circuit et le XML.';
+    if (panel.textContent !== message) panel.textContent = message;
+    panel.hidden = false;
+  }
+
   function start() {
+    var catalog = root.querySelector('[data-pk-catalog]');
+    var insert = root.querySelector('[data-pk-insert]');
+    if (catalog && insert) {
+      catalog.addEventListener('change', function () { insert.disabled = !catalog.value; });
+      insert.addEventListener('click', function () {
+        var option = catalog.selectedOptions[0];
+        if (!option || !option.value) return;
+        var row = rows().find(function (r) {
+          return !r.querySelector('input[type="text"]').value.trim() && number(r.querySelector('.item-qty')) === 1 &&
+            !number(r.querySelector('.item-price')) && !number(r.querySelector('.item-discount')) && !r.querySelector('.item-tax').value;
+        }) || addItem();
+        if (!row) return;
+        row.querySelector('input[type="text"]').value = option.dataset.description;
+        row.querySelector('.item-price').value = option.dataset.price;
+        row.querySelector('.item-tax').value = option.dataset.vat;
+        if (option.dataset.vat) window.pkShowLineOptions();
+        row.querySelector('.item-price').dispatchEvent(new Event('input', {bubbles:true}));
+        row.querySelector('.item-qty').focus();
+        catalog.value = '';
+        insert.disabled = true;
+      });
+    }
+    var editor = root.closest('form');
+    if (editor) {
+      editor.addEventListener('input', updateProgress);
+      editor.addEventListener('change', updateProgress);
+      root.addEventListener('click', updateProgress);
+      updateProgress();
+    }
     var rateField = document.getElementById('taxRate');
     if (rateField) rateField.addEventListener('input', recalculate);
     showAdvanced();

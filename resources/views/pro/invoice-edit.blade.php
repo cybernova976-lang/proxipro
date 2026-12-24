@@ -64,6 +64,7 @@
     
     <div class="row g-4">
         <div class="col-lg-8">
+            <div id="fx-seller" style="scroll-margin-top:7rem"></div>
             @include('commercial.identity', ['proEditor' => true, 'source' => $editorSource, 'isInvoice' => true])
             <div class="pro-card">
                 <div class="pro-card-title"><i class="fas fa-user text-primary"></i> Client</div>
@@ -94,6 +95,7 @@
                         <label class="form-label fw-semibold">Adresse</label>
                         <input type="text" name="client_address" required maxlength="255" id="clientAddress" class="form-control" style="border-radius: 10px;" value="{{ old('client_address', $invoice->client_address) }}">
                     </div>
+            <div id="fx-buyer" style="scroll-margin-top:7rem"></div>
                     @include('pro.partials.invoice-edit-fields', ['part' => 'client'])
                 </div>
             </div>
@@ -104,6 +106,7 @@
                     <label class="form-label fw-semibold">Objet / Sujet *</label>
                     <input type="text" name="subject" class="form-control" required style="border-radius: 10px;" value="{{ old('subject', $invoice->subject) }}" placeholder="Ex: Prestation de service, Vente de matériel...">
                 </div>
+            <div id="fx-details" style="scroll-margin-top:7rem"></div>
                 @include('pro.partials.invoice-edit-fields', ['part' => 'details'])
             </div>
 
@@ -127,6 +130,7 @@
                         <option value="other" {{ ($invoice->payment_method ?? '') === 'other' ? 'selected' : '' }}>Autre</option>
                     </select>
                 </div>
+            <div id="fx-payment" style="scroll-margin-top:7rem"></div>
                 @include('pro.partials.invoice-edit-fields', ['part' => 'payment'])
             </div>
         </div>

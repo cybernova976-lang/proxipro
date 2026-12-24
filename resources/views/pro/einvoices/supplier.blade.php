@@ -1,6 +1,6 @@
 <small>Fournisseur · {{ $meta['counterparty'] }}@if(!empty($meta['buyer']))<br>Destinataire · SIREN {{ $meta['buyer'] }}@endif</small>
 <a href="{{ route('pro.einvoices.purchases') }}">Classer et suivre mes dépenses →</a>
-@if($meta['issue_date'])<small>Émise le {{ $meta['issue_date'] }} @if($meta['due_date']) · Échéance {{ $meta['due_date'] }} @endif</small>@endif
+@if(!empty($meta['issue_date']))<small>Émise le {{ $meta['issue_date'] }} @if(!empty($meta['due_date'])) · Échéance {{ $meta['due_date'] }} @endif</small>@endif
 @if(!$doc->remote_id)
     <p>Import personnel. Aucun envoi à SUPER PDP. @if($doc->state === 'replaced')Le même original a été reçu par SUPER PDP et le suivi a été transféré.@endif</p>
 @elseif(in_array($doc->state,['pending','uncertain']))

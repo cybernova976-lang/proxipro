@@ -80,10 +80,17 @@ final class CommercialDashboard
 
         $electronic = Document::where('user_id', $user->id)->where('scope', 'member');
         $link = PartnerAccess::link($user);
+        $purchases = \App\Services\EInvoicing\SupplierBox::overview($user);
         $flow = [
+            'purchases' => $purchases,
+            'dueSoon' => $user->proInvoices()->whereIn('status', ['sent', 'overdue'])->where('currency', 'EUR')
+                ->whereRaw("$net >= 0.005")->whereDate('due_date', '>=', today())->whereDate('due_date', '<=', today()->addDays(7))
+                ->selectRaw("COALESCE(SUM($net),0) AS amount")->first()->amount,
+            'draft' => $user->proInvoices()->where('status', 'draft')->whereNull('finalized_at')->latest('updated_at')->value('id'),
+            'checked' => PartnerAccess::verified($user, $link),
             'prepare' => $user->proInvoices()->whereNotNull('finalized_at')->whereNotIn('status', ['draft', 'cancelled'])
                 ->whereNotIn('id', (clone $electronic)->whereNotNull('pro_invoice_id')->select('pro_invoice_id'))->count(),
-            'inbox' => (clone $electronic)->where('direction', 'in')->whereIn('state', Document::TO_REVIEW)->count(),
+            'inbox' => $purchases['review'],
             'alerts' => (clone $electronic)->whereIn('state', Document::ALERTS)->count(),
             'linked' => PartnerAccess::ready($user, $link), 'last' => $link?->synced_at, 'failed' => $link?->failures || $link?->disabled_at,
             'partial' => $user->proInvoices()->whereIn('status', ['sent', 'overdue'])->where('partial_received', '>', 0)

@@ -141,14 +141,17 @@ class ProDashboardController extends Controller
         }, 3);
     }
 
-    private function finalizeInvoice(ProInvoice $invoice, $user): void
+    private function finalizeInvoice(ProInvoice $invoice, $user, Request $request): void
     {
-        DB::transaction(function () use ($invoice, $user) {
+        DB::transaction(function () use ($invoice, $user, $request) {
             $locked = $user->proInvoices()->lockForUpdate()->findOrFail($invoice->id);
             $invoice->setRawAttributes($locked->getAttributes(), true);
             if ($invoice->status === 'draft' && $invoice->finalized_at === null) {
                 $this->ensureCanIssueCommercialDocuments($user, $invoice);
                 CommercialIdentity::beforeIssue($invoice);
+                if ($request->boolean('require_facturx')) {
+                    \App\Services\EInvoicing\DraftReadiness::enforce($invoice, $request->only('destination', 'operation', 'public', 'country'));
+                }
                 DocumentAccess::begin($user);
                 $invoice->update([
                     'invoice_number' => ProDocumentNumber::next($user->id, 'invoice', (int) ($invoice->seller_snapshot['commercial']['previous_number'] ?? 0)),
@@ -1171,7 +1174,9 @@ class ProDashboardController extends Controller
             ->where('direction', 'out')->where('pro_invoice_id', $invoice->id)->where('circuit', 'invoice')
             ->first(['id', 'state', 'remote_id']);
 
-        return view('pro.invoice-show', compact('user', 'invoice', 'dispatch'));
+        $preflight = \App\Services\EInvoicing\DraftReadiness::inspect($invoice, request()->query());
+
+        return view('pro.invoice-show', compact('user', 'invoice', 'dispatch', 'preflight'));
     }
 
     public function downloadInvoice($id)
@@ -1206,7 +1211,7 @@ class ProDashboardController extends Controller
         ]);
         $label = $invoice->documentLabel();
 
-        $this->finalizeInvoice($invoice, $user);
+        $this->finalizeInvoice($invoice, $user, $request);
         $invoice->refresh();
         // The attachment must be final, but only record the email after transport.
         if ($invoice->status === 'draft') {
@@ -1309,7 +1314,7 @@ class ProDashboardController extends Controller
             if ($request->has('amount')) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['amount'=>'Émettez la facture avant d’ajouter un paiement partiel.']);
             }
-            $this->finalizeInvoice($invoice, $user);
+            $this->finalizeInvoice($invoice, $user, $request);
         }
 
         $updateData = ['status' => $target];

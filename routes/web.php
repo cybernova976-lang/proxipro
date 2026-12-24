@@ -679,6 +679,15 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
                 ->middleware('throttle:15,1,account.answer:')->name('answer');
         });
 
+    Route::prefix('reprise')->name('einvoices.')->controller(\App\Http\Controllers\ProTransferController::class)->group(function () {
+        Route::get('/', 'index')->name('transfer');
+        Route::post('/apercu', 'preview')->middleware('throttle:10,1,fx.preview:')->name('preview');
+        Route::post('/import', 'store')->middleware('throttle:10,1,fx.import:')->name('import');
+        Route::get('/csv/{type}', 'csv')->whereIn('type', ['clients', 'catalog'])->name('export');
+        Route::post('/pdf', 'archive')->middleware('throttle:12,1,fx.legacy:')->name('legacy');
+        Route::get('/pdf/{id}', 'download')->whereNumber('id')->name('legacyFile');
+    });
+
     Route::prefix('facturation-electronique')->name('einvoices.partner.')
         ->controller(\App\Http\Controllers\SuperPdpController::class)->group(function () {
             Route::get('/entreprise', 'index')->name('index');
@@ -725,6 +734,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
             Route::post('/annuaire', 'directoryLookup')->middleware('throttle:8,1,fx.directory:')->name('directory');
             Route::post('/reception', 'receive')->middleware('throttle:5,1,fx.receive:')->name('receive');
             Route::get('/dossier/{id}', 'show')->whereNumber('id')->name('show');
+            Route::post('/dossier/{id}/suivi', 'followUp')->whereNumber('id')->middleware('throttle:15,1,fx.follow:')->name('follow');
             Route::post('/dossier/{id}', 'act')->whereNumber('id')->middleware('throttle:15,1,fx.action:')->name('act');
             Route::get('/dossier/{id}/{file}', 'download')->whereNumber('id')->where('file', 'original|xml|journal|reporting')
                 ->middleware('throttle:40,1,fx.download:')->name('download');

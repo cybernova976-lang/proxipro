@@ -42,6 +42,13 @@ final class PilotCandidate
         return compact('selected', 'active', 'primary', 'verified', 'limited', 'isolated', 'next');
     }
 
+    public static function alignedForm(User $user, bool $individual): bool
+    {
+        return $individual
+            ? ($user->isIndividualBusiness() || $user->isAutoEntrepreneur())
+            : ($user->isEntreprise() && ! $user->isIndividualBusiness());
+    }
+
     /** No authorization, invitations, access changes or partner requests here. */
     public static function assess(string $siret): array
     {
@@ -59,11 +66,8 @@ final class PilotCandidate
         $admins = $profiles->filter(fn ($user) => $user->isAdmin());
         $spaces = $profiles->reject(fn ($user) => $user->isAdmin());
         $only = $spaces->count() === 1 ? $spaces->first() : null;
-        $matches = static fn (User $user) => match ($company['category']) {
-            'ei' => $user->isIndividualBusiness() || $user->isAutoEntrepreneur(),
-            'entreprise' => $user->isEntreprise() && ! $user->isIndividualBusiness(),
-            default => false,
-        };
+        $matches = static fn (User $user) => in_array($company['category'], ['ei', 'entreprise'], true)
+            && self::alignedForm($user, $company['category'] === 'ei');
         $separate = $only && $only->is_active && $only->email_verified_at && $only->isProfessionnel();
         $aligned = $separate && $matches($only);
         $publisher = substr((string) PublisherWorkspace::registeredSiret(), 0, 9) === $company['siren'];
