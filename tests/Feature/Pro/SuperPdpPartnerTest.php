@@ -4,6 +4,7 @@ namespace Tests\Feature\Pro;
 
 use App\Models\ElectronicDocument as Document;
 use App\Models\ProInvoice;
+use App\Models\PublisherWorkspace;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\EInvoicing\Archive;
@@ -13,6 +14,7 @@ use App\Services\EInvoicing\PartnerAccess;
 use App\Services\EInvoicing\PartnerSync;
 use App\Services\EInvoicing\PilotExchangeCheck;
 use App\Services\EInvoicing\PilotRollout;
+use App\Services\EInvoicing\ProductionCheck;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -390,12 +392,47 @@ final class SuperPdpPartnerTest extends TestCase
         $this->get(route('pro.einvoices.show', $doc))->assertDontSee('Envoyer la facture électronique');
     }
 
+    public function test_private_connection_and_directory_checks_are_distinct_from_real_exchange_evidence(): void
+    {
+        config(['app.url' => 'https://prokejem.example', 'legal.siret' => $this->owner->siret,
+            'legal.registration_number' => $this->company['number'], 'einvoicing.partner.pilot_ids' => ['publisher']]);
+        $this->owner->forceFill(['email_verified_at' => now(), 'is_active' => true])->save();
+        PublisherWorkspace::forceCreate(PublisherWorkspace::identity() + [
+            'user_id' => $this->owner->id, 'activated_at' => now(), 'invited_email' => $this->owner->email,
+        ]);
+        app(ProductionCheck::class)->run();
+        $link = $this->connect();
+        $this->get($this->url('index'))->assertOk()->assertSeeInOrder([
+            'Vérification terminée', 'Actualiser les vérifications', 'Gérer la connexion',
+        ])->assertSee('Adresse active')->assertDontSee('Contrôler mes échanges');
+        $link->update(['addresses' => null]);
+        $this->get($this->url('index'))->assertOk()->assertDontSee('Vérification terminée')
+            ->assertSee('Entreprise vérifiée, adresse à confirmer')->assertSee('Annuaire indisponible');
+        $this->post($this->url('check'))->assertSessionHas('success');
+        $this->get($this->url('index'))->assertSee('Vérification terminée')->assertSee('Adresse active');
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $url = route('admin.einvoices');
+        $this->get($url)->assertOk()->assertSee('Raccordement vérifié')->assertSee('Dernière vérification de l’entreprise')
+            ->assertSee('Aucun dépôt enregistré')->assertSee('Aucun original enregistré')
+            ->assertDontSee('access-first')->assertDontSee('refresh-first')->assertDontSee('0225:999999998');
+        $link->update(['addresses' => ['0225:999999998' => 'pending']]);
+        $this->get($url)->assertDontSee('Raccordement vérifié')->assertSee('Vérifier la réception auprès de SUPER PDP');
+        $link->update(['disabled_at' => now()]);
+        $this->get($url)->assertDontSee('Raccordement vérifié')->assertSee('Non contrôlé')->assertDontSee('Aucun dépôt enregistré');
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/invoices') || str_contains($r->url(), '/invoice_events'));
+        $this->assertDatabaseCount('electronic_documents', 0);
+    }
+
     public function test_pilot_proof_requires_an_acknowledgement_for_the_exact_uploaded_invoice(): void
     {
         $link = $this->connect();
         $doc = $this->issued();
+        $status = fn () => array_values(PilotExchangeCheck::progress($this->owner, PilotExchangeCheck::last($link)));
+        $this->assertSame(['Aucun dépôt enregistré', 'Aucun original enregistré'], $status());
         $this->post($this->url('send', $doc), $this->review($doc))->assertSessionHas('success');
+        $this->assertSame('Contrôle à effectuer', $status()[0]);
         $this->post($this->url('proofs'))->assertSessionHas('success');
+        $this->assertSame('Dépôt confirmé, livraison à confirmer', $status()[0]);
         $this->assertTrue(PilotExchangeCheck::last($link)['sent']);
         $this->assertFalse(PilotExchangeCheck::last($link)['delivered']);
         $this->assertSame(1, PilotRollout::volume()['sent']);
@@ -403,10 +440,15 @@ final class SuperPdpPartnerTest extends TestCase
         PartnerSync::record($doc->fresh(), $event);
         $this->post($this->url('proofs'))->assertSessionHas('success');
         $this->assertTrue(PilotExchangeCheck::last($link)['delivered']);
+        $this->assertSame('Confirmé', $status()[0]);
+        $this->assertSame('Aucun dépôt enregistré', array_values(PilotExchangeCheck::progress(User::factory()->create(), null))[0]);
         $doc->events()->where('token', 'partner-994')->first()->update(['proof' => ['invoice_id' => 997] + $event]);
         $this->post($this->url('proofs'))->assertSessionHas('error');
         $this->assertFalse(PilotExchangeCheck::last($link)['delivered']);
         $this->assertTrue(PilotExchangeCheck::last($link)['failed']);
+        $this->assertSame('À vérifier', $status()[0]);
+        $this->travel(25)->hours();
+        $this->assertSame('Contrôle à effectuer', $status()[0]);
         $this->assertCount(1, $this->uploads);
     }
 

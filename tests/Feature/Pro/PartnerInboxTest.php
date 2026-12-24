@@ -119,13 +119,17 @@ final class PartnerInboxTest extends TestCase
 
     public function test_real_exchange_review_excludes_manual_documents_and_detects_a_damaged_original(): void
     {
+        $status = fn () => array_values(PilotExchangeCheck::progress($this->user, PilotExchangeCheck::last($this->link)));
         app(\App\Services\EInvoicing\Archive::class)->purchase($this->user, ['number' => 'Manual'], '%PDF-import');
         $this->post($this->url('proofs'))->assertSessionHas('success');
+        $this->assertSame('Aucun original enregistré', $status()[1]);
         $this->assertFalse(PilotExchangeCheck::last($this->link)['received']);
         $this->assertEquals(0, PilotRollout::volume()['total']);
         $this->load();
         $doc = Doc::whereNotNull('remote_id')->sole();
+        $this->assertSame('Contrôle à effectuer', $status()[1]);
         $this->post($this->url('proofs'))->assertSessionHas('success');
+        $this->assertSame(['Aucun dépôt enregistré', 'Confirmé'], $status());
         $result = PilotExchangeCheck::last($this->link);
         $this->assertTrue($result['received']);
         $this->assertFalse($result['sent'] || $result['delivered'] || $result['failed']);
@@ -133,10 +137,12 @@ final class PartnerInboxTest extends TestCase
         $this->get($this->url('index'))->assertOk()->assertSee('Original fournisseur et provenance vérifiés');
         $doc->update(['original' => base64_encode('corrupt')]);
         $this->post($this->url('proofs'))->assertSessionHas('error');
+        $this->assertSame('À vérifier', $status()[1]);
         $this->assertTrue(PilotExchangeCheck::last($this->link)['failed']);
         $this->assertFalse(PilotExchangeCheck::last($this->link)['received']);
         $this->travel(25)->hours();
         $this->assertNull(PilotExchangeCheck::last($this->link));
+        $this->assertSame('Contrôle à effectuer', $status()[1]);
     }
 
     public function test_an_identical_manual_pdf_becomes_one_payable_with_its_existing_classification(): void

@@ -7,6 +7,7 @@ use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use DomainException;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
 /** Re-read one sale and one supplier original locally, on the owner's request only. */
@@ -22,16 +23,45 @@ final class PilotExchangeCheck
         return $link?->verified() ? Cache::store('database')->get(self::key($link)) : null;
     }
 
+    private static function documents(User $user, string $direction): Builder
+    {
+        $base = Document::where('user_id', $user->id)->where('scope', 'member')->where('remote_id', '>', 0);
+
+        return $direction === 'out'
+            ? $base->where('direction', 'out')->where('circuit', 'invoice')->whereNotNull('pro_invoice_id')
+                ->whereHas('events', fn ($query) => $query->where('token', 'result-submit'))
+            : $base->where('direction', 'in')->where('circuit', 'supplier');
+    }
+
+    /** A missing 24-hour check does not tell us whether an exchange has taken place. */
+    public static function progress(?User $owner, ?array $proof): array
+    {
+        $sale = match (true) {
+            ! $owner => 'Non contrôlé',
+            ($proof['sent'] ?? false) && $proof['delivered'] => 'Confirmé',
+            ! self::documents($owner, 'out')->exists() => 'Aucun dépôt enregistré',
+            (bool) ($proof['failed'] ?? false) => 'À vérifier',
+            (bool) ($proof['sent'] ?? false) => 'Dépôt confirmé, livraison à confirmer',
+            default => 'Contrôle à effectuer',
+        };
+        $purchase = match (true) {
+            ! $owner => 'Non contrôlé',
+            (bool) ($proof['received'] ?? false) => 'Confirmé',
+            ! self::documents($owner, 'in')->exists() => 'Aucun original enregistré',
+            (bool) ($proof['failed'] ?? false) => 'À vérifier',
+            default => 'Contrôle à effectuer',
+        };
+
+        return ['Envoi et retour de la plateforme du client (202 ou 203)' => $sale, 'Réception d’un original fournisseur' => $purchase];
+    }
+
     public static function run(User $user): array
     {
         $link = PartnerAccess::link($user);
         if (! PartnerAccess::ready($user, $link)) {
             throw new DomainException('Vérifiez votre accès aux échanges avant de contrôler les originaux.');
         }
-        $base = Document::where('user_id', $user->id)->where('scope', 'member')->where('remote_id', '>', 0);
-        $sale = (clone $base)->where('direction', 'out')->where('circuit', 'invoice')->whereNotNull('pro_invoice_id')
-            ->whereHas('events', fn ($q) => $q->where('token', 'result-submit'))
-            ->orderByDesc('id')->first();
+        $sale = self::documents($user, 'out')->latest('id')->first();
         $result = ['checked' => now()->timestamp, 'sent' => false, 'delivered' => false, 'received' => false, 'failed' => false];
         try {
             if ($sale) {
@@ -60,7 +90,7 @@ final class PilotExchangeCheck
             $result['failed'] = true;
         }
         unset($sale);
-        $incoming = (clone $base)->where('direction', 'in')->where('circuit', 'supplier')->latest('id')->first();
+        $incoming = self::documents($user, 'in')->latest('id')->first();
         try {
             if ($incoming) {
                 self::original($incoming);

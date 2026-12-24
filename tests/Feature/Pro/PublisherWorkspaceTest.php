@@ -147,6 +147,8 @@ final class PublisherWorkspaceTest extends TestCase
         $this->post(route('auth.publisher.activate'), $this->invitation())->assertRedirectToRoute('pro.einvoices.partner.index');
         $owner = User::sole();
         $this->get(route('pro.einvoices.partner.index'))->assertOk()->assertSee('Confirmez votre entreprise')
+            ->assertSeeInOrder(['consulter et d’envoyer vos factures', 'gérer vos lignes d’annuaire', 'Je représente cette entreprise',
+                'Vérification seule dans Prokejem', 'Continuer sur SUPER PDP'])
             ->assertDontSee('name="reception"', false)->assertDontSee('secret-test');
         $start = route('pro.einvoices.partner.start');
         $this->post($start)->assertSessionHasErrors('consent');

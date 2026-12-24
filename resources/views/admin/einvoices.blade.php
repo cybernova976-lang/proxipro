@@ -9,7 +9,13 @@
         @if($progress)
             <section class="col-12" aria-labelledby="publisher-title">
                 <div class="card p-3 border-primary">
-                    <h2 class="h5" id="publisher-title">Pilote privé · {{ config('legal.entity_name') }}</h2>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <h2 class="h5 mb-0" id="publisher-title">Pilote privé · {{ config('legal.entity_name') }}</h2>
+                        @if($progress['connected'])<span class="badge bg-success">Raccordement vérifié</span>@endif
+                    </div>
+                    @if($progress['checkedAt'])
+                        <small class="mb-2 text-muted">Dernière vérification de l’entreprise le {{ $progress['checkedAt']->timezone('Europe/Paris')->format('d/m/Y à H:i') }} (Paris).</small>
+                    @endif
                     <p class="alert alert-info py-2" role="status">{{ $progress['next'] }}</p>
                     <div class="row g-2">
                         @foreach($progress['steps'] as $label => $ok)
@@ -19,7 +25,16 @@
                             </div></div>
                         @endforeach
                     </div>
-                    <small class="mt-3 text-muted">Le représentant contrôle les originaux depuis son espace. Le résultat reste visible 24 h. Aucune étape ne donne automatiquement accès à une autre entreprise.</small>
+                    <h3 class="h6 border-top pt-3 mt-3">Échanges réels de l’entreprise</h3>
+                    <dl class="row g-2 mb-2">
+                        @foreach($progress['exchanges'] as $label => $status)
+                            <div class="col-12 col-lg-6">
+                                <dt class="fw-normal">{{ $label }}</dt>
+                                <dd class="mb-0 fw-bold">{{ $status }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                    <small class="text-muted">Une adresse active permet d’identifier l’entreprise. Seuls les échanges réels permettent de tester la livraison et la réception. Le représentant contrôle les originaux depuis son espace. Le résultat reste visible 24 h. Aucun autre compte n’est activé automatiquement.</small>
                 </div>
             </section>
         @endif

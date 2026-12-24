@@ -60,14 +60,17 @@
                     <small>SIRET {{ $user->siret }}</small>
                 </div>
                 <form method="post" class="fx-stack" action="{{ route('pro.einvoices.partner.start') }}">@csrf
-                    <label class="fx-check"><input type="checkbox" name="consent" required> Je représente cette entreprise et j’autorise sa connexion à Prokejem.</label>
+                    <p id="fx-consent">SUPER PDP demande l’autorisation de consulter et d’envoyer vos factures et de gérer vos lignes d’annuaire. Vous pourrez retirer cet accès dans « Gérer la connexion ».</p>
+                    <label class="fx-check"><input type="checkbox" name="consent" required aria-describedby="fx-consent"> Je représente cette entreprise et j’autorise sa connexion à Prokejem.</label>
                     @if(!$verificationOnly && (!$publisher || config('einvoicing.partner.receive') === true))
                     <div>
                         <label class="fx-check"><input type="checkbox" name="reception" value="1" aria-describedby="fx-optional"> Examiner aussi la réception</label>
                         <small id="fx-optional">Facultatif. Si vos factures arrivent déjà sur une autre plateforme, laissez cette case vide.</small>
                     </div>
+                    @elseif($verificationOnly)
+                        <small>Vérification seule dans Prokejem. Seules votre identité, votre entreprise et ses adresses seront contrôlées. Aucun envoi, aucune collecte de facture ni modification de l’annuaire.</small>
                     @else
-                        <small>Vérification seule. La collecte des factures et la relève automatique restent fermées.</small>
+                        <small>La collecte des factures et la relève automatique restent fermées.</small>
                     @endif
                     <button class="fx-btn">Continuer sur SUPER PDP →</button>
                     <small>Cette connexion n’envoie aucune facture.</small>
@@ -84,9 +87,17 @@
                 <div class="fx-actions"><a class="fx-btn" href="{{ route('pro.account-status') }}">Vérifier mon profil →</a></div>
                 @break
             @case('checked')
-                <h2>Vérification terminée</h2>
-                <p>Votre connexion est limitée à l’identité de l’entreprise et à la consultation de ses adresses. L’envoi, la relève et les réponses sont fermés pour votre compte.</p>
-                <div class="fx-actions"><a class="fx-btn alt" href="{{ route('pro.einvoices.index',['tab'=>'demo']) }}">Essayer sur un exemple →</a></div>
+                <h2>{{ in_array('active', $lines ?? [], true) ? 'Vérification terminée' : 'Entreprise vérifiée, adresse à confirmer' }}</h2>
+                <p>Prokejem vérifie votre entreprise et ses adresses. L’envoi, la collecte et les réponses aux factures restent désactivés.</p>
+                @if($lines === null)
+                    <p>Le dernier contrôle de l’annuaire n’a pas abouti. Actualisez les vérifications pour réessayer.</p>
+                @endif
+                <div class="fx-actions">
+                    <form method="post" action="{{ route('pro.einvoices.partner.check') }}">@csrf
+                        <button class="fx-btn">Actualiser les vérifications</button>
+                    </form>
+                    <a class="fx-btn alt" href="{{ route('pro.einvoices.index',['tab'=>'demo']) }}">Essayer sur un exemple →</a>
+                </div>
                 @break
             @case('send')
             @case('prepare')
@@ -116,8 +127,11 @@
         @if($link)
             <details>
                 <summary>Gérer la connexion</summary>
+                @if($verificationOnly)
+                    <p>Chez SUPER PDP, l’autorisation couvre la consultation et l’envoi de factures ainsi que la gestion des lignes d’annuaire. Dans Prokejem, ce compte reste en vérification seule.</p>
+                @endif
                 <div class="fx-actions">
-                    @if($ready && ! $readonly)
+                    @if($ready && ! $readonly && $step !== 'checked')
                         <form method="post" action="{{ route('pro.einvoices.partner.check') }}">@csrf<button class="fx-btn alt">Actualiser les vérifications</button></form>
                     @endif
                     @unless(in_array($step, ['failed', 'verify'], true))
@@ -190,7 +204,7 @@
         <p>Vous pouvez conserver votre plateforme actuelle. Le choix de réception est indépendant de l’envoi.</p>
         @if($ready)
             @if($lines === null)
-                <p>Annuaire indisponible. Actualisez les vérifications dans « Gérer la connexion ».</p>
+                <p>Annuaire indisponible. @unless($readonly)Utilisez le bouton « Actualiser les vérifications » {{ $step === 'checked' ? 'en haut de page' : 'dans « Gérer la connexion »' }}.@endunless</p>
             @else
                 @forelse($lines as $id => $state)
                     <p>{{ ['active' => 'Adresse active', 'pending' => 'Activation en attente', 'error' => 'Adresse à corriger'][$state] }}</p>
