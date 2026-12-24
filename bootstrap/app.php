@@ -85,7 +85,8 @@ return Application::configure(basePath: dirname(__DIR__))
                     'exception' => get_class($e),
                     'file' => $e->getFile(),
                     'line' => $e->getLine(),
-                    'url' => request()->fullUrl(),
+                    // The SUPER PDP redirect contains a single-use OAuth code and state.
+                    'url' => request()->url(),
                 ]);
             }
 

@@ -110,17 +110,29 @@
             </section>
         @endif
         <section class="col-lg-6"><div class="card h-100 p-3">
-            <h2 class="h5">Préparer l’accès à SUPER PDP</h2>
-            <p>1. <a href="https://www.superpdp.tech/app/companies/create" target="_blank" rel="noopener noreferrer">Ajouter {{ config('legal.entity_name') }}</a> avec le SIREN <b>{{ config('legal.registration_number') }}</b>, confirmer le représentant légal et son identité, puis examiner le <a href="https://www.superpdp.tech/app/contracts/list" target="_blank" rel="noopener noreferrer">contrat API</a>.</p>
-            <p>Vérifier qui reçoit déjà les factures avant de demander une inscription immédiate dans l’annuaire. Confirmer le mandat et la couverture des entreprises clientes avec SUPER PDP.</p>
-            @unless($checks['Application de production distincte'])
-                <p class="alert alert-info">La connexion API de production reste à configurer. Si votre adresse est déjà active, consultez vos achats dans le compte SUPER PDP en attendant. L’inscription dans l’annuaire est indépendante du raccordement de Prokejem.</p>
-            @endunless
-            <p>2. Créer une <a href="https://www.superpdp.tech/app/applications" target="_blank" rel="noopener noreferrer">application confidentielle</a> pour l’entreprise vérifiée. Indiquer cette URL de retour.</p>
-            <code class="text-break mb-3">{{ $callback }}</code>
-            <p>3. Configurer les accès privés sur Railway, puis contrôler le pilote.</p>
+            <h2 class="h5">Connexion à SUPER PDP en production</h2>
+            <p>{{ config('legal.entity_name') }} · SIREN {{ config('legal.registration_number') }} · <a href="https://www.superpdp.tech/app/contracts/list" target="_blank" rel="noopener noreferrer">Contrat API ↗</a></p>
+            @if($verifiedAt)
+                <p class="alert alert-success" role="status"><strong>Connexion de l’éditeur vérifiée</strong><br>
+                    Application et SIREN confirmés le {{ $verifiedAt->setTimezone('Europe/Paris')->format('d/m/Y à H\hi') }} (Paris).</p>
+            @elseif($checks['Application de production distincte'])
+                <p class="alert alert-info">Accès configurés. Aucun contrôle réussi depuis 24 h avec ces identifiants.</p>
+            @else
+                <p>Configurez les identifiants de production sur le service web de Railway.</p>
+            @endif
+            @if($checks['Application de production distincte'] && $checks['Adresse de retour HTTPS'])
+                <form method="post" action="{{ route('admin.einvoices.verify') }}" class="mb-2">
+                    @csrf
+                    <button class="btn btn-outline-primary" type="submit">Vérifier la connexion</button>
+                </form>
+                <small class="mb-3">Ce contrôle lit uniquement l’identité de l’éditeur. Chaque entreprise doit autoriser son propre accès. L’annuaire reste inchangé.</small>
+            @endif
             @foreach($checks as $name=>$ok)<div class="d-flex justify-content-between gap-2 border-top py-2">{{ $name }} <strong class="{{ $ok?'text-success':'text-secondary' }}">{{ $ok?'Configuré':'À préparer' }}</strong></div>@endforeach
-            <small>Les contrôles locaux ne confirment ni les droits du contrat ni la validité des identifiants.</small>
+            <details class="mt-2">
+                <summary>Préparer l’accès des entreprises</summary>
+                <p class="mt-2">Vérifiez le contrat et le mandat avant de sélectionner les pilotes. Contrôlez l’adresse de retour dans l’<a href="https://www.superpdp.tech/app/applications" target="_blank" rel="noopener noreferrer">application confidentielle</a>.</p>
+                <code class="text-break">{{ $callback }}</code>
+            </details>
         </div></section>
         <section class="col-lg-6"><div class="card h-100 p-3">
             <h2 class="h5">Fonctions du pilote</h2>

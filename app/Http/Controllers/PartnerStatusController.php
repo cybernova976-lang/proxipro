@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\EInvoicing\PartnerAccess;
 use App\Services\EInvoicing\PilotEvidence;
 use App\Services\EInvoicing\PilotHealth;
+use App\Services\EInvoicing\ProductionCheck;
 use App\Services\Recovery\PrivateR2;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
@@ -15,17 +16,18 @@ use Illuminate\Http\Request;
 
 final class PartnerStatusController extends Controller
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, ProductionCheck $check)
     {
         abort_unless($request->user()->isPrincipalAdmin(), 403);
         $config = config('einvoicing.partner');
         $ids = array_unique(array_filter($config['pilot_ids'], fn ($id) => ctype_digit($id) && (string) (int) $id === $id && (int) $id > 0));
         $pilots = User::whereIn('id', $ids)->orderBy('id')->paginate(10, ['id', 'company_name'], 'pilots');
         $decisions = $pilots->getCollection()->mapWithKeys(fn (User $pilot) => [$pilot->id => PartnerAccess::lastDecision($pilot)]);
-        $callback = rtrim(config('app.url'), '/').route('pro.einvoices.partner.callback', [], false);
+        $callback = PartnerAccess::callback();
+        $verifiedAt = $check->lastVerifiedAt();
         $checks = [
             'Adresse de retour HTTPS' => str_starts_with($callback, 'https://'),
-            'Application de production distincte' => filled($config['client_id']) && filled($config['secret']) && $config['client_id'] !== config('einvoicing.sandbox.client_id'),
+            'Application de production distincte' => PartnerAccess::configured(),
             'Comptes pilotes sélectionnés' => $pilots->total() > 0,
         ];
         $switches = ['Réception des originaux' => 'receive', 'Relève automatique sur accord' => 'auto_sync', 'Réponses aux fournisseurs' => 'reply',
@@ -42,8 +44,20 @@ final class PartnerStatusController extends Controller
         $archiveCheck = \Illuminate\Support\Facades\DB::table('professional_archive_checks')->latest('id')->first();
         $backup = PrivateR2::status();
 
-        return response()->view('admin.einvoices', compact('callback', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'pilots', 'decisions', 'health', 'archiveCheck', 'backup'))
+        return response()->view('admin.einvoices', compact('callback', 'verifiedAt', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'pilots', 'decisions', 'health', 'archiveCheck', 'backup'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function verifyProduction(Request $request, ProductionCheck $check): RedirectResponse
+    {
+        abort_unless($request->user()->isPrincipalAdmin(), 403);
+        try {
+            $check->run();
+        } catch (DomainException $e) {
+            return to_route('admin.einvoices')->with('error', $e->getMessage());
+        }
+
+        return to_route('admin.einvoices')->with('success', 'Connexion de production vérifiée pour l’éditeur. Aucune facture consultée ou envoyée.');
     }
 
     public function pilot(Request $request, int $id, PartnerAccess $access): RedirectResponse

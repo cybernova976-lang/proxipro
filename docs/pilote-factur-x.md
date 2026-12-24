@@ -2,6 +2,14 @@
 
 Le point d’entrée est [Facturation électronique](https://www.prokejem.fr/pro/facturation-electronique) dans **Espace Pro → Factures**. L’accès exige une session Prokejem. Les copies préparées depuis les documents émis restent dans l’espace de leur propriétaire. Seuls les scénarios fictifs peuvent être transmis au bac à sable. L’accès délégué des entreprises est distinct et désactivé par défaut.
 
+## Vérifier l’application de l’éditeur en production
+
+Configurer uniquement les deux variables privées `SUPERPDP_OAUTH_CLIENT_ID` et `SUPERPDP_OAUTH_CLIENT_SECRET` sur le service web. Garder la liste des pilotes vide et les flux désactivés pour ce premier contrôle. Après déploiement, exécuter `php artisan einvoices:check-production` ou choisir **Vérifier la connexion** dans **Administration → Facturation électronique** avec le compte administrateur principal.
+
+Le contrôle utilise `client_credentials` pour identifier l’éditeur via `GET /v1.beta/companies/me`. Il vérifie l’environnement de production et le SIREN des mentions légales. Il n’interroge ni les factures ni l’annuaire. Le jeton reste en mémoire pendant la requête. Seule la date du succès est conservée pendant 24 heures dans le cache partagé, pour cette configuration. Une nouvelle vérification infructueuse retire le résultat précédent.
+
+Ce contrôle ne vaut pas autorisation d’un client. Pour passer au pilote, confirmer que le compte professionnel sélectionné porte le SIRET de l’entreprise volontaire. Un profil de test ou un compte administrateur ne convient pas à lui seul. Vérifier séparément le retour OAuth et les mandats avant d’ouvrir les flux.
+
 ## Connexion d’une entreprise et contrôle du dépôt
 
 L’écran [Mon entreprise et SUPER PDP](https://www.prokejem.fr/pro/facturation-electronique/entreprise) permet de vérifier le profil, de consulter les contrôles du partenaire et de retirer une autorisation, y compris en lecture seule. La version sans accès partenaire propose la préparation locale et les essais fictifs. Aucune inscription et aucun envoi ne se déclenchent à la consultation.

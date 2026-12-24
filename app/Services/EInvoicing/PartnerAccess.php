@@ -17,9 +17,22 @@ final class PartnerAccess
 {
     private const ATTEMPT = 'superpdp.authorize';
 
-    private static function callback(): string
+    public static function callback(): string
     {
         return rtrim(config('app.url'), '/').route('pro.einvoices.partner.callback', [], false);
+    }
+
+    public static function configured(): bool
+    {
+        foreach (['client_id', 'secret'] as $key) {
+            $value = config('einvoicing.partner.'.$key);
+            if (! is_string($value) || blank($value) || preg_match('/\s/', $value)
+                || $value === config('einvoicing.sandbox.'.$key)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static function enabled(User $user): bool
@@ -27,8 +40,7 @@ final class PartnerAccess
         $config = config('einvoicing.partner');
 
         return $user->exists && $user->id > 0 && in_array((string) $user->id, $config['pilot_ids'], true)
-            && filled($config['client_id']) && filled($config['secret'])
-            && $config['client_id'] !== config('einvoicing.sandbox.client_id')
+            && self::configured()
             && (str_starts_with(self::callback(), 'https://') || app()->environment('testing'))
             && self::lastDecision($user)?->decision !== 'pause';
     }
