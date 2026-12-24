@@ -5,6 +5,7 @@ namespace App\Services\EInvoicing;
 use App\Models\PublisherWorkspace;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
+use App\Models\VerificationWorkspace;
 use App\Services\DocumentAccess;
 use DomainException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -41,15 +42,26 @@ final class PartnerAccess
     {
         $selection = config('einvoicing.partner.pilot_ids', []);
         $ids = [];
+        $reservations = [];
         foreach ($selection as $entry) {
             if (is_string($entry) && preg_match('/^(?:verify:)?([1-9][0-9]*)$/D', $entry, $matches)
                 && (string) (int) $matches[1] === $matches[1]) {
                 $ids[] = $matches[1];
             }
+            if (is_string($entry) && str_starts_with($entry, 'verify-space:') && Str::isUuid(substr($entry, 13))) {
+                $reservations[] = substr($entry, 13);
+            }
         }
         if (in_array('publisher', $selection, true) && ($siret = PublisherWorkspace::registeredSiret())) {
             $id = PublisherWorkspace::where('siret', $siret)->whereNotNull('activated_at')->value('user_id');
             if ($id) {
+                $ids[] = (string) $id;
+            }
+        }
+
+        if ($reservations) {
+            foreach (VerificationWorkspace::whereIn('id', $reservations)->whereNotNull('activated_at')
+                ->whereNotNull('user_id')->pluck('user_id') as $id) {
                 $ids[] = (string) $id;
             }
         }
@@ -62,6 +74,11 @@ final class PartnerAccess
         return $user->exists ? PublisherWorkspace::where('user_id', $user->id)->first() : null;
     }
 
+    public static function privatePilot(User $user): ?VerificationWorkspace
+    {
+        return $user->exists ? VerificationWorkspace::where('user_id', $user->id)->first() : null;
+    }
+
     public static function enabled(User $user): bool
     {
         if (! $user->exists || $user->id <= 0 || $user->isAdmin() || ! self::configured()) {
@@ -71,12 +88,19 @@ final class PartnerAccess
         $numbered = in_array((string) $user->id, $selection, true);
         $publisher = in_array('publisher', $selection, true);
         $review = in_array('verify:'.$user->id, $selection, true);
-        if (! $numbered && ! $publisher && ! $review) {
+        $private = self::privatePilot($user);
+        if (! $numbered && ! $publisher && ! $review && ! $private) {
             return false;
         }
         $space = self::publisher($user);
+        // A verification reservation can never be promoted by adding a numeric user ID.
+        $selected = match (true) {
+            $private !== null => ! $space && in_array($private->selection(), $selection, true) && $private->matches($user),
+            $space !== null => $publisher && $space->matches($user),
+            default => $numbered || $review,
+        };
 
-        return ($space ? $publisher && $space->matches($user) : ($numbered || $review))
+        return $selected
             && (str_starts_with(self::callback(), 'https://') || app()->environment('testing'))
             && self::lastDecision($user)?->decision !== 'pause';
     }
@@ -86,7 +110,8 @@ final class PartnerAccess
     {
         $selection = config('einvoicing.partner.pilot_ids', []);
 
-        return ! in_array((string) $user->id, $selection, true) || in_array('verify:'.$user->id, $selection, true);
+        return ! in_array((string) $user->id, $selection, true) || in_array('verify:'.$user->id, $selection, true)
+            || self::privatePilot($user) !== null;
     }
 
     public static function lastDecision(User $user): ?object

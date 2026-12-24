@@ -8,7 +8,19 @@
     <h1>Mon accès à SUPER&nbsp;PDP</h1>
     <span class="fx-state {{ $sending ? '' : 'alerted' }}">{{ $sending ? 'Envoi disponible' : 'Envoi réel fermé' }}</span>
 </div>
-@if($publisher)
+@if($privatePilot)
+    <section class="fx-card">
+        <div class="fx-kicker">Espace indépendant · Vérification seule</div>
+        <h2>{{ $privatePilot->identity['company_name'] }} · SIREN {{ $privatePilot->siren }}</h2>
+        @if(!$available)
+            <p>Vérification suspendue. Si vous avez modifié votre profil, contrôlez le SIRET et l’adresse d’invitation avant de continuer.</p>
+        @elseif(!$link)
+            <p>Vérifiez le SIREN chez SUPER PDP avant toute autorisation. Laissez décochée toute inscription d’adresse. Interrompez la démarche si un autre établissement, une souscription ou un changement de routage est proposé.</p>
+        @else
+            <p>Le contrôle porte sur l’identité, l’entreprise et ses adresses. L’accès aux factures et aux déclarations reste fermé dans Prokejem.</p>
+        @endif
+    </section>
+@elseif($publisher)
     <section class="fx-card">
         <div class="fx-kicker">Espace privé · {{ $publisher->company_name }}</div>
         @if(!$publisher->matches($user))

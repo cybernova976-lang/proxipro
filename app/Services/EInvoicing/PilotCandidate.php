@@ -5,11 +5,43 @@ namespace App\Services\EInvoicing;
 use App\Models\PublisherWorkspace;
 use App\Models\SuperPdpConnection;
 use App\Models\User;
+use App\Models\VerificationWorkspace;
 use App\Services\CompanyRegister;
 use App\Support\FrenchRegistration;
 
 final class PilotCandidate
 {
+    /** Compare local identities and connection records. Never fetch invoice or token contents. */
+    public static function isolation(VerificationWorkspace $space): array
+    {
+        $selected = in_array($space->selection(), config('einvoicing.partner.pilot_ids', []), true);
+        $main = PublisherWorkspace::where('siret', PublisherWorkspace::registeredSiret())->first();
+        $first = $main?->user_id ? User::find($main->user_id) : null;
+        $second = $space->user_id ? User::find($space->user_id) : null;
+        $a = $first ? PartnerAccess::link($first) : null;
+        $b = $second ? PartnerAccess::link($second) : null;
+        $primary = $first && PartnerAccess::verified($first, $a);
+        $active = $second && $space->matches($second);
+        $verified = $active && PartnerAccess::verified($second, $b);
+        $limited = $active && PartnerAccess::verificationOnly($second) && ! $b?->request_reception && ! $b?->auto_sync;
+        $isolated = $primary && $verified && $first->id !== $second->id && $a->id !== $b->id
+            && $a->company_id !== $b->company_id && $a->siren !== $b->siren
+            && ! PartnerAccess::verified($first, $b) && ! PartnerAccess::verified($second, $a);
+        $next = match (true) {
+            ! $selected => 'Réservation hors de la sélection du serveur. Aucun accès à SUPER PDP.',
+            ! $space->activated_at && ! $space->invited_email => 'Espace réservé. Invitation à envoyer au représentant.',
+            ! $space->activated_at && (! $space->expires_at?->isFuture() || $space->failures >= 5) => 'Code expiré ou bloqué. Renouveler à la même adresse.',
+            ! $space->activated_at => 'Invitation en attente. Seul le destinataire peut activer son espace privé.',
+            ! $active || ! $limited || ! PartnerAccess::enabled($second) => 'Vérification suspendue. Contrôlez le profil privé et sa sélection.',
+            ! $b => 'Espace activé. Le représentant peut maintenant autoriser la liaison chez SUPER PDP.',
+            ! $verified => 'Vérification de la liaison à terminer dans l’espace de l’entreprise.',
+            ! $isolated => 'Vérification de la séparation des deux liaisons à reprendre.',
+            default => 'Deux entreprises distinctes confirmées. Ce pilote reste en vérification seule.',
+        };
+
+        return compact('selected', 'active', 'primary', 'verified', 'limited', 'isolated', 'next');
+    }
+
     /** No authorization, invitations, access changes or partner requests here. */
     public static function assess(string $siret): array
     {
@@ -36,8 +68,11 @@ final class PilotCandidate
         $aligned = $separate && $matches($only);
         $publisher = substr((string) PublisherWorkspace::registeredSiret(), 0, 9) === $company['siren'];
         $connected = SuperPdpConnection::where('siren', $company['siren'])->exists();
+        $workspace = VerificationWorkspace::where('siret', $siret)->first();
+        $check = $workspace ? self::isolation($workspace) : null;
         $next = match (true) {
             $publisher => 'Ce SIREN correspond à l’éditeur. Consultez le pilote privé existant.',
+            $check !== null => $check['next'],
             $connected => 'Une liaison existe déjà pour ce SIREN. Vérifiez son état avant toute autre démarche.',
             $spaces->isEmpty() => 'Prévoir un espace professionnel distinct avec une adresse privée contrôlée par le représentant.',
             $spaces->count() > 1 => 'Plusieurs profils existent. Confirmez le bon titulaire avant de continuer.',
@@ -51,7 +86,7 @@ final class PilotCandidate
             'admin' => $admins->isNotEmpty(), 'separate' => $separate, 'aligned' => $aligned,
             'ei' => $company['category'] === 'ei', 'connected' => $connected,
             'admin_discrepancy' => $company['category'] !== null && $admins->contains(fn ($admin) => ! $matches($admin)),
-            'next' => $next,
+            'next' => $next, 'check' => $check,
         ];
     }
 }

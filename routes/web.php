@@ -109,6 +109,10 @@ if (app()->environment('local')) {
 }
 
 // Authentication Routes...
+Route::get('/activation/verification/{reservation}', [App\Http\Controllers\Auth\PublisherActivationController::class, 'show'])
+    ->whereUuid('reservation')->name('auth.pilot.show');
+Route::post('/activation/verification/{reservation}', [App\Http\Controllers\Auth\PublisherActivationController::class, 'activate'])
+    ->whereUuid('reservation')->middleware('throttle:6,10,pilot-activation:')->name('auth.pilot.activate');
 Route::get('/activation/espace-professionnel', [App\Http\Controllers\Auth\PublisherActivationController::class, 'show'])
     ->name('auth.publisher.show');
 Route::post('/activation/espace-professionnel', [App\Http\Controllers\Auth\PublisherActivationController::class, 'activate'])

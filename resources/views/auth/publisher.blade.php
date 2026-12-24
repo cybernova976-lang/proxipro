@@ -16,7 +16,8 @@
         aside p{color:#e2e8ff}aside small{font-weight:600;color:#dfeafa}address{background:#ffffff14;border:1px solid #ffffff36;
             border-radius:14px;font-style:normal;padding:16px;font-size:14px;display:grid;gap:4px;margin:22px 0;overflow-wrap:anywhere}
         address strong{font-size:18px}form{display:grid;gap:15px}label{font-size:14px;font-weight:600;display:grid;gap:5px;min-width:0}
-        input,button{font:inherit;font-size:16px;padding:11px 12px;border:1px solid #b6c3e2;border-radius:10px;width:100%;min-width:0;color:inherit}
+        input,button,select{font:inherit;font-size:16px;padding:11px 12px;border:1px solid #b6c3e2;border-radius:10px;width:100%;min-width:0;color:inherit}
+        select{background:white;max-width:100%}section,aside,form{min-width:0}
         input:focus-visible,button:focus-visible{outline:3px solid #8997ff;outline-offset:2px}
         input[name=code]{letter-spacing:.24em;font-variant-numeric:tabular-nums}label small{font-weight:400;color:#526682;font-size:13px}
         .check{display:flex;align-items:flex-start;font-weight:400;gap:10px}.check input{width:18px;height:18px;flex-shrink:0;margin:2px 0;accent-color:#4436cf}
@@ -34,12 +35,21 @@
             <small>INVITATION PRIVÉE</small>
             <h1>Activez votre espace professionnel</h1>
             <p>Un accès indépendant pour gérer les factures de votre entreprise. Vos autres comptes restent séparés.</p>
+            @if($reservation)
+            <address>
+                <strong>Entreprise individuelle</strong>
+                <span>Vérifiez le nom et le SIRET sur votre invitation avant de continuer.</span>
+                <span>Accès privé · Vérification seule</span>
+            </address>
+            <p>Aucun droit administrateur. Les envois, la réception et les déclarations restent fermés.</p>
+            @else
             <address>
                 <strong>{{ config('legal.entity_name') }}</strong>
                 <span>SIRET {{ config('legal.siret') }}</span>
                 <span>{{ config('legal.address') }}</span>
             </address>
             <p>Vous déciderez ensuite de la connexion à SUPER PDP. Aucune facture ne part à l’activation.</p>
+            @endif
         </aside>
         <section>
             @auth
@@ -50,10 +60,20 @@
                 <h2>Créer mon accès</h2>
                 <p>Votre code est valable 24 heures. Ne le communiquez à personne.</p>
                 @if($errors->any())<p class="notice" role="alert">{{ $errors->first() }}</p>@endif
-                <form method="post" action="{{ route('auth.publisher.activate') }}">
+                <form method="post" action="{{ $reservation ? route('auth.pilot.activate', $reservation) : route('auth.publisher.activate') }}">
                     @csrf
                     <label>Adresse e-mail invitée<input type="email" name="email" required autocomplete="username" maxlength="254"></label>
                     <label>Code reçu par e-mail<input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required></label>
+                    @if($reservation)
+                        <label>Régime de votre entreprise
+                            <select name="status" required>
+                                <option value="">Choisir mon régime</option>
+                                <option value="micro">Micro-entrepreneur</option>
+                                <option value="ei">Entreprise individuelle hors micro</option>
+                            </select>
+                            <small>Votre avis Sirene seul ne permet pas de confirmer le régime micro.</small>
+                        </label>
+                    @endif
                     <label>Nouveau mot de passe<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="40" required>
                         <small>12 à 40 caractères avec des lettres et des chiffres.</small></label>
                     <label>Confirmez votre mot de passe<input type="password" name="password_confirmation" autocomplete="new-password" minlength="12" maxlength="40" required></label>

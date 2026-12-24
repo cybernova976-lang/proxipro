@@ -14,9 +14,9 @@ class SecurityHeaders
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
-        $response->headers->set('Referrer-Policy', $request->routeIs('pro.einvoices.partner.*', 'auth.publisher.*')
+        $response->headers->set('Referrer-Policy', $request->routeIs('pro.einvoices.partner.*', 'auth.publisher.*', 'auth.pilot.*')
             ? 'no-referrer' : 'strict-origin-when-cross-origin');
-        if ($request->routeIs('auth.publisher.*')) {
+        if ($request->routeIs('auth.publisher.*', 'auth.pilot.*')) {
             // This invitation never needs a script, including analytics injected by the CDN.
             $response->headers->set('Content-Security-Policy', "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
             $response->headers->set('X-Frame-Options', 'DENY');

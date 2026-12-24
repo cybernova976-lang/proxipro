@@ -11,7 +11,7 @@ final class CompanyRegister
 {
     private const API = 'https://recherche-entreprises.api.gouv.fr/search';
 
-    public static function lookup(string $number): array
+    public static function lookup(string $number, bool $forInvitation = false): array
     {
         $empty = ['company' => null];
         if (! FrenchRegistration::valid($number)) {
@@ -52,6 +52,24 @@ final class CompanyRegister
                 break;
             }
             $code = (string) ($company['nature_juridique'] ?? '');
+            if ($forInvitation) {
+                if ($code !== '1000' || ($company['statut_diffusion'] ?? '') !== 'O'
+                    || ($office['statut_diffusion_etablissement'] ?? '') !== 'O'
+                    || $number !== $siret || ! preg_match('/^\d{5}$/D', $office['code_postal'] ?? '')
+                    || blank($office['libelle_voie'] ?? null) || blank($office['libelle_commune'] ?? null)) {
+                    return $empty + ['status' => 'unknown'];
+                }
+                $street = implode(' ', array_filter([
+                    $office['numero_voie'] ?? null, $office['indice_repetition'] ?? null,
+                    $office['type_voie'] ?? null, $office['libelle_voie'],
+                ]));
+
+                return ['status' => 'active', 'company' => [
+                    'siret' => $siret, 'company_name' => trim($name), 'address' => trim($street),
+                    'postal_code' => $office['code_postal'], 'city' => trim($office['libelle_commune']),
+                    'country' => 'France',
+                ]];
+            }
             // Codes 5710 and 5499 alone do not tell us how many shareholders there are.
             [$label, $form] = match ($code) {
                 '1000' => ['Entreprise individuelle', 'EI'],

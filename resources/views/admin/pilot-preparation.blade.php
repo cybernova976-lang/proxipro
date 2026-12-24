@@ -44,6 +44,11 @@
                         <li>Espace professionnel distinct et confirmé · {{ $report['separate'] ? 'Repéré' : 'À vérifier' }}</li>
                         <li>Forme juridique du profil distinct · {{ $report['aligned'] ? 'Cohérente' : 'À confirmer' }}</li>
                         <li>Liaison existante pour le SIREN · {{ $report['connected'] ? 'Repérée' : 'Aucune détectée' }}</li>
+                        @if($report['check'])
+                            <li>Vérification de l’entreprise · {{ $report['check']['verified'] ? 'Confirmée' : 'En attente' }}</li>
+                            <li>Identifiants des deux liaisons distincts · {{ $report['check']['isolated'] ? 'Confirmés' : 'À contrôler' }}</li>
+                            <li>Limitation du compte à la vérification · {{ $report['check']['limited'] ? 'Confirmée' : 'À contrôler après activation' }}</li>
+                        @endif
                     </ul>
                 @endif
                 <h2 class="h5">Avant tout raccordement</h2>

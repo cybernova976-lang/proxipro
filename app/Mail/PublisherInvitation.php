@@ -6,7 +6,8 @@ use Illuminate\Mail\Mailable;
 
 final class PublisherInvitation extends Mailable
 {
-    public function __construct(public string $code, public string $company) {}
+    public function __construct(public string $code, public string $company,
+        public ?string $reservation = null, public ?string $siret = null) {}
 
     public function build(): self
     {

@@ -32,6 +32,7 @@ final class SuperPdpController extends Controller
         $plan = DocumentAccess::for($user);
         $available = PartnerAccess::enabled($user);
         $publisher = PartnerAccess::publisher($user);
+        $privatePilot = PartnerAccess::privatePilot($user);
         $siren = PartnerAccess::siren($user);
         $current = $available && $link && ! $link->disabled_at && $link->siren === $siren
             && $link->client_id === config('einvoicing.partner.client_id');
@@ -53,7 +54,7 @@ final class SuperPdpController extends Controller
             default => 'verify',
         };
 
-        return response()->view('pro.einvoices.company', compact('link', 'user', 'siren', 'available', 'ready', 'publisher', 'verificationOnly',
+        return response()->view('pro.einvoices.company', compact('link', 'user', 'siren', 'available', 'ready', 'publisher', 'privatePilot', 'verificationOnly',
             'current', 'sending', 'step', 'plan', 'proof') + ['readonly' => $plan['readonly']])
             ->header('Cache-Control', 'private, no-store');
     }
