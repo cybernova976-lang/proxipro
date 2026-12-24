@@ -177,6 +177,12 @@ class PublicPdfToolTest extends TestCase
         $this->withoutVite();
         $url = route('tools.pdf-editor');
         $response = $this->get($url)->assertOk()->assertSee('Ouvrir mon PDF')
+            ->assertSee('pdf-edit-workspace.css')->assertSee('class="pf-hero card"', false)
+            ->assertSee('id="pf-replace"', false)->assertSee('id="pf-toggle-side"', false)
+            ->assertSee('id="pf-review"', false)->assertSee('id="pf-side"', false)
+            ->assertSee('id="pf-page"', false)->assertSee('id="pf-numbers"', false)
+            ->assertSee('id="pf-stack"', false)->assertSee('id="pf-overview-dialog"', false)
+            ->assertDontSee('id="pf-save-status"', false)
             ->assertSee('accept=".pdf,application/pdf"', false)->assertDontSee('id="photo-format"', false)
             ->assertDontSee('id="annotation-tools"', false)->assertDontSee('id="photo-ink"', false)->assertDontSee('photo-editor.css')
             ->assertDontSee('id="font-file"', false)->assertDontSee('id="original-letters"', false)
@@ -205,6 +211,7 @@ class PublicPdfToolTest extends TestCase
     {
         $this->withoutVite();
         $this->get('/outils/modifier-photo')->assertOk()->assertSee('Ouvrir ma photo')
+            ->assertDontSee('pdf-edit-workspace.css')->assertDontSee('id="pf-overview-dialog"', false)
             ->assertSee('accept=".jpg,.jpeg,.png,image/jpeg,image/png"', false)
             ->assertSee('La copie PDF conserve les proportions')->assertSee('id="photo-format"', false)
             ->assertSee('photo-editor.css')->assertSee('data-studio-mode="draw"', false)

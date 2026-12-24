@@ -1,4 +1,5 @@
 import {attachWorkspace} from './photo-workspace.js';
+import {pdfWorkspace} from './workspace.js';
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
 import {attachPhotoGestures} from './photo-gestures.js';
@@ -56,15 +57,17 @@ function leaveSelection() {
 
 function controls() {
     const locked = busy || !!selection?.loading;
+    const readOnly = locked || pdfDesk?.reviewing;
+    pdfDesk?.sync(locked);
     if (photoFormat) photoFormat.disabled = locked;
-    $('undo').disabled = locked || (!studio?.ready && (studio?.pending || !history.length));
-    $('redo').disabled = locked || studio?.pending || !redo.length || !!selection?.touched;
+    $('undo').disabled = readOnly || (!studio?.ready && (studio?.pending || !history.length));
+    $('redo').disabled = readOnly || studio?.pending || !redo.length || !!selection?.touched;
     $('previous').disabled = locked || !index;
     $('next').disabled = locked || index + 1 >= count;
     $('download').disabled = locked || (!studio?.created && !studio?.ready && !edits.length && (!selection || $('apply').disabled));
     $('close').disabled = busy;
     $('browse').disabled = $('sample').disabled = busy;
-    document.querySelectorAll('[data-mode]').forEach(button => button.disabled = locked);
+    document.querySelectorAll('[data-mode]').forEach(button => button.disabled = readOnly);
     if (studio) {
         $('photo-copy').disabled = $('photo-open').disabled = $('save-project').disabled = $('publish-project').disabled = locked;
         document.querySelectorAll('[data-studio-mode]').forEach(button => button.disabled = locked);
@@ -78,11 +81,12 @@ function magnify(value) {
     const old = zoom || 1;
     const maximum=photoFormat?8:4;
     zoom = Math.min(maximum, Math.max(1, value));
-    $('sheet').style.width = (zoom * 100) + '%';
-    if (photoFormat) $('sheet').style.setProperty('--photo-zoom',zoom);
     $('fit').textContent = Math.round(zoom * 100) + ' %';
     $('minus').disabled = zoom === 1;
     $('plus').disabled = zoom === maximum;
+    if (pdfDesk) return pdfDesk.zoom(zoom);
+    $('sheet').style.width = (zoom * 100) + '%';
+    $('sheet').style.setProperty('--photo-zoom',zoom);
     for (const [dimension, offset] of [['clientWidth','scrollLeft'], ['clientHeight','scrollTop']]) {
         const half = scroller[dimension] / 2;
         scroller[offset] = (scroller[offset] + half) * zoom / old - half;
@@ -92,7 +96,8 @@ function magnify(value) {
 function focusArea(edit) {
     const scroller = $('scroll');
     const doc = $('sheet');
-    scroller.scrollTop = (edit.y + edit.h / 2) / page.viewport.height * doc.offsetHeight - scroller.clientHeight / 2;
+    const top = (edit.y + edit.h / 2) / page.viewport.height * doc.offsetHeight - scroller.clientHeight / 2;
+    scroller.scrollTop = (pdfDesk?.pageOffset() || 0) + Math.max(0,top);
     scroller.scrollLeft = (edit.x + edit.w / 2) / page.viewport.width * doc.offsetWidth - scroller.clientWidth / 2;
 }
 
@@ -110,13 +115,12 @@ function showPage(next, deferText=false) {
     });
 }
 
-async function display(i,deferText=false) {
-    const next = studio ? await reader.editPhoto($('photo-hd').checked) : await reader.editPage(i);
+async function displayPhoto(deferText) {
+    const next = await reader.editPhoto($('photo-hd').checked);
     if (page) page.canvas.width = page.canvas.height = 0;
-    index = i;
+    index = 0;
     showPage(next,deferText);
-    if (studio) studio.open(page);
-    else $('counter').textContent = 'Page ' + (index + 1) + ' / ' + count;
+    studio.open(page);
     magnify(1);
     $('scroll').scrollTop = 0;
     render();
@@ -157,12 +161,13 @@ async function examplePhoto() {
 }
 
 async function openFile(input, startPage=0, deferText=false) {
-    if (busy || file || !input) return;
+    if (busy || !input || (file && studio)) return;
+    if (file && dirty() && !window.confirm('Remplacer ce PDF sans conserver les dernières modifications ?')) return;
     busy = true;
     $('notice').hidden = true;
     $('browse-label').textContent = 'Ouverture…';
     controls();
-    reader = new Reader();
+    const candidate = new Reader();
     try {
         if (input === 'example' && photoFormat) input = await examplePhoto();
         if (input === 'example') {
@@ -174,17 +179,31 @@ async function openFile(input, startPage=0, deferText=false) {
         if (photoFormat && format === 'pdf') throw new ConversionError('Pour un PDF, choisissez « Modifier un PDF scanné ».');
         if (!photoFormat && format !== 'pdf') throw new ConversionError('Pour une image JPG ou PNG, choisissez « Modifier une photo ».');
         if (photoFormat) photoFormat.value = format;
-        count = await reader.open(input);
-        await display(Number.isInteger(startPage) && startPage>=0 && startPage<count ? startPage : 0,deferText);
+        const total = await candidate.open(input);
+        const first = Number.isInteger(startPage) && startPage>=0 && startPage<total ? startPage : 0;
+        // Validate a replacement before releasing the user's current document.
+        const views = pdfDesk && await Promise.all(Array.from({length:total},(_,i)=>candidate.pageView(i)));
+        const initial = pdfDesk && await candidate.editPage(first);
+        if (file) disposeFile();
+        reader = candidate;
+        count = total;
+        if (studio) await displayPhoto(deferText);
         file = input;
         $('filename').textContent = file.name;
         $('intro-editor').hidden = true;
         $('editor').hidden = false;
+        if (pdfDesk) {
+            pdfDesk.open(reader, views, initial.canvas, first);
+            magnify(1);
+        }
         $('filename').focus({preventScroll:true});
-        window.scrollTo(0, 0);
+        if (pdfDesk) $('editor').scrollIntoView({block:'start'});
+        else window.scrollTo(0, 0);
         return true;
     } catch (e) {
-        reader.close();
+        if (file && candidate===reader) disposeFile();
+        else candidate.close();
+        if (file) return message(describeFailure(e),true);
         $('notice').textContent = describeFailure(e);
         $('notice').hidden = false;
     } finally {
@@ -196,15 +215,21 @@ async function openFile(input, startPage=0, deferText=false) {
 
 function closeFile() {
     if (busy || (dirty() && !window.confirm('Fermer sans conserver les dernières modifications ?'))) return;
+    disposeFile();
+    $('browse').focus();
+}
+
+function disposeFile() {
     workspace?.exit();
     projects?.close();
+    pdfDesk?.reset();
     reader.close();
     handwriting.close();
     queue = Promise.resolve();
     resetSurface();
     clearSelection();
     if (studio) { resetGestures(); studio.close(); }
-    else page.canvas.width = page.canvas.height = 0;
+    else if (page) page.canvas.width = page.canvas.height = 0;
     page = reader = file = null;
     $('page-image').replaceChildren();
     $('patches').replaceChildren();
@@ -218,7 +243,6 @@ function closeFile() {
     $('filename').textContent = '';
     $('editor').hidden = true;
     $('intro-editor').hidden = false;
-    $('browse').focus();
     message();
 }
 
@@ -228,7 +252,7 @@ async function navigate(i, edit = null) {
     busy = true;
     controls();
     try {
-        if (i !== index) await display(i);
+        if (pdfDesk && (i !== index || !edit) && !await pdfDesk.go(i)) return;
         if (edit) {
             select(edit, edit.cover, edit, edit.kind);
             focusArea(edit);
@@ -295,6 +319,7 @@ function render() {
         patch.onclick = () => navigate(index, edit);
         $('patches').append(patch);
     });
+    pdfDesk?.update(corrections);
     controls();
 }
 
@@ -712,6 +737,7 @@ function original() {
 }
 
 function select(box, cover, previous = null, kind = 'print') {
+    pdfDesk?.showPanel();
     message();
     const caption = studio && cover && !previous && kind==='print' ? box.caption || photoCaption(page,box) : null;
     if (caption) box=caption.box;
@@ -827,7 +853,7 @@ $('kind').onchange = () => {
     inline.focus();
 };
 
-const resetSurface = attachSurface({
+const {reset:resetSurface, tap, dragging} = attachSurface({
     captionAt:photoFormat ? captionAt : null,
     current:() => page, selected:() => selection?.frame, select, leaveSelection, busy:() => busy || !!selection?.loading || studio?.active,
     adjust(box, moving) {
@@ -849,6 +875,24 @@ const resetSurface = attachSurface({
         if (selection.previous) selection.touched = true;
         original();
         preview();
+    },
+});
+
+const pdfDesk = photoFormat ? null : pdfWorkspace({
+    navigate, leaveSelection, tap, controls,
+    locked:()=>busy || !!selection?.loading,
+    canActivate:()=>!selection && !dragging(),
+    display(i,next) {
+        index=i;
+        showPage(next);
+        render();
+    },
+    beforeReview() {
+        if (!leaveSelection()) return false;
+        const draft=corrections.find(e=>e.unfinished);
+        if (!draft) return true;
+        navigate(draft.page,draft).then(()=>message('Complétez ou annulez ce brouillon avant de voir l’aperçu.',true));
+        return false;
     },
 });
 
@@ -1091,7 +1135,8 @@ window.addEventListener('beforeunload', e => {
     if (dirty()) { e.preventDefault(); e.returnValue = true; }
 });
 window.addEventListener('keydown', e => {
-    if (!file || busy || e.isComposing || $('project-dialog')?.open) return;
+    if (!file || busy || e.isComposing || $('project-dialog')?.open || $('pf-overview-dialog')?.open) return;
+    if (pdfDesk?.reviewing && e.key==='Escape') return $('pf-review').click();
     if (studio?.key(e)) return;
     if (e.key === 'Escape' && selection) $('cancel').click();
     else if (e.key === 'Escape' && studio?.active) studio.escape();

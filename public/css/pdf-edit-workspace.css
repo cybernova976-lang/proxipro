@@ -1,0 +1,88 @@
+/* The two PDF tools share the file bar, workspace, thumbnails and overview.
+   These adjustments belong to the scan editor, never to the photo studio. */
+main:has(#editor.pe:not([hidden])) { width:min(1660px,100% - 40px); }
+.pe { scroll-margin-top:10px; }
+.pe-paper .pe-lines { margin:24px 0 8px; display:grid; gap:9px; }
+.pe-lines i { height:6px; background:#e2e8f4; border-radius:3px; }
+.pe-lines i:last-child { width:64%; }
+.pe-paper + .pf-pointer { top:58%; left:64%; }
+.pe #filename { font-size:18px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pe #filename:focus { outline:none; }
+.pe #close { color:#b2223a; }
+.pe #close:hover { background:#fcebf0; }
+.pe-status { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 2px 12px; }
+.pe #instruction,.pe #inline-help { padding:0; font-size:14px; }
+.pe #pe-total { font-size:13px; font-weight:600; white-space:nowrap; color:var(--dark); }
+.pe .pf-bar svg { width:18px; height:18px; }
+.pe .pf-nav { display:flex; }
+.pe #fit { font-size:14px; }
+.pe #scroll {
+    flex:1; height:var(--paper-height); min-height:0; max-height:none; background:#e4e9f2;
+    border-top:0; overflow-anchor:none; scrollbar-gutter:stable;
+}
+.pe #sheet { position:absolute; inset:0; box-shadow:none; }
+.pe .pf-page + #pf-sheet::before { content:none; }
+.pe #page-image,.pe #page-image canvas { height:100%; }
+.pe.pf-review .pf-desk { grid-template-columns:minmax(0,1fr); }
+.pe:not(.pf-review) :is(#pe-review-title,.pe-pencil),
+.pe.pf-review :is(.pe-status,#pf-side,#regions,#cursor,.pe-eye,#undo,#redo,[data-mode]) { display:none; }
+.pe.pf-review .pf-bar { display:flex; flex-wrap:nowrap; justify-content:space-between; padding-inline:12px; }
+.pe.pf-review #pe-review-title { font-size:15px; }
+.pe.pf-review #pf-review { flex:none; flex-direction:row; padding-inline:10px; }
+.pe.pf-review .pf-top { margin-bottom:10px; }
+.pe.pf-review #sheet { touch-action:pan-x pan-y pinch-zoom; }
+.pe #pf-side { font-size:14px; }
+.pe #pf-side h2 { font-size:17px; }
+.pe .zone-heading button { padding:6px 0; font-size:13px; }
+.pe #history:empty { display:none; }
+.pe .caution { color:#596780; }
+.pe #breakdown:empty + #zone-help { display:none; }
+.pe .decisions { position:sticky; bottom:-18px; padding:10px 0; background:white; box-shadow:0 -6px 8px white; }
+@media (min-width:801px) {
+    .pe #pf-side { max-height:clamp(530px,calc(100dvh - 144px),1190px); overflow:auto; scrollbar-width:thin; }
+}
+@media (max-width:1040px) {
+    .pe #scroll { flex:none; }
+    .pe #pf-side { padding:12px; }
+    .pe .decisions { bottom:-12px; }
+}
+@media (max-width:800px) {
+    main:has(#editor.pe:not([hidden])) { width:calc(100% - 24px); }
+    .pe #filename { flex:1; font-size:14px; }
+    .pe #download { min-height:41px; padding:7px 4px; }
+    .pe-status { padding:8px 2px; }
+    .pe #instruction,.pe #inline-help { font-size:13px; line-height:1.4; }
+    .pe #pe-total { display:none; }
+    .pe .decisions { bottom:0; z-index:1; padding-bottom:max(10px,env(safe-area-inset-bottom)); }
+    .pe #scroll { height:clamp(240px,45dvh,590px); padding:9px; scrollbar-gutter:auto; }
+    .pe:is(.pf-review,:has(#pf-side[hidden])) #scroll { height:clamp(275px,calc(100dvh - 390px),850px); }
+    .pe:is(.pf-review,:has(#pf-side[hidden])) #pf-numbers[hidden]+#scroll { height:clamp(275px,calc(100dvh - 298px),930px); }
+    .pe.pf-review #pe-review-title { font-size:13px; }
+    .pe.pf-review #pf-numbers[hidden]+#scroll { height:clamp(275px,calc(100dvh - 222px),960px); }
+    .pe .pf-bar { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; }
+    .pe .pf-bar button { min-height:46px; }
+    .pe #pf-review { margin:0; }
+    .pe .pf-nav button { min-height:38px; }
+}
+@media (max-width:550px) {
+    .pe .pe-page-label { display:none; }
+    .pe #pf-overview-label { display:none; }
+    .pe #pf-overview svg { display:block; }
+    .pe #pf-overview { padding:0; justify-content:center; }
+}
+@media (max-width:470px) {
+    .pe .pf-bar { grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; }
+    .pe .pf-bar button { min-height:41px; flex-direction:row; font-size:12px; gap:4px; }
+    .pe #fit,.pe #counter { font-size:13px; }
+    .pe .pf-steppers,.pe .pf-pages,.pe .pf-zoom-controls { gap:2px; }
+    .pe .pf-nav button { min-width:31px; }
+    .pe .pf-pages select { padding:2px 3px; }
+}
+@media (max-width:360px) {
+    .pe .pf-bar button { flex-direction:column; font-size:11px; }
+    .pe .pf-nav { flex-wrap:wrap; }
+    .pe #pf-pages-bar:not([hidden]) { flex:1 0 100%; }
+    .pe #pf-overview-label { display:inline; }
+    .pe #pf-overview { padding:0 6px; }
+    .pe #download { font-size:12px; }
+}

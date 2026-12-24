@@ -1,6 +1,6 @@
 // Small, sequential renders keep the first page interactive even on long scans.
 // The strip and the overview share the same render of each PDF page.
-export function pageNavigation(ui,showPage,paint,resize) {
+export function pageNavigation(ui,showPage,paint,resize,markLabel='Avec réponse') {
     const dialog=ui('overview-dialog'), grid=ui('thumbnails'), numbers=ui('numbers');
     const scroll=ui('scroll'), toggle=ui('toggle-pages');
     let active=0, source, frame, refreshTimer, lastState;
@@ -113,7 +113,7 @@ export function pageNavigation(ui,showPage,paint,resize) {
         active=page;
         for (const container of [numbers,grid]) {
             Array.from(container.children).forEach((btn,i)=>{
-                const label='Page '+(i+1)+(filled.has(i)?' · Avec réponse':'');
+                const label='Page '+(i+1)+(filled.has(i)?' · '+markLabel:'');
                 if (!changed && btn.title===label) return;
                 btn.classList.toggle('answered',filled.has(i));
                 btn.setAttribute('aria-current',i===page?'page':'false');

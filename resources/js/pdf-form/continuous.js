@@ -1,6 +1,6 @@
 // The paper sizes remain in the document. Only the visible pages and their
 // immediate neighbours need a full resolution bitmap and interactive controls.
-export function continuousPages(scroll,stack,{load,draw,change,locked}) {
+export function continuousPages(scroll,stack,{load,draw,change,locked,canActivate=()=>true,preload=true}) {
     let pages=[], active, preview, frame, target, rendering, anchor;
     const ready=p=>p?.canvas && (!preview || p.preview);
     function placeholder(p) {
@@ -15,7 +15,7 @@ export function continuousPages(scroll,stack,{load,draw,change,locked}) {
         draw(p);
     }
     function activate(p) {
-        if (p===active || !ready(p) || locked()) return;
+        if (p===active || !ready(p) || locked() || !canActivate()) return;
         const previous=active;
         previous.node.removeAttribute('id');
         active=p;
@@ -144,7 +144,11 @@ export function continuousPages(scroll,stack,{load,draw,change,locked}) {
         const paper=active.node.getBoundingClientRect();
         anchor={paper:active,width:stack.clientWidth,start:scroll.scrollTop===0,y:((top+bottom)/2-paper.top)/paper.height};
 
-        const keep=new Set([nearest,...visible,pages[visible[0].index-1],pages[visible.at(-1).index+1]]);
+        const keep=new Set([nearest,...visible]);
+        if (preload) {
+            keep.add(pages[visible[0].index-1]);
+            keep.add(pages[visible.at(-1).index+1]);
+        }
         for (const p of pages) {
             if (p===active || keep.has(p) || !p.canvas) continue;
             placeholder(p);

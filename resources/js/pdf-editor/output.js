@@ -186,7 +186,7 @@ async function imageStream(doc, canvas, ctx) {
         : doc.context.flateStream(bytes, dictionary);
 }
 
-function renderEdits(canvas, viewport, edits, index) {
+export function renderEdits(canvas, viewport, edits, index) {
     const ctx = canvas.getContext('2d');
     const sx = canvas.width / viewport.width, sy = canvas.height / viewport.height;
     for (const edit of edits) {

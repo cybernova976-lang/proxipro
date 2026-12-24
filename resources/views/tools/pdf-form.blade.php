@@ -114,28 +114,7 @@
     </div>
     <p id="pf-progress" role="status" hidden></p>
     <section id="pf-work" aria-label="Remplissage du document" hidden>
-        <div class="pf-top">
-            <div class="pf-file">
-                <strong id="pf-name"></strong>
-                <button type="button" id="pf-replace" title="Remplacer le document">
-                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg>Remplacer
-                </button>
-                <button type="button" id="pf-close" title="Retirer le document de cette page">
-                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg>Retirer
-                </button>
-            </div>
-            <div class="pf-actions">
-                <button type="button" class="secondary" id="pf-toggle-side" aria-controls="pf-side" aria-expanded="true" aria-label="Masquer le panneau" title="Masquer le panneau">
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M15 4v16m-8-11 3 3-3 3"/></svg>
-                    <span>Masquer le panneau</span>
-                </button>
-                <button type="button" class="secondary" id="pf-undo" title="Annuler (Ctrl + Z)" aria-label="Annuler" disabled>↶</button>
-                <button type="button" class="secondary" id="pf-redo" title="Rétablir (Ctrl + Y)" aria-label="Rétablir" disabled>↷</button>
-                <button type="button" class="primary" id="download" disabled>
-                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Télécharger le PDF
-                </button>
-            </div>
-        </div>
+        @include('tools.pdf-file-bar', ['editing' => false])
         <div class="pf-savebar">
             <span id="pf-save-status" role="status"></span>
             <button type="button" id="pf-sync">Synchroniser</button>
@@ -167,20 +146,7 @@
                     </button>
                 </div>
                 <div class="pf-nav">
-                    <div id="pf-pages-bar" hidden>
-                        <button type="button" id="pf-toggle-pages" aria-controls="pf-numbers" aria-expanded="true" aria-label="Masquer les miniatures" title="Masquer les miniatures">
-                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M9 3v18M5 8h1m-1 4h1m-1 4h1"/></svg>
-                        </button>
-                        <button type="button" id="pf-overview" aria-haspopup="dialog" title="Vue d’ensemble">
-                            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-                            <span id="pf-overview-label"></span>
-                        </button>
-                    </div>
-                    <div class="pf-steppers">
-                        <button id="pf-prev" aria-label="Page précédente">‹</button>
-                        <label class="pf-pages"><select id="pf-page" aria-label="Page"></select> <span id="pf-count"></span></label>
-                        <button id="pf-next" aria-label="Page suivante">›</button>
-                    </div>
+                    @include('tools.pdf-page-switcher', ['editing' => false])
                     <div id="pf-inline" role="group" aria-label="Saisie sur la page">
                         <button type="button" id="pf-inline-bold" aria-label="Gras sur la page" aria-pressed="false" title="Gras (Ctrl + B)" disabled>G</button>
                         <button type="button" id="pf-inline-italic" aria-label="Italique sur la page" aria-pressed="false" title="Italique (Ctrl + I)" disabled>I</button>
@@ -268,11 +234,7 @@
             </aside>
         </div>
     </section>
-    <dialog id="pf-overview-dialog" aria-labelledby="pf-overview-title">
-        <div class="pf-stat"><h2 id="pf-overview-title">Toutes les pages</h2><button type="button" class="secondary" id="pf-overview-close">Fermer</button></div>
-        <p>Choisissez une page. Le point vert indique la présence de réponses.</p>
-        <div id="pf-thumbnails"></div>
-    </dialog>
+    @include('tools.pdf-overview', ['editing' => false])
     <input type="file" id="pf-picture" accept="image/jpeg,image/png" hidden>
     <dialog id="pf-sign-dialog" aria-labelledby="pf-sign-title">
         <h2 id="pf-sign-title">Tracer ma signature</h2>

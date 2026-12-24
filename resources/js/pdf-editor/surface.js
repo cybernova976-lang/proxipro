@@ -199,5 +199,9 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
             }
         }
     });
-    return () => { abort(); target = null; choose('line'); };
+    return {
+        reset() { abort(); target = null; choose('line'); },
+        tap(event) { if (!busy()) activate(point(event)); },
+        dragging: () => !!gesture,
+    };
 }

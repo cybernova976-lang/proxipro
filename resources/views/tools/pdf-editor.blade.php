@@ -4,66 +4,52 @@
     <link rel="stylesheet" href="{{ asset('css/pdf-editor.css') }}?v={{ filemtime(public_path('css/pdf-editor.css')) }}">
     @if($photo)
         <link rel="stylesheet" href="{{ asset('css/photo-editor.css') }}?v={{ filemtime(public_path('css/photo-editor.css')) }}">
+    @else
+        <link rel="stylesheet" href="{{ asset('css/pdf-form.css') }}?v={{ filemtime(public_path('css/pdf-form.css')) }}">
+        <link rel="stylesheet" href="{{ asset('css/pdf-edit-workspace.css') }}?v={{ filemtime(public_path('css/pdf-edit-workspace.css')) }}">
     @endif
     @vite('resources/js/pdf-editor/index.js')
 @endpush
 @section('content')
-    <div id="intro-editor">
-        <div class="intro">
-            @if($photo)
+    <div id="intro-editor" @unless($photo) class="pf" @endunless>
+        @if($photo)
+            <div class="intro">
                 <h1>Éditeur <span>photo</span></h1>
                 <p>Retirez le fond, effacez un objet ou ajoutez du texte. Téléchargez votre photo en JPG, PNG, WebP ou PDF.</p>
                 @auth
                     <p><a href="{{ route('pro.creations.index') }}">Retrouver mes créations dans l’Espace Pro →</a></p>
                 @endauth
-            @else
-                <h1>Éditeur PDF <span>efficace</span></h1>
-                <p>Corrigez le texte de vos PDF, même scannés, sans refaire la mise en page. Téléchargez la copie sans inscription.</p>
-            @endif
-        </div>
-        <section class="card converter" aria-label="{{ $meta['name'] }}">
-            <noscript>Activez JavaScript pour ouvrir le fichier sur votre appareil.</noscript>
-            <div id="notice" role="alert" hidden></div>
-            <input id="document-file" type="file" accept="{{ $photo ? '.jpg,.jpeg,.png,image/jpeg,image/png' : '.pdf,application/pdf' }}" hidden>
-            @if($photo)
+            </div>
+            <section class="card converter" aria-label="{{ $meta['name'] }}">
+                <noscript>Activez JavaScript pour ouvrir le fichier sur votre appareil.</noscript>
+                <div id="notice" role="alert" hidden></div>
+                <input id="document-file" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden>
                 <div class="photo-entry">
                 <div class="photo-input">
-            @endif
-            <div class="drop" id="drop">
-                @if($photo)
+                <div class="drop" id="drop">
                     @include('tools.icon', ['icon' => $tool, 'color' => $meta['color']])
-                @else
-                    @include('tools.edit-symbol')
-                @endif
-                <button class="primary" type="button" id="browse" disabled>
-                    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-                    <b id="browse-label">{{ $photo ? 'Ouvrir ma photo' : 'Ouvrir mon PDF' }}</b>
-                </button>
-                <span class="drag-help">ou déposez votre fichier ici</span>
-                <small>{{ $photo ? 'JPG ou PNG · 20 Mo maximum · Jusqu’à 40 mégapixels' : 'PDF · 20 Mo maximum · Jusqu’à 20 pages par PDF' }}</small>
-            </div>
-            @if($photo)
+                    <button class="primary" type="button" id="browse" disabled>
+                        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-6 6 6-6 6 6M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+                        <b id="browse-label">Ouvrir ma photo</b>
+                    </button>
+                    <span class="drag-help">ou déposez votre fichier ici</span>
+                    <small>JPG ou PNG · 20 Mo maximum · Jusqu’à 40 mégapixels</small>
+                </div>
                 <label class="photo-hd-choice"><input type="checkbox" id="photo-hd">
                     <span><b>Haute définition</b><small>Jusqu’à 16 Mpx au lieu de 10. Utilise plus de mémoire.</small></span>
                 </label>
-            @endif
-            <div class="sample"><button type="button" id="sample" @unless($photo) data-url="{{ asset('exemples/exemple-scan.pdf') }}" @endunless disabled>Essayer avec un exemple</button></div>
-            @if($photo)
+                <div class="sample"><button type="button" id="sample" disabled>Essayer avec un exemple</button></div>
                 </div>
                 @include('tools.photo-start')
                 </div>
-            @endif
-            <p class="privacy">
-                <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="8" width="14" height="10" rx="2"/><path d="M5 8V6a4 4 0 1 1 8 0v2M9 12v3"/></svg>
-                @if($photo)
+                <p class="privacy">
+                    <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="8" width="14" height="10" rx="2"/><path d="M5 8V6a4 4 0 1 1 8 0v2M9 12v3"/></svg>
                     Retouche et téléchargement sur votre appareil. Envoi à Prokejem uniquement si vous enregistrez ou publiez votre création.
-                @else
-                    Votre document reste sur votre appareil. Aucun envoi au serveur.
-                @endif
-            </p>
-        </section>
-        @if($photo)
+                </p>
+            </section>
             @include('tools.photo-templates')
+        @else
+            @include('tools.pdf-edit-welcome')
         @endif
         <section class="faq">
             @if($photo)
@@ -162,20 +148,18 @@
             <a href="{{ route('tools.compress') }}">Compresser la copie avant l’envoi →</a>
         </div>
     </div>
-    <section id="editor" aria-label="{{ $meta['name'] }}" @if($photo) data-studio="text" @endif hidden>
-        <div class="edit-bar">
-            <div class="file-title"><strong id="filename" tabindex="-1"></strong><button id="close" class="text-button">Fermer</button>
-                @if($photo)
+    <section id="editor" aria-label="{{ $meta['name'] }}" @if($photo) data-studio="text" @else class="pf pe" @endif hidden>
+        @if($photo)
+            <div class="edit-bar">
+                <div class="file-title"><strong id="filename" tabindex="-1"></strong><button id="close" class="text-button">Fermer</button>
                     <button id="photo-full" aria-pressed="false" aria-keyshortcuts="F" title="Plein écran (F)">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg><span>Plein écran</span>
                     </button>
-                @endif
-            </div>
-            <div class="edit-history">
-                <button id="undo" aria-label="Annuler la dernière modification" title="Annuler" disabled>↶</button>
-                <button id="redo" aria-label="Rétablir la modification" title="Rétablir" disabled>↷</button>
-            </div>
-            @if($photo)
+                </div>
+                <div class="edit-history">
+                    <button id="undo" aria-label="Annuler la dernière modification" title="Annuler" disabled>↶</button>
+                    <button id="redo" aria-label="Rétablir la modification" title="Rétablir" disabled>↷</button>
+                </div>
                 <div class="project-actions">
                     <button id="photo-open" type="button" title="Ouvrir une autre image" aria-label="Ouvrir une autre image">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8Z"/></svg>
@@ -193,12 +177,14 @@
                 <select id="photo-format" aria-label="Format de téléchargement">
                     <option value="jpg">JPG</option><option value="png">PNG</option><option value="pdf">PDF</option><option value="webp">WebP</option>
                 </select>
-            @endif
-            <button id="download" class="primary" disabled>
-                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-6-6 6 6 6-6M3 16v4h18v-4"/></svg>
-                {{ $photo ? 'Télécharger' : 'Télécharger le PDF' }}
-            </button>
-        </div>
+                <button id="download" class="primary" disabled>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-6-6 6 6 6-6M3 16v4h18v-4"/></svg>
+                    Télécharger
+                </button>
+            </div>
+        @else
+            @include('tools.pdf-file-bar', ['editing' => true])
+        @endif
         <p id="feedback" role="status" hidden></p>
         @if($photo)
             <div id="workspace-controls" role="group" aria-label="Affichage du studio" hidden>
@@ -208,8 +194,14 @@
             </div>
             <canvas id="photo-precision" width="200" height="200" hidden aria-hidden="true"></canvas>
             @include('tools.photo-project')
+        @else
+            <div class="pe-status">
+                <p id="instruction" role="status"></p>
+                <p id="inline-help" hidden>Écrivez dans le cadre. Entrée valide, Maj + Entrée ajoute une ligne.</p>
+                <span id="pe-total"></span>
+            </div>
         @endif
-        <div class="desk">
+        <div class="{{ $photo ? 'desk' : 'pf-desk' }}">
             @if($photo)
                 @include('tools.photo-rail')
                 <div id="art-menu" role="group" aria-label="Actions sur l’annotation" hidden>
@@ -218,11 +210,11 @@
                     @endforeach
                 </div>
             @endif
-            <div class="worktop card">
+            <div class="{{ $photo ? 'worktop' : 'pf-canvas' }} card">
                 @if($photo)
                     @include('tools.photo-toolbar')
                 @endif
-                <div class="toolbar" role="group" aria-label="Outils">
+                <div class="{{ $photo ? 'toolbar' : 'pf-bar' }}" role="group" aria-label="Outils">
                     <button id="line" data-mode="line" aria-pressed="true" title="Modifier une ligne">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 21 5-1L21 7l-4-4L4 16ZM14 6l4 4M3 21h18"/></svg>Modifier
                     </button>
@@ -238,14 +230,36 @@
                     <button id="add" data-mode="add" aria-pressed="false" title="Écrire sur un fond transparent">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>Ajouter
                     </button>
+                    @unless($photo)
+                        <strong id="pe-review-title"></strong>
+                        <button id="pf-review" type="button" aria-pressed="false" title="Afficher le résultat sans les repères">
+                            <svg class="pe-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg class="pe-pencil" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 21 5-1L21 7l-4-4L4 16ZM14 6l4 4M3 21h18"/></svg>
+                            <span>Aperçu</span>
+                        </button>
+                    @endunless
                 </div>
-                <div class="view-controls">
-                    <div class="pager"><button id="previous" aria-label="Page précédente">‹</button><span id="counter"></span><button id="next" aria-label="Page suivante">›</button></div>
-                    <div><button id="minus" aria-label="Zoom arrière">−</button><button id="fit" title="Adapter à la largeur" aria-label="Adapter à la largeur">100 %</button><button id="plus" aria-label="Zoom avant">+</button></div>
-                </div>
-                <p id="instruction" role="status"></p>
-                <p id="inline-help" hidden>Écrivez dans le cadre. Entrée valide, Maj + Entrée ajoute une ligne. Déplacez le cadre avec la poignée à six points.</p>
+                @if($photo)
+                    <div class="view-controls">
+                        <div class="pager"><button id="previous" aria-label="Page précédente">‹</button><span id="counter"></span><button id="next" aria-label="Page suivante">›</button></div>
+                        <div><button id="minus" aria-label="Zoom arrière">−</button><button id="fit" title="Adapter à la largeur" aria-label="Adapter à la largeur">100 %</button><button id="plus" aria-label="Zoom avant">+</button></div>
+                    </div>
+                    <p id="instruction" role="status"></p>
+                    <p id="inline-help" hidden>Écrivez dans le cadre. Entrée valide, Maj + Entrée ajoute une ligne. Déplacez le cadre avec la poignée à six points.</p>
+                @else
+                    <div class="pf-nav">
+                        @include('tools.pdf-page-switcher', ['editing' => true])
+                        <div class="pf-zoom-controls">
+                            <button id="minus" aria-label="Zoom arrière">−</button>
+                            <button id="fit" title="Adapter à la largeur" aria-label="Adapter à la largeur">100 %</button>
+                            <button id="plus" aria-label="Zoom avant">+</button>
+                        </div>
+                    </div>
+                    <div class="pf-view">
+                        <div id="pf-numbers" role="group" aria-label="Miniatures des pages" hidden></div>
+                @endif
                 <div id="scroll" tabindex="0" role="region" aria-label="{{ $photo ? 'Photo' : 'Page du PDF' }}">
+                    @unless($photo)<div id="pf-stack"></div>@endunless
                     <div id="sheet" tabindex="0" role="group" aria-label="{{ $photo ? 'Photo à modifier' : 'Sélection dans le PDF. Utilisez les flèches pour viser, puis Entrée.' }}">
                         <div id="page-image"></div>
                         <div id="regions" aria-hidden="true"></div>
@@ -282,8 +296,9 @@
                         </div>
                     </div>
                 </div>
+                @unless($photo)</div>@endunless
             </div>
-            <aside class="card inspector" @if($photo) id="photo-panel" @endif aria-label="Réglages et corrections">
+            <aside class="card inspector" id="{{ $photo ? 'photo-panel' : 'pf-side' }}" aria-label="Réglages et corrections">
                 @if($photo)
                     @include('tools.photo-annotations')
                     @include('tools.photo-retouch')
@@ -297,7 +312,7 @@
                             <button id="toggle-regions" aria-pressed="false" class="text-button">Voir les zones</button>
                         </div>
                         <div id="breakdown"></div>
-                        <p id="zone-help">Touchez une zone pour la modifier. Le type proposé peut être corrigé.</p>
+                        <p id="zone-help">{{ $photo ? 'Touchez une zone pour la modifier. Le type proposé peut être corrigé.' : 'Touchez une catégorie pour parcourir les zones détectées.' }}</p>
                     </div>
                     <h2>{{ $photo ? 'Textes et logos modifiés' : 'Mes modifications' }}</h2>
                     <small id="review-summary" role="status" hidden></small>
@@ -409,5 +424,8 @@
                 <small class="caution">Remplacer ou effacer supprime les pixels du cadre dans la copie. « Ajouter » laisse le fond intact. {{ $photo ? 'Le PNG et le WebP conservent la transparence. En JPG et en PDF, le fond devient blanc.' : 'Le PDF téléchargé contient des images fixes, sans texte sélectionnable, champs actifs ni signatures numériques.' }} Vérifiez les zones sensibles avant tout partage.</small>
             </aside>
         </div>
+        @unless($photo)
+            @include('tools.pdf-overview', ['editing' => true])
+        @endunless
     </section>
 @endsection
