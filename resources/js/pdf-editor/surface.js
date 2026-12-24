@@ -1,6 +1,7 @@
 import {between, bounded, lineAt} from './scan.js';
 import {regionAt} from './regions.js';
 import {topAt} from './lines.js';
+import {fieldAt,separateFields} from './form-fields.js';
 
 export function position(el, box, viewport) {
     Object.assign(el.style, {
@@ -116,6 +117,20 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
     sheet.addEventListener('lostpointercapture', abort);
     function activate(start, box) {
         const {viewport} = current();
+        const fields=current().fields;
+        if (fields && !box && (mode==='line' || mode==='add')) {
+            const field=fieldAt(fields,start);
+            if (field) {
+                if (!leaveSelection()) return;
+                choose('line');
+                if (field.type==='tick') {
+                    info.textContent='Case protégée. Cliquez sur le texte à côté pour le corriger. Pour cocher les cases, utilisez « Remplir un formulaire PDF ».';
+                    return;
+                }
+                select({...field,slope:Math.tan(field.angle*Math.PI/180)},false,null,'print');
+                return;
+            }
+        }
         let detected = !box && mode !== 'add' && mode !== 'region' &&
             regionAt(current().regions, start, mode === 'graphic');
         if (!box && mode==='line' && captionAt) detected=captionAt(current(),start,detected) || detected;
@@ -134,6 +149,13 @@ export function attachSurface({current, selected, select, adjust, busy, leaveSel
         }
         if (!selection) {
             selection = bounded({x:start.x, y:start.y - 9, w:Math.min(190, Math.max(36, viewport.width - start.x)), h:18}, viewport);
+        }
+        if (fields && mode==='line' && !box && !detected) {
+            selection=separateFields(selection,fields).find(p=>start.x>=p.x && start.x<=p.x+p.w);
+            if (!selection) {
+                info.textContent='Zone protégée. Sélectionnez le libellé à côté de la case.';
+                return;
+            }
         }
         const cover = mode !== 'add';
         let kind = detected?.kind || 'print';

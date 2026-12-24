@@ -10,29 +10,12 @@
     <noscript>Activez JavaScript pour remplir votre document sur cet appareil.</noscript>
     <div id="notice" role="alert" hidden></div>
     <div id="pf-welcome">
-        <section id="pf-account" class="card" data-api="{{ route('form-drafts.index', [], false) }}" data-member="{{ auth()->check() ? '1' : '0' }}">
-            <div class="pf-account-head">
-                <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="15" height="12" rx="2"/><path d="M6 20h6m-3-4v4"/><rect x="14" y="9" width="8" height="12" rx="1.5" fill="white"/><path d="M18 18h.1"/></svg>
-                <div><h2>Mes formulaires synchronisés</h2>
-                    <p id="pf-account-info">Commencez sur ordinateur, continuez sur téléphone avec le même compte Prokejem.</p>
-                </div>
-                <button type="button" class="secondary" id="pf-account-refresh">{{ auth()->check() ? 'Actualiser' : 'Se connecter' }}</button>
-            </div>
-            <div id="pf-online-list" class="pf-draft-rows"></div>
-        </section>
-        <section id="pf-drafts" class="card" aria-labelledby="pf-drafts-title" hidden>
-            <h2 id="pf-drafts-title">Reprendre mon travail</h2>
-            <p>Brouillons de ce navigateur, sans compte. Ils expirent après 7 jours d’inactivité.</p>
-            <div id="pf-draft-list" class="pf-draft-rows"></div>
-        </section>
+        @include('tools.pdf-drafts-list', ['editing' => false])
         <section class="pf-hero card">
             <div class="pf-pitch">
                 <h1>Remplir un formulaire <span>PDF</span></h1>
                 <p>Écrivez sur les lignes, cochez les cases et signez directement sur le document, même à partir d’une photo.</p>
-                <div class="pf-storage">
-                    <label><input id="pf-auto" type="checkbox" checked> Sauvegarde automatique sans compte</label>
-                    <small id="pf-storage-hint">Le fichier et vos réponses restent 7 jours dans ce navigateur après votre dernière activité. Sur un appareil partagé, décochez cette option.</small>
-                </div>
+                @include('tools.pdf-drafts-preference', ['editing' => false])
                 <div id="drop" class="pf-drop">
                     <input type="file" id="document-file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
                     <button class="primary" type="button" id="browse" disabled>
@@ -115,12 +98,7 @@
     <p id="pf-progress" role="status" hidden></p>
     <section id="pf-work" aria-label="Remplissage du document" hidden>
         @include('tools.pdf-file-bar', ['editing' => false])
-        <div class="pf-savebar">
-            <span id="pf-save-status" role="status"></span>
-            <button type="button" id="pf-sync">Synchroniser</button>
-            <button type="button" id="pf-pause">Pause</button>
-            <button type="button" id="pf-storage-options" aria-haspopup="dialog">Sauvegarde</button>
-        </div>
+        @include('tools.pdf-drafts-bar', ['editing' => false])
         <div class="pf-desk">
             <div class="pf-canvas card">
                 <div class="pf-bar" role="group" aria-label="Outils de remplissage">
@@ -255,23 +233,7 @@
             <a id="pf-editor" class="primary" href="{{ route('tools.pdf-editor') }}" target="_blank" rel="noopener noreferrer">Ouvrir l’éditeur</a>
         </div>
     </dialog>
-    <dialog id="pf-login-dialog" aria-labelledby="pf-login-title">
-        <h2 id="pf-login-title">Retrouver mon formulaire sur mes appareils</h2>
-        <p id="pf-login-info">Connectez-vous au même compte Prokejem sur vos deux appareils.</p>
-        <div class="pf-dialog-buttons">
-            <button type="button" id="pf-login-cancel">Fermer</button>
-            <a class="secondary" href="{{ route('register', ['continue'=>'pdf-form','from_tool'=>'pdf-form']) }}">Créer un compte</a>
-            <a class="primary" href="{{ route('login', ['continue'=>'pdf-form','from_tool'=>'pdf-form']) }}">Se connecter</a>
-        </div>
-    </dialog>
-    <dialog id="pf-storage-dialog" aria-labelledby="pf-storage-title">
-        <h2 id="pf-storage-title">Sauvegarde sur cet appareil</h2>
-        <p id="pf-storage-description"></p>
-        <div class="pf-dialog-buttons">
-            <button type="button" id="pf-storage-cancel">Annuler</button>
-            <button type="button" class="primary" id="pf-storage-confirm"></button>
-        </div>
-    </dialog>
+    @include('tools.pdf-drafts-dialogs', ['editing' => false])
     <dialog id="pf-unsaved" aria-labelledby="pf-unsaved-title">
         <h2 id="pf-unsaved-title">Retirer le document ?</h2>
         <p id="pf-unsaved-info"></p>

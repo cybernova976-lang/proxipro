@@ -1,4 +1,6 @@
 import {attachWorkspace} from './photo-workspace.js';
+import {guidedLayout,scanFields,separateFields,touchesCheckbox} from './form-fields.js';
+import {editorDrafts,restoreEdits} from './drafts.js';
 import {pdfWorkspace} from './workspace.js';
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {paint, editedPhoto, editedPdf, extensionInk} from './output.js';
@@ -45,7 +47,7 @@ function message(text = '', error = false) {
 }
 
 // Switch on activation, never on pointerdown. A touch scroll or a cancelled
-// gesture must not commit an edit. Incomplete text stays local as a draft.
+// gesture must not commit an edit. Incomplete text stays editable as a draft.
 function leaveSelection() {
     if (busy || selection?.loading) return false;
     if (!selection) return true;
@@ -59,6 +61,9 @@ function controls() {
     const locked = busy || !!selection?.loading;
     const readOnly = locked || pdfDesk?.reviewing;
     pdfDesk?.sync(locked);
+    if (pdfDesk) {
+        for (const id of ['pf-sync','pf-pause','pf-storage-options']) $(id).disabled=locked;
+    }
     if (photoFormat) photoFormat.disabled = locked;
     $('undo').disabled = readOnly || (!studio?.ready && (studio?.pending || !history.length));
     $('redo').disabled = readOnly || studio?.pending || !redo.length || !!selection?.touched;
@@ -84,7 +89,11 @@ function magnify(value) {
     $('fit').textContent = Math.round(zoom * 100) + ' %';
     $('minus').disabled = zoom === 1;
     $('plus').disabled = zoom === maximum;
-    if (pdfDesk) return pdfDesk.zoom(zoom);
+    if (pdfDesk) {
+        pdfDesk.zoom(zoom);
+        if (!busy) pdfDrafts.moved();
+        return;
+    }
     $('sheet').style.width = (zoom * 100) + '%';
     $('sheet').style.setProperty('--photo-zoom',zoom);
     for (const [dimension, offset] of [['clientWidth','scrollLeft'], ['clientHeight','scrollTop']]) {
@@ -107,7 +116,13 @@ function showPage(next, deferText=false) {
     // Text analysis is expensive on phone pictures. Wait until text tools
     // are visible before running it again after a crop or rotation.
     if (studio?.active || deferText) return;
-    if (!page.regions) Object.assign(page, analyzePage(page));
+    if (!page.regions) {
+        Object.assign(page, analyzePage(page));
+        if (pdfDesk) {
+            page.fields=scanFields(page);
+            page.regions=page.regions.flatMap(box=>separateFields(box,page.fields));
+        }
+    }
     showRegions(page, area => {
         if (!leaveSelection()) return;
         select(area, true, null, area.kind);
@@ -160,9 +175,9 @@ async function examplePhoto() {
     return new File([await encodeImage(canvas, 'jpg')], 'Exemple voyage.jpg', {type:'image/jpeg'});
 }
 
-async function openFile(input, startPage=0, deferText=false) {
+async function openFile(input, startPage=0, deferText=false, draft=null) {
     if (busy || !input || (file && studio)) return;
-    if (file && dirty() && !window.confirm('Remplacer ce PDF sans conserver les dernières modifications ?')) return;
+    if (file && !pdfDrafts?.active() && dirty() && !window.confirm('Remplacer ce PDF sans conserver les dernières modifications ?')) return;
     busy = true;
     $('notice').hidden = true;
     $('browse-label').textContent = 'Ouverture…';
@@ -184,6 +199,11 @@ async function openFile(input, startPage=0, deferText=false) {
         // Validate a replacement before releasing the user's current document.
         const views = pdfDesk && await Promise.all(Array.from({length:total},(_,i)=>candidate.pageView(i)));
         const initial = pdfDesk && await candidate.editPage(first);
+        const restored=draft && restoreEdits(draft.state,views);
+        if (file && pdfDrafts?.active() && !await pdfDrafts.flush()) {
+            candidate.close();
+            return message('Le brouillon n’est pas enregistré. Vérifiez la sauvegarde avant de changer de PDF.',true);
+        }
         if (file) disposeFile();
         reader = candidate;
         count = total;
@@ -193,8 +213,10 @@ async function openFile(input, startPage=0, deferText=false) {
         $('intro-editor').hidden = true;
         $('editor').hidden = false;
         if (pdfDesk) {
-            pdfDesk.open(reader, views, initial.canvas, first);
-            magnify(1);
+            if (restored) edits=corrections=restored;
+            pdfDesk.open(reader, views, initial.canvas, first, draft?.row);
+            magnify(draft?.row.zoom || 1);
+            pdfDrafts.start(edits,draft);
         }
         $('filename').focus({preventScroll:true});
         if (pdfDesk) $('editor').scrollIntoView({block:'start'});
@@ -213,13 +235,27 @@ async function openFile(input, startPage=0, deferText=false) {
     }
 }
 
-function closeFile() {
-    if (busy || (dirty() && !window.confirm('Fermer sans conserver les dernières modifications ?'))) return;
+function pauseFile() {
     disposeFile();
-    $('browse').focus();
+    $('browse').focus({preventScroll:true});
+    $('intro-editor').scrollIntoView({block:'start'});
+}
+
+async function closeFile() {
+    if (busy) return;
+    if (pdfDrafts?.active()) {
+        busy=true;
+        controls();
+        const ready=await pdfDrafts.flush();
+        busy=false;
+        controls();
+        if (!ready) return message('Votre travail reste ouvert. Vérifiez la sauvegarde avant de fermer.',true);
+    } else if (dirty() && !window.confirm('Fermer sans conserver les dernières modifications ?')) return;
+    pauseFile();
 }
 
 function disposeFile() {
+    pdfDrafts?.stop();
     workspace?.exit();
     projects?.close();
     pdfDesk?.reset();
@@ -320,6 +356,7 @@ function render() {
         $('patches').append(patch);
     });
     pdfDesk?.update(corrections);
+    pdfDrafts?.track(edits,selection);
     controls();
 }
 
@@ -440,6 +477,10 @@ function preview() {
         profile:art || erase ? null : selection.profile, texture:Number($('texture').value),
         size:$('size').valueAsNumber, color:$('ink').value, paper:$('paper').value,
     };
+    if (selection.guide && !art && !erase) {
+        edit.guide=selection.guide;
+        edit.profile=null;
+    }
     if (photoFormat && !art) {
         edit.widthFactor=$('font-width').valueAsNumber/100;
         edit.tracking=$('font-spacing').valueAsNumber;
@@ -448,7 +489,7 @@ function preview() {
     if (source && !erase) edit.source = {...source, cover:true, paper:edit.paper, rules, profile:edit.profile, texture:edit.texture};
     if (source && erase) Object.assign(edit, {x:source.x, y:source.y, w:source.w, h:source.h});
     const valid = erase || !!graphic || (text.trim().length && edit.size >= 3 && edit.size <= 144);
-    const layout = valid && text ? prepare(edit, measure) : null;
+    const layout = valid && text ? (edit.guide ? guidedLayout(edit) : prepare(edit, measure)) : null;
     if (edit.anchor?.letters && !art && !erase) {
         const letters=layout?.letters;
         $('style-info').textContent=letters ? (letters.matched===letters.parts.length
@@ -459,10 +500,13 @@ function preview() {
     const frame = layout?.frame || edit;
     const others = corrections.filter(e => e.page === index && e !== selection.previous && !e.unfinished).map(e => e.layout?.frame || e);
     const conflict = cover && others.some(r => overlaps(r,edit,1) || (source && overlaps(r,source,1)));
-    const collision = conflict || (layout && !fits(page, edit, frame, others,
+    const checkbox=touchesCheckbox(page.fields,frame,source);
+    const printedField=cover && page.fields?.some(f=>f.pattern && (overlaps(f,frame,1) || (source && overlaps(f,source,1))));
+    const invalidField=edit.guide && (!layout?.complete || layout.tooLarge);
+    const collision = checkbox || printedField || invalidField || conflict || (layout && !fits(page, edit, frame, others,
         (strip, sample) => extensionInk(edit,layout,strip,sample)));
     if (selection.singleLine && !source && kind==='print') edit.singleLine=true;
-    const review = reviewArea(page.regions,frame,source,kind,edit.singleLine ? selection.box : null);
+    const review = edit.guide ? '' : reviewArea(page.regions,frame,source,kind,edit.singleLine ? selection.box : null);
     if (selection.review !== review) $('review-check').checked = false;
     selection.review = review;
     $('review-area').hidden = !review;
@@ -474,7 +518,11 @@ function preview() {
     const unfinished = (!art && !erase && !valid) || (valid && (collision || edit.unconfirmed));
     selection.draft = unfinished ? {...edit, unfinished:true,
         last:selection.previous?.unfinished ? selection.previous.last : selection.previous} : null;
-    $('fit-message').textContent = conflict ? 'Cette zone recouvre une correction. Sélectionnez-la dans « Mes modifications » ou ajustez le cadre.' : collision && selection.touched
+    $('fit-message').textContent = checkbox ? 'Cette zone touche une case à cocher. Réduisez le cadre pour conserver son contour.' :
+        printedField ? 'Ce cadre recouvre une date ou une heure. Cliquez sur les pointillés pour saisir les chiffres.' :
+        invalidField ? (layout?.tooLarge ? 'Réduisez la taille des chiffres pour conserver les séparateurs.' :
+            edit.guide.pattern==='date' ? 'Saisissez une date valide au format JJ/MM/AAAA.' : 'Saisissez une heure au format HH:MM.') :
+        conflict ? 'Cette zone recouvre une correction. Sélectionnez-la dans « Mes modifications » ou ajustez le cadre.' : collision && selection.touched
         ? 'À ' + edit.size.toLocaleString('fr-FR') + ' pt, le texte dépasserait la place libre. Raccourcissez-le ou choisissez une taille plus petite.' : '';
     $('apply').disabled = !valid || collision || edit.unconfirmed || !selection.touched || selection.loading;
     if (selection.previous?.unfinished && !selection.touched && !edit.unconfirmed && !conflict) {
@@ -491,12 +539,13 @@ function preview() {
     });
     const mask = $('source-mask');
     mask.hidden = !edit.source || $('draft').hidden;
+    selection.edit = valid && !collision ? {...edit, layout} : null;
+    pdfDrafts?.track(edits,selection);
     if ($('draft').hidden) return;
     if (edit.source) {
         position(mask, edit.source, page.viewport);
         paint(mask, edit.source);
     }
-    selection.edit = {...edit, layout};
     paint($('draft'), selection.edit);
     const proof = $('proof');
     proof.width = $('draft').width;
@@ -742,7 +791,11 @@ function select(box, cover, previous = null, kind = 'print') {
     const caption = studio && cover && !previous && kind==='print' ? box.caption || photoCaption(page,box) : null;
     if (caption) box=caption.box;
     const {x, y, w, h, embedded, edge, slope} = box;
-    selection = {box:{x,y,w,h,embedded,edge,slope}, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
+    const guide=previous?.guide || (box.pattern ? {pattern:box.pattern,centers:box.centers,cells:box.cells,pitch:box.pitch} : null);
+    const hint=guide?.pattern==='date' ? 'JJ/MM/AAAA' : guide ? 'HH:MM' : '';
+    $('text').placeholder=hint || 'Saisissez votre texte ici';
+    for (const id of ['text','inline-text']) $(id).inputMode=guide ? 'numeric':'text';
+    selection = {box:{x,y,w,h,embedded,edge,slope}, guide, cover, kind, previous, touched:false, drawing:!!previous?.graphic && kind === 'handwriting',
         caption, singleLine:!!caption || !!previous?.singleLine,
         stroke:previous?.graphic, graphic:previous?.graphic, source:previous?.source, profile:previous?.profile,
         prefix:previous?.prefix, uncertain:previous?.uncertain ?? true};
@@ -751,7 +804,8 @@ function select(box, cover, previous = null, kind = 'print') {
         $('font-suggestions').hidden=true;
         $('font-choices').replaceChildren();
     }
-    const values = previous || caption?.style || (cover ? sample(page, box, isGraphic(kind)) : {color:'#101820', size:12, paper:'#ffffff'});
+    const size=guide || box.dotted ? Math.max(3,Math.floor(Math.min(11,h*.95,guide ? guide.pitch*w*1.45 : 11)*2)/2) : 12;
+    const values = previous || caption?.style || (cover ? sample(page, box, isGraphic(kind)) : {color:'#101820', size, paper:'#ffffff'});
     selection.reversed = !!values.reversed;
     $('kind').value = kind;
     $('text').value = previous?.text || '';
@@ -761,7 +815,7 @@ function select(box, cover, previous = null, kind = 'print') {
     $('keep-lines').checked = previous ? previous.rules.length > 0 : true;
     $('ink').value = values.color;
     $('paper').value = values.paper;
-    applyStyle(values);
+    applyStyle(values,guide ? 'Tapez les chiffres ('+hint+'). Les séparateurs imprimés sont conservés.' : '');
     $('idle').hidden = true;
     $('settings').hidden = $('frame').hidden = false;
     $('remove').hidden = !previous;
@@ -969,6 +1023,20 @@ const projects = studio ? attachProjects({
     message,
 }) : null;
 
+const pdfDrafts = pdfDesk && editorDrafts({
+    documentInfo:()=>({file,count,position:{page:index,zoom,serial:0,...pdfDesk.position()}}),
+    resume:draft=>openFile(draft.file,draft.row.page,false,draft),
+    pause:pauseFile,
+    notify(text) {
+        if (file) return message(text,true);
+        $('notice').textContent=text;
+        $('notice').hidden=false;
+    },
+});
+if (pdfDrafts) {
+    for (const id of ['pf-toggle-side','pf-toggle-pages']) $(id)?.addEventListener('click',pdfDrafts.moved);
+}
+
 if (studio) attachStart(async (file,layers) => {
     if (!await openFile(file,0,true)) return;
     studio.create(layers);
@@ -1132,10 +1200,10 @@ $('drop').ondrop = e => {
     openFile(e.dataTransfer.files[0]);
 };
 window.addEventListener('beforeunload', e => {
-    if (dirty()) { e.preventDefault(); e.returnValue = true; }
+    if (dirty() && !pdfDrafts?.saved()) { e.preventDefault(); e.returnValue = true; }
 });
 window.addEventListener('keydown', e => {
-    if (!file || busy || e.isComposing || $('project-dialog')?.open || $('pf-overview-dialog')?.open) return;
+    if (!file || busy || e.isComposing || $('pf-storage-dialog')?.open || $('pf-login-dialog')?.open || $('project-dialog')?.open || $('pf-overview-dialog')?.open) return;
     if (pdfDesk?.reviewing && e.key==='Escape') return $('pf-review').click();
     if (studio?.key(e)) return;
     if (e.key === 'Escape' && selection) $('cancel').click();

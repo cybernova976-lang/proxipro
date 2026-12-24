@@ -438,18 +438,20 @@ Route::middleware(['auth'])->group(function () {
 });
 
 // Les brouillons synchronisés passent par des routes privées distinctes des outils publics.
-Route::middleware(['auth', 'throttle:180,1,form-drafts:'])->prefix('outils/formulaires/brouillons')
-    ->name('form-drafts.')->controller(\App\Http\Controllers\PdfFormDraftController::class)
-    ->where(['draft' => '[a-f0-9-]{36}', 'asset' => 'source|[a-f0-9-]{36}'])
-    ->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::post('/', 'create')->name('create');
-        Route::get('/{draft}', 'show')->name('show');
-        Route::post('/{draft}/pieces', 'upload')->name('upload');
-        Route::get('/{draft}/pieces/{asset}', 'download')->name('download');
-        Route::post('/{draft}', 'save')->name('save');
-        Route::delete('/{draft}', 'destroy')->name('destroy');
-    });
+foreach (['form-drafts.' => 'outils/formulaires/brouillons', 'editor-drafts.' => 'outils/modifier-pdf/brouillons'] as $name => $prefix) {
+    Route::middleware(['auth', 'throttle:180,1,form-drafts:'])->prefix($prefix)
+        ->name($name)->controller(\App\Http\Controllers\PdfFormDraftController::class)
+        ->where(['draft' => '[a-f0-9-]{36}', 'asset' => 'source|[a-f0-9-]{36}'])
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'create')->name('create');
+            Route::get('/{draft}', 'show')->name('show');
+            Route::post('/{draft}/pieces', 'upload')->name('upload');
+            Route::get('/{draft}/pieces/{asset}', 'download')->name('download');
+            Route::post('/{draft}', 'save')->name('save');
+            Route::delete('/{draft}', 'destroy')->name('destroy');
+        });
+}
 
 foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
     $controller = isset($page['kind'])

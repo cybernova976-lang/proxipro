@@ -101,13 +101,18 @@
             @else
             <h2>Comment modifier un fichier PDF scanné ?</h2>
             <p>Ouvrez un PDF ou essayez l’exemple. Cliquez sur la ligne à corriger et relisez le texte reconnu. Modifiez-le directement sur la page, puis cliquez sur « Appliquer » ou passez à la ligne suivante. Vérifiez le résultat avant de télécharger la copie.</p>
+            <details>
+                <summary>Comment reprendre mes corrections sur un autre appareil ?</summary>
+                <p>Ouvrez votre PDF et choisissez « Synchroniser ». Connectez-vous et confirmez l’envoi à votre compte. Attendez la mention « Synchronisé » ou choisissez « Pause ». Sur l’autre appareil, connectez-vous au même compte et cliquez sur « Reprendre » dans « Mes PDF synchronisés ».</p>
+                <p>Sans synchronisation, la sauvegarde automatique reste dans ce navigateur. Les brouillons expirent après 7 jours d’inactivité. Téléchargez votre copie pour la conserver.</p>
+            </details>
             <details open>
                 <summary>Mon PDF est une image et le texte ne se sélectionne pas</summary>
                 <p>La reconnaissance de caractères (OCR) lit le texte de la zone choisie. Si plusieurs lignes sont sélectionnées, utilisez « Encadrer » et tracez un cadre autour d’une seule ligne. Pour reprendre des paragraphes entiers dans un document modifiable, choisissez <a href="{{ route('tools.pdf-converter') }}">PDF en Word</a>.</p>
             </details>
             <details>
                 <summary>Comment compléter un formulaire sans modifier le texte imprimé ?</summary>
-                <p>Pour écrire sur les pointillés, cocher des cases ou ajouter une photo d’identité, utilisez <a href="{{ route('tools.pdf-form') }}">Remplir un formulaire PDF</a>. Si vous avez photographié la feuille en JPG ou en PNG, vous pouvez aussi <a href="{{ route('tools.photo-editor') }}">modifier la photo directement</a>.</p>
+                <p>Cliquez sur le texte à côté de la case pour le corriger. Si l’éditeur reconnaît un emplacement de date ou d’heure sur les pointillés, tapez uniquement les chiffres. Les séparateurs imprimés restent en place. Pour cocher des cases ou compléter tout un formulaire, utilisez <a href="{{ route('tools.pdf-form') }}">Remplir un formulaire PDF</a>. Vous pouvez aussi <a href="{{ route('tools.photo-editor') }}">modifier une photo JPG ou PNG</a>.</p>
             </details>
             <details>
                 <summary>Comment retrouver l’aspect du scan ?</summary>
@@ -184,6 +189,7 @@
             </div>
         @else
             @include('tools.pdf-file-bar', ['editing' => true])
+            @include('tools.pdf-drafts-bar', ['editing' => true])
         @endif
         <p id="feedback" role="status" hidden></p>
         @if($photo)
@@ -428,4 +434,7 @@
             @include('tools.pdf-overview', ['editing' => true])
         @endunless
     </section>
+    @unless($photo)
+        @include('tools.pdf-drafts-dialogs', ['editing' => true])
+    @endunless
 @endsection

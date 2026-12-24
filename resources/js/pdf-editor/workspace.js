@@ -79,15 +79,23 @@ export function pdfWorkspace({navigate, display, locked, canActivate, leaveSelec
     };
 
     return {
-        open(source,sizes,canvas,index) {
+        position() {
+            const {x,y}=pages.position();
+            return {x:Math.max(0,Math.min(1,x || 0)),y:Math.max(-100,Math.min(100,y || 0)),
+                sideHidden:side.hidden,railHidden:ui('numbers').hidden};
+        },
+        open(source,sizes,canvas,index,position) {
             reader=source;
             views=sizes;
             edits=[];
             ui('page').replaceChildren(...views.map((_,i)=>new Option(String(i+1),String(i))));
             $('counter').textContent='sur '+views.length;
             navigation.reset(source,views.length);
-            if (matchMedia('(max-width: 800px)').matches) navigation.expand(false);
-            pages.reset(views,canvas,{page:index,x:0,y:0,zoom:1});
+            if (position) {
+                panel(!position.sideHidden);
+                navigation.expand(!position.railHidden && views.length>1);
+            } else if (matchMedia('(max-width: 800px)').matches) navigation.expand(false);
+            pages.reset(views,canvas,position || {page:index,x:0,y:0,zoom:1});
         },
         reset() {
             scroll.append(sheet);

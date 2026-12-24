@@ -22,12 +22,17 @@ final class PdfFormDraftController extends Controller
     ];
     private const PART = 1048576;
 
+    private function tool(Request $request): string
+    {
+        return $request->routeIs('editor-drafts.*') ? 'pdf-editor' : 'pdf-form';
+    }
+
     private function account(Request $request): int
     {
         $user = $request->user();
         abort_if($user->is_active === false, 403);
         // A tab can outlive a login. Never attach its data to a new session.
-        if (! $request->routeIs('form-drafts.index')) {
+        if (! $request->routeIs('form-drafts.index', 'editor-drafts.index')) {
             abort_unless($request->header('X-Form-Owner') === (string) $user->id, 403);
         }
 
@@ -37,6 +42,7 @@ final class PdfFormDraftController extends Controller
     private function owned(Request $request, string $draft, bool $lock = false): PdfFormDraft
     {
         $query = PdfFormDraft::where('user_id', $this->account($request))
+            ->where('tool', $this->tool($request))
             ->where('updated_at', '>', now()->subDays(PdfFormDraft::DAYS));
         $item = ($lock ? $query->lockForUpdate() : $query)->findOrFail($draft);
         abort_if(! $item->revision && $item->created_at->lte(now()->subHour()), 404);
@@ -57,6 +63,7 @@ final class PdfFormDraftController extends Controller
     {
         $id = $this->account($request);
         $items = PdfFormDraft::where('user_id', $id)->where('revision', '>', 0)
+            ->where('tool', $this->tool($request))
             ->where('updated_at', '>', now()->subDays(PdfFormDraft::DAYS))
             ->latest('updated_at')->get(['id', 'revision', 'name', 'page', 'pages', 'updated_at']);
 
@@ -70,6 +77,7 @@ final class PdfFormDraftController extends Controller
     {
         $id = $this->account($request);
         $data = $request->validate(['name' => 'required|string|max:255', 'pages' => 'required|integer|between:1,20']);
+        $data['tool'] = $this->tool($request);
         $item = DB::transaction(function () use ($id, $data) {
             User::lockForUpdate()->findOrFail($id);
             abort_if(PdfFormDraft::where('user_id', $id)->count() >= 10, 422, 'Limite de dix brouillons atteinte.');
@@ -93,7 +101,9 @@ final class PdfFormDraftController extends Controller
         $asset = $data['asset'];
         $part = (int) $data['part'];
         abort_unless($bytes !== '' && ($asset === 'source' || Str::isUuid($asset)), 422);
-        if (! $part) {
+        if (! $part && $asset === 'source' && $this->tool($request) === 'pdf-editor') {
+            abort_unless(str_contains(substr($bytes, 0, 1024), '%PDF-'), 422);
+        } elseif (! $part) {
             abort_unless(str_starts_with($bytes, "\x89PNG\r\n\x1a\n")
                 || ($asset === 'source' && Str::startsWith($bytes, ['%PDF-', "\xff\xd8\xff"])), 422);
         }
@@ -135,10 +145,21 @@ final class PdfFormDraftController extends Controller
             'formats' => 'present|array|list|max:5000', 'marks' => 'present|array|list|max:1500',
             'assets' => 'required|array|max:120',
         ])->validate();
+        $editor = $this->tool($request) === 'pdf-editor';
+        $types = $editor ? ['edit', 'fallback'] : ['text', 'tick', 'cross', 'photo', 'sign'];
         $references = ['source'];
         foreach ($data['marks'] as $mark) {
-            abort_unless(is_array($mark) && in_array($mark['type'] ?? null, ['text', 'tick', 'cross', 'photo', 'sign'], true), 422);
-            if (in_array($mark['type'], ['photo', 'sign'], true)) {
+            abort_unless(is_array($mark) && in_array($mark['type'] ?? null, $types, true), 422);
+            if ($editor) {
+                $edit = $mark['edit'] ?? null;
+                abort_unless(is_array($edit) && in_array($edit['kind'] ?? null, ['print', 'handwriting', 'image', 'signature', 'logo'], true)
+                    && is_string($edit['text'] ?? null) && mb_strlen($edit['text']) <= 3000, 422);
+                foreach (['x', 'y', 'w', 'h'] as $key) {
+                    abort_unless(is_numeric($edit[$key] ?? null) && $edit[$key] >= 0 && $edit[$key] <= 20000, 422);
+                }
+                abort_unless($edit['w'] > 0 && $edit['h'] > 0, 422);
+            }
+            if ($editor ? ($mark['value'] ?? null) !== true : in_array($mark['type'], ['photo', 'sign'], true)) {
                 abort_unless(is_string($mark['value'] ?? null) && Str::isUuid($mark['value']), 422);
                 $references[] = $mark['value'];
             }

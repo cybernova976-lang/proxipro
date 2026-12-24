@@ -26,7 +26,7 @@ class DemandPublicationContinuation
 
     public static function remember(Request $request): void
     {
-        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form', 'e-invoicing'], true)) {
+        if (in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form', 'pdf-editor', 'e-invoicing'], true)) {
             $request->session()->forget([ToolDocument::RESUME, ToolDocument::SIGNUP]);
             $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::PROFILE_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
@@ -37,8 +37,8 @@ class DemandPublicationContinuation
         }
         if ($request->query('continue') === 'e-invoicing') {
             $request->session()->put(ToolDocument::RESUME, 'e-invoicing');
-        } elseif ($request->query('continue') === 'pdf-form') {
-            $request->session()->put(ToolDocument::RESUME, 'pdf-form');
+        } elseif (in_array($request->query('continue'), ['pdf-form', 'pdf-editor'], true)) {
+            $request->session()->put(ToolDocument::RESUME, $request->query('continue'));
         } elseif ($request->query('continue') === 'documents') {
             $request->session()->put(ToolDocument::RESUME, 'dashboard');
         } elseif ($request->query('continue') === 'demand') {
@@ -117,8 +117,8 @@ class DemandPublicationContinuation
         if ($documentId === 'e-invoicing') {
             return route('pro.einvoices.partner.index');
         }
-        if ($documentId === 'pdf-form') {
-            return route('tools.pdf-form');
+        if (in_array($documentId, ['pdf-form', 'pdf-editor'], true)) {
+            return route('tools.'.$documentId);
         }
         if ($documentId === 'dashboard' || $document) {
             return $destination ?? route('pro.dashboard');

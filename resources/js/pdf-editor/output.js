@@ -46,6 +46,14 @@ function lettering(ctx, edit) {
     const {size, baseline, start, continuation} = edit.layout;
     ctx.font = cssFont(edit, 100);
     ctx.fillStyle = edit.color;
+    if (edit.guide) {
+        ctx.font=cssFont(edit,size);
+        ctx.textAlign='center';
+        for (const [i,digit] of [...edit.layout.digits].entries()) {
+            ctx.fillText(digit,edit.x+edit.guide.centers[i]*edit.w,baseline,edit.guide.pitch*edit.w);
+        }
+        return;
+    }
     if (edit.layout.letters) return printLetters(ctx,edit);
     if(edit.tracking && 'letterSpacing' in ctx) ctx.letterSpacing=edit.tracking+'px';
     const lines = continuation ? [continuation.tail] : edit.layout.lines;

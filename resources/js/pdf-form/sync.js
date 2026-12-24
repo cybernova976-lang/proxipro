@@ -1,6 +1,6 @@
 // The server supplies a fresh session identity and CSRF token. Bind each
 // transfer to that identity and to the revision that was actually opened.
-const base=document.getElementById('pf-account').dataset.api;
+const base=document.getElementById('pf-account')?.dataset.api;
 const partSize=1024*1024;
 const mediaIds=new WeakMap();
 
@@ -95,7 +95,7 @@ export async function readOnline(account,item) {
     const file=new File([source],row.name);
     const {values,colors,formats,marks,position,assets}=payload;
     for (const m of marks) {
-        if (!['photo','sign'].includes(m.type)) continue;
+        if (!['photo','sign','edit','fallback'].includes(m.type) || m.value===true) continue;
         const id=m.value;
         const image=await download(id);
         mediaIds.set(image,id);

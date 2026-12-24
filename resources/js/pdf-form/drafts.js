@@ -2,12 +2,14 @@ import {accountList,createOnline,readOnline,removeOnline,saveOnline,syncMessage}
 
 // Local drafts live in this browser profile. File bytes are copied once, so a
 // draft is independent of the file picker and of the file's original path.
+const editor=document.getElementById('pf-account')?.dataset.tool==='pdf-editor';
+const namespace=editor ? 'prokejem.editeur-pdf.' : 'prokejem.formulaire.';
 const lifetime=7*24*60*60*1000;
 const stores=['list','files','answers'];
 let connection;
 function database() {
     if (!connection) connection=new Promise((resolve,reject)=>{
-        const request=indexedDB.open('prokejem-formulaires',1);
+        const request=indexedDB.open(editor ? 'prokejem-editeur-pdf' : 'prokejem-formulaires',1);
         request.onupgradeneeded=()=>stores.forEach(name=>request.result.createObjectStore(name));
         request.onerror=request.onblocked=()=>reject(new Error('storage'));
         request.onsuccess=()=>{
@@ -92,11 +94,11 @@ async function restoreImages(state) {
 
 export function formDrafts(ui,{snapshot,resume,pause,notify}) {
     const auto=ui('auto'), status=ui('save-status'), dialog=ui('storage-dialog');
-    const preference='prokejem.formulaire.sauvegarde';
+    const preference=namespace+'sauvegarde';
     let session, timer, present=false, switching=false;
     const accountBox=ui('account'), accountInfo=ui('account-info');
     let member=accountBox.dataset.member==='1';
-    const returnKey='prokejem.formulaire.retour';
+    const returnKey=namespace+'retour';
     try {auto.checked=localStorage.getItem(preference)!=='off';} catch {}
     function preferenceChanged() {
         try {localStorage.setItem(preference,auto.checked?'on':'off');} catch {}
@@ -153,7 +155,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
                         refresh();
                     } finally {open.disabled=switching=false;}
                 };
-                remove.onclick=()=>confirm('Supprimer ce brouillon ?',row.name+' et ses réponses seront effacés '+(account ? 'du compte sur tous vos appareils.' : 'de ce navigateur.')+' Le fichier d’origine restera intact.','Supprimer',async()=>{
+                remove.onclick=()=>confirm('Supprimer ce brouillon ?',row.name+' et son contenu seront effacés '+(account ? 'du compte sur tous vos appareils.' : 'de ce navigateur.')+' Le fichier d’origine restera intact.','Supprimer',async()=>{
                     if (account) {
                         try {await removeOnline(account,row);} catch (err) {notify(syncMessage(err));}
                     } else await update(row,store=>erase(store,row.id));
@@ -172,7 +174,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
         try {
             const account=await accountList();
             if (id!==refreshId) return;
-            accountInfo.textContent=account.name+' · '+(account.items.length ? 'Reprenez la dernière version enregistrée sur votre compte.' : 'Choisissez « Synchroniser » dans un formulaire pour le retrouver ici.');
+            accountInfo.textContent=account.name+' · '+(account.items.length ? 'Reprenez la dernière version enregistrée sur votre compte.' : 'Choisissez « Synchroniser » dans votre document pour le retrouver ici.');
             renderRows(container,account.items,account);
         } catch (err) {
             if (id!==refreshId) return;
@@ -199,7 +201,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
         const separate=present && (!session || session.failed || session.account);
         ui('login-info').textContent=separate
             ? 'Connectez-vous dans le nouvel onglet. Revenez ensuite ici et choisissez à nouveau la synchronisation.'
-            : 'Connectez-vous ou créez votre compte. Vous reviendrez ici pour choisir le formulaire à synchroniser. Aucun fichier ne sera envoyé avant confirmation.';
+            : 'Connectez-vous ou créez votre compte. Vous reviendrez ici pour choisir le document à synchroniser. Aucun fichier ne sera envoyé avant confirmation.';
         for (const link of login.querySelectorAll('a')) {
             link.target=separate ? '_blank' : '_self';
             link.rel='noopener';
@@ -264,11 +266,11 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
                 'Créer une copie',()=>transfer(account));
             if (old.failed) return save();
             return confirm('Synchronisation active',
-                'Ce formulaire est enregistré sur le compte de '+account.name+'. Utilisez « Pause » pour le reprendre sur un autre appareil. Pour supprimer la copie du compte, choisissez « Supprimer » dans la liste des formulaires synchronisés.',
+                'Ce document est enregistré sur le compte de '+account.name+'. Utilisez « Pause » pour le reprendre sur un autre appareil. Pour supprimer la copie du compte, choisissez « Supprimer » dans la liste des brouillons synchronisés.',
                 'Faire une pause',()=>ui('pause').click());
         }
         confirm('Synchroniser avec '+account.name+' ?',
-            'Le fichier, les réponses, les photos et les signatures seront envoyés à Prokejem et chiffrés sur le serveur. Après le premier enregistrement, le brouillon du compte remplacera la copie locale. Les modifications seront synchronisées automatiquement. Connexion requise, expiration après 7 jours sans modification.',
+            'Le fichier, vos modifications, les images et les signatures seront envoyés à Prokejem et chiffrés sur le serveur. Après le premier enregistrement, le brouillon du compte remplacera la copie locale. Les modifications seront synchronisées automatiquement. Connexion requise, expiration après 7 jours sans modification.',
             'Synchroniser',()=>transfer(account));
     };
 
@@ -387,7 +389,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
     };
     ui('storage-options').onclick=()=>{
         if (session?.conflict) confirm('Conserver cette version ?',
-            'Le brouillon a changé dans un autre onglet. Vous pouvez enregistrer vos réponses dans un nouveau brouillon indépendant.',
+            'Le brouillon a changé dans un autre onglet. Vous pouvez enregistrer vos modifications dans un nouveau brouillon indépendant.',
             'Créer une copie',()=>{auto.checked=true;preferenceChanged();start();});
         else if (session) confirm('Sauvegarde automatique active',
             'Le brouillon reste accessible sans compte à toute personne utilisant ce navigateur. Il expire après 7 jours d’inactivité. Désactiver la sauvegarde efface le brouillon de ce document et garde le travail ouvert.',
@@ -397,7 +399,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
                 preferenceChanged();
             });
         else confirm('Activer la sauvegarde automatique ?',
-            'Le fichier, les réponses, les photos et les signatures seront accessibles pendant 7 jours dans ce navigateur, sans compte. Évitez cette option sur un appareil partagé.',
+            'Le fichier, vos modifications, les images et les signatures seront accessibles pendant 7 jours dans ce navigateur, sans compte. Évitez cette option sur un appareil partagé.',
             'Activer',()=>{auto.checked=true;preferenceChanged();start();});
     };
     async function afterLogin() {
@@ -425,5 +427,5 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
     refresh();
     afterLogin();
     return {start,save,changed,moved,stop,discard,active:()=>!!session,online:()=>!!session?.account,
-        saved:state=>session?.saved===state && !session.failed};
+        saved:state=>!!session && session.saved===state && !session.failed && !session.pending};
 }

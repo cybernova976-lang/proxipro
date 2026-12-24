@@ -108,6 +108,48 @@ final class PdfFormDraftTest extends TestCase
         $this->assertDatabaseCount('pdf_form_parts', 0);
     }
 
+    public function test_editor_sync_preserves_edits_and_isolates_tools_accounts_and_revisions(): void
+    {
+        $api = route('editor-drafts.index');
+        $this->getJson($api)->assertUnauthorized();
+        $owner = User::factory()->create();
+        $this->account($owner);
+        $id = $this->postJson($api, self::META)->assertCreated()->json('id');
+        $url = $api.'/'.$id;
+        $this->upload($url, "\x89PNG\r\n\x1a\n")->assertUnprocessable();
+        $this->upload($url)->assertOk();
+        $data = json_decode($this->payload()['payload'], true);
+        $data['values'] = [];
+        $edit = ['kind' => 'print', 'text' => 'Texte personnel', 'x' => 80.4, 'y' => 120, 'w' => 95, 'h' => 10];
+        $data['marks'][] = ['type' => 'edit', 'page' => 1, 'edit' => $edit, 'value' => true];
+        $payload = ['payload' => json_encode($data)];
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('revision', 1);
+        $this->postJson($url, $payload)->assertConflict();
+        $this->assertStringNotContainsString('Texte personnel', DB::table('pdf_form_drafts')->where('id', $id)->value('answers'));
+        $this->account($owner, 1);
+        $this->getJson($api)->assertJsonCount(1, 'items');
+        $this->getJson(self::API)->assertJsonCount(0, 'items');
+        $this->getJson(self::API.'/'.$id.'/pieces/source')->assertNotFound();
+        $this->deleteJson(self::API.'/'.$id)->assertNotFound();
+        $data['marks'][0]['type'] = 'text';
+        $this->postJson($url, ['payload' => json_encode($data)])->assertUnprocessable();
+        $this->getJson($url)->assertOk()->assertJsonPath('payload.marks.0.edit.text', 'Texte personnel');
+        $this->getJson($url.'/pieces/source')->assertStreamedContent(self::PDF);
+        $this->account(User::factory()->create(), 1);
+        $this->getJson($url)->assertNotFound();
+        $this->travel(8)->days();
+        $this->flushSession();
+        $this->account($owner, 1);
+        $this->getJson($url)->assertNotFound();
+    }
+
+    public function test_editor_login_returns_to_the_editor(): void
+    {
+        $this->get(route('login', ['continue' => 'pdf-editor', 'from_tool' => 'pdf-editor']))->assertOk();
+        $this->actingAs(User::factory()->create());
+        $this->assertSame(route('tools.pdf-editor'), DemandPublicationContinuation::destination(request()));
+    }
+
     public function test_form_login_returns_to_a_fixed_tool_url(): void
     {
         $this->get(route('login', ['continue' => 'pdf-form', 'from_tool' => 'pdf-form']))->assertOk();

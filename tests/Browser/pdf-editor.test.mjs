@@ -11,6 +11,36 @@ import {scanProfile, textureMask, paperGradient} from '../../resources/js/pdf-ed
 import {printMetrics, tunePrint} from '../../resources/js/pdf-editor/calibration.js';
 import {localTilt} from '../../resources/js/pdf-editor/photo.js';
 import {scanSlope, straighten, separateLines, penKind, overlaps, reviewArea, topAt} from '../../resources/js/pdf-editor/lines.js';
+import {fieldAt, guidedLayout, separateFields, touchesCheckbox} from '../../resources/js/pdf-editor/form-fields.js';
+
+test('Printed boxes stay outside the caption, including on sloping lines and after a move', () => {
+    const box={type:'tick',x:92,y:390,w:8,h:8};
+    const line={kind:'print',x:91,y:389,w:210,h:12,slope:.01};
+    const [caption]=separateFields(line,[box]);
+    assert.ok(caption.x>100);
+    assert.equal(caption.y,topAt(line,caption.x));
+    assert.equal(caption.x+caption.w,line.x+line.w);
+    assert.equal(touchesCheckbox([box],caption),false);
+    assert.equal(touchesCheckbox([box],{...caption,x:96}),true);
+    assert.equal(touchesCheckbox([box],caption,line),true);
+    assert.equal(fieldAt([box],{x:96,y:394}),box);
+    assert.deepEqual(separateFields({...line,y:405},[box]),[{...line,y:405}]);
+    assert.deepEqual(separateFields({...line,w:10},[box]),[]);
+});
+
+test('Printed dates and times use only the digits and keep their original bounds', () => {
+    const date={type:'text',x:113,y:498,w:68,h:11,pattern:'date',cells:8,pitch:.1};
+    const time={...date,x:198,w:40,pattern:'time',cells:4,pitch:.18};
+    const layout=(guide,text,size=10)=>guidedLayout({...guide,guide,text,size});
+    assert.equal(fieldAt([date,time],{x:142,y:506}),date);
+    assert.equal(fieldAt([date,time],{x:215,y:506}),time);
+    assert.equal(layout(date,'02/04/2027').digits,'02042027');
+    assert.equal(layout(date,'31/02/2027').complete,false);
+    assert.equal(layout(time,'14h15').digits,'1415');
+    assert.equal(layout(time,'14h15').frame.w,40);
+    assert.equal(layout(time,'24:10').complete,false);
+    assert.equal(layout(time,'14:15',29).tooLarge,true);
+});
 
 test('Skew measurement follows the words across the page, in either direction', () => {
     const width = 660, height = 480;

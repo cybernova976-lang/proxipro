@@ -1,9 +1,11 @@
 <noscript>Activez JavaScript pour ouvrir le fichier sur votre appareil.</noscript>
 <div id="notice" role="alert" hidden></div>
+@include('tools.pdf-drafts-list', ['editing' => true])
 <section class="pf-hero card">
     <div class="pf-pitch">
         <h1>Éditeur PDF <span>efficace</span></h1>
         <p>Corrigez un nom, une date ou une phrase directement sur votre PDF, même scanné. Gardez la mise en page de l’original.</p>
+        @include('tools.pdf-drafts-preference', ['editing' => true])
         <div id="drop" class="pf-drop">
             <input id="document-file" type="file" accept=".pdf,application/pdf" hidden>
             <button class="primary" type="button" id="browse" disabled>
@@ -29,7 +31,7 @@
     </div>
 </section>
 <p class="pf-private"><svg width="19" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4v5c0 6-5 10-9 11-4-1-9-5-9-11V6Z M8 12l3 3 5-6"/></svg>
-    Votre PDF reste sur votre appareil. Aucune inscription nécessaire.</p>
+    Votre PDF reste sur cet appareil, sauf si vous choisissez de le synchroniser avec votre compte.</p>
 <section class="pf-steps" aria-label="Modifier un PDF en trois étapes">
     <div><b>01</b><h2>Ouvrez votre PDF</h2><p>Parcourez les pages et repérez la ligne à corriger.</p></div>
     <div><b>02</b><h2>Modifiez le texte</h2><p>Cliquez sur une ligne, vérifiez le texte reconnu et écrivez directement sur la page.</p></div>
