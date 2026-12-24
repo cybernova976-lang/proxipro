@@ -1,3 +1,18 @@
+@isset($checklist)
+    <h3 class="fx-before">Avant le dépôt</h3>
+    <ul class="fx-diagnostics">
+        @foreach($checklist['items'] as $name => $issue)
+            <li @class(['needs' => $issue !== null])>
+                <strong>{{ $name }}</strong>
+                @if($issue)<small>{{ $issue }}</small>@else<span>Vérifié</span>@endif
+            </li>
+        @endforeach
+    </ul>
+    <small>Prokejem contrôle le dossier localement. SUPER PDP vérifiera le fichier lors de la demande d’envoi.</small>
+    @if($expired && $checklist['canReview'])
+        <p class="fx-notice">Le contrôle de l’adresse a expiré après 10 minutes. Vérifiez à nouveau le destinataire.</p>
+    @endif
+@endisset
 @if($doc->state === 'replaced')
     <p>Cette ancienne copie reste disponible pour consultation. Retrouvez la nouvelle dans « Mes Factur-X ».</p>
 @elseif($doc->remote_id)
@@ -9,7 +24,7 @@
             <button class="fx-btn">Rechercher le dépôt sans renvoyer</button>
         </form>
     @endif
-@elseif($sending && ! $readonly && $doc->state === 'prepared')
+@elseif($checklist['canReview'] ?? false)
     @if($review && $review['link'] === $partner->id)
         @php($active = isset($review['entries'][$meta['address']]))
         @if($active)
@@ -20,7 +35,7 @@
                 <p>{{ $meta['number'] }} · <b>{{ \App\Support\Money::eur($meta['total']) }} TTC</b></p>
             </div>
             @if(config('einvoicing.partner.send') === true)
-                <form class="fx-stack" method="post" action="{{ route('pro.einvoices.partner.send', $doc) }}">@csrf
+                <form class="fx-stack" method="post" data-dispatch action="{{ route('pro.einvoices.partner.send', $doc) }}">@csrf
                     <input type="hidden" name="nonce" value="{{ $review['nonce'] }}">
                     <label class="fx-check"><input type="checkbox" name="confirm" required> Je confirme le client, le montant et l’envoi réel de cette facture par SUPER PDP.</label>
                     <button class="fx-btn">Envoyer la facture électronique</button>

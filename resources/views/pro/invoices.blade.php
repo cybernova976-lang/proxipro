@@ -83,11 +83,7 @@
                                     @endif
                                     @if($invoice->status === 'draft')
                                     <li>
-                                        <form method="POST" action="{{ route('pro.invoices.status', $invoice->id) }}">
-                                            @csrf @method('PUT')
-                                            <input type="hidden" name="status" value="sent">
-                                            <button class="dropdown-item"><i class="fas fa-paper-plane me-2"></i>Envoyer</button>
-                                        </form>
+                                        <a class="dropdown-item" href="{{ route('pro.invoices.show', $invoice) }}#finaliser"><i class="fas fa-file-circle-check me-2"></i>Finaliser la facture</a>
                                     </li>
                                     @endif
                                     @if($invoice->isEditable())

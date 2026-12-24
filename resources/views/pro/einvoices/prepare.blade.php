@@ -50,6 +50,10 @@
         @if($problem)
             <p class="fx-notice">{{ $problem }}</p>
         @elseif($destination && ! $readonly && (in_array($route['route'], ['invoice', 'consumer', 'outside']) || \App\Services\EInvoicing\Routing::foreignSale($invoice,$route)))
+            @if($route['route'] === 'invoice' && ! $sending)
+                <p class="fx-notice">Vous pouvez créer le fichier sans l’envoyer. Le dépôt électronique reste fermé pour votre compte.
+                    <a href="{{ route('pro.einvoices.partner.index') }}">Voir ma prochaine étape →</a></p>
+            @endif
             @if($route['route'] === 'invoice' && $sending)
                 <form class="fx-stack" method="post" action="{{ route('pro.einvoices.partner.directory', $invoice) }}">@csrf
                     <input type="hidden" name="destination" value="{{ $destination }}">

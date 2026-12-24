@@ -84,7 +84,7 @@ class FreeDocumentWatermarkTest extends TestCase
 
     public function test_a_document_issued_under_premium_stays_clean_after_premium_ends(): void
     {
-        Mail::fake();
+        config(['mail.default' => 'array']);
         $member = $this->member();
         $this->subscribe($member);
         $this->actingAs($member);
@@ -385,7 +385,7 @@ class FreeDocumentWatermarkTest extends TestCase
             'TVA : FR40987654321', 'Adresse de livraison : 3 quai Nord', 'Pose de carrelage', 'Remise de 10 %', 'Total TTC', '751,00 €',
             'Conditions de paiement :', 'Paiement à 30 jours', 'Échéance au', 'Mode de paiement :', 'Virement bancaire',
             'Escompte pour paiement anticipé :', 'Néant', 'pénalités au taux annuel de 12,00 %', 'indemnité forfaitaire de 40 €',
-            'Note de facture', 'Envoyée'] as $text) {
+            'Note de facture', 'Finalisée'] as $text) {
             $this->assertStringContainsString($text, $invoiceHtml, 'Facture : « '.$text.' »');
         }
 

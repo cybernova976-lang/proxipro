@@ -26,6 +26,40 @@ final class PilotHealth
         });
     }
 
+    private const TRANSIT = ['api:uploaded', 'api:validated', 'api:sent', 'api:accepted', 'api:acknowledged', 'fr:200', 'fr:201'];
+
+    private static function delayed(Builder $query): Builder
+    {
+        return $query->where('direction', 'out')->where('circuit', 'invoice')->whereNotNull('remote_id')
+            ->whereIn('state', self::TRANSIT)->where('updated_at', '<', now()->subDay());
+    }
+
+    public static function overdue(Builder $query): Builder
+    {
+        return $query->where(fn ($q) => $q->where('state', 'pending')->where('updated_at', '<', now()->subMinutes(15)))
+            ->orWhere(fn ($q) => self::delayed($q));
+    }
+
+    public static function alerts(Builder $query): Builder
+    {
+        return $query->whereIn('state', Document::ALERTS)->orWhere(fn ($q) => self::overdue($q));
+    }
+
+    public static function advice(Document $doc): ?string
+    {
+        return match ($doc->state) {
+            'fr:210' => 'Le client a refusé la facture. Consultez le motif dans le journal et contactez-le avant de décider d’une correction. Ne renvoyez pas le même document.',
+            'fr:207' => 'Litige signalé. Comparez le motif avec le devis et les justificatifs, puis convenez de la suite avec votre client.',
+            'fr:208' => 'Dossier suspendu. Consultez le journal pour identifier le justificatif manquant et contactez votre client.',
+            'api:rejected', 'api:invalid', 'fr:213', 'fr:501' => 'Consultez le motif du rejet et contrôlez les identifiants, les montants et la TVA sur la facture source. Conservez l’original.',
+            'ppf-error', 'report-error' => 'Vérifiez les données de déclaration et le dernier retour dans le journal avant toute nouvelle démarche.',
+            'pending', 'uncertain' => 'Vérifiez la référence du dépôt dans le journal. Ne créez pas de deuxième envoi.',
+            default => $doc->direction === 'out' && $doc->circuit === 'invoice' && $doc->remote_id
+                && in_array($doc->state, self::TRANSIT, true) && $doc->updated_at?->lt(now()->subDay())
+                ? 'Aucune progression enregistrée depuis plus de 24 h. Actualisez le journal si votre accès le permet. Ce délai ne prouve pas un échec.' : null,
+        };
+    }
+
     public static function counts(): array
     {
         $base = Document::where('scope', 'member');
@@ -38,6 +72,9 @@ final class PilotHealth
             'Demandes sans réponse certaine ou en attente depuis plus de 15 minutes' => (clone $base)
                 ->where(fn ($q) => $q->where('state', 'uncertain')
                     ->orWhere(fn ($q) => $q->where('state', 'pending')->where('updated_at', '<', now()->subMinutes(15))))->count(),
+            'En transit depuis plus de 24 h' => self::delayed(clone $base)->count(),
+            'Refus client' => (clone $base)->where('direction', 'out')->where('state', 'fr:210')->count(),
+            'Litiges et suspensions' => (clone $base)->whereIn('state', ['fr:207', 'fr:208'])->count(),
             'Rejets techniques' => (clone $base)->whereIn('state', ['api:invalid', 'api:rejected', 'fr:213', 'fr:501'])->count(),
             'Retours fiscaux à contrôler' => (clone $base)->whereIn('state', ['ppf-error', 'report-error'])->count(),
         ];

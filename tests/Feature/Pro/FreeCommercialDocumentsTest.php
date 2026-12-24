@@ -8,7 +8,6 @@ use App\Models\ProSubscription;
 use App\Models\User;
 use App\Services\CommercialDocumentAllowance;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class FreeCommercialDocumentsTest extends TestCase
@@ -52,7 +51,7 @@ class FreeCommercialDocumentsTest extends TestCase
 
     public function test_free_documents_are_issued_and_downloaded_with_the_supplied_registration_number(): void
     {
-        Mail::fake();
+        config(['mail.default' => 'array']);
         $member = $this->privateMember();
         $this->actingAs($member)->post(route('pro.quotes.store'), $this->quotePayload());
         $quote = ProQuote::sole();

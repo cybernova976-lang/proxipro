@@ -163,3 +163,17 @@
 @media (max-width: 365px) {
     .fx-tabs a:nth-child(3) { flex-basis: 100%; }
 }
+.fx-diagnostics { list-style:none; margin:0; padding:0; border-radius:14px; background:white; border:1px solid #dfe5f4; }
+.fx-diagnostics li { display:grid; grid-template-columns:1fr auto; gap:4px 10px; align-items:center; padding:12px 14px; font-size:.91rem; }
+.fx-diagnostics li+li { border-top:1px solid #e8ebf3; }
+.fx-diagnostics li span { color:#096958; font-weight:650; }
+.fx-diagnostics li.needs { grid-template-columns:1fr; border-inline-start:3px solid #d38c21; }
+.fx-diagnostics small { overflow-wrap:anywhere; }
+.fx-monitor { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:.88rem; color:#526184; align-items:center; }
+.fx-monitor.is-new { padding:14px; background:#e4f7ef; color:#075746; border-radius:12px; }
+.fx-monitor a[hidden] { display:none; }
+.fx-monitor a { font-weight:700; }
+@media(max-width:420px) { .fx-diagnostics li { grid-template-columns:1fr; } }
+.fx .fx-application, .fx .fx-diagnostics { margin-block: 12px 20px; }
+.fx .fx-before { margin-top: 20px; font-size: 1.08rem; font-weight: 720; }
+.fx .fx-application + h2 { padding-top: 18px; border-top: 1px solid #d6ddf1; }

@@ -490,6 +490,8 @@ final class SuperPdpPartnerTest extends TestCase
         config(['einvoicing.partner.send' => true]);
         $data = $this->review($doc);
         $this->travel(11)->minutes();
+        $this->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('expiré après 10 minutes')
+            ->assertDontSee('Envoyer la facture électronique')->assertSee('Vérifier le destinataire');
         $this->post($url, $data)->assertSessionHas('error');
         $data = $this->review($doc);
         ProInvoice::findOrFail($doc->pro_invoice_id)->update(['total' => 999]);

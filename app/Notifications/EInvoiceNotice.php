@@ -6,7 +6,7 @@ use Illuminate\Notifications\Notification;
 
 final class EInvoiceNotice extends Notification
 {
-    public function __construct(private string $title, private ?int $doc = null, private bool $volume = false) {}
+    public function __construct(private string $title, private ?int $doc = null, private bool $volume = false, private bool $pilot = false) {}
 
     public function via(object $notifiable): array
     {
@@ -15,6 +15,14 @@ final class EInvoiceNotice extends Notification
 
     public function toArray(object $notifiable): array
     {
+        if ($this->pilot) {
+            return [
+                'type' => 'electronic_invoice', 'icon' => 'fas fa-file-invoice', 'color' => '#4f46e5',
+                'title' => $this->title,
+                'message' => 'Consultez la prochaine étape dans votre espace professionnel.',
+                'action_url' => route('pro.einvoices.partner.index'),
+            ];
+        }
         if ($this->volume) {
             return [
                 'type' => 'electronic_invoice', 'icon' => 'fas fa-file-invoice', 'color' => '#4f46e5',

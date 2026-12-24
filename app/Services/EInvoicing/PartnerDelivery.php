@@ -7,6 +7,7 @@ use App\Models\ProInvoice;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\DocumentAccess;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use DomainException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\DB;
@@ -62,11 +63,29 @@ final class PartnerDelivery
         return $invoice;
     }
 
+    /** Read-only checks shared by the workspace, the directory lookup and the final dispatch. */
+    public function preflight(User $user, Document $doc): string
+    {
+        if (! $user->email_verified_at || ! $user->is_active || $user->isAdmin() || DocumentAccess::for($user)['readonly']) {
+            throw new DomainException('Vérifiez votre e-mail et votre accès professionnel avant de continuer.');
+        }
+        try {
+            $this->source($user, $doc);
+        } catch (ModelNotFoundException) {
+            throw new DomainException('Facture source indisponible. Vérifiez le dossier.');
+        }
+        $doc->verifyOriginalEvent();
+        if (! $doc->verifiedXml()) {
+            throw new DomainException('Le fichier XML de cette facture est absent. Vérifiez le dossier.');
+        }
+
+        return $doc->bytes();
+    }
+
     /** Preview contains no token. Its binding is kept on the server until explicit confirmation. */
     public function review(User $user, Document $doc): array
     {
-        $this->source($user, $doc);
-        $doc->bytes();
+        $this->preflight($user, $doc);
 
         return $this->access->operate($user, 'send', fn (PendingRequest $api, Link $link) => [
             'user' => $user->id, 'company' => $link->company_id, 'link' => $link->id, 'reference' => $doc->reference,
@@ -93,8 +112,7 @@ final class PartnerDelivery
             || ($review['until'] ?? 0) <= now()->timestamp || ! isset($review['entries'][$doc->metadata['address']])) {
             throw new DomainException('Envoi indisponible ou confirmation expirée. Vérifiez à nouveau le destinataire.');
         }
-        $this->source($user, $doc);
-        $pdf = $doc->bytes();
+        $pdf = $this->preflight($user, $doc);
         $this->access->operate($user, 'send', function (PendingRequest $api, Link $link) use ($user, $doc, $review, $pdf) {
             if ($review['company'] !== $link->company_id || $review['link'] !== $link->id) {
                 throw new DomainException('L’autorisation a changé. Vérifiez de nouveau le destinataire.');

@@ -84,6 +84,105 @@ final class PartnerRolloutTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_registration_prefers_a_business_profile_and_siret_update_resumes_the_journey(): void
+    {
+        $this->get(route('register', ['continue' => 'e-invoicing', 'from_tool' => 'e-invoicing']))
+            ->assertOk()->assertSee('id="account_type" value="professionnel"', false);
+        $siret = $this->owner->siret;
+        $this->owner->forceFill(['siret' => null])->save();
+        $home = route('pro.einvoices.partner.index');
+        $this->actingAs($this->owner)->get($home)->assertOk()->assertSee('from=einvoice');
+        $this->get(route('pro.account-status', ['from' => 'einvoice']))->assertOk()->assertSee('name="return_to"', false);
+        $this->put(route('pro.account-status.update'), ['pro_status' => 'entreprise', 'siret' => $siret, 'return_to' => 'einvoice'])
+            ->assertRedirect($home);
+        $this->assertSame($siret, $this->owner->fresh()->siret);
+        Http::assertNothingSent();
+    }
+
+    public function test_assisted_admission_is_scoped_versioned_and_never_grants_live_exchanges(): void
+    {
+        config(['einvoicing.partner.pilot_ids' => []]);
+        $this->get(route('tools.e-invoicing'))->assertOk()->assertSee('Participer au pilote')->assertSee('continue=e-invoicing');
+        $apply = route('pro.einvoices.partner.application');
+        $home = route('pro.einvoices.partner.index');
+        $decision = route('admin.einvoices.admission', $this->owner);
+        $this->actingAs($this->owner)->post($apply, ['choice' => 'apply', 'goal' => 'both', 'assistance' => 1])->assertSessionHas('success');
+        $this->assertSame(1, $this->admin->notifications()->where('type', \App\Notifications\EInvoicePilotAlert::class)->count());
+        $this->get($home)->assertOk()->assertSee('Accompagnement demandé')->assertSee('Envoyer et recevoir');
+        $data = ['previous' => PartnerOnboarding::current($this->owner)->application_ref, 'confirm' => 'on',
+            'action' => 'select', 'siret' => $this->owner->siret];
+        $this->post($decision, $data)->assertForbidden();
+        $this->actingAs($this->admin)->get(route('admin.einvoices'))->assertOk()->assertSee('Sélectionner en vérification seule');
+        $this->post($decision, ['siret' => '99999998000001'] + $data)->assertSessionHas('error');
+        $this->post($decision, $data)->assertSessionHas('success');
+        $this->post($decision, $data)->assertSessionHas('error');
+        $this->assertTrue(PartnerAccess::enabled($this->owner));
+        $this->assertTrue(PartnerAccess::verificationOnly($this->owner));
+        $this->assertSame(1, $this->owner->notifications()->count());
+        $this->actingAs($this->owner)->get($home)->assertSee('Votre candidature est retenue')->assertSee('Envoi réel fermé');
+        $link = $this->connection(false);
+        $this->actingAs($this->admin)->get(route('admin.einvoices'))->assertOk()->assertSee('Préparer sans ouvrir');
+        $version = fn () => DB::table('einvoice_admissions')->value('version');
+        $next = ['action' => 'prepare', 'connection' => $link->id, 'previous' => $version()] + $data;
+        $this->post($decision, $next)->assertSessionHas('success');
+        $this->assertFalse(PartnerAccess::verificationOnly($this->owner));
+        $this->assertFalse(PartnerGrants::allows($this->owner, $link, 'send'));
+        $this->assertFalse(PartnerGrants::allows($this->owner, $link, 'receive'));
+        $this->post($decision, $next)->assertSessionHas('error');
+        $this->post($decision, ['previous' => $version(), 'action' => 'restrict'] + $next)->assertSessionHas('success');
+        $this->assertTrue(PartnerAccess::verificationOnly($this->owner));
+        $this->assertDatabaseCount('einvoice_admission_events', 3);
+        $this->assertDatabaseCount('einvoice_grants', 0);
+        $this->owner->forceFill(['siret' => '73282932000074'])->save();
+        $this->assertFalse(PartnerAccess::enabled($this->owner));
+        Http::assertNothingSent();
+    }
+
+    public function test_another_account_cannot_claim_the_same_company_or_reuse_a_connection_grant(): void
+    {
+        config(['einvoicing.partner.pilot_ids' => []]);
+        $this->actingAs($this->admin);
+        $other = User::factory()->completeForVerification()->create(['account_type' => 'professionnel',
+            'siret' => $this->owner->siret, 'email_verified_at' => now(), 'is_active' => true]);
+        foreach ([$this->owner, $other] as $user) {
+            PartnerOnboarding::apply($user, false);
+            $this->post(route('admin.einvoices.admission', $user), [
+                'action' => 'select', 'previous' => PartnerOnboarding::current($user)->application_ref,
+                'confirm' => 'on', 'siret' => $user->siret,
+            ])->assertSessionHas($user->is($other) ? 'error' : 'success');
+        }
+        $this->assertFalse(PartnerAccess::enabled($other));
+        $link = $this->connection(false);
+        $this->post(route('admin.einvoices.admission', $this->owner), [
+            'action' => 'prepare', 'connection' => $link->id, 'previous' => DB::table('einvoice_admissions')->value('version'),
+            'confirm' => 'on', 'siret' => $this->owner->siret,
+        ])->assertSessionHas('success');
+        $link->delete();
+        $this->assertFalse(PartnerAccess::canRequestReception($this->owner));
+        config(['einvoicing.partner.receive' => true]);
+        $this->assertTrue(PartnerAccess::canRequestReception($this->owner));
+        $new = $this->connection();
+        $this->assertTrue(PartnerAccess::verificationOnly($this->owner));
+        $this->assertFalse(PartnerGrants::allows($this->owner, $new, 'receive'));
+        Http::assertNothingSent();
+    }
+
+    public function test_withdrawal_and_new_application_invalidate_an_old_admin_form(): void
+    {
+        config(['einvoicing.partner.pilot_ids' => []]);
+        $url = route('admin.einvoices.admission', $this->owner);
+        PartnerOnboarding::apply($this->owner, false);
+        $data = ['action' => 'select', 'siret' => $this->owner->siret, 'confirm' => 'on',
+            'previous' => PartnerOnboarding::current($this->owner)->application_ref];
+        PartnerOnboarding::apply($this->owner, true);
+        PartnerOnboarding::apply($this->owner, false);
+        $this->actingAs($this->admin)->post($url, $data)->assertSessionHas('error');
+        $this->post($url, ['action' => 'decline', 'previous' => PartnerOnboarding::current($this->owner)->application_ref] + $data)->assertSessionHas('success');
+        $this->assertSame([], PartnerAccess::pilotIds());
+        $this->actingAs($this->owner)->get(route('pro.einvoices.partner.index'))->assertSee('Votre candidature n’a pas été retenue');
+        Http::assertNothingSent();
+    }
+
     public function test_return_is_resumable_without_a_duplicate_or_a_provider_call(): void
     {
         $home = route('pro.einvoices.partner.index');

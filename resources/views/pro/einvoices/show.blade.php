@@ -15,6 +15,19 @@
     </div>
     <strong @class(['fx-state','alerted' => $alert])>{{ $states[$doc->state] ?? $doc->state }}</strong>
 </div>
+@if($member)
+    @if($doc->remote_id || in_array($doc->state, ['pending','uncertain','prepared'], true))
+        <div class="fx-monitor" data-status-url="{{ route('pro.einvoices.partner.status', $doc) }}"
+            data-state="{{ $doc->state }}" data-event="{{ (int) $doc->events()->max('id') }}">
+            <span role="status">Suivi du journal Prokejem</span>
+            <a hidden href="{{ route('pro.einvoices.show', $doc) }}">Voir le dernier état →</a>
+        </div>
+        <script defer src="{{ asset('js/einvoice-status.js') }}?v={{ filemtime(public_path('js/einvoice-status.js')) }}"></script>
+    @endif
+    @if($advice = \App\Services\EInvoicing\PilotHealth::advice($doc))
+        <p class="fx-notice" role="status">{{ $advice }} <a href="#journal-facture">Consulter le journal ↓</a></p>
+    @endif
+@endif
 @if(! $member && ! session('success'))
     <p class="fx-notice">{{ $doc->scope === 'demo' ? 'Simulation locale avec des données fictives. Aucun envoi externe.' : 'Compte de test SUPER PDP. Ces échanges ne produisent aucune déclaration fiscale réelle.' }}</p>
 @endif
@@ -70,7 +83,7 @@
                 <small>{{ $member ? 'Adresse sur le document' : 'Adresse de test' }}</small>
                 <code>{{ $meta['address'] }}</code>
             @endif
-            @if($member && $doc->circuit === 'invoice')
+            @if($member && $doc->direction === 'out' && $doc->circuit === 'invoice')
                 @include('pro.einvoices.delivery')
             @endif
             @if($member && $ready && ! $readonly && \App\Services\EInvoicing\PartnerSync::owns($partner,$doc))
@@ -117,7 +130,7 @@
         @endif
     </div>
     <section class="fx-card">
-        <h2>Journal du dossier</h2>
+        <h2 id="journal-facture">Journal du dossier</h2>
         <p>Du plus récent au plus ancien</p>
         <ol class="fx-history">
             @foreach($events as $event)

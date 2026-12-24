@@ -47,15 +47,28 @@
         <p>Estimation d’après les <a href="https://www.superpdp.tech/tarifs/" target="_blank" rel="noopener noreferrer">tarifs API de SUPER PDP</a>. Chaque vérification compte pour 2 € HT. Les unités sont estimées par tranches sur l’ensemble du contrat puis réparties au prorata. Le minimum annuel de 10 € HT s’applique au contrat entier. Les crédits et prélèvements restent à vérifier chez SUPER PDP.</p>
     </details>
     @if($requests->total())
-        <details class="pd-import">
+        <details class="pd-import" id="candidatures" open>
             <summary>Candidatures au pilote · {{ $requests->total() }}</summary>
-            <p>Contrôlez le profil avant la sélection sur le serveur en vérification seule. Une candidature ne donne aucun droit et ne lance aucune vérification payante.</p>
+            <p>Contrôlez le profil avant de le sélectionner en vérification seule. Une candidature ne donne aucun droit et ne lance aucune vérification payante.</p>
             @foreach($requests as $candidate)
                 <p><strong>{{ $candidate->company_name }}</strong> · SIREN {{ $candidate->siren }} · compte n° {{ $candidate->user_id }} · {{ $when($candidate->updated_at) }} (Paris)</p>
+                <p>{{ \App\Services\EInvoicing\PartnerOnboarding::GOALS[$candidate->goal] ?? 'Objectif à préciser' }}
+                    @if($candidate->assistance)<span class="pd-pill">Accompagnement demandé</span>@endif
+                    <a href="{{ route('admin.users.show', $candidate->user_id) }}">Consulter le profil et les coordonnées →</a></p>
                 <form method="post" action="{{ route('admin.einvoices.preparation') }}">
                     @csrf
                     <input type="hidden" name="siret" value="{{ $candidate->siret }}">
                     <button class="btn btn-outline-primary">Contrôler le SIRET et les comptes associés</button>
+                </form>
+                <form method="post" action="{{ route('admin.einvoices.admission', $candidate->user_id) }}">
+                    @csrf
+                    <input type="hidden" name="previous" value="{{ $candidate->application_ref }}">
+                    <input type="hidden" name="siret" value="{{ preg_replace('/\s+/', '', $candidate->siret) }}">
+                    <label><input name="confirm" type="checkbox" required> J’ai contrôlé ce compte et le SIRET {{ $candidate->siret }}. La décision sera visible dans l’espace Pro.</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-primary" name="action" value="select">Sélectionner en vérification seule</button>
+                        <button class="btn btn-outline-secondary" name="action" value="decline">Ne pas retenir</button>
+                    </div>
                 </form>
             @endforeach
             {{ $requests->withQueryString()->fragment('pilotes')->links() }}

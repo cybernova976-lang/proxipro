@@ -70,11 +70,11 @@ final class SuperPdpController extends Controller
 
     public function application(Request $request)
     {
-        $request->validate(['choice' => 'required|in:apply,withdraw']);
+        $request->validate(['choice' => 'required|in:apply,withdraw', 'goal' => 'nullable|in:send,receive,both', 'assistance' => 'sometimes|boolean']);
 
         return $this->attempt(function () use ($request) {
             $withdraw = $request->input('choice') === 'withdraw';
-            PartnerOnboarding::apply($request->user(), $withdraw);
+            PartnerOnboarding::apply($request->user(), $withdraw, $request->input('goal'), $request->boolean('assistance'));
 
             return to_route(self::HOME)->with('success', $withdraw
                 ? 'Votre demande a été retirée.'
@@ -155,6 +155,18 @@ final class SuperPdpController extends Controller
     private function own(Request $request, int $id): Document
     {
         return Document::where('user_id', $request->user()->id)->where('scope', 'member')->findOrFail($id);
+    }
+
+    /** Only the local state. No document contents or calls to SUPER PDP. */
+    public function status(Request $request, int $id)
+    {
+        $doc = Document::where('user_id', $request->user()->id)->where('scope', 'member')
+            ->select(['id', 'state'])->withMax('events', 'id')->findOrFail($id);
+
+        return response()->json([
+            'state' => $doc->state, 'label' => Document::STATES[$doc->state] ?? 'État à vérifier',
+            'event' => (int) $doc->events_max_id,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function review(Request $request, int $id)

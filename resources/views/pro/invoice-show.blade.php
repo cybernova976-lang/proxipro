@@ -38,6 +38,22 @@
     </div>
 </div>
 
+@if($invoice->status === 'draft')
+    <section class="pro-card mb-3" id="finaliser" style="scroll-margin-top:6rem">
+        <h2 class="pro-card-title">Finaliser la facture</h2>
+        <p>Vérifiez les lignes et les coordonnées. Le numéro définitif sera attribué et la facture ne sera plus modifiable. Aucun envoi à cette étape.</p>
+        <form method="POST" action="{{ route('pro.invoices.status', $invoice) }}">
+            @csrf @method('PUT')
+            <button type="submit" class="btn btn-pro-primary" name="status" value="finalize">Finaliser la facture</button>
+        </form>
+    </section>
+@else
+    <section class="pro-card mb-3" aria-label="Suivi des envois">
+        <h2 class="pro-card-title">Suivi des envois</h2>
+        <p><strong>E-mail</strong> · @if($invoice->sent_to_email && $invoice->sent_at)PDF envoyé à {{ $invoice->sent_to_email }} le {{ $invoice->sent_at->timezone('Europe/Paris')->format('d/m/Y à H\hi') }} (Paris)@else Aucun envoi confirmé dans Prokejem @endif</p>
+        <p><strong>Facturation électronique</strong> · @if(!empty($dispatch))<a href="{{ route('pro.einvoices.show', $dispatch) }}">{{ \App\Models\ElectronicDocument::STATES[$dispatch->state] ?? 'Consulter le journal' }} →</a>@else Aucun dépôt enregistré @endif</p>
+    </section>
+@endif
 @include('pro.partials.receipts')
 <div class="pk-sheet-frame">
     <article class="pk-sheet" aria-label="Aperçu du document">
@@ -71,6 +87,7 @@
 @if(in_array($invoice->status, ['draft', 'sent', 'overdue', \App\Models\ProInvoice::STATUS_ISSUED]))
 <div class="pro-card mt-3" style="max-width: 720px;">
     <div class="pro-card-title"><i class="fas fa-envelope text-primary"></i> Envoyer {{ $invoice->isCreditNote() ? 'l’avoir' : 'la facture' }} par email</div>
+    <p>Le PDF est envoyé par e-mail uniquement. Pour un dépôt électronique, utilisez « Factur-X et suivi ».@if($invoice->status === 'draft') L’envoi par e-mail finalise aussi la facture.@endif</p>
     <form method="POST" action="{{ route('pro.invoices.sendEmail', $invoice->id) }}" class="row g-3">
         @csrf
         <div class="col-md-5">
@@ -92,7 +109,7 @@
             </div>
         </div>
         @endif
-        <div class="col-12"><button class="btn btn-pro-primary"><i class="fas fa-paper-plane me-1"></i> Envoyer le PDF</button></div>
+        <div class="col-12"><button class="btn btn-pro-primary"><i class="fas fa-paper-plane me-1"></i> Envoyer le PDF par e-mail</button></div>
     </form>
 </div>
 @endif

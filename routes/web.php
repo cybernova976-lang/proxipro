@@ -680,6 +680,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     Route::prefix('facturation-electronique')->name('einvoices.partner.')
         ->controller(\App\Http\Controllers\SuperPdpController::class)->group(function () {
             Route::get('/entreprise', 'index')->name('index');
+            Route::get('/dossiers/{id}/etat', 'status')->whereNumber('id')->middleware('throttle:30,1,pdp.status:')->name('status');
             Route::post('/entreprise/participation', 'application')->middleware('throttle:5,1,pdp.apply:')->name('application');
             Route::post('/entreprise/connexion', 'start')->middleware('throttle:6,1,pdp.connect:')->name('start');
             Route::get('/entreprise/retour', 'callback')->middleware('throttle:12,1,pdp.return:')->name('callback');
@@ -841,6 +842,8 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::post('/facturation-electronique/pilotes/{id}/selection', [\App\Http\Controllers\PartnerStatusController::class, 'admission'])
+        ->whereNumber('id')->middleware('throttle:10,1,admin.einvoice.admission:')->name('admin.einvoices.admission');
     Route::post('/facturation-electronique/formules', [\App\Http\Controllers\PartnerStatusController::class, 'commerce'])
         ->middleware('throttle:10,1,admin.einvoice.commerce:')->name('admin.einvoices.commerce');
     Route::post('/facturation-electronique/releve', [\App\Http\Controllers\PartnerStatusController::class, 'usage'])

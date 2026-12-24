@@ -41,7 +41,7 @@ class InvoiceFollowUpAndLogoTest extends TestCase
         $this->assertSame('draft', $draft->fresh()->status);
 
         // Une facture en retard peut encore être payée ou renvoyée au client.
-        Mail::fake();
+        config(['mail.default' => 'array']);
         $this->actingAs($pro)->post(route('pro.invoices.sendEmail', $late), ['email' => 'client@example.test'])
             ->assertSessionHas('success');
         $this->put(route('pro.invoices.status', $late), ['status' => 'paid', 'payment_method' => 'virement'])
@@ -51,7 +51,7 @@ class InvoiceFollowUpAndLogoTest extends TestCase
 
     public function test_sending_an_invoice_plans_one_reminder_for_premium_only(): void
     {
-        Mail::fake();
+        config(['mail.default' => 'array']);
         $pro = $this->professional();
         $invoice = $this->invoice($pro, ['status' => 'draft', 'finalized_at' => null, 'due_date' => now()->addDays(10)]);
 

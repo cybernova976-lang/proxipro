@@ -28,7 +28,7 @@ final class PartnerDashboard
             ->where('o.stage', 'requested')->whereNotIn('o.user_id', $ids)
             ->where('u.account_type', 'professionnel')->where('u.is_active', true)
             ->whereRaw("substr(replace(u.siret, ' ', ''), 1, 9) = o.siren")
-            ->orderBy('o.updated_at')->paginate(8, ['o.user_id', 'o.siren', 'o.updated_at', 'u.company_name', 'u.siret'], 'requests');
+            ->orderBy('o.updated_at')->paginate(8, ['o.user_id', 'o.siren', 'o.updated_at', 'o.goal', 'o.assistance', 'o.application_ref', 'u.company_name', 'u.siret'], 'requests');
         $meter = PartnerMeter::month($month);
         $usage = $meter['statement'];
         $rules = PartnerCommerce::rules();
@@ -41,6 +41,7 @@ final class PartnerDashboard
         $companies = $pilots->getCollection()->mapWithKeys(function (User $user) use ($links, $usage, $counts, $meter, $rules, $offers) {
             $link = $links->get($user->id);
             $journey = PartnerOnboarding::current($user);
+            $admission = PilotAdmission::current($user);
             $commercial = PartnerCommerce::access($user, $rules);
             $siren = PartnerAccess::siren($user);
             $verified = PartnerAccess::verified($user, $link);
@@ -84,7 +85,7 @@ final class PartnerDashboard
             $history = DB::table('einvoice_grants')->where('user_id', $user->id)->latest('id')->limit(5)
                 ->get(['action', 'created_at', 'actor_id', 'send', 'receive', 'siren']);
 
-            return [$user->id => compact('siren', 'link', 'stage', 'verified', 'grant', 'address', 'open',
+            return [$user->id => compact('siren', 'link', 'stage', 'admission', 'journey', 'verified', 'grant', 'address', 'open',
                 'available', 'history', 'only', 'activity', 'cost', 'local', 'commercial', 'volume')];
         });
 
@@ -107,9 +108,7 @@ final class PartnerDashboard
                 $result->get($row->user_id)->$direction = $row->volume;
             }
         }
-        $incidents = (clone $all)->where(fn ($query) => $query
-            ->whereIn('state', ['uncertain', 'api:invalid', 'api:rejected', 'fr:213', 'fr:501', 'ppf-error', 'report-error'])
-            ->orWhere(fn ($q) => $q->where('state', 'pending')->where('updated_at', '<', now()->subMinutes(15))))
+        $incidents = (clone $all)->where(fn ($query) => PilotHealth::alerts($query))
             ->groupBy('user_id')->selectRaw('user_id, COUNT(*) AS volume')->get();
         foreach ($incidents as $row) {
             $result->get($row->user_id)->issues = $row->volume;

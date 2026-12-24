@@ -13,6 +13,7 @@
         <nav class="fe-links" aria-label="Dans ce guide">
             <a class="fe-go" href="#simulateur">Essayer une facture fictive →</a>
             <a href="#exemples">Autres exemples ↓</a>
+            <a href="#pilote">Participer au pilote</a>
             <a class="fe-go" href="#calendrier">Mes démarches ↓</a>
         </nav>
     </div>
@@ -85,10 +86,12 @@
         </details>
     </section>
 
-    <section class="fe-try" aria-labelledby="titre-essai">
+    <section class="fe-try" id="pilote" aria-labelledby="titre-essai">
         <h2 id="titre-essai">Essayez avec Prokejem</h2>
         <p>Utilisez les exemples fictifs de l’espace Pro pour tester le parcours sans envoyer de facture réelle. Vous pouvez aussi y classer vos factures fournisseurs et suivre les échéances.</p>
-        <p>Consultez « Mon entreprise » pour vérifier vos accès à l’envoi et à la réception avec SUPER PDP.</p>
+        <h3>Participer au pilote de facturation électronique</h3>
+        <p>Vous facturez des professionnels en France ? Préparez votre SIRET et indiquez si vous souhaitez envoyer ou recevoir des factures. Vous pourrez demander à être accompagné.</p>
+        <p>Après examen de votre demande, retrouvez la décision dans « Mon entreprise ». Si vous êtes sélectionné, vous pourrez vérifier votre identité chez SUPER PDP. Cette étape laisse les échanges réels fermés.</p>
         <div class="fe-actions">
             @guest
                 <a class="primary" href="{{ route('register',['continue'=>'e-invoicing','from_tool'=>'e-invoicing']) }}">Préparer mon espace Pro</a>

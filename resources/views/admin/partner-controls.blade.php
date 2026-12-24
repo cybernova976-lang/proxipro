@@ -1,4 +1,23 @@
 <div class="pd-controls">
+    @if($admission = $row['admission'])
+        <p>{{ \App\Services\EInvoicing\PartnerOnboarding::GOALS[$row['journey']?->goal] ?? 'Accès pilote' }}
+            @if($row['journey']?->assistance) · Accompagnement demandé @endif
+        </p>
+        @if($row['verified'] && !$paused)
+            <details>
+                <summary>{{ $row['only'] ? 'Préparer le passage aux échanges' : 'Revenir en vérification seule' }}</summary>
+                <p>Cette décision ferme les droits précédents. L’ouverture exige ensuite un plan par direction, sa confirmation et les autorisations du serveur.</p>
+                <form method="post" action="{{ route('admin.einvoices.admission', $pilot->id) }}">
+                    @csrf
+                    <input name="connection" type="hidden" value="{{ $link->id }}">
+                    <input name="previous" type="hidden" value="{{ $admission->version }}">
+                    <input name="siret" type="hidden" value="{{ $admission->siret }}">
+                    <label><input name="confirm" type="checkbox" required> Je confirme cette décision pour le SIRET {{ $admission->siret }}.</label>
+                    <button class="btn btn-outline-primary" name="action" value="{{ $row['only'] ? 'prepare' : 'restrict' }}">{{ $row['only'] ? 'Préparer sans ouvrir' : 'Limiter à la vérification' }}</button>
+                </form>
+            </details>
+        @endif
+    @endif
     @if($row['verified'] && !$paused)
         <details>
             <summary>{{ $grant?->action === 'activate' ? 'Gérer les autorisations' : 'Préparer les autorisations' }}</summary>

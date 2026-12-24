@@ -36,8 +36,8 @@ Schedule::command('documents:backup')->dailyAt('04:30')->timezone('Europe/Paris'
 Schedule::command('regulations:check --due')->hourlyAt(20)->timezone('Indian/Mayotte')
     ->between('06:00', '23:59')->withoutOverlapping(15)->runInBackground();
 
-if (array_filter(config('einvoicing.partner.pilot_ids', []))) {
-    Schedule::command('einvoices:monitor-pilot')->everyFifteenMinutes()->withoutOverlapping(10);
+if (array_filter(config('einvoicing.partner.pilot_ids', [])) || \App\Services\EInvoicing\PartnerAccess::configured()) {
+    Schedule::command('einvoices:monitor-pilot')->everyFiveMinutes()->withoutOverlapping(10);
 }
 
 if (config('einvoicing.partner.auto_sync') === true) {

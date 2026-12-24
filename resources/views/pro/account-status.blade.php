@@ -28,6 +28,10 @@
 
 <form method="POST" action="{{ route('pro.account-status.update') }}" class="pk-status-form">
     @csrf @method('PUT')
+    @if(request('from') === 'einvoice' || old('return_to') === 'einvoice')
+        <input type="hidden" name="return_to" value="einvoice">
+        <p class="alert alert-info">Choisissez votre statut professionnel et vérifiez les 14 chiffres du SIRET. Après enregistrement, vous retrouverez votre parcours de facturation électronique.</p>
+    @endif
 
     <section class="pro-card" data-register="{{ url('/outils/documents/entreprise') }}">
         <h2 class="pro-card-title">Retrouver mon entreprise</h2>

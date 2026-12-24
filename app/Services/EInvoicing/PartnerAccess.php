@@ -40,6 +40,13 @@ final class PartnerAccess
     /** The publisher entry can only resolve to the fresh account created by the private invitation. */
     public static function pilotIds(): array
     {
+        $managed = DB::table('einvoice_admissions')->pluck('user_id')->map(fn ($id) => (string) $id)->all();
+
+        return array_values(array_unique(array_merge(self::staticIds(), $managed)));
+    }
+
+    public static function staticIds(): array
+    {
         $selection = config('einvoicing.partner.pilot_ids', []);
         $ids = [];
         $reservations = [];
@@ -89,15 +96,12 @@ final class PartnerAccess
         $publisher = in_array('publisher', $selection, true);
         $review = in_array('verify:'.$user->id, $selection, true);
         $private = self::privatePilot($user);
-        if (! $numbered && ! $publisher && ! $review && ! $private) {
-            return false;
-        }
         $space = self::publisher($user);
         // A verification reservation can never be promoted by adding a numeric user ID.
         $selected = match (true) {
             $private !== null => ! $space && in_array($private->selection(), $selection, true) && $private->matches($user),
             $space !== null => $publisher && $space->matches($user),
-            default => $numbered || $review,
+            default => $numbered || $review || PilotAdmission::matches($user, PilotAdmission::current($user)),
         };
 
         return $selected
@@ -110,8 +114,14 @@ final class PartnerAccess
     {
         $selection = config('einvoicing.partner.pilot_ids', []);
 
-        return ! in_array((string) $user->id, $selection, true) || in_array('verify:'.$user->id, $selection, true)
-            || self::privatePilot($user) !== null;
+        if (self::privatePilot($user) || in_array('verify:'.$user->id, $selection, true)) {
+            return true;
+        }
+        if (in_array((string) $user->id, $selection, true)) {
+            return false;
+        }
+
+        return self::publisher($user) !== null || ! PilotAdmission::eligible($user);
     }
 
     public static function lastDecision(User $user): ?object
@@ -209,6 +219,22 @@ final class PartnerAccess
         }
     }
 
+    /** A new connection is required to request reception. It never inherits the previous grant. */
+    public static function canRequestReception(User $user): bool
+    {
+        if (self::privatePilot($user)) {
+            return false;
+        }
+        if (! self::verificationOnly($user)) {
+            return ! self::publisher($user) || config('einvoicing.partner.receive') === true;
+        }
+        $admission = PilotAdmission::current($user);
+
+        return config('einvoicing.partner.receive') === true && $admission?->connection_id
+            && ! in_array((string) $user->id, self::staticIds(), true)
+            && ! self::publisher($user) && PilotAdmission::matches($user, $admission) && ! self::link($user);
+    }
+
     public function authorize(Request $request, bool $reception): string
     {
         return $this->exclusive($request->user(), fn () => $this->begin($request, $reception));
@@ -218,7 +244,7 @@ final class PartnerAccess
     {
         $user = $request->user();
         $siren = $this->eligible($user);
-        if ($reception && (self::verificationOnly($user) || (self::publisher($user) && config('einvoicing.partner.receive') !== true))) {
+        if ($reception && ! self::canRequestReception($user)) {
             throw new DomainException('La réception du pilote est fermée. Revenez à la vérification de l’entreprise.');
         }
         if (self::link($user)) {
@@ -265,7 +291,7 @@ final class PartnerAccess
         if (! $claimed || ! is_string($state) || ! hash_equals($attempt['digest'], hash('sha256', $state))
             || $attempt['user'] !== $user->id || $attempt['until'] <= now()->timestamp
             || $attempt['client'] !== config('einvoicing.partner.client_id')
-            || $attempt['siren'] !== $this->eligible($user) || ($attempt['reception'] && self::verificationOnly($user))
+            || $attempt['siren'] !== $this->eligible($user) || ($attempt['reception'] && ! self::canRequestReception($user))
             || ! Cache::store('database')->add('superpdp:used:'.$attempt['digest'], true, 960)) {
             throw new DomainException('Ce lien a expiré ou votre compte a changé. Relancez la connexion depuis Prokejem.');
         }

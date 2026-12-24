@@ -3,6 +3,7 @@
 namespace App\Services\EInvoicing;
 
 use App\Models\User;
+use App\Notifications\EInvoicePilotAlert;
 use App\Services\DocumentAccess;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -14,8 +15,12 @@ final class PartnerOnboarding
 {
     public const MINUTES = 15;
 
+    public const GOALS = ['send' => 'Envoyer des factures', 'receive' => 'Recevoir des factures', 'both' => 'Envoyer et recevoir'];
+
     public const LABELS = [
         'requested' => 'Demande de participation',
+        'selected' => 'Accès en vérification seule',
+        'declined' => 'Candidature non retenue',
         'started' => 'Retour de SUPER PDP attendu',
         'expired' => 'Lien expiré',
         'cancelled' => 'Autorisation interrompue',
@@ -46,7 +51,15 @@ final class PartnerOnboarding
             && ! DocumentAccess::for($user)['readonly'];
     }
 
-    public static function apply(User $user, bool $withdraw): void
+    public static function apply(User $user, bool $withdraw, ?string $goal = null, bool $assistance = false): void
+    {
+        DB::transaction(function () use ($user, $withdraw, $goal, $assistance) {
+            $profile = User::lockForUpdate()->findOrFail($user->id);
+            self::updateApplication($profile, $withdraw, $goal, $assistance);
+        });
+    }
+
+    private static function updateApplication(User $user, bool $withdraw, ?string $goal, bool $assistance): void
     {
         if (! self::canApply($user)) {
             throw new DomainException('Vérifiez votre e-mail et votre profil professionnel avant de demander un accès.');
@@ -55,6 +68,13 @@ final class PartnerOnboarding
             DB::table('einvoice_onboardings')->where('user_id', $user->id)->where('stage', 'requested')->delete();
         } elseif (self::current($user)?->stage !== 'requested') {
             self::save($user, 'requested');
+            DB::table('einvoice_onboardings')->where('user_id', $user->id)->update([
+                'goal' => $goal, 'assistance' => $assistance, 'application_ref' => (string) Str::uuid(),
+            ]);
+            $principal = config('admin.principal_admin.email');
+            if (filled($principal)) {
+                User::where('email', $principal)->first()?->notify(new EInvoicePilotAlert(application: true));
+            }
         }
     }
 

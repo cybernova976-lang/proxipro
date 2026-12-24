@@ -136,7 +136,7 @@ class ProCommercialDocumentsFeatureTest extends TestCase
 
     public function test_invoice_gets_final_number_on_send_and_is_then_immutable(): void
     {
-        Mail::fake();
+        config(['mail.default' => 'array']);
         $user = $this->professional([
             'identity_verified' => true,
             'pro_terms_accepted_at' => now(),

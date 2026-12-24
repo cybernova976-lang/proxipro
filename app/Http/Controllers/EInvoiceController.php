@@ -7,7 +7,9 @@ use App\Models\User;
 use App\Services\DocumentAccess;
 use App\Services\EInvoicing\Archive;
 use App\Services\EInvoicing\Cii;
+use App\Services\EInvoicing\DispatchChecklist;
 use App\Services\EInvoicing\Exchange;
+use App\Services\EInvoicing\PilotHealth;
 use App\Services\EInvoicing\PartnerAccess;
 use App\Services\EInvoicing\PartnerDirectory;
 use App\Services\EInvoicing\PartnerGrants;
@@ -28,10 +30,21 @@ final class EInvoiceController extends Controller
     private function screen(User $user, string $view, array $data)
     {
         $partner = PartnerAccess::link($user);
+        $sending = PartnerGrants::allows($user, $partner, 'send');
+        $doc = $data['doc'] ?? null;
+        if ($view === 'show' && $doc?->scope === 'member' && $doc->direction === 'out'
+            && $doc->circuit === 'invoice' && $doc->state === 'prepared' && ! $doc->remote_id) {
+            $review = $data['review'];
+            if ($review && (! $partner || $review['link'] !== $partner->id || $review['company'] !== $partner->company_id
+                || $review['digest'] !== $doc->digest || ! $sending)) {
+                $data['review'] = null;
+            }
+            $data['checklist'] = DispatchChecklist::inspect($user, $doc, $partner, $data['review'], $sending);
+        }
 
         return response()->view('pro.einvoices.'.$view, $data + [
             'ready' => PartnerGrants::allows($user, $partner, 'sync'), 'partner' => $partner,
-            'sending' => PartnerGrants::allows($user, $partner, 'send'),
+            'sending' => $sending,
             'checkedOnly' => PartnerAccess::verified($user, $partner),
             'readonly' => DocumentAccess::for($user)['readonly'], 'sandbox' => SuperPdp::enabled($user),
         ])->header('Cache-Control', 'private, no-store');
@@ -54,7 +67,7 @@ final class EInvoiceController extends Controller
             'prepare' => $pending, 'archive' => (clone $all)->where('scope', 'member')->where('direction', 'out'),
             'inbox' => (clone $all)->where('direction', 'in')->where('scope', 'member'),
             'demo' => (clone $all)->where('scope', '!=', 'member'),
-            'alerts' => (clone $all)->where('scope', 'member')->whereIn('state', Document::ALERTS),
+            'alerts' => (clone $all)->where('scope', 'member')->where(fn ($query) => PilotHealth::alerts($query)),
         ];
         $counts = array_map(fn ($query) => (clone $query)->count(), $queries);
         if ($tab === 'inbox' && $request->boolean('todo')) {
@@ -194,11 +207,13 @@ final class EInvoiceController extends Controller
         $actions = $connected || $doc->scope === 'demo' ? Exchange::actions($doc) : [];
 
         $review = $request->session()->get('partner_review');
-        if (($review['user'] ?? null) !== $user->id || $review['reference'] !== $doc->reference || $review['until'] <= now()->timestamp) {
+        $expired = $review && ($review['user'] ?? null) === $user->id && ($review['reference'] ?? null) === $doc->reference
+            && ($review['until'] ?? 0) <= now()->timestamp;
+        if (($review['user'] ?? null) !== $user->id || $review['reference'] !== $doc->reference || $expired) {
             $review = null;
         }
 
-        return $this->screen($user, 'show', compact('doc', 'events', 'reporting', 'connected', 'actions', 'review'));
+        return $this->screen($user, 'show', compact('doc', 'events', 'reporting', 'connected', 'actions', 'review', 'expired'));
     }
 
     public function act(Request $request, int $id, Exchange $exchange)

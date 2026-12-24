@@ -186,7 +186,8 @@ class ProInvoice extends Model
     {
         return match ($this->status) {
             'draft' => 'Brouillon',
-            'sent' => $this->partial_received > 0 ? 'Partiellement payée' : 'Envoyée',
+            // Legacy receivable status. A timestamp alone does not establish an email dispatch.
+            'sent' => $this->partial_received > 0 ? 'Partiellement payée' : ($this->sent_to_email && $this->sent_at ? 'Envoyée par e-mail' : 'Finalisée'),
             'paid' => 'Payée',
             'overdue' => 'En retard',
             'cancelled' => (float) $this->credited_total > 0 ? 'Annulée par avoir' : 'Annulée',

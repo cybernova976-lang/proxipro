@@ -1167,7 +1167,11 @@ class ProDashboardController extends Controller
             return view('pro.partials.readonly-document', compact('user', 'invoice'));
         }
 
-        return view('pro.invoice-show', compact('user', 'invoice'));
+        $dispatch = \App\Models\ElectronicDocument::where('user_id', $user->id)->where('scope', 'member')
+            ->where('direction', 'out')->where('pro_invoice_id', $invoice->id)->where('circuit', 'invoice')
+            ->first(['id', 'state', 'remote_id']);
+
+        return view('pro.invoice-show', compact('user', 'invoice', 'dispatch'));
     }
 
     public function downloadInvoice($id)
@@ -1204,11 +1208,9 @@ class ProDashboardController extends Controller
 
         $this->finalizeInvoice($invoice, $user);
         $invoice->refresh();
-        // Le statut « envoyée » est posé avant de produire le PDF : la pièce jointe
-        // n'est plus marquée « brouillon ».
-        $wasDraft = $invoice->status === 'draft';
-        if ($wasDraft) {
-            $invoice->update(['status' => 'sent', 'sent_at' => now()]);
+        // The attachment must be final, but only record the email after transport.
+        if ($invoice->status === 'draft') {
+            $invoice->update(['status' => 'sent', 'sent_at' => null]);
         }
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pro.invoice-pdf', compact('user', 'invoice'));
         $pdf->setPaper('a4');
@@ -1216,7 +1218,7 @@ class ProDashboardController extends Controller
         try {
             $bytes = $pdf->output();
             ProfessionalArchive::capture($invoice, $bytes, 'email');
-            Mail::send('emails.invoice', [
+            $sent = Mail::send('emails.invoice', [
                 'invoice' => $invoice,
                 'user' => $user,
                 'customMessage' => $validated['message'] ?? null,
@@ -1227,19 +1229,20 @@ class ProDashboardController extends Controller
                         'mime' => 'application/pdf',
                     ]);
             });
-        } catch (\Throwable $exception) {
-            // L'e-mail n'est pas parti : la facture finalisée ne passe pas pour envoyée.
-            if ($wasDraft) {
-                $invoice->update(['status' => 'draft', 'sent_at' => null]);
+            if (! $sent) {
+                return back()->with('error', 'Envoi par e-mail interrompu. Le document reste finalisé. Vérifiez le destinataire avant de réessayer.');
             }
-            throw $exception;
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return back()->with('error', 'Envoi par e-mail non confirmé. Le document reste finalisé. Vérifiez auprès du destinataire avant un nouvel envoi.');
         }
 
         // Rappel unique d'une facture impayée (Premium), à l'adresse réellement utilisée.
         $reminder = ! $invoice->isCreditNote() && $invoice->netTotal() > 0 && $request->boolean('auto_reminder') && $user->hasActiveProSubscription()
             && $invoice->due_date !== null && $invoice->reminder_sent_at === null;
         $delay = (int)($validated['reminder_days'] ?? $invoice->reminder_days);
-        $invoice->update(['sent_to_email' => $validated['email'], 'reminder_enabled' => $reminder, 'reminder_days'=>$delay]);
+        $invoice->update(['sent_at' => now(), 'sent_to_email' => $validated['email'], 'reminder_enabled' => $reminder, 'reminder_days'=>$delay]);
 
         return back()->with('success', $label.' envoyé'.($invoice->isCreditNote() ? '' : 'e').' par email à '.$validated['email']
             .($reminder ? '. Relance programmée à J+'.$delay.' après l’échéance si elle reste impayée.' : '.'));
@@ -1273,7 +1276,7 @@ class ProDashboardController extends Controller
         $invoice = $user->proInvoices()->lockForUpdate()->findOrFail($id);
 
         $payment = $request->validate([
-            'status' => 'required|in:sent,paid,overdue,cancelled',
+            'status' => 'required|in:finalize,sent,paid,overdue,cancelled',
             'payment_method' => 'nullable|required_if:status,paid|string|max:50',
             'amount' => 'sometimes|required|numeric|decimal:0,2|min:0.01|max:9999999999999',
             'expected_balance' => 'required_with:amount|numeric|decimal:0,2|min:0.01',
@@ -1283,6 +1286,9 @@ class ProDashboardController extends Controller
             'parts.*' => 'nullable|numeric|decimal:0,2|min:0|max:9999999999999',
         ]);
         $target = $request->string('status')->toString();
+        if ($target === 'finalize') {
+            $target = 'sent'; // Legacy receivables bucket used by payments and credit notes.
+        }
         if (DocumentAccess::for($user)['readonly']) {
             abort_unless($target === 'paid' && $invoice->finalized_at && $invoice->canRecordPayment(), 403);
         }
@@ -1308,7 +1314,9 @@ class ProDashboardController extends Controller
 
         $updateData = ['status' => $target];
         if ($target === 'sent') {
-            $updateData['sent_at'] = now();
+            $invoice->newQuery()->whereKey($invoice->id)->where('status', 'draft')->update(['status' => 'sent', 'sent_at' => null]);
+
+            return to_route('pro.invoices.show', $id)->with('success', 'Facture finalisée et numérotée. Aucun envoi effectué. Choisissez le mode de transmission.');
         }
         if ($target === 'paid') {
             if ($invoice->netTotal() <= 0 || $invoice->isCreditNote() || $invoice->paid_at) {
@@ -1635,6 +1643,10 @@ class ProDashboardController extends Controller
             $updateData['pro_status'] = $validated['pro_status'] === 'ei' ? 'entreprise' : $validated['pro_status'];
         }
         $user->update($updateData);
+
+        if ($request->input('return_to') === 'einvoice') {
+            return to_route('pro.einvoices.partner.index')->with('success', 'Profil enregistré. Vérifiez votre entreprise avant de continuer.');
+        }
 
         // Passage en professionnel : on enchaîne sur l'identité qui figurera sur ses
         // devis et factures. C'est une recommandation : l'émission dépend seulement

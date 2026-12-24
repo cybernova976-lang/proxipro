@@ -62,7 +62,12 @@
             @case('identity')
                 <h2>Complétez votre profil professionnel</h2>
                 <p>Indiquez le SIRET à 14 chiffres de votre établissement pour identifier l’entreprise qui émet vos factures.</p>
-                <div class="fx-actions"><a class="fx-btn" href="{{ route('pro.account-status') }}#siret">Renseigner mon SIRET →</a></div>
+                @if($user->isProfessionnel() || $user->isServiceProvider())
+                    <div class="fx-actions"><a class="fx-btn" href="{{ route('pro.account-status', ['from'=>'einvoice']) }}#siret">Renseigner mon SIRET →</a></div>
+                @else
+                    <p>Votre compte est encore particulier. Déclarez votre activité professionnelle puis revenez dans « Facturation électronique ».</p>
+                    <div class="fx-actions"><a class="fx-btn" href="{{ route('service-provider.start') }}">Compléter mon profil de prestataire →</a></div>
+                @endif
                 @unless($available)<small>L’activation de SUPER PDP reste réservée aux entreprises pilotes.</small>@endunless
                 @break
             @case('preview')
@@ -75,17 +80,36 @@
                 @if($canApply)
                     @if($journey?->stage === 'requested')
                         <h2>Demande reçue</h2>
+                        <strong>{{ \App\Services\EInvoicing\PartnerOnboarding::GOALS[$journey->goal] ?? 'Participation au pilote' }}</strong>
+                        @if($journey->assistance)<p>Accompagnement demandé. Vous pouvez suivre la décision sur cette page.</p>@endif
                         <p>Votre demande pour le SIREN {{ $siren }} est en attente depuis le {{ \Illuminate\Support\Carbon::parse($journey->updated_at)->timezone('Europe/Paris')->format('d/m/Y') }}. Revenez ici pour vous connecter après la sélection de votre entreprise.</p>
                         <form method="post" action="{{ route('pro.einvoices.partner.application') }}">@csrf
                             <button class="fx-btn alt" name="choice" value="withdraw">Retirer ma demande</button>
                         </form>
                     @else
+                        @if($journey?->stage === 'declined')
+                            <p class="fx-notice">Votre candidature n’a pas été retenue. Vérifiez le SIRET et les coordonnées de l’entreprise avant une nouvelle demande.</p>
+                        @endif
                         <h2>Participer aux vérifications</h2>
                         <p>{{ $user->company_name }} · SIREN {{ $siren }}. Demandez à l’équipe Prokejem d’examiner votre candidature. Cette demande ne crée aucun compte chez SUPER PDP et n’entraîne aucun frais.</p>
-                        <form method="post" action="{{ route('pro.einvoices.partner.application') }}">@csrf
+                        <form method="post" class="fx-stack fx-application" action="{{ route('pro.einvoices.partner.application') }}">@csrf
+                            <div class="fx-stack">
+                                <label>Mon objectif
+                                    <select name="goal" class="form-select">
+                                        @foreach(\App\Services\EInvoicing\PartnerOnboarding::GOALS as $key => $label)
+                                            <option value="{{ $key }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                                <label class="fx-check"><input type="checkbox" name="assistance" value="1"> J’aimerais être accompagné pour la première vérification.</label>
+                                <small>Après sélection, vous confirmerez votre identité chez SUPER PDP. Vous gardez la main sur chaque autorisation.</small>
+                            </div>
                             <button class="fx-btn" name="choice" value="apply">Demander un accès pilote</button>
                         </form>
                     @endif
+                @elseif($journey?->stage === 'selected')
+                    <h2>Entreprise sélectionnée</h2>
+                    <p>La connexion est momentanément suspendue. Votre sélection reste enregistrée, sans envoi ni réception.</p>
                 @elseif(! $user->email_verified_at && ! $user->isAdmin())
                     <p>Confirmez votre adresse e-mail pour demander à participer au pilote.</p>
                 @endif
@@ -98,6 +122,9 @@
                 @break
             @case('authorize')
                 <h2>{{ $resume ? 'Reprendre la connexion' : 'Relier mon entreprise' }}</h2>
+                @if($journey?->stage === 'selected')
+                    <p>Votre candidature est retenue pour la vérification seule. Préparez une pièce d’identité et choisissez uniquement l’entreprise correspondant au SIREN {{ $siren }}. Laissez toute inscription d’adresse décochée.</p>
+                @endif
                 @if($resume)
                     <div class="fx-notice" role="status">
                         @switch($journey->stage)
@@ -124,10 +151,11 @@
                 <form method="post" class="fx-stack" action="{{ route('pro.einvoices.partner.start') }}">@csrf
                     <p id="fx-consent">SUPER PDP demande l’autorisation de consulter et d’envoyer vos factures et de gérer vos lignes d’annuaire. Vous pourrez retirer cet accès dans « Gérer la connexion ».</p>
                     <label class="fx-check"><input type="checkbox" name="consent" required aria-describedby="fx-consent"> Je représente cette entreprise et j’autorise sa connexion à Prokejem.</label>
-                    @if(!$verificationOnly && (!$publisher || config('einvoicing.partner.receive') === true))
+                    @if(\App\Services\EInvoicing\PartnerAccess::canRequestReception($user))
                     <div>
                         <label class="fx-check"><input type="checkbox" name="reception" value="1" aria-describedby="fx-optional"> Examiner aussi la réception</label>
                         <small id="fx-optional">Facultatif. Si vos factures arrivent déjà sur une autre plateforme, laissez cette case vide.</small>
+                        @if($verificationOnly)<small>Cette nouvelle connexion reste en vérification seule jusqu’à une nouvelle décision.</small>@endif
                     </div>
                     @elseif($verificationOnly)
                         <small>Vérification seule dans Prokejem. Seules votre identité, votre entreprise et ses adresses seront contrôlées. Aucun envoi, aucune collecte de facture ni modification de l’annuaire.</small>
@@ -304,6 +332,9 @@
                 <a href="{{ route('pro.einvoices.index',['tab'=>'inbox']) }}">Accéder aux factures fournisseurs →</a>
             @elseif(! $link->request_reception)
                 <small>Votre autorisation porte uniquement sur l’envoi.</small>
+                @if(config('einvoicing.partner.receive') === true)
+                    <p>Pour examiner aussi la réception, demandez un accompagnement avant de renouveler la connexion. La déconnexion ferme les accès actuels.</p>
+                @endif
             @else
                 <small>La relève des originaux dans Prokejem reste fermée.</small>
             @endif

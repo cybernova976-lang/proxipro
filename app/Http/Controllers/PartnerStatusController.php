@@ -11,6 +11,7 @@ use App\Services\EInvoicing\PartnerCommerce;
 use App\Services\EInvoicing\PartnerDashboard;
 use App\Services\EInvoicing\PartnerGrants;
 use App\Services\EInvoicing\PartnerUsage;
+use App\Services\EInvoicing\PilotAdmission;
 use App\Services\EInvoicing\PilotCandidate;
 use App\Services\EInvoicing\PilotEvidence;
 use App\Services\EInvoicing\PilotHealth;
@@ -23,6 +24,22 @@ use Illuminate\Http\Request;
 
 final class PartnerStatusController extends Controller
 {
+    public function admission(Request $request, int $id): RedirectResponse
+    {
+        abort_unless($request->user()->isPrincipalAdmin(), 403);
+        $data = $request->validate([
+            'confirm' => 'accepted', 'previous' => 'required|uuid', 'siret' => 'required|string|digits:14',
+            'action' => 'required|in:select,decline,prepare,restrict', 'connection' => 'nullable|integer|min:1',
+        ]);
+        try {
+            PilotAdmission::decide($request->user(), User::findOrFail($id), $data);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Décision enregistrée. Aucun échange réel n’a été ouvert.');
+    }
+
     public function preparation(Request $request)
     {
         abort_unless($request->user()->isPrincipalAdmin(), 403);
