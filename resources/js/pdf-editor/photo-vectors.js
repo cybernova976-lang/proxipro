@@ -9,7 +9,7 @@ export const segmented=tool=>['arrow','line','polygon'].includes(tool);
 export const anchored=tool=>['bubble','lens'].includes(tool);
 export const closed=tool=>['rect','ellipse','triangle','polygon'].includes(tool);
 export const variants={
-    arrow:{fade:'Dégradée',open:'Simple',solid:'Pleine',double:'Double',curve:'Courbe',dash:'Pointillée'},
+    arrow:{taper:'Effilée',solid:'Pleine',open:'Simple',double:'Double',curve:'Courbe',fade:'Dégradée'},
     line:{plain:'Continue',dash:'Pointillée'},
     rect:{plain:'Droit',round:'Arrondi',dash:'Pointillé'},
     bubble:{round:'Arrondie',plain:'Carrée',outline:'Contour',label:'Étiquette'},
@@ -18,6 +18,8 @@ export const variants={
     brace:{plain:'Gauche',right:'Droite',up:'Haut',down:'Bas'},
 };
 export const variantNames=tool=>variants[tool]||{plain:'Continu',dash:'Pointillé'};
+// Older projects encoded the dash pattern as an arrow shape.
+export const arrowStyle=art=>art.variant==='dash'?{variant:'open',pattern:'dash'}:{variant:art.variant,pattern:art.pattern??'solid'};
 export const point=(m,p)=>new DOMMatrix(m).transformPoint(p);
 export const local=(layer,p)=>new DOMMatrix(layer.matrix).inverse().transformPoint(p);
 export const matrix=({a,b,c,d,e,f})=>[a,b,c,d,e,f];
@@ -42,6 +44,8 @@ export function handles({w,h,art:{tool,points,variant}}) {
     if(segmented(tool)) return points.map((p,i)=>({...p,key:String(i)}));
     const a=tool==='step' ? [{x:w,y:h,key:'se'}] : [
         {x:0,y:0,key:'nw'},{x:w,y:0,key:'ne'},{x:0,y:h,key:'sw'},{x:w,y:h,key:'se'}];
+    if(tool==='bubble') a.push({x:w/2,y:0,key:'n'},{x:w/2,y:h,key:'s'},
+        {x:0,y:h/2,key:'w'},{x:w,y:h/2,key:'e'});
     if(anchored(tool) && variant!=='label') a.push({...points[0],key:'pin'});
     return a;
 }
@@ -50,8 +54,8 @@ export function resizeObject(layer,key,p) {
     if(key==='pin') return {art:{...art,points:[{x:q.x,y:q.y}]}};
     if(segmented(art.tool)) return geometry(layer,art.points.map((v,i)=>String(i)===key?q:v));
     const west=key.includes('w'),north=key.includes('n');
-    const width=Math.min(8192,Math.max(8,west?w-q.x:q.x));
-    const height=Math.min(8192,Math.max(8,north?h-q.y:q.y));
+    const width=key==='n'||key==='s'?w:Math.min(8192,Math.max(8,west?w-q.x:q.x));
+    const height=key==='w'||key==='e'?h:Math.min(8192,Math.max(8,north?h-q.y:q.y));
     if(art.tool==='step' && !layer.text) {
         const side=Math.max(width,height);
         return {w:side,h:side};
@@ -70,17 +74,25 @@ export function makeObject(art,a,b,vertices,unit=1) {
     if(anchored(art.tool)) layer.art.points=[{x:w*.77,y:h+unit*55}];
     return layer;
 }
-function arrowPath(path,art) {
+function arrowPath(path,art,tips=path) {
     const {points:[a,b],variant,size}=art;
     const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
     if(len<.1) return;
     const angle=Math.atan2(dy,dx),head=Math.min(len*.32,size*4.4);
-    if(variant==='fade'||variant==='solid') {
-        const half=variant==='fade'?0:size*.62;
-        for(const [x,y] of [[0,-half],[len-head,-size],[len-head,-head*.52],[len,0],[len-head,head*.52],[len-head,size],[0,half]]) {
-            path.lineTo(a.x+x*Math.cos(angle)-y*Math.sin(angle),a.y+y*Math.cos(angle)+x*Math.sin(angle));
-        }
-        path.closePath();
+    if(['taper','fade','solid'].includes(variant)) {
+        const half=variant==='solid'?size*.62:0;
+        const neck=Math.min(head*.22,size);
+        const base=len-head,join=variant==='taper'?base+head*.2:base;
+        const shape=new Path2D();
+        shape.moveTo(0,-half);
+        shape.lineTo(join,-neck);
+        shape.lineTo(base,-head*.52);
+        shape.lineTo(len,0);
+        shape.lineTo(base,head*.52);
+        shape.lineTo(join,neck);
+        shape.lineTo(0,half);
+        shape.closePath();
+        path.addPath(shape,new DOMMatrix().translate(a.x,a.y).rotate(angle*180/Math.PI));
         return;
     }
     const mid={x:(a.x+b.x)/2+dy*.32,y:(a.y+b.y)/2-dx*.32};
@@ -89,16 +101,79 @@ function arrowPath(path,art) {
     else path.lineTo(b.x,b.y);
     const tip=(p,t)=> {
         for(const sign of [-1,1]) {
-            path.moveTo(p.x,p.y);
-            path.lineTo(p.x-head*Math.cos(t+sign*.55),p.y-head*Math.sin(t+sign*.55));
+            tips.moveTo(p.x,p.y);
+            tips.lineTo(p.x-head*Math.cos(t+sign*.55),p.y-head*Math.sin(t+sign*.55));
         }
     };
     tip(b,variant==='curve'?Math.atan2(b.y-mid.y,b.x-mid.x):angle);
     if(variant==='double') tip(a,angle+Math.PI);
 }
+// The arrowhead stays continuous even on a dashed or dotted shaft.
+function paintArrow(ctx,path,art) {
+    const {pattern,variant}=arrowStyle(art);
+    const {size,points:[a,b]}=art;
+    const filled=['taper','solid','fade'].includes(variant);
+    if(pattern==='solid') return filled?ctx.fill(path):ctx.stroke(path);
+    if(!filled) {
+        const shaft=new Path2D(),tips=new Path2D();
+        arrowPath(shaft,art,tips);
+        ctx.setLineDash(pattern==='dot'?[0,size*2.15]:[size*2.7,size*2.2]);
+        ctx.stroke(shaft);
+        ctx.setLineDash([]);
+        ctx.stroke(tips);
+        return;
+    }
+    const length=Math.hypot(b.x-a.x,b.y-a.y);
+    const head=Math.min(length*.32,size*4.4),end=length-head;
+    if(end<2*size) return ctx.fill(path);
+    const mask=new Path2D();
+    const spacing=Math.max(size*(pattern==='dot'?2.7:5),end/1024);
+    for(let x=end-spacing;x>=0;x-=spacing) {
+        if(pattern==='dot') { mask.moveTo(x+2*size,0);mask.arc(x+size,0,size,0,Math.PI*2); }
+        else mask.rect(x,-size,size*3,2*size);
+        mask.closePath();
+    }
+    mask.rect(end-size,-head,head+size*2,2*head);
+    const clip=new Path2D();
+    clip.addPath(mask,new DOMMatrix().translate(a.x,a.y).rotate(Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI));
+    ctx.save();
+    ctx.clip(clip);
+    ctx.fill(path);
+    ctx.restore();
+}
+
+// Trace a single perimeter, including the pointer. An outline or translucent
+// fill must have no seam across the base, whichever edge the pointer crosses.
+function bubblePath(path,w,h,art) {
+    const p=art.points[0],x=p.x-w/2,y=p.y-h/2;
+    const radius=art.variant==='round'?Math.min(w,h)*.18:0;
+    if(art.variant==='label'||(Math.abs(x)<=w/2&&Math.abs(y)<=h/2)) {
+        path.roundRect(0,0,w,h,radius);
+        return;
+    }
+    const vertical=Math.abs(x)*h>Math.abs(y)*w;
+    const edge=vertical?(x>0?1:3):(y>0?2:0);
+    const k=vertical?w/(2*Math.abs(x)):h/(2*Math.abs(y));
+    const length=vertical?h:w,half=Math.min(length*.11,Math.min(w,h)*.25);
+    const center=Math.max(radius+half,Math.min(length-radius-half,length/2+(vertical?y:x)*k));
+    const corners=[[0,0],[w,0],[w,h],[0,h]];
+    path.moveTo(radius,0);
+    for(let i=0;i<4;i++) {
+        const [cx,cy]=corners[(i+1)%4],[nx,ny]=corners[(i+2)%4];
+        if(edge===i) {
+            const d=i<2?half:-half;
+            path.lineTo(vertical?cx:center-d,vertical?center-d:cy);
+            path.lineTo(p.x,p.y);
+            path.lineTo(vertical?cx:center+d,vertical?center+d:cy);
+        }
+        path.arcTo(cx,cy,nx,ny,radius);
+    }
+    path.closePath();
+}
 export function outline({w,h,art}) {
     const path=new Path2D(),{points,tool,variant}=art;
     if(tool==='arrow') arrowPath(path,art);
+    else if(tool==='bubble') bubblePath(path,w,h,art);
     else if(tool==='line'||tool==='polygon') {
         for(const p of points) path.lineTo(p.x,p.y);
         if(tool==='polygon') path.closePath();
@@ -180,6 +255,11 @@ function write(ctx,text,art,w,h) {
     if(art.glow) {ctx.shadowColor=art.glowColor;ctx.shadowBlur=art.glow;}
     lines.forEach((s,i)=>{
         const y=h/2+(i-(lines.length-1)/2)*leading;
+        if(art.halo) {
+            ctx.lineWidth=2*art.halo;
+            ctx.strokeStyle=art.glowColor;
+            ctx.strokeText(s,x,y);
+        }
         ctx.fillText(s,x,y);
         if(art.underline) {
             const len=ctx.measureText(s).width;
@@ -189,22 +269,14 @@ function write(ctx,text,art,w,h) {
     ctx.restore();
 }
 function bubble(ctx,{w,h,art,text},path) {
-    const p=art.points[0],x=p.x-w/2,y=p.y-h/2;
     const border=art.variant==='outline';
-    if(art.variant!=='label' && (Math.abs(x)>w/2||Math.abs(y)>h/2)) {
-        const side=Math.abs(x)*h>Math.abs(y)*w;
-        const t=side?w/2/Math.abs(x):h/2/Math.abs(y);
-        const dx=side?0:Math.min(w*.11,h*.25),dy=side?Math.min(h*.11,w*.25):0;
-        const bx=side?w/2+x*t:Math.max(w*.3,Math.min(w*.7,w/2+x*t));
-        const by=!side?h/2+y*t:Math.max(h*.3,Math.min(h*.7,h/2+y*t));
-        path.moveTo(bx-dx,by-dy);path.lineTo(p.x,p.y);path.lineTo(bx+dx,by+dy);
-        // Keep the fill continuous where the pointer meets the box.
-        if(border) ctx.stroke(path);
-        path.closePath();
-    } else if(border) ctx.stroke(path);
+    ctx.save();
     ctx.fillStyle=border?'#ffffff':art.color;
+    ctx.globalAlpha*=(art.fillOpacity??100)/100;
     ctx.fill(path);
+    ctx.restore();
     ctx.shadowColor='transparent';
+    if(border) ctx.stroke(path);
     write(ctx,text,art,w,h);
 }
 function step(ctx,{w,h,art,text}) {
@@ -275,10 +347,11 @@ export function paintObject(ctx,layer,base) {
     if(shadow) {
         ctx.shadowBlur=shadow;ctx.shadowOffsetY=shadow*.36;ctx.shadowColor='rgba(15,23,42,.48)';
     }
+    if(tool==='arrow') return paintArrow(ctx,path,art);
     if(variant==='dash') ctx.setLineDash([size*2.7,size*2.2]);
     if(tool==='bubble') return bubble(ctx,layer,path);
     if(tool==='step') return step(ctx,layer);
     if(tool==='lens') return lens(ctx,layer,path,base);
-    if(tool==='highlight'||(closed(tool)&&art.fill)||(tool==='arrow'&&['solid','fade'].includes(variant))) ctx.fill(path);
+    if(tool==='highlight'||(closed(tool)&&art.fill)) ctx.fill(path);
     else ctx.stroke(path);
 }

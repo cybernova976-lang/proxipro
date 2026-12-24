@@ -127,7 +127,7 @@ class SavePhotoProject extends FormRequest
             $this->invalidProject();
         }
         $variants = [
-            'arrow' => ['fade', 'solid', 'open', 'double', 'curve', 'dash'],
+            'arrow' => ['taper', 'fade', 'solid', 'open', 'double', 'curve', 'dash'],
             'rect' => ['plain', 'round', 'dash'],
             'bubble' => ['round', 'plain', 'outline', 'label'],
             'step' => ['round', 'plain', 'pin'],
@@ -140,6 +140,18 @@ class SavePhotoProject extends FormRequest
             'zoom' => [1.25, 8], 'shadow' => [0, 100], 'glow' => [0, 60]];
         $flags = ['fill', 'bold', 'italic', 'underline'];
         // Optional additions keep previously saved annotations readable.
+        if ($tool === 'arrow' && array_key_exists('pattern', $art)) {
+            $fields[] = 'pattern';
+            if (! in_array($art['pattern'], ['solid', 'dash', 'dot'], true)) {
+                $this->invalidProject();
+            }
+        }
+        if ($tool === 'bubble' && array_key_exists('fillOpacity', $art)) {
+            $ranges['fillOpacity'] = [0, 100];
+        }
+        if (in_array($tool, ['bubble', 'step'], true) && array_key_exists('halo', $art)) {
+            $ranges['halo'] = [0, 20];
+        }
         if (array_key_exists('focus', $art)) {
             $ranges['focus'] = [0, 90];
         }

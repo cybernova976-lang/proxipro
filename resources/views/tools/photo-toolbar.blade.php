@@ -44,20 +44,26 @@
     @endforeach
 </div>
 <div class="photo-ribbon" id="annotation-actions" hidden>
-    <button id="photo-magnet" aria-pressed="true" title="Alignement automatique. Maintenez Alt pour l’ignorer.">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v9a7 7 0 1 0 14 0V4h-5v9a2 2 0 1 1-4 0V4ZM5 9h5m4 0h5"/></svg>Aimant
+    <button id="photo-magnet" aria-label="Alignement automatique" aria-pressed="true" title="Alignement automatique. Maintenez Alt pour l’ignorer.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v9a7 7 0 1 0 14 0V4h-5v9a2 2 0 1 1-4 0V4ZM5 9h5m4 0h5"/></svg><span>Aimant</span>
     </button>
-    <button id="art-multi" aria-pressed="false" title="Sélection multiple · Maj + clic">
+    <button id="art-multi" aria-label="Sélection multiple" aria-pressed="false" title="Sélection multiple · Maj + clic">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="2"/><path d="M9 15v6h12V9h-6"/></svg><span>Plusieurs</span>
     </button>
     <button id="art-group" class="primary" hidden>Grouper</button>
     <button id="art-finish" class="primary" hidden>Fermer le tracé</button>
-    <button data-art-action="edit">Écrire</button>
-    <button data-art-action="duplicate">Dupliquer</button>
+    <button data-art-action="edit" title="Écrire" aria-label="Écrire">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v4m-7-4v16m-4 0h8M5 4v4"/></svg><span>Écrire</span>
+    </button>
+    <button data-art-action="duplicate" title="Dupliquer" aria-label="Dupliquer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM4 15V4h11"/></svg><span>Dupliquer</span>
+    </button>
     <button data-art-action="back" title="Descendre d’un calque" aria-label="Descendre d’un calque">↓</button>
     <button data-art-action="front" title="Monter d’un calque" aria-label="Monter d’un calque">↑</button>
-    <button data-art-action="remove">Supprimer</button>
-    <button id="art-properties" aria-controls="annotation-settings" aria-expanded="false">Style</button>
+    <button data-art-action="remove" title="Supprimer" aria-label="Supprimer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7"/></svg><span>Supprimer</span>
+    </button>
+    <button id="art-properties" aria-controls="annotation-settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M6 4h5v6H6ZM3 17h10m5 0h3m-8-3h5v6h-5Z"/></svg>Style</button>
 </div>
 <div class="photo-ribbon" id="photo-tools" role="group" aria-label="Outils de dessin" hidden>
     @foreach([

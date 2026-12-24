@@ -91,9 +91,15 @@ class PhotoProjectTest extends TestCase
         }
         $manifest['layers'][3]['group'] = 7;
         $manifest['layers'][4]['group'] = 7;
+        $manifest['layers'][5]['art'] = ['variant' => 'taper', 'pattern' => 'dot'] + $annotation['art'];
+        $manifest['layers'][6]['art'] = ['tool' => 'bubble', 'variant' => 'round', 'points' => [['x' => 3, 'y' => 32]],
+            'fillOpacity' => 35, 'halo' => 2] + $annotation['art'];
         $manifest['layers'][4]['art'] = ['gradient' => true, 'endColor' => '#2574af', 'focus' => 35] + $annotation['art'];
         $this->actingAs($this->user);
         foreach ([
+            ['pattern' => 'other'], ['pattern' => []], ['halo' => 1], ['fillOpacity' => 25],
+            ['tool' => 'bubble', 'variant' => 'round', 'points' => [['x' => 3, 'y' => 32]], 'fillOpacity' => 101],
+            ['tool' => 'bubble', 'variant' => 'round', 'points' => [['x' => 3, 'y' => 32]], 'halo' => -1],
             ['focus' => 91], ['gradient' => true], ['gradient' => 'off', 'endColor' => '#445522'],
             ['gradient' => true, 'endColor' => 'invalid'], ['points' => []], ['points' => [['x' => 0, 'y' => []], ['x' => 0, 'y' => 2]]],
             ['zoom' => 900], ['color' => 'url(example)'], ['variant' => 'unknown'], ['html' => 'invalid'],
@@ -115,6 +121,10 @@ class PhotoProjectTest extends TestCase
             ->assertOk()->assertJsonCount(24, 'manifest.layers')
             ->assertJsonPath('manifest.layers.4.art.endColor', '#2574af')
             ->assertJsonPath('manifest.layers.4.art.focus', 35)
+            ->assertJsonPath('manifest.layers.5.art.variant', 'taper')
+            ->assertJsonPath('manifest.layers.5.art.pattern', 'dot')
+            ->assertJsonPath('manifest.layers.6.art.fillOpacity', 35)
+            ->assertJsonPath('manifest.layers.6.art.halo', 2)
             ->assertJsonPath('manifest.layers.3.group', 7)
             ->assertJsonPath('manifest.layers.4.group', 7)
             ->assertJsonPath('manifest.layers.23.art.variant', 'fade')

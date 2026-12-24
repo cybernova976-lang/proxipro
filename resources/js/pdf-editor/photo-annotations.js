@@ -1,25 +1,33 @@
 import {attachSelection} from './photo-selection.js';
-import {tools,point,variantNames,makeObject,paintObject,handles,caption,hitObject,resizeObject,translateObject,closed} from './photo-vectors.js';
+import {attachOptions} from './photo-options.js';
+import {tools,arrowStyle,point,variantNames,makeObject,paintObject,handles,caption,hitObject,resizeObject,translateObject,closed} from './photo-vectors.js';
 import {bounds} from './photo-stack.js';
 
 const $=id=>document.getElementById(id);
 const all=s=>[...document.querySelectorAll(s)];
 const clamp=(x,low,high)=>Math.max(low,Math.min(x,high));
 const typed=tool=>tool==='bubble'||tool==='step';
+const measurement=(name,value)=>value+(name==='zoom'?' ×':['opacity','focus','fillOpacity'].includes(name)?' %':' px');
 const favoriteKey=tool=>'prokejem.photo.style.1.'+tool;
 function defaults(tool,unit) {
-    const color=({highlight:'#ffda32',bubble:'#4f46e5',lens:'#2563eb'})[tool]||'#ed3144';
-    return {tool,variant:Object.keys(variantNames(tool))[0],color,ink:'#ffffff',glowColor:'#101a35',
-        focus:0,gradient:false,endColor:'#6935ec',size:Math.max(1,Math.round(unit*5)),fill:false,number:1,zoom:2.5,
-        font:'sans',fontSize:Math.max(6,Math.round(unit*24)),bold:true,italic:false,underline:false,
+    const color=({highlight:'#ffda32',arrow:'#00b9e8',bubble:'#9bd53d',lens:'#2563eb'})[tool]||'#ed3144';
+    return {tool,variant:Object.keys(variantNames(tool))[0],color,ink:tool==='bubble'?'#172041':'#ffffff',glowColor:'#101a35',
+        ...(tool==='arrow'?{pattern:'solid'}:{}),...(typed(tool)?{halo:0}:{}),...(tool==='bubble'?{fillOpacity:100}:{}),
+        focus:0,gradient:false,endColor:'#6935ec',size:Math.max(1,Math.round(unit*(tool==='arrow'?8:5))),fill:false,number:1,zoom:2.5,
+        font:'sans',fontSize:Math.max(6,Math.round(unit*(tool==='bubble'?36:24))),bold:true,italic:false,underline:false,
         align:'center',shadow:['arrow','step','bubble','lens'].includes(tool)?Math.round(unit*8):0,glow:0};
 }
 // Only reuse style properties, never the object's geometry, text or step number.
 function favorite(tool) {
     try {
         const saved=JSON.parse(localStorage.getItem(favoriteKey(tool)));
-        if(!saved || !Object.hasOwn(variantNames(tool),saved.variant)) return;
+        if(!saved) return;
+        if(tool==='arrow') Object.assign(saved,arrowStyle(saved));
+        if(!Object.hasOwn(variantNames(tool),saved.variant)) return;
         const style={variant:saved.variant};
+        if(tool==='arrow' && ['solid','dash','dot'].includes(saved.pattern)) style.pattern=saved.pattern;
+        if(tool==='bubble' && Number.isFinite(saved.fillOpacity)) style.fillOpacity=clamp(saved.fillOpacity,0,100);
+        if(typed(tool) && Number.isFinite(saved.halo)) style.halo=clamp(saved.halo,0,20);
         for(const key of ['color','ink','glowColor']) {
             if(!/^#[a-f0-9]{6}$/i.test(saved[key])) return;
             style[key]=saved[key];
@@ -47,6 +55,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     const rail=all('[data-annotation]'),actions=all('[data-art-action]'),props=all('[data-prop]');
     const overlay=$('art-handles'),inline=$('art-inline'),input=$('art-text'),menu=$('art-menu');
     const surface=$('photo-surface'),styles=$('art-variants'),panel=$('annotation-settings');
+    const options=attachOptions(panel);
     const ctx=document.createElement('canvas').getContext('2d');
     const items=()=>current().stack.items;
     const source=()=>current().page.canvas;
@@ -81,7 +90,14 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         overlay.hidden=!layer;
         if(!layer) { overlay.replaceChildren();return; }
         const {width:w,height:h}=source();
-        const nodes=handles(layer).map(handle=>{
+        // Leave room between touch targets on a small bubble.
+        const b=bounds(layer),scale=ratio();
+        const nodes=handles(layer).filter(({key})=>{
+            if(key.length===1 && 'nsew'.includes(key) && Math.min(b.w,b.h)/scale<46) return false;
+            if(key==='n'||key==='s') return b.w/scale>=64;
+            if(key==='w'||key==='e') return b.h/scale>=64;
+            return true;
+        }).map(handle=>{
             const p=point(layer.matrix,handle);
             const el=document.createElement('span');
             el.dataset.grip=handle.key;
@@ -90,11 +106,16 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             return el;
         });
         if(!['arrow','line'].includes(layer.art.tool)) {
-            const b=bounds(layer),box=document.createElement('i');
+            const box=document.createElement('i');
             Object.assign(box.style,{left:b.x/w*100+'%',top:b.y/h*100+'%',width:b.w/w*100+'%',height:b.h/h*100+'%'});
             nodes.unshift(box);
         }
         overlay.replaceChildren(...nodes);
+    }
+    // When the user has chosen an ink color explicitly, keep it.
+    function contrast(color) {
+        const [r,g,b]=color.match(/[0-9a-f]{2}/ig).map(v=>parseInt(v,16));
+        return r*.299+g*.587+b*.114>150?'#172041':'#ffffff';
     }
     function gallery(art) {
         const variants=Object.entries(variantNames(art.tool));
@@ -107,7 +128,12 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
                 c.width=152;c.height=76;
                 b.dataset.variant=variant;
                 b.append(c,title);
-                b.onclick=()=>applyStyle({variant,...(art.tool==='bubble'?{ink:variant==='outline'?'#172041':'#ffffff'}:{})});
+                b.onclick=()=>{
+                    if(art.tool!=='bubble') return applyStyle({variant});
+                    const current=selected()?.art||preset('bubble').art;
+                    const ink=variant==='outline'?'#172041':current.variant==='outline'?contrast(current.color):current.ink;
+                    applyStyle({variant,ink});
+                };
                 return b;
             }));
         }
@@ -115,7 +141,8 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             const variant=b.dataset.variant,c=b.firstChild,g=c.getContext('2d');
             b.setAttribute('aria-pressed',String(variant===art.variant));
             g.clearRect(0,0,c.width,c.height);g.save();
-            const style={...art,variant,focus:0,size:6,shadow:3,glow:0,fontSize:23,ink:variant==='outline'?'#172041':'#ffffff'};
+            const style={...art,variant,focus:0,size:6,shadow:3,glow:0,halo:0,fillOpacity:100,fontSize:23,
+                ink:variant==='outline'?'#172041':contrast(art.color)};
             const a={x:21,y:54},z={x:131,y:21};
             const sample=makeObject(style,a,z,[a,z,{x:91,y:56},{x:64,y:43}],.3);
             if(art.tool==='arrow'||art.tool==='line') sample.art.points=sample.art.points.slice(0,2);
@@ -128,14 +155,20 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         }
     }
     function fields(layer) {
-        const {art,opacity}=layer,t=art.tool;
-        const values={focus:0,gradient:false,endColor:'#6935ec',...art,opacity:Math.round(opacity*100)};
+        const {opacity}=layer,t=layer.art.tool;
+        const art=t==='arrow'?{...layer.art,...arrowStyle(layer.art)}:layer.art;
+        const values={focus:0,fillOpacity:100,halo:0,gradient:false,endColor:'#6935ec',...art,opacity:Math.round(opacity*100)};
         if(input.value!==(layer.text||'')) input.value=layer.text||'';
         $('art-step').hidden=t!=='step';
         input.disabled=!layer.id;
         input.placeholder=layer.id?'Écrivez ici':'Placez l’objet sur la photo pour écrire';
         $('art-caption').hidden=$('art-ink').hidden=$('art-glow').hidden=!typed(t);
-        $('art-glow-color').hidden=!typed(t)||!art.glow;
+        $('art-halo').hidden=!typed(t);
+        $('art-glow-color').hidden=!typed(t)||!(art.glow||art.halo);
+        $('art-fillOpacity').hidden=t!=='bubble';
+        $('art-color-name').textContent=t==='bubble'?(art.variant==='outline'?'Contour':'Fond'):'Couleur';
+        $('art-pattern').hidden=t!=='arrow';
+        for(const b of all('[data-pattern]')) b.setAttribute('aria-pressed',String(b.dataset.pattern===art.pattern));
         $('art-focus').hidden=!['rect','ellipse'].includes(t);
         $('art-gradient').hidden=!['arrow','line','rect','ellipse','triangle','polygon','highlight','brace'].includes(t);
         $('art-end').hidden=!values.gradient;
@@ -146,7 +179,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             const k=field.dataset.prop;
             if(field.type==='checkbox') field.checked=values[k];
             else if(String(values[k])!==field.value) field.value=values[k];
-            if(field.type==='range') field.parentNode.querySelector('output').textContent=values[k]+(k==='zoom'?' ×':(k==='opacity'||k==='focus')?' %':' px');
+            if(field.type==='range') field.parentNode.querySelector('output').textContent=measurement(k,values[k]);
         }
         for(const b of all('[data-flag]')) b.setAttribute('aria-pressed',String(art[b.dataset.flag]));
         for(const b of all('[data-art-color]')) b.setAttribute('aria-pressed',String(b.dataset.artColor===art.color));
@@ -198,6 +231,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         const obj=selected(),base=obj||preset(tool);
         const {opacity=Math.round(base.opacity*100),...props}=delta;
         const art={focus:0,endColor:'#6935ec',gradient:false,...base.art,...props};
+        if(base.art.tool==='arrow' && base.art.variant==='dash') Object.assign(art,arrowStyle(base.art),props);
         const style={art,opacity:opacity/100};
         if(remember) cache[art.tool]={...style,art:{...art,points:[]}};
         if(obj) patch(style);
@@ -211,7 +245,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         const value=()=>field.type==='checkbox'?field.checked:['number','range'].includes(field.type)?field.valueAsNumber:field.value;
         if(['range','color'].includes(field.type)) field.oninput=()=>{
             const obj=selected();
-            if(field.type==='range') field.parentNode.querySelector('output').textContent=value()+(k==='zoom'?' ×':(k==='opacity'||k==='focus')?' %':' px');
+            if(field.type==='range') field.parentNode.querySelector('output').textContent=measurement(k,value());
             if(!obj) return;
             range=true;
             compose(k==='opacity'?{...obj,opacity:value()/100}:{...obj,art:{...obj.art,[k]:value()}});
@@ -223,7 +257,17 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         };
     }
     for(const b of all('[data-flag]')) b.onclick=()=>applyStyle({[b.dataset.flag]:b.getAttribute('aria-pressed')!=='true'});
-    for(const b of all('[data-art-color]')) b.onclick=()=>applyStyle({color:b.dataset.artColor});
+    for(const b of all('[data-art-color]')) b.onclick=()=>{
+        const color=b.dataset.artColor,art=selected()?.art||preset(tool).art;
+        const auto = art.tool==='bubble' && art.variant!=='outline' && art.ink===contrast(art.color);
+        applyStyle(auto?{color,ink:contrast(color)}:{color});
+    };
+    for(const b of all('[data-pattern]')) b.onclick=()=>applyStyle({pattern:b.dataset.pattern});
+    $('art-default').onclick=()=>{
+        const t=selected()?.art.tool||tool;
+        const {number,...style}=defaults(t,unit());
+        applyStyle({...style,opacity:t==='highlight'?42:100});
+    };
     $('art-favorite').onclick=()=>{
         const {art,opacity}=selected() || preset(tool);
         const {points,tool:t,number,...style}=art;
@@ -235,7 +279,10 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
     };
     $('art-restore').onclick=()=>{
         const saved=favorite(selected()?.art.tool||tool);
-        if(saved) applyStyle(saved);
+        if(saved) {
+            const {number,...style}=defaults(selected()?.art.tool||tool,unit());
+            applyStyle({...style,...saved});
+        }
     };
     function togglePanel(open) {
         $('art-properties').setAttribute('aria-expanded',String(open));
@@ -310,6 +357,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         discard();
         set.clear();
         if(object?.group && items().some(o=>o!==object&&o.visible&&o.group===object.group)) return set.selectGroup(object);
+        panel.closest('.inspector').scrollTop=0;
         tool=t;id=object?.id;
         if(object) layers.select(id);
         $('art-status').textContent='';
@@ -394,7 +442,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
         const target=a;
         if(click || t==='step') {
             const size=t==='step'?clamp(click?58*u:Math.hypot(a.x-b.x,a.y-b.y),18*u,280*u):180*u;
-            const W=Math.min(w,t==='bubble'?310*u:size),H=Math.min(h,t==='bubble'?98*u:size);
+            const W=Math.min(w,t==='bubble'?365*u:size),H=Math.min(h,t==='bubble'?124*u:size);
             let x=a.x-W/2,y=a.y-H/2;
             if(t==='lens') x=a.x+(a.x>w/2?-W-46*u:46*u);
             a={x:clamp(x,0,w-W),y:clamp(y,0,h-H)};
@@ -479,6 +527,7 @@ export function attachAnnotations({current,commit,locked,layers,message,mode,act
             choose('select',items().find(l=>l.id===layers.active&&l.visible&&l.art));
         },
         leave() {
+            options.dock();
             set.clear();
             discard();
             panel.hidden=$('annotation-actions').hidden=true;

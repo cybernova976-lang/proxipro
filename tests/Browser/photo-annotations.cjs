@@ -142,11 +142,22 @@ async function check(browser, url, touch, screenshots) {
         await click('[data-art-color="#ed3144"]');
         await set(field('size'),7);
         const images=new Set();
-        for(const style of ['open','solid','double','curve','dash','fade']) {
+        for(const style of ['open','solid','double','curve','fade','taper']) {
             await click('[data-variant='+style+']');
             images.add(await fingerprint());
         }
         assert.equal(images.size,6,'Six tracés réellement distincts');
+        const tapered=await fingerprint();
+        for(const pattern of ['dash','dot','solid']) {
+            await click('[data-pattern='+pattern+']');
+            images.add(await fingerprint());
+        }
+        assert.equal(images.size,8,'Tirets et points distincts sur la flèche effilée');
+        assert.equal(await fingerprint(),tapered);
+        await click('#art-size [data-adjust="1"]');
+        assert.equal(await page.inputValue(field('size')),'8');
+        await click('#art-size [data-adjust="-1"]');
+        assert.equal(await fingerprint(),tapered);
         await set(field('shadow'),9);
         await sheet(false);
         await command('duplicate');
@@ -158,6 +169,38 @@ async function check(browser, url, touch, screenshots) {
         await page.fill('#art-inline','Départ de la randonnée');
         await page.keyboard.press('Enter');
         await sheet();
+        assert.equal(await page.inputValue('#art-text'),'Départ de la randonnée');
+        if(!touch) {
+            assert.equal(await page.locator('#art-handles [data-grip]').count(),9);
+            const pin=await position('pin'),corner=await position('se');
+            await stroke(await position('w'),[.08,.44]);
+            near(await position('pin'),pin);
+            near(await position('se'),corner);
+            near(await position('nw'),[.08,.4]);
+            await click('#undo');
+            near(await position('nw'),[.12,.4]);
+            await click('#art-detach');
+            const panel=page.locator('#photo-panel');
+            const start=await panel.boundingBox();
+            const header=await page.locator('#art-title').boundingBox();
+            await page.mouse.move(header.x+8,header.y+6);
+            await page.mouse.down();
+            await page.mouse.move(header.x-72,header.y-34,{steps:5});
+            await page.mouse.up();
+            assert.ok((await panel.boundingBox()).x<start.x-60);
+            await click('#art-detach');
+            assert.equal(await page.getAttribute('#art-detach','aria-pressed'),'false');
+        }
+        const solid=await fingerprint();
+        await set(field('fillOpacity'),0);
+        const letters=await fingerprint();
+        assert.notEqual(letters,solid);
+        const at=await ink(161,338);
+        assert.equal(at[3],0,'Fond transparent');
+        await set(field('halo'),2);
+        assert.notEqual(await fingerprint(),letters,'Texte visible sans fond');
+        await click('#art-default');
+        assert.equal(await fingerprint(),solid);
         assert.equal(await page.inputValue('#art-text'),'Départ de la randonnée');
         for(const style of ['plain','outline','label','round']) await click('[data-variant='+style+']');
         await set(field('font'),'round');
