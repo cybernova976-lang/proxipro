@@ -841,6 +841,8 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::post('/facturation-electronique/formules', [\App\Http\Controllers\PartnerStatusController::class, 'commerce'])
+        ->middleware('throttle:10,1,admin.einvoice.commerce:')->name('admin.einvoices.commerce');
     Route::post('/facturation-electronique/releve', [\App\Http\Controllers\PartnerStatusController::class, 'usage'])
         ->middleware('throttle:5,1,admin.einvoice.usage:')->name('admin.einvoices.usage');
     Route::post('/facturation-electronique/pilotes/{id}/autorisations', [\App\Http\Controllers\PartnerStatusController::class, 'grants'])

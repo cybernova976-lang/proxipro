@@ -40,6 +40,22 @@
 .pd-controls { justify-content: space-between; font-size: .9rem; }
 .pd-controls details[open] { flex: 1 0 100%; padding: 1rem; background: #f6f9fd; border-radius: 10px; min-width: 0; }
 .pd-board .btn { min-height: 42px; white-space: normal; }
+.pd-cost, .pd-offers fieldset { border-radius: 15px; border: 1px solid var(--pd-border); background: white; padding: 1rem; min-width: 0; }
+.pd-cost, #cost-rules, #statement { margin-block: .9rem; scroll-margin-top: 6rem; }
+.pd-cost-grid, .pd-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: .75rem; margin-block: .8rem; }
+.pd-cost-grid > div, .pd-offers fieldset { background: #f5f8fe; padding: .9rem; border-radius: 12px; }
+.pd-cost-grid span, .pd-offers label { color: var(--pd-muted); font-weight: 580; font-size: .88rem; }
+.pd-cost-grid strong, .pd-margin { display: block; font-size: 1.28rem; font-weight: 720; margin-block: .32rem; }
+.pd-cost-grid progress { display: block; margin-block: .55rem; width: 100%; height: 9px; accent-color: #5045de; }
+.pd-cost .pd-head + small { margin-top: .5rem; }
+.pd-notices { list-style: none; padding: 0; margin: .85rem 0 0; max-height: 21rem; overflow: auto; }
+.pd-notices li { display: flex; gap: .45rem; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: .7rem; background: #fff7eb; border-left: 3px solid #e6a14c; margin-top: .45rem; border-radius: 5px; }
+.pd-notices a { padding-block: .42rem; }
+.pd-margin { color: #067056; }
+.pd-margin.pd-loss { color: #a72038; }
+.pd-board .pd-offers legend { font-weight: 700; font-size: 1rem; float: none; margin: 0; width: auto; padding: 0; }
+.pd-budget { max-width: 22rem; }
+.pd-offers .form-control { width: 100%; }
 @media (max-width: 1170px) {
     .pd-metrics, .pd-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

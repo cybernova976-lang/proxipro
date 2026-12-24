@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ElectronicDocument as Document;
 use App\Services\DocumentAccess;
 use App\Services\EInvoicing\PartnerAccess;
+use App\Services\EInvoicing\PartnerCommerce;
 use App\Services\EInvoicing\PartnerDelivery;
 use App\Services\EInvoicing\PartnerGrants;
 use App\Services\EInvoicing\PartnerInbox;
@@ -32,6 +33,7 @@ final class SuperPdpController extends Controller
         $user = $request->user();
         $link = PartnerAccess::link($user);
         $plan = DocumentAccess::for($user);
+        $commercial = PartnerCommerce::access($user);
         $available = PartnerAccess::enabled($user);
         $publisher = PartnerAccess::publisher($user);
         $privatePilot = PartnerAccess::privatePilot($user);
@@ -60,7 +62,7 @@ final class SuperPdpController extends Controller
         };
 
         return response()->view('pro.einvoices.company', compact('link', 'user', 'siren', 'available', 'ready', 'publisher', 'privatePilot', 'verificationOnly',
-            'current', 'sending', 'receiving', 'step', 'plan', 'proof', 'journey', 'canApply') + ['readonly' => $plan['readonly']])
+            'current', 'sending', 'receiving', 'step', 'plan', 'proof', 'journey', 'canApply', 'commercial') + ['readonly' => $plan['readonly']])
             ->header('Cache-Control', 'private, no-store');
     }
 

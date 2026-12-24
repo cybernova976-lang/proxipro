@@ -7,6 +7,7 @@ use App\Models\PublisherWorkspace;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\EInvoicing\PartnerAccess;
+use App\Services\EInvoicing\PartnerCommerce;
 use App\Services\EInvoicing\PartnerDashboard;
 use App\Services\EInvoicing\PartnerGrants;
 use App\Services\EInvoicing\PartnerUsage;
@@ -73,6 +74,25 @@ final class PartnerStatusController extends Controller
 
         return response()->view('admin.einvoices', $overview + compact('ids', 'callback', 'verifiedAt', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'decisions', 'health', 'archiveCheck', 'backup', 'progress', 'volume'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function commerce(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isPrincipalAdmin(), 403);
+        $data = $request->validate([
+            'previous' => 'required|integer|min:0', 'confirm' => 'accepted',
+            'budget' => 'required|numeric|decimal:0,2|min:0.01|max:1000000',
+            'plans' => 'present|array', 'plans.*' => 'array:included,volume',
+            'plans.*.included' => 'sometimes|boolean', 'plans.*.volume' => 'required|integer|min:0|max:100000',
+        ]);
+        try {
+            PartnerCommerce::save($request->user(), $data);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect(route('admin.einvoices', ['rules' => 1]).'#cost-rules')
+            ->with('success', 'Seuil et formules enregistrés. Aucun échange ouvert, aucun tarif modifié.');
     }
 
     public function usage(Request $request): RedirectResponse

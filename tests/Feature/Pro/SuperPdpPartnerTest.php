@@ -9,8 +9,8 @@ use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\EInvoicing\Archive;
 use App\Services\EInvoicing\Example;
-use App\Services\EInvoicing\PartnerApi;
 use App\Services\EInvoicing\PartnerAccess;
+use App\Services\EInvoicing\PartnerApi;
 use App\Services\EInvoicing\PartnerSync;
 use App\Services\EInvoicing\PilotExchangeCheck;
 use App\Services\EInvoicing\PilotRollout;
@@ -200,6 +200,7 @@ final class SuperPdpPartnerTest extends TestCase
         $this->get($guide)->assertSee('entreprises pilotes')->assertDontSee('Préparer mon envoi');
         config(['einvoicing.partner.pilot_ids' => [(string) $this->owner->id]]);
         $this->assertDatabaseCount('document_trials', 0);
+        $this->owner->proSubscriptions()->update(['status' => 'expired']);
         DB::table('document_trials')->insert(['user_id' => $this->owner->id, 'started_at' => now()->subDays(10)]);
         $this->get($guide)->assertSee('lecture seule')->assertDontSee('Préparer mon envoi');
         $this->assertSame([], $this->uploads);
@@ -539,6 +540,7 @@ final class SuperPdpPartnerTest extends TestCase
     public function test_read_only_can_revoke_and_failed_revocation_suspends_access(): void
     {
         $link = $this->connect();
+        $this->owner->proSubscriptions()->update(['status' => 'expired']);
         DB::table('document_trials')->insert(['user_id' => $this->owner->id, 'started_at' => now()->subDays(8)]);
         $this->get($this->url('index'))->assertOk()->assertSee('Consultez vos documents')
             ->assertSee('Révoquer l’accès')->assertDontSee('Continuer sur SUPER PDP')->assertDontSee('Envoi disponible');

@@ -27,9 +27,10 @@
         <div><span>Accès sélectionnés</span><strong>{{ count($ids) }}</strong><small>{{ $countLabel($requests->total(), 'candidature') }} en attente</small></div>
         <div><span>Entreprises vérifiées</span><strong>{{ $connected }}</strong><small>Connexions confirmées</small></div>
         <div><span>Vérifications du relevé</span><strong>{{ $usage['imported'] ? $usage['checks'] : '—' }}</strong><small>{{ $usage['imported'] ? $countLabel($usage['units'], 'unité').' de facturation' : 'Relevé non importé' }}</small></div>
-        <div><span>Coût estimé HT</span><strong>{{ $usage['imported'] ? $eur($usage['cost']) : '—' }}</strong><small>Contrat entier · {{ $month }}</small></div>
+        <div><span>Coût estimé HT</span><strong>{{ $eur($meter['cost']) }}</strong><small>{{ $usage['imported'] ? 'Selon le relevé' : 'Estimation locale' }} · {{ $month }}</small></div>
     </div>
-    <details class="pd-import">
+    @include('admin.partner-costs')
+    <details class="pd-import" id="statement">
         <summary>Relevé de consommation {{ $usage['imported'] ? '· import du '.$when($usage['imported']).' (Paris)' : '· importer le fichier SUPER PDP' }}</summary>
         <p>Choisissez le relevé mensuel complet du contrat. Seuls les identifiants des entreprises et les compteurs du fichier <code>price_breakdown.csv</code> sont conservés. Le fichier ne contient pas la période. Vérifiez le mois avant de confirmer.</p>
         <form method="post" action="{{ route('admin.einvoices.usage') }}" enctype="multipart/form-data" data-partner-statement>
@@ -99,17 +100,20 @@
                     @if($link?->failures)<small class="pd-attention">{{ $countLabel($link->failures, 'échec') }} de relève</small>@endif
                 </div>
                 <div><span>Coût estimé HT</span>
-                    <strong>{{ $cost ? $eur($cost['cost']) : '—' }}</strong>
+                    <strong>{{ $cost ? $eur($cost['cost']) : ($row['local'] ? $eur($row['local']['cost']) : '—') }}</strong>
                     @if($cost)
                         <small>{{ $countLabel($cost['checks'], 'vérification') }} · {{ $countLabel($cost['units'], 'unité') }}</small>
                         @if($cost['checks'] > 1)<small class="pd-attention">Vérifications multiples à contrôler</small>@endif
                     @else
                         <small>{{ $usage['imported'] ? 'Aucune ligne correspondante' : 'En attente du relevé' }}</small>
                     @endif
+                    @if($row['local'])<small>Estimation locale · {{ $eur($row['local']['cost']) }}</small>@endif
                 </div>
                 <div><span>{{ $row['only'] ? 'Vérification seule' : 'Autorisations' }}</span>
                     <strong>Envoi {{ $row['open']['send'] ? 'ouvert' : 'fermé' }}</strong>
                     <strong>Réception {{ $row['open']['receive'] ? 'ouverte' : 'fermée' }}</strong>
+                    <small>{{ $row['commercial']['label'] }} · {{ $row['commercial']['included'] ? 'Formule éligible' : 'Échanges non inclus' }}</small>
+                    @if($grant?->action === 'activate' && $grant->commercial_ref !== $row['commercial']['reference'])<small class="pd-attention">Accès suspendu. Vérifiez la formule puis fermez l’ancienne autorisation.</small>@endif
                     @if($grant?->action === 'draft')<small>Plan en attente de confirmation</small>@endif
                 </div>
             </div>

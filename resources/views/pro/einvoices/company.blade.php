@@ -321,6 +321,16 @@
             @else
                 <p>Lecture seule. Vous pouvez récupérer les originaux et l’export CSV.</p>
             @endif
+            @if($verificationOnly || $privatePilot || $publisher)
+                <p><strong>Vérification seule.</strong> Aucun changement d’abonnement n’est nécessaire pour cette vérification.</p>
+            @elseif($commercial['included'])
+                <p><strong>{{ $commercial['label'] }} · formule éligible.</strong> Une autorisation distincte reste nécessaire pour chaque sens d’échange.</p>
+            @elseif($plan['state'] === 'premium')
+                <p><strong>{{ $commercial['label'] }}.</strong> Les échanges de factures avec SUPER PDP ne sont pas inclus dans cette formule.</p>
+            @else
+                <p>Pour les échanges réels, il faut une formule Premium éligible et une autorisation de Prokejem.</p>
+            @endif
+            @if($commercial['grace'])<small>Votre délai de régularisation est en cours. Vérifiez votre moyen de paiement.</small>@endif
             <small>L’abonnement Prokejem ne donne pas automatiquement accès aux échanges réels avec SUPER PDP.</small>
             <div class="fx-actions">
                 <a class="fx-btn alt" href="{{ route('pro.einvoices.purchases') }}">Mes dépenses</a>

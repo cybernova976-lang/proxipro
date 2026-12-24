@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 final class SuperPdpConnection extends Model
 {
@@ -24,6 +25,19 @@ final class SuperPdpConnection extends Model
         'verified' => 'Vérifiée', 'needs_review' => 'En cours d’examen',
         'failed' => 'Refusée', 'not_verified' => 'À vérifier',
     ];
+
+    protected static function booted(): void
+    {
+        self::saved(function (self $link) {
+            if ($link->verified() && ($link->wasRecentlyCreated || $link->wasChanged(['company_id', 'verified_siren']))) {
+                // A refresh or a reconnection is not evidence of another charge.
+                DB::table('einvoice_first_checks')->insertOrIgnore([
+                    'company_id' => $link->company_id, 'siren' => $link->siren,
+                    'month' => now('Europe/Paris')->format('Y-m'),
+                ]);
+            }
+        });
+    }
 
     public function verified(): bool
     {

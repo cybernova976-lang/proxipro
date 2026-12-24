@@ -53,6 +53,7 @@ final class PartnerRolloutTest extends TestCase
 
     private function futureConfiguration(): void
     {
+        ApprovedPilot::subscriber($this->owner);
         config(['einvoicing.partner.pilot_ids' => [(string) $this->owner->id]]);
         foreach (['send', 'receive', 'report', 'reply', 'auto_sync'] as $flag) {
             config(['einvoicing.partner.'.$flag => true]);

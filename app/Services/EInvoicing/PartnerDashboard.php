@@ -29,14 +29,19 @@ final class PartnerDashboard
             ->where('u.account_type', 'professionnel')->where('u.is_active', true)
             ->whereRaw("substr(replace(u.siret, ' ', ''), 1, 9) = o.siren")
             ->orderBy('o.updated_at')->paginate(8, ['o.user_id', 'o.siren', 'o.updated_at', 'u.company_name', 'u.siret'], 'requests');
-        $usage = PartnerUsage::summary(DB::table('einvoice_usage')->where('month', $month)->get());
+        $meter = PartnerMeter::month($month);
+        $usage = $meter['statement'];
+        $rules = PartnerCommerce::rules();
+        $alerts = PartnerAlerts::review($rules['budget'], $meter);
+        $offers = PartnerCommerce::offers($rules);
         $links = Link::whereIn('user_id', $pageIds)->get(['id', 'user_id', 'siren', 'verified_siren', 'company_id',
             'client_id', 'checked_at', 'disabled_at', 'failures', 'request_reception', 'identity_status', 'company_status',
             'auto_sync', 'synced_at', 'addresses'])->keyBy('user_id');
         $counts = self::activity($pageIds, $month);
-        $companies = $pilots->getCollection()->mapWithKeys(function (User $user) use ($links, $usage, $counts) {
+        $companies = $pilots->getCollection()->mapWithKeys(function (User $user) use ($links, $usage, $counts, $meter, $rules) {
             $link = $links->get($user->id);
             $journey = PartnerOnboarding::current($user);
+            $commercial = PartnerCommerce::access($user, $rules);
             $siren = PartnerAccess::siren($user);
             $verified = PartnerAccess::verified($user, $link);
             $eligible = PartnerAccess::enabled($user);
@@ -46,6 +51,8 @@ final class PartnerDashboard
             if (! $link || ! $siren || ($cost['siren'] ?? null) !== $siren || $link->verified_siren !== $siren) {
                 $cost = null;
             }
+            $local = $siren && $link?->verified_siren === $siren && $link->company_id
+                ? PartnerMeter::company($meter, $user->id, $link->company_id, $siren) : null;
             $stage = match (true) {
                 ! $eligible => 'Accès indisponible',
                 (bool) $link?->disabled_at => 'Autorisation à renouveler',
@@ -77,10 +84,10 @@ final class PartnerDashboard
                 ->get(['action', 'created_at', 'actor_id', 'send', 'receive', 'siren']);
 
             return [$user->id => compact('siren', 'link', 'stage', 'verified', 'grant', 'address', 'open',
-                'available', 'history', 'only', 'activity', 'cost')];
+                'available', 'history', 'only', 'activity', 'cost', 'local', 'commercial')];
         });
 
-        return compact('pilots', 'requests', 'usage', 'companies', 'month', 'search');
+        return compact('pilots', 'requests', 'usage', 'companies', 'month', 'search', 'meter', 'rules', 'alerts', 'offers');
     }
 
     private static function activity(Collection $ids, string $month): Collection

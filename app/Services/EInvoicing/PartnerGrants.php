@@ -21,6 +21,11 @@ final class PartnerGrants
 
     public static function available(User $user, Link $link, string $direction): bool
     {
+        return self::permitted($user, $link, $direction) && PartnerCommerce::access($user)['included'];
+    }
+
+    private static function permitted(User $user, Link $link, string $direction): bool
+    {
         return in_array($direction, ['send', 'receive'], true)
             && config('einvoicing.partner.'.$direction) === true
             && ($direction !== 'receive' || $link->request_reception)
@@ -33,11 +38,12 @@ final class PartnerGrants
             return false;
         }
         $grant = self::latest($link);
-        if ($grant?->action !== 'activate') {
+        if ($grant?->action !== 'activate' || ! $grant->commercial_ref
+            || $grant->commercial_ref !== PartnerCommerce::access($user)['reference']) {
             return false;
         }
-        $send = $grant->send && self::available($user, $link, 'send');
-        $receive = $grant->receive && self::available($user, $link, 'receive');
+        $send = $grant->send && self::permitted($user, $link, 'send');
+        $receive = $grant->receive && self::permitted($user, $link, 'receive');
 
         return match ($operation) {
             'send' => $send,
@@ -103,7 +109,12 @@ final class PartnerGrants
 
     private static function record(User $actor, Link $link, string $action, bool $send, bool $receive): void
     {
+        $ref = $action === 'activate' ? PartnerCommerce::access(User::findOrFail($link->user_id))['reference'] : null;
+        if ($action === 'activate' && ! $ref) {
+            throw new DomainException('La formule ne couvre pas les échanges électroniques.');
+        }
         DB::table('einvoice_grants')->insert([
+            'commercial_ref' => $ref,
             'user_id' => $link->user_id, 'actor_id' => $actor->id, 'connection_id' => $link->id,
             'company_id' => $link->company_id, 'siren' => $link->siren, 'client_ref' => hash('sha256', $link->client_id),
             'action' => $action, 'send' => $send, 'receive' => $receive, 'created_at' => now(),
