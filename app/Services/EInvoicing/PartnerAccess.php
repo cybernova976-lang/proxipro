@@ -125,8 +125,9 @@ final class PartnerAccess
         if (! $actor->isPrincipalAdmin() || ! in_array((string) $user->id, self::pilotIds(), true)) {
             throw new DomainException('Compte absent de la sélection du pilote.');
         }
-        $this->exclusive($user, function () use ($user, $actor, $decision, $previous) {
+        $change = function () use ($user, $actor, $decision, $previous) {
             DB::transaction(function () use ($user, $actor, $decision, $previous) {
+                User::lockForUpdate()->findOrFail($user->id);
                 $last = self::lastDecision($user);
                 $allowed = $last?->decision === 'pause' ? 'resume' : 'pause';
                 if ($decision !== $allowed || $previous !== (int) ($last?->id ?? 0)) {
@@ -136,18 +137,29 @@ final class PartnerAccess
                     'user_id' => $user->id, 'actor_id' => $actor->id, 'decision' => $decision, 'created_at' => now(),
                 ]);
                 if ($decision === 'pause') {
-                    Link::where('user_id', $user->id)->update(['auto_sync' => false]);
+                    if ($link = self::link($user)) {
+                        PartnerGrants::close($actor, $link);
+                    }
                 }
             });
-        });
+        };
+        // A stop must not wait behind a slow partner request. Resume still requires an idle connection.
+        if ($decision === 'pause') {
+            $change();
+        } else {
+            $this->exclusive($user, $change);
+        }
     }
 
     public function setAutomatic(User $user, bool $active): void
     {
         $this->exclusive($user, function () use ($user, $active) {
-            $link = self::link($user);
-            abort_unless($link && (! $active || (self::ready($user, $link) && config('einvoicing.partner.auto_sync') === true)), 403);
-            $link->update(['auto_sync' => $active]);
+            DB::transaction(function () use ($user, $active) {
+                $owner = User::lockForUpdate()->findOrFail($user->id);
+                $link = self::link($owner);
+                abort_unless($link && (! $active || PartnerGrants::allows($owner, $link, 'automatic')), 403);
+                $link->update(['auto_sync' => $active]);
+            });
         });
     }
 
@@ -184,7 +196,7 @@ final class PartnerAccess
     }
 
     /** Serialize token rotation, revocation and deposits across all web replicas. */
-    private function exclusive(User $user, callable $work): mixed
+    public function exclusive(User $user, callable $work): mixed
     {
         $lock = Cache::store('database')->lock('superpdp:company:'.$user->id, 180);
         if (! $lock->get()) {
@@ -199,6 +211,11 @@ final class PartnerAccess
 
     public function authorize(Request $request, bool $reception): string
     {
+        return $this->exclusive($request->user(), fn () => $this->begin($request, $reception));
+    }
+
+    private function begin(Request $request, bool $reception): string
+    {
         $user = $request->user();
         $siren = $this->eligible($user);
         if ($reception && (self::verificationOnly($user) || (self::publisher($user) && config('einvoicing.partner.receive') !== true))) {
@@ -207,12 +224,18 @@ final class PartnerAccess
         if (self::link($user)) {
             throw new DomainException('Une entreprise est déjà associée à votre compte.');
         }
+        if (PartnerOnboarding::current($user)?->stage === 'started' && ! $request->boolean('restart')) {
+            throw new DomainException('Une connexion est déjà en cours. Terminez-la ou choisissez de la reprendre.');
+        }
         $state = Str::random(64);
         $verifier = Str::random(80);
         $client = config('einvoicing.partner.client_id');
+        $previous = $request->session()->get(self::ATTEMPT);
         $request->session()->put(self::ATTEMPT, [
+            'previous' => ($previous['user'] ?? null) === $user->id ? $previous['digest'] : null,
+            'attempt' => PartnerOnboarding::save($user, 'started'),
             'user' => $user->id, 'siren' => $siren, 'client' => $client, 'reception' => $reception,
-            'digest' => hash('sha256', $state), 'verifier' => $verifier, 'until' => now()->addMinutes(15)->timestamp,
+            'digest' => hash('sha256', $state), 'verifier' => $verifier, 'until' => now()->addMinutes(PartnerOnboarding::MINUTES)->timestamp,
         ]);
 
         return PartnerApi::HOST.'/oauth2/authorize?'.http_build_query([
@@ -226,9 +249,20 @@ final class PartnerAccess
     public function complete(Request $request): Link
     {
         $user = $request->user();
-        $attempt = $request->session()->pull(self::ATTEMPT);
+        $attempt = $request->session()->get(self::ATTEMPT);
         $state = $request->query('state');
-        if (! $attempt || ! is_string($state) || ! hash_equals($attempt['digest'], hash('sha256', $state))
+        if (isset($attempt['previous']) && is_string($state) && hash_equals($attempt['previous'], hash('sha256', $state))) {
+            throw new DomainException('Ce retour correspond à un ancien onglet. Terminez dans la fenêtre ouverte en dernier.');
+        }
+        $request->session()->forget(self::ATTEMPT);
+        $cancelled = $request->has('error');
+        $stage = $cancelled ? 'cancelled' : 'interrupted';
+        if ($attempt && $attempt['until'] <= now()->timestamp) {
+            $stage = 'expired';
+        }
+        $claimed = $attempt && $attempt['user'] === $user->id
+            && PartnerOnboarding::consume($user, $attempt['attempt'] ?? null, $stage);
+        if (! $claimed || ! is_string($state) || ! hash_equals($attempt['digest'], hash('sha256', $state))
             || $attempt['user'] !== $user->id || $attempt['until'] <= now()->timestamp
             || $attempt['client'] !== config('einvoicing.partner.client_id')
             || $attempt['siren'] !== $this->eligible($user) || ($attempt['reception'] && self::verificationOnly($user))
@@ -249,7 +283,9 @@ final class PartnerAccess
                 'siren' => $attempt['siren'], 'request_reception' => $attempt['reception']]);
             $this->rotate($link, ['grant_type' => 'authorization_code', 'code' => $code,
                 'code_verifier' => $attempt['verifier'], 'redirect_uri' => self::callback()]);
+            PartnerOnboarding::save($user, 'check_failed');
             $this->verify($link, true);
+            PartnerOnboarding::save($user, 'linked');
 
             return $link;
         });
@@ -278,9 +314,19 @@ final class PartnerAccess
         $link->save();
     }
 
-    public function inspect(User $user, ?callable $work = null): mixed
+    public function inspect(User $user): Link
     {
-        return $this->exclusive($user, function () use ($user, $work) {
+        return $this->session($user);
+    }
+
+    public function operate(User $user, string $scope, callable $work): mixed
+    {
+        return $this->session($user, $scope, $work);
+    }
+
+    private function session(User $user, string $scope = '', ?callable $work = null): mixed
+    {
+        return $this->exclusive($user, function () use ($user, $scope, $work) {
             if ($work && self::verificationOnly($user)) {
                 throw new DomainException('Seules l’identité, l’entreprise et ses adresses peuvent être vérifiées à cette étape.');
             }
@@ -289,14 +335,21 @@ final class PartnerAccess
                 || $link->siren !== $this->eligible($user)) {
                 throw new DomainException('Reconnectez l’entreprise de votre profil avant de poursuivre.');
             }
+            if ($work && ! PartnerGrants::allows($user, $link, $scope)) {
+                throw new DomainException('Cette opération est fermée pour votre entreprise. Consultez votre accès à SUPER PDP.');
+            }
             if ($link->expires_at->lte(now()->addMinute())) {
                 $this->rotate($link, ['grant_type' => 'refresh_token', 'refresh_token' => $link->tokens['refresh']]);
             }
+            if (! $work) {
+                PartnerOnboarding::save($user, 'check_failed');
+            }
             $api = $this->verify($link, ! $work, $company);
             if (! $work) {
+                PartnerOnboarding::save($user, 'linked');
                 return $link;
             }
-            if (! $api || ! self::ready($user, $link)) {
+            if (! $api || ! PartnerGrants::allows($user, $link, $scope)) {
                 throw new DomainException('SUPER PDP doit confirmer votre identité et votre entreprise avant cette opération.');
             }
 
@@ -367,6 +420,7 @@ final class PartnerAccess
                 throw new DomainException('Accès suspendu dans Prokejem. Réessayez la révocation ou contactez le support.');
             }
             $link->delete();
+            PartnerOnboarding::clear($user);
         });
     }
 }

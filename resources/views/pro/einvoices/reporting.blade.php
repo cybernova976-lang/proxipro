@@ -5,7 +5,7 @@
         @if($row['status']==='uncertain')
             <small>Vérifiez la remise chez SUPER PDP. Aucun renvoi automatique.</small>
         @endif
-        @if($ready && !$readonly)
+        @if($sending && !$readonly)
             @if($row['status'] && $doc->circuit==='consumer')
                 <form method="post" action="{{ route('pro.einvoices.partner.checkReport',$doc) }}">@csrf
                     <button class="fx-btn alt" name="entry" value="{{ $key }}">Vérifier la remise</button>
@@ -36,6 +36,6 @@
         @endif
     </div>
 @endforeach
-@if(!$ready || config('einvoicing.partner.report')!==true || $readonly)
+@if(!$sending || config('einvoicing.partner.report')!==true || $readonly)
     <small>Transmission désactivée. Le téléchargement des données ne vaut pas déclaration.</small>
 @endif

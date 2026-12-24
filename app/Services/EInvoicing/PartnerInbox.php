@@ -18,7 +18,8 @@ final class PartnerInbox
 
     public static function open(?Link $link): bool
     {
-        return $link?->request_reception && config('einvoicing.partner.receive') === true;
+        return $link?->request_reception && ($owner = User::find($link->user_id))
+            && PartnerGrants::allows($owner, $link, 'receive');
     }
 
     public static function canReply(Document $doc, ?Link $link): bool
@@ -135,7 +136,7 @@ final class PartnerInbox
             throw new DomainException('Réponse indisponible. Vérifiez le dossier et le motif éventuel.');
         }
         $doc->bytes();
-        $this->access->inspect($user, function (PendingRequest $api, Link $link) use ($user, $doc, $choice, $reason) {
+        $this->access->operate($user, 'reply', function (PendingRequest $api, Link $link) use ($user, $doc, $choice, $reason) {
             $row = $this->detail($api, $link, $doc->remote_id);
             $meta = $doc->metadata;
             if ($row['en_invoice']['number'] !== $meta['number'] || data_get($row, 'en_invoice.seller.name') !== $meta['counterparty']
@@ -155,7 +156,7 @@ final class PartnerInbox
             DB::transaction(function () use ($doc, $user, $link, $payload) {
                 $owner = User::lockForUpdate()->findOrFail($user->id);
                 $current = Document::lockForUpdate()->findOrFail($doc->id);
-                if (! PartnerAccess::ready($owner, $link) || DocumentAccess::for($owner)['readonly']
+                if (! PartnerGrants::allows($owner, $link, 'reply') || DocumentAccess::for($owner)['readonly']
                     || ! self::canReply($current, $link) || $current->digest !== $doc->digest
                     || ! Archive::log($current, 'intent-reply', 'request', ['by' => $owner->id, 'decision' => $payload])) {
                     throw new DomainException('Réponse déjà traitée ou indisponible. Vérifiez les derniers événements.');

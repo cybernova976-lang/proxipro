@@ -6,7 +6,9 @@ use App\Models\ElectronicDocument as Document;
 use App\Services\DocumentAccess;
 use App\Services\EInvoicing\PartnerAccess;
 use App\Services\EInvoicing\PartnerDelivery;
+use App\Services\EInvoicing\PartnerGrants;
 use App\Services\EInvoicing\PartnerInbox;
+use App\Services\EInvoicing\PartnerOnboarding;
 use App\Services\EInvoicing\PartnerReporting;
 use App\Services\EInvoicing\PartnerSync;
 use App\Services\EInvoicing\PilotExchangeCheck;
@@ -39,7 +41,10 @@ final class SuperPdpController extends Controller
         $ready = PartnerAccess::verified($user, $link);
         $verificationOnly = $available && PartnerAccess::verificationOnly($user);
         $proof = $ready && ! $verificationOnly ? PilotExchangeCheck::last($link) : null;
-        $sending = $ready && ! $verificationOnly && ! $plan['readonly'] && config('einvoicing.partner.send') === true;
+        $sending = PartnerGrants::allows($user, $link, 'send');
+        $receiving = PartnerGrants::allows($user, $link, 'receive');
+        $journey = $siren ? PartnerOnboarding::current($user) : null;
+        $canApply = ! $available && PartnerOnboarding::canApply($user);
         $step = match (true) {
             $plan['readonly'] => 'readonly',
             $link && ! $current => 'suspended',
@@ -55,8 +60,22 @@ final class SuperPdpController extends Controller
         };
 
         return response()->view('pro.einvoices.company', compact('link', 'user', 'siren', 'available', 'ready', 'publisher', 'privatePilot', 'verificationOnly',
-            'current', 'sending', 'step', 'plan', 'proof') + ['readonly' => $plan['readonly']])
+            'current', 'sending', 'receiving', 'step', 'plan', 'proof', 'journey', 'canApply') + ['readonly' => $plan['readonly']])
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function application(Request $request)
+    {
+        $request->validate(['choice' => 'required|in:apply,withdraw']);
+
+        return $this->attempt(function () use ($request) {
+            $withdraw = $request->input('choice') === 'withdraw';
+            PartnerOnboarding::apply($request->user(), $withdraw);
+
+            return to_route(self::HOME)->with('success', $withdraw
+                ? 'Votre demande a été retirée.'
+                : 'Demande transmise à l’équipe Prokejem. Retrouvez son avancement ici.');
+        });
     }
 
     public function start(Request $request)

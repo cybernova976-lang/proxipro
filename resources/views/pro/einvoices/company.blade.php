@@ -3,11 +3,23 @@
 @php
     $labels = \App\Models\SuperPdpConnection::LABELS;
     $lines = $ready ? $link->addresses : null;
+    $resume = in_array($journey?->stage, ['started','expired','cancelled','interrupted'], true);
+    $milestone = ! $siren ? 1 : (! $available ? 2 : (! $current ? 3 : ($ready ? 5 : 4)));
 @endphp
 <div class="fx-head">
     <h1>Mon accès à SUPER&nbsp;PDP</h1>
     <span class="fx-state {{ $sending ? '' : 'alerted' }}">{{ $sending ? 'Envoi disponible' : 'Envoi réel fermé' }}</span>
 </div>
+@unless($plan['readonly'])
+    <ol class="fx-journey" aria-label="Raccordement de l’entreprise">
+        @foreach([1 => 'Profil', 2 => 'Accès pilote', 3 => 'Connexion', 4 => 'Vérification'] as $i => $title)
+            <li @class(['passed' => $i < $milestone]) @if($i === $milestone) aria-current="step" @endif>
+                <span aria-hidden="true">{{ $i < $milestone ? '✓' : $i }}</span>
+                @if($i < $milestone)<span class="visually-hidden">Terminé · </span>@endif{{ $title }}
+            </li>
+        @endforeach
+    </ol>
+@endunless
 @if($privatePilot)
     <section class="fx-card">
         <div class="fx-kicker">Espace indépendant · Vérification seule</div>
@@ -42,7 +54,10 @@
 @endif
 <div class="fx-grid">
     <section class="fx-card fx-tint" aria-labelledby="fx-next">
-        <div class="fx-kicker" id="fx-next">Votre prochaine étape</div>
+        <div class="fx-kicker" id="fx-next">{{ $step === 'checked' ? 'Votre raccordement' : 'Votre prochaine étape' }}</div>
+        @if($current && $journey?->stage === 'check_failed' && ! $readonly)
+            <p class="fx-notice">Votre autorisation est enregistrée. Le dernier contrôle a été interrompu. Actualisez les vérifications sans recommencer l’inscription.</p>
+        @endif
         @switch($step)
             @case('identity')
                 <h2>Complétez votre profil professionnel</h2>
@@ -57,6 +72,23 @@
                     <a class="fx-btn alt" href="{{ route('pro.dashboard') }}">Mon tableau de bord →</a>
                     @break
                 @endif
+                @if($canApply)
+                    @if($journey?->stage === 'requested')
+                        <h2>Demande reçue</h2>
+                        <p>Votre demande pour le SIREN {{ $siren }} est en attente depuis le {{ \Illuminate\Support\Carbon::parse($journey->updated_at)->timezone('Europe/Paris')->format('d/m/Y') }}. Revenez ici pour vous connecter après la sélection de votre entreprise.</p>
+                        <form method="post" action="{{ route('pro.einvoices.partner.application') }}">@csrf
+                            <button class="fx-btn alt" name="choice" value="withdraw">Retirer ma demande</button>
+                        </form>
+                    @else
+                        <h2>Participer aux vérifications</h2>
+                        <p>{{ $user->company_name }} · SIREN {{ $siren }}. Demandez à l’équipe Prokejem d’examiner votre candidature. Cette demande ne crée aucun compte chez SUPER PDP et n’entraîne aucun frais.</p>
+                        <form method="post" action="{{ route('pro.einvoices.partner.application') }}">@csrf
+                            <button class="fx-btn" name="choice" value="apply">Demander un accès pilote</button>
+                        </form>
+                    @endif
+                @elseif(! $user->email_verified_at && ! $user->isAdmin())
+                    <p>Confirmez votre adresse e-mail pour demander à participer au pilote.</p>
+                @endif
                 <h2>Essayez avec une facture fictive</h2>
                 <p>Découvrez comment vérifier le destinataire et suivre une facture. Vous pouvez déjà préparer vos fichiers Factur-X. L’envoi réel reste réservé aux entreprises pilotes.</p>
                 <div class="fx-actions">
@@ -65,7 +97,25 @@
                 </div>
                 @break
             @case('authorize')
-                <h2>Relier mon entreprise</h2>
+                <h2>{{ $resume ? 'Reprendre la connexion' : 'Relier mon entreprise' }}</h2>
+                @if($resume)
+                    <div class="fx-notice" role="status">
+                        @switch($journey->stage)
+                            @case('started')
+                                Le retour de SUPER PDP est attendu avant {{ $journey->until->timezone('Europe/Paris')->format('H:i') }} (Paris). Si la page est encore ouverte, terminez dans cet onglet. Une nouvelle connexion annule le lien précédent.
+                                @break
+                            @case('expired')
+                                Le lien de retour a expiré après 15 minutes. Votre profil est conservé. Relancez la connexion avec le même compte.
+                                @break
+                            @case('cancelled')
+                                L’autorisation n’a pas abouti. Vérifiez le compte et le SIREN avant de réessayer.
+                                @break
+                            @default
+                                Le retour n’a pas abouti. Vérifiez votre dossier chez SUPER PDP avant de réessayer.
+                        @endswitch
+                        <p>Si votre identité a déjà été validée, choisissez l’entreprise existante. Ne demandez pas une nouvelle vérification payante.</p>
+                    </div>
+                @endif
                 <p>Vérifiez l’entreprise ci-dessous. SUPER PDP vous demandera de confirmer votre identité et votre autorisation. Vous reviendrez ensuite sur Prokejem.</p>
                 <div class="fx-receipt">
                     <strong>{{ $user->company_name ?: 'Mon établissement' }}</strong>
@@ -84,7 +134,12 @@
                     @else
                         <small>La collecte des factures et la relève automatique restent fermées.</small>
                     @endif
-                    <button class="fx-btn">Continuer sur SUPER PDP →</button>
+                    @if($resume)
+                        <button class="fx-btn" name="restart" value="1">Reprendre avec SUPER PDP →</button>
+                    @else
+                        <button class="fx-btn">Continuer sur SUPER PDP →</button>
+                    @endif
+                    <small>Revenez dans ce navigateur sous 15 minutes. Si vous êtes interrompu, retrouvez cette étape dans « Facturation électronique ».</small>
                     <small>Cette connexion n’envoie aucune facture.</small>
                 </form>
                 @break
@@ -99,7 +154,14 @@
                 <div class="fx-actions"><a class="fx-btn" href="{{ route('pro.account-status') }}">Vérifier mon profil →</a></div>
                 @break
             @case('checked')
-                <h2>{{ in_array('active', $lines ?? [], true) ? 'Vérification terminée' : 'Entreprise vérifiée, adresse à confirmer' }}</h2>
+                <h2>{{ $lines === null ? 'Entreprise vérifiée, adresse à confirmer' : 'Vérification terminée' }}</h2>
+                @if($lines === [])
+                    <p><strong>Aucune démarche supplémentaire pour ce pilote.</strong> Une adresse sera utile si vous choisissez plus tard de recevoir vos factures ici.</p>
+                @elseif(in_array('error', $lines ?? [], true))
+                    <p>Une adresse demande un contrôle chez SUPER PDP. Votre identité reste vérifiée.</p>
+                @elseif(in_array('pending', $lines ?? [], true))
+                    <p>Une adresse est en attente. Laissez SUPER PDP terminer son traitement.</p>
+                @endif
                 <p>Prokejem vérifie votre entreprise et ses adresses. L’envoi, la collecte et les réponses aux factures restent désactivés.</p>
                 @if($lines === null)
                     <p>Le dernier contrôle de l’annuaire n’a pas abouti. Actualisez les vérifications pour réessayer.</p>
@@ -113,9 +175,14 @@
                 @break
             @case('send')
             @case('prepare')
-                <h2>{{ $sending ? 'Choisissez la facture à envoyer' : 'Vérifiez votre destinataire' }}</h2>
-                <p>Ouvrez une facture émise et vérifiez l’adresse de facturation de votre client dans l’annuaire.
-                    {{ $sending ? 'Vous devrez ensuite confirmer chaque dépôt.' : 'Vous pourrez confirmer l’envoi dès son ouverture.' }}</p>
+                <h2>{{ $sending ? 'Choisissez la facture à envoyer' : ($receiving ? 'Vérifiez votre destinataire' : 'Entreprise vérifiée') }}</h2>
+                @if($sending)
+                    <p>Vérifiez l’adresse du client dans l’annuaire, puis confirmez chaque dépôt.</p>
+                @elseif($receiving)
+                    <p>Seule la réception est ouverte. Vous pouvez contrôler les coordonnées du client sur vos brouillons.</p>
+                @else
+                    <p>La connexion est enregistrée. L’envoi et la réception restent fermés jusqu’à leur autorisation individuelle.</p>
+                @endif
                 <div class="fx-actions"><a class="fx-btn" href="{{ route('pro.einvoices.index') }}">Mes factures →</a></div>
                 @break
             @default
@@ -124,6 +191,7 @@
                     <p>SUPER PDP examine votre dossier. Actualisez son état après leur réponse.</p>
                 @elseif($step === 'failed')
                     <h2>Un contrôle a été refusé</h2>
+                    <p>{{ $link->identity_status === 'failed' ? 'Le contrôle d’identité du représentant a échoué.' : 'Le mandat de l’entreprise doit être vérifié.' }}</p>
                     <p>Consultez le motif chez SUPER PDP et corrigez votre dossier avant d’actualiser les vérifications.</p>
                 @else
                     <h2>Terminez la vérification</h2>
@@ -159,7 +227,7 @@
         @endif
     </section>
     <section class="fx-card">
-        <h2>Mon dossier d’envoi</h2>
+        <h2>Mon entreprise et mes accès</h2>
         <ol class="fx-steps">
             <li @class(['done' => $siren])>
                 <div><strong>{{ $user->company_name ?: 'Profil professionnel' }}</strong>
@@ -186,6 +254,11 @@
             <li @class(['done' => $sending])>
                 <div><strong>Envoi des factures</strong>
                     <p>{{ $sending ? 'Disponible sur confirmation de chaque facture.' : 'Aucune facture ne partira de Prokejem pour le moment.' }}</p>
+                </div>
+            </li>
+            <li @class(['done' => $receiving])>
+                <div><strong>Réception dans Prokejem</strong>
+                    <p>{{ $receiving ? 'Relève disponible.' : 'Aucune facture fournisseur ne sera collectée.' }}</p>
                 </div>
             </li>
         </ol>

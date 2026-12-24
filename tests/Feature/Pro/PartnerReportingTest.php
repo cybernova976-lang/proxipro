@@ -36,11 +36,12 @@ final class PartnerReportingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->completeForVerification()->create(['account_type' => 'professionnel', 'siret' => Example::invoice('sale')->seller_snapshot['siret'], 'identity_verified' => true, 'company_name' => 'Atelier fictif']);
+        $this->user = User::factory()->completeForVerification()->create(['account_type' => 'professionnel', 'is_active' => true, 'siret' => Example::invoice('sale')->seller_snapshot['siret'], 'identity_verified' => true, 'company_name' => 'Atelier fictif']);
         $this->actingAs($this->user);
         Link::create(['user_id' => $this->user->id, 'client_id' => 'client-prod', 'company_id' => 51, 'siren' => '999999998', 'verified_siren' => '999999998', 'expires_at' => now()->addHour(),
             'company_status' => 'verified', 'identity_status' => 'verified', 'tokens' => ['access' => 'fake-token']]);
         config(['einvoicing.partner' => ['client_id' => 'client-prod', 'secret' => 'secret-test', 'pilot_ids' => [(string) $this->user->id], 'auto_sync' => true, 'receive' => true, 'reply' => true, 'send' => true, 'report' => true]]);
+        ApprovedPilot::seed(Link::sole());
         Http::preventStrayRequests();
         Http::fake([PartnerApi::HOST.'/*' => function (Request $request) {
             $path = basename(parse_url($request->url(), PHP_URL_PATH));

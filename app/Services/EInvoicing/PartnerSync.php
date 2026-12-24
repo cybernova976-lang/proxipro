@@ -94,7 +94,7 @@ final class PartnerSync
 
     public function dossier(User $user, Document $doc): void
     {
-        $this->access->inspect($user, function (PendingRequest $api, Link $link) use ($doc) {
+        $this->access->operate($user, $doc->direction === 'in' ? 'receive' : 'send', function (PendingRequest $api, Link $link) use ($doc) {
             if (! self::owns($link, $doc)) {
                 throw new DomainException('Vérifiez l’entreprise associée à ce dossier.');
             }
@@ -105,13 +105,21 @@ final class PartnerSync
     public function run(User $user, bool $automatic = false): array
     {
         $before = PartnerAccess::link($user);
-        if (! PartnerAccess::ready($user, $before) || ($automatic && (! $before->auto_sync || config('einvoicing.partner.auto_sync') !== true))) {
+        $scope = $automatic ? 'automatic' : 'sync';
+        if (! PartnerGrants::allows($user, $before, $scope) || ($automatic && ! $before->auto_sync)) {
             throw new DomainException('Vérifiez votre connexion SUPER PDP avant de synchroniser.');
         }
         try {
-            return $this->access->inspect($user, function (PendingRequest $api, Link $link) use ($user, $before, $automatic) {
+            return $this->access->operate($user, $scope, function (PendingRequest $api, Link $link) use ($user, $before, $automatic) {
                 if ($link->id !== $before->id || ($automatic && ! $link->auto_sync)) {
                     throw new DomainException('Autorisation modifiée. Relancez la synchronisation.');
+                }
+                $directions = [];
+                if (PartnerGrants::allows($user, $link, 'send')) {
+                    $directions[] = 'out';
+                }
+                if (PartnerGrants::allows($user, $link, 'receive')) {
+                    $directions[] = 'in';
                 }
                 // Snapshot events first. Any new incoming invoice referenced by this batch now exists in the inbox.
                 $page = PartnerApi::data((clone $api)->get('invoice_events', array_filter([
@@ -134,8 +142,8 @@ final class PartnerSync
                         throw new DomainException('Plusieurs dossiers correspondent au même événement.');
                     }
                     $doc = $docs->first();
-                    DB::transaction(function () use ($doc, $event, $link, &$changed) {
-                        if ($doc && self::owns($link, $doc) && self::record($doc, $event)) {
+                    DB::transaction(function () use ($doc, $event, $link, $directions, &$changed) {
+                        if ($doc && in_array($doc->direction, $directions, true) && self::owns($link, $doc) && self::record($doc, $event)) {
                             $changed++;
                         }
                         $link->update(['event_cursor' => $event['id']]);

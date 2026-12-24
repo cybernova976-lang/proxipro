@@ -105,7 +105,7 @@ final class SuperPdpPartnerTest extends TestCase
 
     private function professional(string $siret): User
     {
-        return User::factory()->completeForVerification()->create(['account_type' => 'professionnel',
+        return User::factory()->completeForVerification()->create(['account_type' => 'professionnel', 'is_active' => true,
             'siret' => $siret, 'company_name' => 'Entreprise Test', 'identity_verified' => true]);
     }
 
@@ -141,7 +141,15 @@ final class SuperPdpPartnerTest extends TestCase
 
     private function returnFromPartner(string $state)
     {
-        return $this->get($this->url('callback', ['state' => $state, 'code' => 'dummy-code']));
+        $response = $this->get($this->url('callback', ['state' => $state, 'code' => 'dummy-code']));
+        $user = auth()->user();
+        $link = PartnerAccess::link($user);
+        if ($link?->verified() && ! PartnerAccess::verificationOnly($user)
+            && ! DB::table('einvoice_grants')->where('connection_id', $link->id)->exists()) {
+            ApprovedPilot::seed($link);
+        }
+
+        return $response;
     }
 
     private function connect(): Link

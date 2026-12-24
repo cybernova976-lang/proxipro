@@ -22,7 +22,7 @@
         <span class="fx-company-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V4a1 1 0 0 1 1-1h11v18M15 9h6v12M1 21h22M7 7h1m3 0h.5M7 11h1m3 0h.5M7 21v-6h4v6"/></svg></span>
         <div>
             <strong>{{ $ready ? $partner->company_name : 'Mon entreprise et SUPER PDP' }}</strong>
-            <small>{{ $ready ? (config('einvoicing.partner.send') === true && ! $readonly ? 'Entreprise vérifiée · envoi disponible' : 'Entreprise vérifiée · dépôt réel fermé') : ($checkedOnly ? 'Entreprise vérifiée · vérification seule' : ($partner ? 'Vérifications à compléter' : 'Identité, autorisation et adresse de réception')) }}</small>
+            <small>{{ $ready ? ($sending && ! $readonly ? 'Entreprise vérifiée · envoi disponible' : 'Entreprise vérifiée · dépôt réel fermé') : ($checkedOnly ? 'Entreprise vérifiée · vérification seule' : ($partner ? 'Vérifications à compléter' : 'Identité, autorisation et adresse de réception')) }}</small>
         </div>
         <a class="fx-btn alt" href="{{ route('pro.einvoices.partner.index') }}">{{ $partner ? 'Gérer ma connexion' : 'Préparer mon entreprise' }} →</a>
     </div>

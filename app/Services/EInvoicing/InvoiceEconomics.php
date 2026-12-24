@@ -27,11 +27,14 @@ final class InvoiceEconomics
         return array_map(fn ($field) => $field[1], self::INPUTS) + ['pricing' => 'flat'];
     }
 
+    public static function monthlyApi(int $count): float
+    {
+        return min(10000, $count) * 0.01 + min(90000, max(0, $count - 10000)) * 0.005 + max(0, $count - 100000) * 0.0025;
+    }
+
     private function annualApi(int $count, float $checks, bool $tiers): float
     {
-        $monthly = $tiers
-            ? min(10000, $count) * 0.01 + min(90000, max(0, $count - 10000)) * 0.005 + max(0, $count - 100000) * 0.0025
-            : $count * 0.01;
+        $monthly = $tiers ? self::monthlyApi($count) : $count * 0.01;
 
         return max(10, 12 * $monthly + 2 * $checks);
     }

@@ -680,6 +680,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     Route::prefix('facturation-electronique')->name('einvoices.partner.')
         ->controller(\App\Http\Controllers\SuperPdpController::class)->group(function () {
             Route::get('/entreprise', 'index')->name('index');
+            Route::post('/entreprise/participation', 'application')->middleware('throttle:5,1,pdp.apply:')->name('application');
             Route::post('/entreprise/connexion', 'start')->middleware('throttle:6,1,pdp.connect:')->name('start');
             Route::get('/entreprise/retour', 'callback')->middleware('throttle:12,1,pdp.return:')->name('callback');
             Route::post('/entreprise/verifier', 'check')->middleware('throttle:8,1,pdp.check:')->name('check');
@@ -840,6 +841,10 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::post('/facturation-electronique/releve', [\App\Http\Controllers\PartnerStatusController::class, 'usage'])
+        ->middleware('throttle:5,1,admin.einvoice.usage:')->name('admin.einvoices.usage');
+    Route::post('/facturation-electronique/pilotes/{id}/autorisations', [\App\Http\Controllers\PartnerStatusController::class, 'grants'])
+        ->whereNumber('id')->middleware('throttle:10,1,admin.einvoice.grants:')->name('admin.einvoices.grants');
     Route::match(['get', 'post'], '/facturation-electronique/preparation', [\App\Http\Controllers\PartnerStatusController::class, 'preparation'])
         ->middleware('throttle:10,1,fx.candidate:')->name('admin.einvoices.preparation');
     Route::post('/facturation-electronique/connexion/verifier', [\App\Http\Controllers\PartnerStatusController::class, 'verifyProduction'])

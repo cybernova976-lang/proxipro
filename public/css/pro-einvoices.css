@@ -1,3 +1,38 @@
+.fx .fx-journey {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0;
+    margin: 0 0 18px;
+    list-style: none;
+    font-weight: 650;
+    color: #536687;
+}
+.fx-journey li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font-size: .88rem;
+    border-bottom: 3px solid #d5deee;
+    padding-block: 10px;
+}
+.fx-journey li[aria-current] { color: #4936ca; border-color: #5146e5; }
+.fx-journey li.passed { color: #096958; border-color: #22a88e; }
+.fx-journey li > span:first-child {
+    display: grid;
+    place-items: center;
+    background: white;
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    border: 1px solid currentColor;
+}
+.fx-journey li .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 680px) {
+    .fx .fx-journey { gap: 3px; }
+    .fx-journey li { flex-direction: column; justify-content: flex-start; text-align: center; font-size: clamp(10px, 2.85vw, 13px); padding: 6px 0; overflow-wrap: anywhere; }
+}
 .fx {
     max-width: 1140px;
     margin-inline: auto;

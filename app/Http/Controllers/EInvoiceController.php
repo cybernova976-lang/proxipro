@@ -10,6 +10,7 @@ use App\Services\EInvoicing\Cii;
 use App\Services\EInvoicing\Exchange;
 use App\Services\EInvoicing\PartnerAccess;
 use App\Services\EInvoicing\PartnerDirectory;
+use App\Services\EInvoicing\PartnerGrants;
 use App\Services\EInvoicing\Reporting;
 use App\Services\EInvoicing\Routing;
 use App\Services\EInvoicing\SuperPdp;
@@ -28,8 +29,9 @@ final class EInvoiceController extends Controller
         $partner = PartnerAccess::link($user);
 
         return response()->view('pro.einvoices.'.$view, $data + [
-            'ready' => PartnerAccess::ready($user, $partner), 'partner' => $partner,
-            'checkedOnly' => PartnerAccess::verificationOnly($user) && PartnerAccess::verified($user, $partner),
+            'ready' => PartnerGrants::allows($user, $partner, 'sync'), 'partner' => $partner,
+            'sending' => PartnerGrants::allows($user, $partner, 'send'),
+            'checkedOnly' => PartnerAccess::verified($user, $partner),
             'readonly' => DocumentAccess::for($user)['readonly'], 'sandbox' => SuperPdp::enabled($user),
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -111,7 +113,7 @@ final class EInvoiceController extends Controller
         }
 
         $link = PartnerAccess::link($user);
-        $entries = $route['route'] === 'invoice' && PartnerAccess::ready($user, $link)
+        $entries = $route['route'] === 'invoice' && PartnerGrants::allows($user, $link, 'send')
             ? PartnerDirectory::choices($link, $invoice) : null;
 
         return $this->screen($user, 'prepare', compact('invoice', 'destination', 'public', 'route', 'problem', 'entries', 'rates'));

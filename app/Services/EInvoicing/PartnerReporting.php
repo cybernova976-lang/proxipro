@@ -70,7 +70,7 @@ final class PartnerReporting
     private function source(User $user, Document $doc, Link $link, string $key, string $fingerprint, bool $lock = false): array
     {
         if ($doc->scope !== 'member' || ! $doc->pro_invoice_id || $user->id != $doc->user_id || $doc->metadata['seller'] !== $link->siren
-            || ! PartnerAccess::ready($user, $link) || DocumentAccess::for($user)['readonly']
+            || ! PartnerGrants::allows($user, $link, 'report') || DocumentAccess::for($user)['readonly']
             || config('einvoicing.partner.report') !== true || ($key === 'submit' && config('einvoicing.partner.send') !== true)) {
             throw new DomainException('Transmission indisponible pour cette entreprise ou cette facture.');
         }
@@ -107,7 +107,7 @@ final class PartnerReporting
             throw new DomainException('Transmission désactivée.');
         }
         $pdf = $doc->bytes();
-        $this->access->inspect($user, function (PendingRequest $api, Link $link, array $company) use ($doc, $user, $key, $fingerprint, $pdf) {
+        $this->access->operate($user, 'report', function (PendingRequest $api, Link $link, array $company) use ($doc, $user, $key, $fingerprint, $pdf) {
             $entry = $this->source($user, $doc, $link, $key, $fingerprint);
             if (! in_array($company['vat_regime'] ?? null, ['monthly', 'quarterly', 'simplified'], true)
                 || ($company['has_vat_on_debits'] ?? null) !== $entry['debits']) {
@@ -206,7 +206,7 @@ final class PartnerReporting
             || ! in_array($intent['endpoint'] ?? null, ['b2c_transactions', 'b2c_payments'], true)) {
             throw new DomainException('Aucune remise B2C à vérifier.');
         }
-        $this->access->inspect($user, function (PendingRequest $api, Link $link) use ($doc, $key, $intent) {
+        $this->access->operate($user, 'report', function (PendingRequest $api, Link $link) use ($doc, $key, $intent) {
             if ($intent['company'] !== $link->company_id || $doc->metadata['seller'] !== $link->siren) {
                 throw new DomainException('Entreprise différente de celle du dépôt.');
             }

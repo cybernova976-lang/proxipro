@@ -1,0 +1,85 @@
+<div class="pd-controls">
+    @if($row['verified'] && !$paused)
+        <details>
+            <summary>{{ $grant?->action === 'activate' ? 'Gérer les autorisations' : 'Préparer les autorisations' }}</summary>
+            @if($grant && $grant->action !== 'close')
+                <p><strong>{{ $grant->action === 'draft' ? 'Plan sans effet immédiat' : 'Autorisation enregistrée' }}</strong> · {{ implode(' et ', array_filter([$grant->send ? 'envoi' : null, $grant->receive ? 'réception' : null])) }}</p>
+            @endif
+            @if($row['only'])
+                <p>Cette entreprise reste en vérification seule. Un plan ne modifie ni le serveur, ni l’annuaire, ni les droits de connexion.</p>
+            @endif
+            @if($grant?->action !== 'activate')
+                <form method="post" action="{{ route('admin.einvoices.grants', $pilot->id) }}">
+                    @csrf
+                    <input type="hidden" name="action" value="draft">
+                    <input type="hidden" name="previous" value="{{ $grant?->id ?? 0 }}">
+                    <input type="hidden" name="connection" value="{{ $link->id }}">
+                    <input type="hidden" name="siren" value="{{ $row['siren'] }}">
+                    <fieldset>
+                        <legend class="fs-6">1. Choisir les sens à préparer</legend>
+                        <label><input type="checkbox" name="directions[]" value="send" @checked($grant?->send)> Envoi de factures clients</label>
+                        <label><input type="checkbox" name="directions[]" value="receive" @checked($grant?->receive)> Réception de factures fournisseurs</label>
+                    </fieldset>
+                    <label><input type="checkbox" name="confirm" required> Je prépare uniquement le plan du SIREN {{ $row['siren'] }}.</label>
+                    <button class="btn btn-outline-primary">Enregistrer le plan</button>
+                </form>
+            @endif
+            @if($grant?->action === 'draft')
+                <p class="fw-semibold">2. Confirmer l’ouverture</p>
+                @if((!$grant->send || $row['available']['send']) && (!$grant->receive || $row['available']['receive']))
+                    <form method="post" action="{{ route('admin.einvoices.grants', $pilot->id) }}">
+                        @csrf
+                        <input type="hidden" name="action" value="activate">
+                        <input type="hidden" name="previous" value="{{ $grant->id }}">
+                        <input type="hidden" name="connection" value="{{ $link->id }}">
+                        @foreach(['send', 'receive'] as $dir)
+                            @if($grant->$dir)<input type="hidden" name="directions[]" value="{{ $dir }}">@endif
+                        @endforeach
+                        <label>Recopiez le SIREN {{ $row['siren'] }} pour confirmer
+                            <input class="form-control" name="siren" required inputmode="numeric" pattern="[0-9]{9}" autocomplete="off">
+                        </label>
+                        <label><input type="checkbox" name="confirm" required> J’autorise les échanges réels pour cette entreprise dans les sens du plan enregistré.</label>
+                        <p>Les réponses, la relève automatique et les déclarations restent soumises aux limites du serveur et aux confirmations du professionnel.</p>
+                        <button class="btn btn-danger">Confirmer l’ouverture réelle</button>
+                    </form>
+                @else
+                    <p>Ouverture bloquée. Vérifiez la sélection sur le serveur, les fonctions autorisées et l’accord du professionnel pour la réception. Le plan restera inactif jusqu’à une nouvelle confirmation.</p>
+                @endif
+            @endif
+            @if(in_array($grant?->action, ['draft','activate'], true))
+                <form method="post" action="{{ route('admin.einvoices.grants', $pilot->id) }}">
+                    @csrf
+                    <input type="hidden" name="action" value="close">
+                    <input type="hidden" name="previous" value="{{ $grant->id }}">
+                    <input type="hidden" name="connection" value="{{ $link->id }}">
+                    <input type="hidden" name="siren" value="{{ $row['siren'] }}">
+                    <button class="btn btn-outline-danger" name="confirm" value="1">{{ $grant->action === 'draft' ? 'Annuler le plan' : 'Fermer les deux sens et arrêter la relève' }}</button>
+                </form>
+            @endif
+        </details>
+    @endif
+    @if($row['history']->isNotEmpty())
+        <details>
+            <summary>Dernières décisions</summary>
+            @foreach($row['history'] as $entry)
+                <p>{{ $when($entry->created_at) }} · {{ ['draft'=>'Plan préparé','activate'=>'Ouverture confirmée','close'=>'Fermeture'][$entry->action] }}
+                    {{ $entry->send ? ' · Envoi' : '' }}{{ $entry->receive ? ' · Réception' : '' }}
+                    · SIREN {{ $entry->siren }} · Admin n° {{ $entry->actor_id ?? '—' }}</p>
+            @endforeach
+        </details>
+    @endif
+    <details>
+        <summary class="text-danger">{{ $paused ? 'Lever la suspension' : 'Suspendre l’accès du compte' }}</summary>
+        @if($last)
+            <small>{{ $paused ? 'Suspendu' : 'Suspension levée' }} le {{ $when($last->created_at) }} (Paris) · Admin n° {{ $last->actor_id }}</small>
+        @endif
+        <p>La suspension ferme les deux sens, annule le plan et arrête la relève automatique. Lever la suspension ne rétablit aucune autorisation d’échange. Les copies restent accessibles.</p>
+        <form method="post" action="{{ route('admin.einvoices.pilot', $pilot->id) }}">
+            @csrf
+            <input type="hidden" name="previous" value="{{ $last?->id ?? 0 }}">
+            <input type="hidden" name="decision" value="{{ $paused ? 'resume' : 'pause' }}">
+            <label><input type="checkbox" name="confirm" required> Je confirme pour le compte n° {{ $pilot->id }}.</label>
+            <button class="btn {{ $paused ? 'btn-primary' : 'btn-outline-danger' }}">{{ $paused ? 'Lever la suspension' : 'Suspendre l’accès' }}</button>
+        </form>
+    </details>
+</div>

@@ -36,7 +36,7 @@ final class PartnerDelivery
     {
         [, $buyer] = $this->parties($user, $invoice, $route);
 
-        return $this->access->inspect($user, function (PendingRequest $api, Link $link) use ($invoice, $buyer) {
+        return $this->access->operate($user, 'send', function (PendingRequest $api, Link $link) use ($invoice, $buyer) {
             $entries = PartnerDirectory::recipients($api, $buyer);
             PartnerDirectory::remember($link, $invoice, $entries);
 
@@ -68,7 +68,7 @@ final class PartnerDelivery
         $this->source($user, $doc);
         $doc->bytes();
 
-        return $this->access->inspect($user, fn (PendingRequest $api, Link $link) => [
+        return $this->access->operate($user, 'send', fn (PendingRequest $api, Link $link) => [
             'user' => $user->id, 'company' => $link->company_id, 'link' => $link->id, 'reference' => $doc->reference,
             'digest' => $doc->digest, 'until' => now()->addMinutes(10)->timestamp,
             'entries' => PartnerDirectory::recipients($api, $doc->metadata['buyer']),
@@ -95,7 +95,7 @@ final class PartnerDelivery
         }
         $this->source($user, $doc);
         $pdf = $doc->bytes();
-        $this->access->inspect($user, function (PendingRequest $api, Link $link) use ($user, $doc, $review, $pdf) {
+        $this->access->operate($user, 'send', function (PendingRequest $api, Link $link) use ($user, $doc, $review, $pdf) {
             if ($review['company'] !== $link->company_id || $review['link'] !== $link->id) {
                 throw new DomainException('L’autorisation a changé. Vérifiez de nouveau le destinataire.');
             }
@@ -115,7 +115,7 @@ final class PartnerDelivery
                 $owner = User::lockForUpdate()->findOrFail($user->id);
                 $current = Document::lockForUpdate()->findOrFail($doc->id);
                 $this->source($owner, $current, true);
-                if (! PartnerAccess::ready($owner, $link) || DocumentAccess::for($owner)['readonly']
+                if (! PartnerGrants::allows($owner, $link, 'send') || DocumentAccess::for($owner)['readonly']
                     || $current->digest !== $doc->digest || $current->reference !== $doc->reference
                     || ! Archive::log($current, 'intent-submit', 'request', [
                         'company' => $link->company_id, 'reference' => $doc->reference, 'sha256' => $doc->digest,
@@ -168,7 +168,7 @@ final class PartnerDelivery
             throw new DomainException('Aucun dépôt à vérifier.');
         }
         $intent = $doc->events()->where('token', 'intent-submit')->firstOrFail()->proof;
-        $this->access->inspect($user, function (PendingRequest $api, Link $link) use ($intent, $doc) {
+        $this->access->operate($user, 'send', function (PendingRequest $api, Link $link) use ($intent, $doc) {
             if ($intent['company'] !== $link->company_id || $intent['reference'] !== $doc->reference
                 || $intent['sha256'] !== $doc->digest || $doc->metadata['seller'] !== $link->siren) {
                 throw new DomainException('Ce dépôt dépend d’une autre autorisation.');

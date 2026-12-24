@@ -13,7 +13,7 @@
     $sending = config('einvoicing.partner.send') === true;
     $readonly = $user && DocumentAccess::for($user)['readonly'];
     $eligible = $sending && $user && ! $readonly && PartnerAccess::enabled($user);
-    $ready = $eligible && PartnerAccess::ready($user, PartnerAccess::link($user));
+    $ready = $eligible && \App\Services\EInvoicing\PartnerGrants::allows($user, PartnerAccess::link($user), 'send');
 @endphp
 
 <div class="ij" id="parcours-facture">

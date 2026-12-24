@@ -5,7 +5,7 @@ namespace App\Console\Commands;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\DocumentAccess;
-use App\Services\EInvoicing\PartnerAccess;
+use App\Services\EInvoicing\PartnerGrants;
 use App\Services\EInvoicing\PartnerSync;
 use Illuminate\Console\Command;
 use Throwable;
@@ -29,7 +29,7 @@ final class SyncPartnerInvoices extends Command
         foreach ($links as $link) {
             try {
                 $user = User::find($link->user_id);
-                if (! $user || ! PartnerAccess::ready($user, $link) || DocumentAccess::for($user)['readonly']) {
+                if (! $user || ! PartnerGrants::allows($user, $link, 'automatic') || DocumentAccess::for($user)['readonly']) {
                     continue;
                 }
                 $sync->run($user, true);

@@ -45,11 +45,12 @@ final class PartnerInboxTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->completeForVerification()->create(['account_type' => 'professionnel', 'siret' => Example::invoice('sale')->seller_snapshot['siret'], 'identity_verified' => true]);
+        $this->user = User::factory()->completeForVerification()->create(['account_type' => 'professionnel', 'is_active' => true, 'siret' => Example::invoice('sale')->seller_snapshot['siret'], 'identity_verified' => true]);
         $this->actingAs($this->user);
         $this->link = Link::create(['user_id' => $this->user->id, 'client_id' => 'client-prod', 'company_id' => 71, 'siren' => $this->buyer, 'verified_siren' => $this->buyer, 'expires_at' => now()->addHour(),
             'company_status' => 'verified', 'identity_status' => 'verified', 'tokens' => ['access' => 'fake-token'], 'request_reception' => true]);
         config(['einvoicing.partner' => ['client_id' => 'client-prod', 'secret' => 'secret-test', 'pilot_ids' => [(string) $this->user->id], 'auto_sync' => true, 'receive' => true, 'reply' => true, 'send' => false]]);
+        ApprovedPilot::seed($this->link, false);
         Http::preventStrayRequests();
         Http::fake([PartnerApi::HOST.'/*' => function (Request $request) {
             $path = basename(parse_url($request->url(), PHP_URL_PATH));
@@ -275,8 +276,8 @@ final class PartnerInboxTest extends TestCase
     public function test_reception_permission_and_external_actions_default_to_closed(): void
     {
         $this->link->update(['request_reception' => false]);
-        $this->post($this->url('sync'))->assertSessionHas('success');
-        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/invoices'));
+        $this->post($this->url('sync'))->assertSessionHas('error');
+        Http::assertNothingSent();
         $this->link->update(['request_reception' => true]);
         $doc = $this->load();
         config(['einvoicing.partner.reply' => false]);

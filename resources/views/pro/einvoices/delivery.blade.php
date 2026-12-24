@@ -4,12 +4,12 @@
     <p>SUPER PDP a accusé réception du fichier. Le dépôt ne confirme ni la livraison au client ni son règlement.</p>
 @elseif(in_array($doc->state, ['pending','uncertain']))
     <p class="fx-notice">Le dépôt reste à confirmer. Tout nouvel envoi est bloqué pour éviter une facture en double.</p>
-    @if($ready && ! $readonly)
+    @if($sending && ! $readonly)
         <form class="fx-stack" method="post" action="{{ route('pro.einvoices.partner.reconcile', $doc) }}">@csrf
             <button class="fx-btn">Rechercher le dépôt sans renvoyer</button>
         </form>
     @endif
-@elseif($ready && ! $readonly && $doc->state === 'prepared')
+@elseif($sending && ! $readonly && $doc->state === 'prepared')
     @if($review && $review['link'] === $partner->id)
         @php($active = isset($review['entries'][$meta['address']]))
         @if($active)

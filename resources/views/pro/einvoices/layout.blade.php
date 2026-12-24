@@ -20,7 +20,7 @@
         </p>
     @endif
     @yield('workspace')
-    <footer>@if(empty($ready) || config('einvoicing.partner.send') !== true || $readonly)Le dépôt réel est désactivé pour ce compte. @endif
+    <footer>@if(empty($sending) || $readonly)Le dépôt réel est désactivé pour ce compte. @endif
         Pensez à conserver vos originaux. Ce service ne fournit pas d’archivage légal.
         <a href="https://www.impots.gouv.fr/professionnel/je-decouvre-la-facturation-electronique" target="_blank" rel="noopener noreferrer">Guide de la DGFiP ↗</a>
     </footer>

@@ -50,7 +50,7 @@
         @if($problem)
             <p class="fx-notice">{{ $problem }}</p>
         @elseif($destination && ! $readonly && (in_array($route['route'], ['invoice', 'consumer', 'outside']) || \App\Services\EInvoicing\Routing::foreignSale($invoice,$route)))
-            @if($route['route'] === 'invoice' && $ready)
+            @if($route['route'] === 'invoice' && $sending)
                 <form class="fx-stack" method="post" action="{{ route('pro.einvoices.partner.directory', $invoice) }}">@csrf
                     <input type="hidden" name="destination" value="{{ $destination }}">
                     <input type="hidden" name="operation" value="{{ $route['operation'] }}">
@@ -71,7 +71,7 @@
                 <input type="hidden" name="destination" value="{{ $destination }}">
                 <input type="hidden" name="operation" value="{{ $route['operation'] }}">
                 @if($route['route'] === 'invoice')
-                    @if($ready && $entries)
+                    @if($sending && $entries)
                         @include('pro.einvoices.addresses', ['options' => $entries])
                     @else
                         <label>Adresse de facturation électronique

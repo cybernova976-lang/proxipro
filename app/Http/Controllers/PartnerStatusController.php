@@ -7,6 +7,9 @@ use App\Models\PublisherWorkspace;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\EInvoicing\PartnerAccess;
+use App\Services\EInvoicing\PartnerDashboard;
+use App\Services\EInvoicing\PartnerGrants;
+use App\Services\EInvoicing\PartnerUsage;
 use App\Services\EInvoicing\PilotCandidate;
 use App\Services\EInvoicing\PilotEvidence;
 use App\Services\EInvoicing\PilotHealth;
@@ -41,14 +44,16 @@ final class PartnerStatusController extends Controller
         $publisher = PublisherWorkspace::where('siret', PublisherWorkspace::registeredSiret())
             ->first();
         $selected = in_array('publisher', $config['pilot_ids'], true);
-        $pilots = User::whereIn('id', $ids)->orderBy('id')->paginate(10, ['id', 'company_name'], 'pilots');
+        $filters = $request->validate(['month' => 'nullable|date_format:Y-m', 'search' => 'nullable|string|max:80']);
+        $overview = PartnerDashboard::overview($ids, $filters['month'] ?? now('Europe/Paris')->format('Y-m'), $filters['search'] ?? '');
+        $pilots = $overview['pilots'];
         $decisions = $pilots->getCollection()->mapWithKeys(fn (User $pilot) => [$pilot->id => PartnerAccess::lastDecision($pilot)]);
         $callback = PartnerAccess::callback();
         $verifiedAt = $check->lastVerifiedAt();
         $checks = [
             'Adresse de retour HTTPS' => str_starts_with($callback, 'https://'),
             'Application de production distincte' => PartnerAccess::configured(),
-            'Comptes pilotes sélectionnés' => $pilots->total() > 0,
+            'Comptes pilotes sélectionnés' => count($ids) > 0,
         ];
         $switches = ['Réception des originaux' => 'receive', 'Relève automatique sur accord' => 'auto_sync', 'Réponses aux fournisseurs' => 'reply',
             'Dépôt de factures' => 'send', 'Envoi des données de déclaration' => 'report'];
@@ -66,8 +71,47 @@ final class PartnerStatusController extends Controller
         $progress = $publisher ? PilotRollout::publisher($publisher, $selected, (bool) $verifiedAt, $archiveCheck, $pending || array_sum($health)) : null;
         $volume = PilotRollout::volume();
 
-        return response()->view('admin.einvoices', compact('callback', 'verifiedAt', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'pilots', 'decisions', 'health', 'archiveCheck', 'backup', 'progress', 'volume'))
+        return response()->view('admin.einvoices', $overview + compact('ids', 'callback', 'verifiedAt', 'checks', 'modes', 'incidents', 'pending', 'connected', 'evidence', 'sandbox', 'decisions', 'health', 'archiveCheck', 'backup', 'progress', 'volume'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function usage(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isPrincipalAdmin(), 403);
+        $data = $request->validate([
+            'statement' => 'required|file|max:8192', 'month' => 'required|date_format:Y-m',
+            'confirm' => 'accepted', 'replace' => 'nullable|boolean',
+        ]);
+        try {
+            $count = PartnerUsage::import($request->user(), $request->file('statement')->getPathname(), $data['month'], $request->boolean('replace'));
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return to_route('admin.einvoices', ['month' => $data['month']])->with('success', "Relevé enregistré. Entreprises rapprochées du pilote · $count.");
+    }
+
+    public function grants(Request $request, int $id, PartnerGrants $grants): RedirectResponse
+    {
+        abort_unless($request->user()->isPrincipalAdmin(), 403);
+        abort_unless(in_array((string) $id, PartnerAccess::pilotIds(), true), 404);
+        $data = $request->validate([
+            'action' => 'required|in:draft,activate,close', 'previous' => 'required|integer|min:0',
+            'connection' => 'required|integer|min:1', 'siren' => ['required', 'string', 'regex:/^[0-9]{9}$/D'],
+            'directions' => 'required_unless:action,close|array|min:1|max:2',
+            'directions.*' => 'string|distinct|in:send,receive', 'confirm' => 'accepted',
+        ]);
+        try {
+            $grants->decide($request->user(), User::findOrFail($id), $data);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', match ($data['action']) {
+            'draft' => 'Plan enregistré. Aucun échange ouvert.',
+            'activate' => 'Autorisation enregistrée pour les sens confirmés. Aucune facture transférée par cette action.',
+            'close' => 'Envoi et réception fermés. La relève automatique est arrêtée.',
+        });
     }
 
     public function verifyProduction(Request $request, ProductionCheck $check): RedirectResponse
@@ -97,6 +141,6 @@ final class PartnerStatusController extends Controller
 
         return back()->with('success', $data['decision'] === 'pause'
             ? 'Accès pilote suspendu. Les copies restent consultables.'
-            : 'Suspension levée. L’entreprise doit réactiver elle-même la relève automatique.');
+            : 'Suspension levée. Les échanges nécessitent un nouveau plan et une nouvelle confirmation.');
     }
 }

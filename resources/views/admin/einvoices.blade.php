@@ -6,6 +6,7 @@
     <a class="btn btn-primary my-2" href="{{ route('admin.einvoices.preparation') }}">Préparer un autre pilote</a>
     <a class="btn btn-outline-primary my-2" href="{{ route('admin.einvoices.economics') }}">Simuler les coûts et les marges</a>
     <p>Suivi de production · Les essais sont exclus des chiffres du pilote. Les clés et les factures restent confidentielles.</p>
+    @include('admin.partner-overview')
     <div class="row g-3">
         @if($progress)
             <section class="col-12" aria-labelledby="publisher-title">
@@ -185,40 +186,6 @@
             <p class="mt-3">Entreprises vérifiées lors du dernier contrôle · <b>{{ $connected }}</b></p>
             <p>Demandes sans retour confirmé · <b>{{ $pending }}</b></p>
             <p>Avant toute reprise, contrôler le journal avec l’entreprise. Ne pas répéter un envoi incertain.</p>
-        </div></section>
-        <section class="col-12" id="pilotes"><div class="card p-3">
-            <h2 class="h5">Accès des entreprises pilotes · {{ $pilots->total() }}</h2>
-            <p class="mb-2">Seuls les comptes sélectionnés sur le serveur figurent ici. Lever une suspension ne valide aucune identité et n’ouvre aucune fonction fermée.</p>
-            @forelse($pilots as $pilot)
-                @php
-                    $last = $decisions->get($pilot->id);
-                    $paused = $last?->decision === 'pause';
-                @endphp
-                <div class="border-top py-3">
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <strong>{{ $pilot->company_name ?: 'Entreprise à compléter' }} · Compte n° {{ $pilot->id }}</strong>
-                        <span class="badge {{ $paused ? 'bg-warning text-dark' : 'bg-secondary' }}">{{ $paused ? 'Suspendu' : 'Sélectionné' }}</span>
-                        <span class="badge bg-light text-dark border">{{ \App\Services\EInvoicing\PartnerAccess::verificationOnly($pilot) ? 'Vérification seule' : 'Échanges selon les fonctions ouvertes' }}</span>
-                    </div>
-                    @if($last)
-                        <small class="d-block text-muted mt-1">{{ $paused ? 'Suspension' : 'Suspension levée' }} le {{ \Illuminate\Support\Carbon::parse($last->created_at)->timezone('Europe/Paris')->format('d/m/Y à H:i') }} (Paris) @if($last->actor_id) · Admin n° {{ $last->actor_id }} @endif</small>
-                    @endif
-                    <details class="mt-2">
-                        <summary class="text-primary">{{ $paused ? 'Lever la suspension' : 'Suspendre l’accès du compte' }}</summary>
-                        <p class="my-2">La suspension bloque les échanges depuis Prokejem. Les copies et la révocation restent accessibles. Seule l’entreprise peut réactiver sa relève automatique.</p>
-                        <form method="post" action="{{ route('admin.einvoices.pilot', $pilot->id) }}">
-                            @csrf
-                            <input type="hidden" name="previous" value="{{ $last?->id ?? 0 }}">
-                            <input type="hidden" name="decision" value="{{ $paused ? 'resume' : 'pause' }}">
-                            <label class="d-block mb-2"><input type="checkbox" name="confirm" required> Je confirme pour le compte n° {{ $pilot->id }}.</label>
-                            <button class="btn {{ $paused ? 'btn-primary' : 'btn-outline-danger' }}">{{ $paused ? 'Lever la suspension' : 'Suspendre l’accès' }}</button>
-                        </form>
-                    </details>
-                </div>
-            @empty
-                <small class="text-muted">Aucun compte sélectionné.</small>
-            @endforelse
-            {{ $pilots->withQueryString()->fragment('pilotes')->links() }}
         </div></section>
         <section class="col-12"><div class="card p-3">
             <h2 class="h5">Retours du pilote en production</h2>
