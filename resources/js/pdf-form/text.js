@@ -36,7 +36,7 @@ export function fontSpec(size,style) {
 }
 
 export function isBoxedDate(item) {
-    return item.cells===8 && /date|naissance|jj.?mm.?aaaa|birth|dd.?mm.?yyyy/i.test((item.label || '')+' '+(item.name || ''));
+    return item.cells===8 && (item.pattern==='date' || /date|naissance|jj.?mm.?aaaa|birth|dd.?mm.?yyyy/i.test((item.label || '')+' '+(item.name || '')));
 }
 
 export function isBoxedPhone(item) {
@@ -46,10 +46,36 @@ export function isBoxedPhone(item) {
 // Keep the actual eight digits in the PDF, even if a formatted date is
 // pasted into the editor. Never apply date parsing to arbitrary codes.
 export function boxValue(text, item) {
+    if (item.cells && item.pattern) {
+        if (item.pattern==='date' && /^\d{4}-\d{2}-\d{2}$/.test(text.trim())) return text.trim().split('-').reverse().join('');
+        const parts=item.pattern==='date'
+            ? text.trim().match(/^(\d{1,2})[/.\s-](\d{1,2})[/.\s-](\d{4})$/)
+            : text.trim().match(/^(\d{1,2})\s*[hH:]\s*(\d{2})$/);
+        if (parts) return parts.slice(1).map(s=>s.padStart(2,'0')).join('');
+        if ((item.pattern==='date' ? /^[\d/.\s-]*$/ : /^[\d:hH\s]*$/).test(text)) return text.replace(/\D/g,'');
+    }
     if (item.cells===8 && !item.native && /^\d{2}[-/. ]\d{2}[-/. ]\d{4}$/.test(text)) return text.replace(/\D/g,'');
     if (isBoxedDate(item) && /^[\d/. -]*$/.test(text)) return text.replace(/\D/g,'');
     if (isBoxedPhone(item) && /^[\d().\s-]*$/.test(text)) return text.replace(/\D/g,'');
     return text;
+}
+
+export function formattedValue(value, item) {
+    if (isBoxedDate(item)) return dateDisplay(value);
+    if (item.cells && item.pattern==='time') return value.replace(/^(\d{2})(\d{2})$/,'$1:$2');
+    return value;
+}
+
+// For preprinted separators, only digits are drawn. Never silently change a
+// date such as 31/02 to the following month, or infer a missing digit.
+export function pickerValue(value, item) {
+    if (!item.cells || !item.pattern || value.length!==item.cells || /\D/.test(value)) return '';
+    const a=Number(value.slice(0,2)), b=Number(value.slice(2,4));
+    if (item.pattern==='time') return a<24 && b<60 ? formattedValue(value,item) : '';
+    if (value.slice(4)==='0000') return '';
+    const iso=value.slice(4)+'-'+value.slice(2,4)+'-'+value.slice(0,2);
+    const date=new Date(iso+'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===iso ? iso : '';
 }
 
 export function dateDisplay(value,separator='/') {

@@ -105,7 +105,7 @@ export function layout(item, text) {
         return sum+textStyle.measureText(part.text).width;
     },0)));
     const maxSize = Math.min(item.size, (item.h-.4)/(1.16*lines.length),
-        item.cells ? item.w/item.cells*.86 : available*100/width);
+        item.cells ? item.w*(item.pitch ? item.pitch*1.5 : .86/item.cells) : available*100/width);
     const size = Math.max(Math.min(5,item.size),Math.floor(maxSize*10)/10);
     return {size, lines, rows, fits:maxSize>=Math.min(5,item.size)-.01};
 }
@@ -141,6 +141,10 @@ function inkImage(item) {
 function paintInk(ctx,item) {
     ctx.strokeStyle = ctx.fillStyle = item.color;
     const {w,h} = item;
+    if (item.optionGroup) {
+        ctx.fillRect(0,h*.91,w,h*.09);
+        return;
+    }
     if (item.type === 'text') {
         const {size,rows} = layout(item,item.value);
         ctx.textBaseline = 'middle';
@@ -148,7 +152,7 @@ function paintInk(ctx,item) {
             ctx.textAlign = 'center';
             [...item.value].forEach((ch,i)=>{
                 ctx.font=fontSpec(size,item.styles?.[i]);
-                ctx.fillText(ch,(i+.5)*w/item.cells,h/2);
+                ctx.fillText(ch,(item.centers?.[i] ?? (i+.5)/item.cells)*w,h/2);
             });
         } else {
             rows.forEach((row,i)=>{

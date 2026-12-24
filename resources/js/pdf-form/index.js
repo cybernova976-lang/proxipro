@@ -6,7 +6,7 @@ import {example, exportCopy, inspectFields, layout, markPath, paintThumbnail, pr
 import {pageNavigation} from './pages.js';
 import {continuousPages} from './continuous.js';
 import {formDrafts} from './drafts.js';
-import {BOLD, ITALIC, boxValue, dateDisplay, editStyles, isBoxedDate, isBoxedPhone, layoutStyles, runs, toggleStyle} from './text.js';
+import {BOLD, ITALIC, boxValue, editStyles, formattedValue, isBoxedDate, isBoxedPhone, layoutStyles, pickerValue, runs, toggleStyle} from './text.js';
 
 const $ = id => document.getElementById(id);
 const ui = suffix => $('pf-'+suffix);
@@ -201,7 +201,7 @@ function controls() {
     }
     const available = activeHints();
     ui('jump').hidden = review || mode==='select' || !available.some(guided);
-    const msg = ui('hint');
+    const msg = ui('hint'), active=current();
     if (review) msg.textContent = 'Vérifiez votre PDF avant de le télécharger. Touchez « Aperçu » à nouveau pour continuer à remplir.';
     else if (mode==='select') msg.textContent = textPages[page]?.length || scanWords[page]?.length
         ? 'Surlignez du texte ou touchez une ligne pour la copier. Vous pouvez aussi corriger une réponse.'
@@ -209,14 +209,21 @@ function controls() {
     else if (pending) msg.textContent = 'Touchez le document pour placer '+(mode==='photo'?'la photo.':'votre signature.');
     else if (markMode(mode)) msg.textContent = 'Touchez les cases à remplir. Touchez à nouveau une case pour la vider.';
     else if (mode==='date') msg.textContent = 'Touchez le document pour placer la date du jour.';
-    else if (current()?.type==='photo') msg.textContent='Changez la photo ici, ou déposez une nouvelle image sur celle-ci.';
-    else if (textField(current())) msg.textContent = current().cells
+    else if (active?.type==='photo') msg.textContent='Changez la photo ici, ou déposez une nouvelle image sur celle-ci.';
+    else if (active?.pattern && active.cells) msg.textContent = active.pattern==='date'
+        ? 'Tapez la date en une fois ou choisissez-la dans le calendrier.'
+        : 'Tapez l’heure en une fois ou choisissez-la dans le sélecteur.';
+    else if (textField(active) && !active.pattern && hints[page]?.some(g=>g.pattern && overlaps(g,active)))
+        msg.textContent='Ce brouillon conserve vos anciennes réponses. Pour remplir cette zone en une fois, effacez les réponses sur ces pointillés, puis touchez le repère.';
+    else if (textField(active)) msg.textContent = active.cells
         ? 'Écrivez directement sur la page. Les caractères se répartissent dans les cases quand vous quittez le champ.'
         : 'Écrivez sur la page. Sélectionnez quelques mots pour les mettre en gras ou en italique.';
-    else if (current()) msg.textContent = current().native ? 'Ce champ du PDF reste modifiable.' : 'Déplacez la réponse avec la poignée de gauche et ajustez sa taille à droite.';
+    else if (active) msg.textContent = active.native ? 'Ce champ du PDF reste modifiable.' : 'Déplacez la réponse avec la poignée de gauche et ajustez sa taille à droite.';
     else msg.textContent = (available.length && $('guides').checked ? available.length+' zone'+(available.length>1?'s':'')+' sur cette page. Touchez un repère ou ' : 'Touchez ' )+'un espace libre pour écrire.';
-    if (!review && mode==='text' && !current() && unused().some(g=>g.type==='photo') && $('guides').checked)
+    if (!review && mode==='text' && !active && unused().some(g=>g.type==='photo') && $('guides').checked)
         msg.textContent+=' Touchez « + Photo » pour ajouter une image dans un cadre.';
+    if (!review && mode==='text' && !active && $('guides').checked && hints[page]?.some(g=>g.optionGroup))
+        msg.textContent+=' Touchez un choix imprimé pour le souligner ou le désélectionner.';
     const notes = [];
     if (review) {
         const missing = [...native.values()].filter(m=>m.required && !valueOf(m)).length;
@@ -283,6 +290,16 @@ function styleText(node,m,ratio=scale()) {
         } else mirror?.remove();
     }
     if (selected === m.id) {
+        if (m.pattern && m.cells) {
+            const picker=ui('picker');
+            const valid=pickerValue(text,m);
+            if (picker.value!==valid && picker!==document.activeElement) picker.value=valid;
+            if (text && !valid && text.length>=m.cells) {
+                ui('fit').textContent=m.pattern==='date' ? 'Vérifiez la date (JJ/MM/AAAA).' : 'Vérifiez l’heure (HH:MM).';
+                ui('fit').hidden=false;
+                return;
+            }
+        }
         ui('fit').hidden = (m.native && !m.free) || !text || (fit.fits && fit.size >= m.size-.2);
         ui('fit').textContent = fit.fits ? 'Taille ajustée à '+fit.size.toLocaleString('fr-FR')+' pt.' :
             m.native ? 'Texte trop long pour ce champ. Raccourcissez la réponse.' : 'Texte trop long. Élargissez la zone ou raccourcissez la réponse.';
@@ -290,7 +307,7 @@ function styleText(node,m,ratio=scale()) {
 }
 function reuse() {
     const prior = new Set();
-    for (const item of state.marks) if (item.type==='text' && item.value && item.id!==selected) prior.add(item.value);
+    for (const item of state.marks) if (item.type==='text' && item.value && item.id!==selected) prior.add(displayValue(item));
     for (const [k,v] of state.values) if (native.get(k)?.type==='text' && v && k!==current()?.key) prior.add(v);
     ui('values').replaceChildren();
     ui('reuse').hidden = review || mode==='select' || !prior.size;
@@ -311,18 +328,24 @@ function reuse() {
         ui('values').append(button);
     }
 }
-const displayValue=m=>isBoxedDate(m) ? dateDisplay(valueOf(m)) : valueOf(m);
+const displayValue=m=>formattedValue(valueOf(m),m);
 function configureInput(input,m) {
-    input.inputMode=isBoxedDate(m) ? 'numeric' : isBoxedPhone(m) ? 'tel' : 'text';
+    input.inputMode=isBoxedDate(m) || (m.cells && m.pattern==='time') ? 'numeric' : isBoxedPhone(m) ? 'tel' : 'text';
     // Let separators through before normalizing, including pasted dates and phones.
-    input.maxLength=m.cells===8 || isBoxedPhone(m) ? 3000 : m.max || 3000;
+    input.maxLength=m.pattern || m.cells===8 || isBoxedPhone(m) ? 3000 : m.max || 3000;
 }
 function fieldOptions(m) {
     const source=original(m);
     const limit=source.max || source.cells;
     const boxedDate=isBoxedDate(source);
+    const time=source.pattern==='time';
+    const picker=ui('picker');
+    picker.hidden=!m.pattern || !m.cells;
+    picker.type=time ? 'time' : 'date';
+    picker.setAttribute('aria-label',time ? 'Choisir l’heure' : 'Choisir la date');
+    ui('date').hidden=time && !m.free;
     ui('layout').hidden=!limit;
-    ui('original').textContent=source.cells ? 'En cases' : 'Format PDF';
+    ui('original').textContent=source.pattern ? (time ? 'HH:MM' : 'JJ/MM/AAAA') : source.cells ? 'En cases' : 'Format PDF';
     ui('original').setAttribute('aria-pressed',String(!m.free));
     ui('free').setAttribute('aria-pressed',String(!!m.free));
     ui('inline-free').disabled=!limit;
@@ -330,9 +353,10 @@ function fieldOptions(m) {
     ui('inline-free').title=m.free ? 'Revenir au format du PDF' : 'Écrire sans cases dans le champ sélectionné';
     ui('rule').textContent=m.free
         ? 'Écriture continue dans la copie. Vérifiez le format demandé avant l’envoi.'
+        : source.pattern ? (time ? 'Exemple : 08:30 ou 0830.' : 'Exemple : 15/04/2027 ou 15042027.')
         : boxedDate ? 'Saisissez JJ/MM/AAAA ou JJ-MM-AAAA. Seuls les 8 chiffres vont dans les cases.'
         : source.cells ? limit+' cases · Un caractère par case.' : limit+' caractères maximum dans le PDF.';
-    side.placeholder=boxedDate ? 'JJ/MM/AAAA' : 'Écrivez ici';
+    side.placeholder=boxedDate ? 'JJ/MM/AAAA' : time ? 'HH:MM' : 'Écrivez ici';
     configureInput(side,m);
 }
 let lastInput;
@@ -376,10 +400,10 @@ function changeLayout(free) {
     const before=valueOf(m);
     let value=before;
     if (free && m.cells && boxValue(side.value,m)===before) value=side.value;
-    if (free && isBoxedDate(source)) value=dateDisplay(value);
+    if (free) value=formattedValue(value,source);
     if (!free) {
         value=boxValue(value,source);
-        if (value.length>(source.max || source.cells) || (source.cells && /[\r\n]/.test(value))) {
+        if (value.length>(source.max || source.cells) || (source.cells && /[\r\n]/.test(value)) || (source.pattern && /\D/.test(value))) {
             return error('La réponse ne tient pas dans le format d’origine. Raccourcissez-la ou gardez le texte libre.');
         }
     }
@@ -429,6 +453,12 @@ function updateText(value,origin=null) {
     const typed=value;
     value=boxValue(value,m);
     if ((!m.multiline && m.native) || m.cells) value = value.replace(/[\r\n]+/g,' ');
+    if (m.pattern && m.cells && (value.length>m.cells || /\D/.test(value))) {
+        if (origin) origin.value=displayValue(m);
+        ui('fit').textContent=m.pattern==='date' ? 'Saisissez la date au format JJ/MM/AAAA.' : 'Saisissez l’heure au format HH:MM.';
+        ui('fit').hidden=false;
+        return;
+    }
     if (m.max && value.length>m.max) {
         if (origin) origin.value=displayValue(m);
         ui('fit').textContent='Ce champ accepte '+m.max+' caractères. Activez « Texte libre » pour en saisir davantage.';
@@ -557,7 +587,7 @@ function answerNode(m,v,ratio) {
         if (mode==='select') {
             const print=element('div','pf-print');
             print.style.textAlign=m.align || 'left';
-            styledPrint(print,value,m.styles);
+            styledPrint(print,displayValue(m),m.styles);
             node.append(print);
         } else {
             const input = element(m.cells || (m.native && !m.multiline)?'input':'textarea','pf-input',m.label || 'Votre réponse');
@@ -573,9 +603,15 @@ function answerNode(m,v,ratio) {
             if (m.cells) {
                 node.classList.add('pf-boxed');
                 if (isBoxedDate(m)) input.placeholder='JJ/MM/AAAA';
+                if (m.pattern==='time') input.placeholder='HH:MM';
                 const print=element('div','pf-print pf-cells');
                 print.setAttribute('aria-hidden','true');
-                for (let i=0;i<m.cells;i++) print.append(element('i',''));
+                if (m.centers) print.classList.add('pf-segments');
+                for (let i=0;i<m.cells;i++) {
+                    const cell=element('i','');
+                    if (m.centers) cell.style.left=m.centers[i]*100+'%';
+                    print.append(cell);
+                }
                 node.append(print);
             }
         }
@@ -595,7 +631,11 @@ function answerNode(m,v,ratio) {
         node.append(m.value);
         if (m.type==='photo') photoTarget(node,m);
     } else {
-        if (visible(m)) {
+        if (m.optionGroup) {
+            node.classList.add('pf-option');
+            node.style.color=m.color;
+            node.setAttribute('aria-label','Retirer le soulignement de '+m.label);
+        } else if (visible(m)) {
             const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
             svg.setAttribute('viewBox','0 0 24 24');
             const path = document.createElementNS(svg.namespaceURI,'path');
@@ -637,6 +677,12 @@ function drawSheet({node,index,canvas,preview}) {
     else if ($('guides').checked) for (const m of unused(index)) {
         const btn = element('button','pf-target pf-guide',m.label || names[m.type]);
         btn.dataset.type = m.type;
+        if (m.optionGroup) {
+            btn.classList.add('pf-option');
+            btn.setAttribute('aria-label','Souligner '+m.label);
+            btn.setAttribute('aria-pressed','false');
+        }
+        if (m.pattern) btn.dataset.pattern=m.pattern;
         box(btn,m,v);
         if (m.type==='sign') btn.textContent='Signer';
         if (m.type==='photo') {
@@ -758,11 +804,14 @@ function toggleBox(target) {
     deselect();
     if (markMode(tool)) mode=tool;
     if (before) {
-        if (markMode(tool) && before.type!==tool) replace(before,{type:tool,color:ink});
+        if (!target.optionGroup && markMode(tool) && before.type!==tool) replace(before,{type:tool,color:ink});
         else store({...state,marks:state.marks.filter(m=>m!==before)});
     } else {
         const mark = {...target,id:'add-'+(++serial),guide,page,value:true,color:ink,type:mode==='cross'?'cross':'tick'};
-        store({...state,marks:[...state.marks,mark]});
+        const marks=target.optionGroup
+            ? state.marks.filter(m=>m.page!==page || m.optionGroup!==target.optionGroup)
+            : state.marks;
+        store({...state,marks:[...marks,mark]});
     }
     render();
 }
@@ -803,9 +852,12 @@ function place(target) {
     let value = text ? (lastAnswer || (mode==='date'?today():'')) : true;
     if (image) value=croppedImage(pending,w,h);
     if (text) value=boxValue(value,target);
-    if (target.cells && value.length>target.cells) return error('La réponse dépasse le nombre de cases.');
+    if (text && target.pattern && (value.length>target.cells || /\D/.test(value)))
+        return error(target.pattern==='time' ? 'Choisissez une heure au format HH:MM.' : 'Choisissez une date au format JJ/MM/AAAA.');
+    if (text && target.cells && value.length>target.cells) return error('La réponse dépasse le nombre de cases.');
     const m = {id:'add-'+(++serial), page, type, value, x,y,w,h,baseH:h,angle:target.angle || 0, size,color:ink,
         guide:isSlot ? target.id : undefined, label:target.label, max:target.cells, cells:target.cells};
+    if (isSlot && text && target.pattern) Object.assign(m,{pattern:target.pattern,centers:target.centers,pitch:target.pitch});
     error();
     deselect();
     selected = m.id;
@@ -868,7 +920,16 @@ async function readPage(source,documentForm,index,known=false) {
 
 function rememberPage(index,result) {
     if (!views[index]) {
-        hints[index]=result.list.map((m,i)=>({...m,id:'guide-'+index+'-'+i}));
+        // New date/time guides change the sort order. Match older drafts by
+        // position instead of hiding an unrelated field at the old index.
+        const saved=state.marks.filter(m=>m.page===index && m.guide);
+        hints[index]=result.list.map(m=>{
+            const pos=saved.findIndex(a=>a.pattern===m.pattern && a.optionGroup===m.optionGroup &&
+                (a.type===m.type || (a.type==='cross' && m.type==='tick')) && overlaps(a,m));
+            const match=pos<0 ? null : saved.splice(pos,1)[0];
+            const id=match?.guide || ['slot',index,m.type,m.x.toFixed(1),m.y.toFixed(1)].join('-');
+            return {...m,id};
+        });
         form.pages[index]=result.projected;
         views[index]=pageViews[index]=result.viewport;
         textPages[index]=result.labels;
@@ -1131,6 +1192,11 @@ ui('read').onclick=async()=>{
     finally { loading(); }
 };
 ui('date').onclick=()=>{updateText(today());render();};
+ui('picker').onchange=event=>{
+    const m=current();
+    if (!m?.pattern || !m.cells) return;
+    updateText(event.target.value);
+};
 ui('free').onclick=()=>changeLayout(true);
 ui('original').onclick=()=>changeLayout(false);
 ui('inline-free').onclick=()=>changeLayout(!current()?.free);

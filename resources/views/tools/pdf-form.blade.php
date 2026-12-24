@@ -76,6 +76,10 @@
             <details open><summary>Comment écrire sur un formulaire scanné ?</summary>
                 <p>Ouvrez votre fichier puis sélectionnez un repère. Pour compléter une zone non repérée, choisissez « Texte » et touchez le papier à l’endroit voulu. Déplacez la réponse avec sa poignée et ajustez sa largeur. Les repères ne figurent pas dans le PDF téléchargé.</p>
             </details>
+            <details><summary>Comment remplir une date, un horaire ou un choix déjà imprimé ?</summary>
+                <p>Touchez les pointillés reconnus et saisissez la date ou l’heure en une fois, par exemple « 06012027 » ou « 0830 ». Vous pouvez aussi utiliser le calendrier ou le sélecteur d’heure. Prokejem place les chiffres de part et d’autre des séparateurs imprimés.</p>
+                <p>Si les options imprimées sont repérées, touchez votre choix pour le souligner. Touchez une autre option pour changer de réponse ou la même pour l’effacer. Vérifiez le résultat dans « Aperçu ».</p>
+            </details>
             <details><summary>Comment remplir plusieurs pages ou un formulaire Cerfa ?</summary>
                 <p>Faites défiler le document pour passer d’une page à l’autre ou touchez une miniature pour y aller directement. Un point vert indique la présence de réponses. Utilisez le bouton du panneau pour agrandir la zone de travail. Les champs PDF classiques restent interactifs. Sur un scan, les repères proposés sont indicatifs. Les PDF chiffrés, les formulaires XFA et les documents déjà signés numériquement nécessitent un lecteur adapté.</p>
             </details>
@@ -244,6 +248,7 @@
                     </div>
                     <p id="pf-fit" hidden></p>
                     <div id="pf-writing" class="pf-row">
+                        <input id="pf-picker" type="date" aria-label="Choisir la date" hidden>
                         <button id="pf-select-all" type="button">Tout sélectionner</button>
                         <button id="pf-copy-value" type="button">Copier</button>
                         <button id="pf-date" type="button">Date du jour</button>

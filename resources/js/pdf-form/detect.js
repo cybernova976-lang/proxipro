@@ -1,3 +1,5 @@
+import {dottedFields, grouped, printedOptions} from './leaders.js';
+
 // Work in a small, normalized copy. No OCR, names, document IDs or fixed form coordinates.
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
@@ -76,6 +78,13 @@ function lines(data, w, h) {
             if (span < min || density < .12 || (!dotted && density < .91)) continue;
             if (left < 6 || last > w - 6 || span > w*.91 || (!dotted && span > w*.59)) continue;
             if (dotted) {
+                // In small print, the tops of letters can look like a dotted
+                // line. A genuine leader has clear space immediately below.
+                let below=0;
+                for (let dx=left;dx<=last;dx++) {
+                    if (data[row+dx+3*w] || data[row+dx+4*w] || data[row+dx+5*w]) below++;
+                }
+                if (below>span*.16) continue;
                 // A partly completed line often leaves an empty tail. Check for
                 // handwriting at its edge and for a dotted line that started earlier.
                 let adjacent = 0, leaders = 0, before = 0, gapBefore = 0;
@@ -171,10 +180,10 @@ function fitSquare(data, stride, box) {
     return {...box,x:box.x+dx,y:box.y+dy,w,h};
 }
 
-function squares(data, w, h) {
+function squares(data, w, h, deskewed) {
     const seen = new Uint8Array(data.length);
     const queue = new Int32Array(data.length);
-    const boxes = [], frames = [];
+    const boxes = [], frames = [], dots = [];
     // A one-pixel photo border can continue diagonally after deskewing.
     const neighbors=[-1,1,-w,w,-w-1,-w+1,w-1,w+1];
     for (let i = w; i < data.length-w; i++) {
@@ -197,6 +206,8 @@ function squares(data, w, h) {
             }
         }
         const bw = right-left+1, bh = bottom-top+1;
+        if (bw<=6 && bh<=6 && count>=2 && count>=bw*bh*.45 && dots.length<16000)
+            dots.push([left,bottom+1,bw]);
         if (bw>46 && bh>46) {
             const frame=portraitBox(data,w,left,top,bw,bh);
             if (frame) frames.push(frame);
@@ -205,7 +216,10 @@ function squares(data, w, h) {
         if (Math.min(bw,bh) < 10 || bw > 46 || bh > 46 || bw/bh < .73 || bw/bh > 1.28) continue;
         // A thick or oblique outline extends further into a large checkbox.
         // Test its centre for existing ink independently of the border thickness.
-        const inset = Math.max(3,Math.round(Math.min(bw,bh)*.18));
+        // Rotation can move a thick border one pixel into the opening.
+        // Preserve the smaller tolerance on tiny boxes and upright pages.
+        const side=Math.min(bw,bh);
+        const inset = Math.max(3,Math.round(side*.18))+(deskewed && side>=16 ? 1 : 0);
         let inner = 0, horizontal = 0, vertical = 0;
         for (let x = left; x <= right; x++) {
             if ((data[top*w+x] || data[(top+1)*w+x]) && (data[bottom*w+x] || data[(bottom-1)*w+x])) horizontal++;
@@ -232,11 +246,41 @@ function squares(data, w, h) {
         if (group) group.push(a);
         else groups.push([a]);
     }
-    return frames.concat(groups.flatMap(g=>g.length < 3
+    return dottedFields(dots,data,w).concat(frames,groups.flatMap(g=>g.length < 3
         ? g.map(box=>fitSquare(data,w,box))
         : [{...g[0], type:'text', cells:g.length, w:g.at(-1).x+g.at(-1).w-g[0].x}]));
 }
 
+
+// Word can split a label at every change of font, or carry the dotted
+// line after a label ending in a colon onto the next line.
+function precedingLabel(labels,row) {
+    const line=labels.filter(t=>t.x+t.w<=row.x+1 && Math.abs(t.y-row.y)<3).sort((a,b)=>b.x-a.x);
+    const near=line[0];
+    if (near && row.x-near.x-near.w<45) {
+        let label=near.text;
+        for (let i=1;i<line.length && i<=4;i++) {
+            const t=line[i];
+            if (line[i-1].x-t.x-t.w>6 || /[:…_☐]|\.\./u.test(t.text)) break;
+            label=t.text+' '+label;
+        }
+        if (/\/$|\ben cas$/i.test(label)) {
+            let prev=near;
+            for (const t of labels.filter(t=>Math.abs(t.x-near.x)<2 && t.y>near.y).sort((a,b)=>a.y-b.y)) {
+                if (t.y-prev.y>prev.h*1.6 || /^(?:\(|\[)|[:…_]/u.test(t.text) || label.length>32) break;
+                label+=' '+t.text;
+                prev=t;
+            }
+        }
+        return label;
+    }
+    return labels.find(t=>t.y<row.y && row.y-t.y<row.h*1.6 && t.x>row.x &&
+        /[:：]\s*$/.test(t.text) && !labels.some(u=>u.x>t.x && Math.abs(u.y-t.y)<3))?.text || '';
+}
+
+const leader=/[.·…_‥]{2,}/gu;
+const patterns=/[.·…_‥]{2,}\s*(?:\/\s*[.·…_‥]{2,}\s*\/\s*[.·…_‥]{4,}|[hH:]\s*[.·…_‥]{2,})/gu;
+const cleanLabel=text=>text.trim().replace(/\s*[:：]\s*$/,'').replace(/^\(ou\s+/i,'');
 
 // Use text when it exists. A single PDF text run may contain several labels
 // and leaders. Estimating each run separately also works with mixed typefaces.
@@ -246,18 +290,39 @@ function labelledFields(labels, width, mask, w, h) {
     const fields = [];
     for (const row of labels) {
         const {x,y,text} = row;
-        const prior = labels.filter(t=>t.x+t.w<=x+1 && Math.abs(y-t.y)<3).sort((a,b)=>b.x-a.x)[0];
+        if (text.includes(' / ')) fields.push(...printedOptions(row,mask,w,w/width,precedingLabel(labels,row)));
+        const height = clamp(row.h*1.16,9,23);
+        const compound = [...text.matchAll(patterns)];
+        const factor = /[.·…_‥]/u.test(text) ? row.w / Math.max(1,metrics.measureText(text).width) : 1;
+        const startAt = i=>x+metrics.measureText(text.slice(0,i)).width*factor;
+        let from=0, prefix='';
+        for (const match of compound) {
+            const parts=[...match[0].matchAll(leader)].map(part=>({
+                x:startAt(match.index+part.index),w:metrics.measureText(part[0]).width*factor,
+            }));
+            const pattern=parts.length===3 ? 'date' : 'time';
+            const field=grouped(pattern,parts,y+.15,height);
+            if (field.w*field.pitch<3) continue;
+            const label=cleanLabel(text.slice(from,match.index).split(leader).at(-1).trim() || precedingLabel(labels,row));
+            if (pattern==='date') prefix=label.toLowerCase();
+            const suffix=prefix==='du' ? ' de début' : prefix==='au' ? ' de fin' : '';
+            field.label=pattern==='time' ? 'Heure'+suffix : suffix ? 'Date'+suffix : label || 'Date';
+            fields.push(field);
+            from=match.index+match[0].length;
+        }
         let last = 0;
         for (const match of text.matchAll(/(?:[.·…_‥][\s\u00a0]*){3,}/gu)) {
-            const size = row.w / Math.max(1,metrics.measureText(text).width);
-            const left = x + metrics.measureText(text.slice(0,match.index)).width * size;
-            const span = metrics.measureText(match[0].trim()).width * size;
-            const label = text.slice(last,match.index).trim() || (prior && x-prior.x-prior.w<35 ? prior.text : '');
+            const within=compound.find(m=>match.index>=m.index && match.index<m.index+m[0].length);
+            if (within) { last=within.index+within[0].length; continue; }
+            const left = startAt(match.index);
+            const span = metrics.measureText(match[0].trim()).width * factor;
+            let label = cleanLabel(text.slice(last,match.index).trim() || precedingLabel(labels,row));
+            if (/\s\/\sAutre$/i.test(label)) label='Autre';
+            if (label==='à' && prefix==='fait le') label='Lieu';
             last = match.index+match[0].length;
             if (span < 22 || /\d+\s*$/.test(text.slice(last)) && /\d+$/.test(text)) continue;
-            const height = clamp(row.h*1.16,9,23);
             // Bring the baseline just under one point closer to the dotted leader.
-            fields.push({type:'text',x:left+1.5,y:y-height+.15,w:span-3,h:height,label:label.replace(/\s*[:：]\s*$/,'')});
+            fields.push({type:'text',x:left+1.5,y:y-height+.15,w:span-3,h:height,label});
         }
         if (/^[□☐◻▢❏¨]$/u.test(text.trim())) {
             const across = labels.filter(t=>t.x>x && t.x-x<50 && Math.abs(y-t.y)<4).sort((a,b)=>a.x-b.x)[0];
@@ -338,7 +403,7 @@ export function detect(canvas, width, height, labels = [], native = []) {
             if (col>=0 && col<w && row>=0 && row<h) data[y*w+x]=mask[row*w+col];
         }
     }
-    const candidates = [...lines(data,w,h), ...squares(data,w,h)];
+    const candidates = [...squares(data,w,h,!!slope), ...lines(data,w,h)];
     const angle = Math.atan(slope) * 180/Math.PI;
     const visual = candidates.map(hit=>{
         const x=w/2+(hit.x-w/2)*cos-(hit.y-h/2)*sin;
@@ -352,18 +417,39 @@ export function detect(canvas, width, height, labels = [], native = []) {
         if (match) {
             // Wingdings and other symbol fonts include blank space in their
             // character metrics. Keep the label but fit to the printed edges.
-            if (v.type==='tick' && match.type==='tick') Object.assign(match,v);
+            if (v.type==='tick' && match.type==='tick' && !match.optionGroup) Object.assign(match,v);
+            if (v.type==='text' && match.type==='text' && !match.cells && v.measured) {
+                match.x=v.x;
+                match.w=v.w;
+            }
+            if (v.pattern && match.type==='text' && (v.pattern===match.pattern || !match.cells)) {
+                const label=match.pattern && match.label;
+                Object.assign(match,v,{label:label || (v.pattern==='time' ? 'Heure' : 'Date')});
+            }
             continue;
         }
         if (v.type==='photo' && native.some(n=>overlaps(n,v))) continue;
-        if (labels.some(row=>!(v.type==='tick' && /^[\uFFFD\uE000-\uF8FF]$/u.test(row.text.trim())) &&
+        if (!v.pattern && labels.some(row=>!(v.type==='tick' && /^[\uFFFD\uE000-\uF8FF]$/u.test(row.text.trim())) &&
             overlaps(v,{x:row.x,y:row.y-row.h,w:row.w,h:row.h}))) continue;
         const label = labels.filter(t=>Math.abs(t.y-v.y-v.h)<6 && (v.type==='tick' ?
             t.x>v.x+v.w-1 && t.x-v.x-v.w<32 : t.x+t.w<=v.x+1 && v.x-t.x-t.w<110))
             .sort((a,b)=>v.type==='tick'?a.x-b.x:b.x-a.x)[0];
         if (v.type==='text' && !v.dotted && !v.cells && digital.length && !label) continue;
-        if (label && v.type!=='photo') v.label=label.text.trim().replace(/\s*[:：]\s*$/,'');
+        if (v.pattern) v.label=v.pattern==='time' ? 'Heure' : 'Date';
+        else if (label && v.type!=='photo') v.label=cleanLabel(label.text);
         merged.push(v);
+    }
+    for (const field of merged) {
+        if (field.type!=='text' || field.cells || field.w<50 || !/^signature(?:\s+(?:du|de|des)\b.*)?$/i.test(field.label)) continue;
+        // A signature needs more height than typed text. Keep its bottom on
+        // the dots without covering an earlier answer or a printed label.
+        const bottom=field.y+field.h;
+        let room=Math.min(bottom,28);
+        for (const row of labels) {
+            if (row.x<field.x+field.w && row.x+row.w>field.x && row.y<field.y)
+                room=Math.min(room,bottom-row.y-4);
+        }
+        if (room>=17) Object.assign(field,{type:'sign',y:bottom-room,h:room});
     }
     return merged.filter(f=>f.x>=0 && f.y>=0 && f.x+f.w<=width+1 && f.y+f.h<=height+1 &&
         !native.some(n=>overlaps(n,f))).map(f=>({...f,reserved:!!reserved && f.y>reserved.y}))
