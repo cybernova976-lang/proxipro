@@ -54,8 +54,8 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Test supplier invoice extraction
-        run: node --test tests/js/purchase-fields.test.mjs
+      - name: Test supplier invoice extraction and local invoice simulator
+        run: node --test tests/js/purchase-fields.test.mjs tests/js/invoice-lab.test.mjs
 
       - name: Build assets for Blade views
         run: npm run build

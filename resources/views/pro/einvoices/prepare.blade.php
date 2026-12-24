@@ -9,6 +9,7 @@
     <section class="fx-card">
         <div class="fx-kicker">01 · Diagnostic</div>
         <h2>Vérifiez les territoires</h2>
+        <a href="{{ route('pro.einvoices.orientation') }}" target="_blank" rel="noopener">Comprendre les circuits selon le territoire ↗</a>
         <p>Émetteur · {{ $territories[$route['origin']] ?? 'Territoire à préciser' }}<br>{{ $invoice->client_type === 'business' ? 'Client professionnel' : 'Particulier' }}</p>
         <form class="fx-stack" method="get" action="{{ route('pro.einvoices.prepare', $invoice) }}">
             <label>Territoire du client

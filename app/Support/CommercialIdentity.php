@@ -85,7 +85,7 @@ final class CommercialIdentity
             'seller_name' => $user?->company_name ?: $user?->name,
             'seller_address' => implode(' ', array_filter([$user?->address, $user?->postal_code, $user?->city, $user?->country])),
             'seller_email' => $user?->email, 'seller_phone' => $user?->phone,
-            'legal_form' => $user?->business_type === 'auto_entrepreneur' ? 'micro' : '',
+            'legal_form' => $user?->isIndividualBusiness() ? 'EI' : ($user?->business_type === 'auto_entrepreneur' ? 'micro' : ''),
             'siret' => preg_match('/^\d{14}$/', (string) $user?->siret) ? $user->siret : null,
             'tva_number' => $user?->tva_number, 'territory' => $territory, 'vat_regime' => $regime,
             'default_rate' => $regime === 'standard' ? self::RATES[$territory] : 0,

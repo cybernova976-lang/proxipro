@@ -69,29 +69,14 @@ class ToolDocumentController extends Controller
         return response()->json(compact('companies'), 200, ['Cache-Control' => 'private, no-store']);
     }
 
-    public function company(string $siret): Response
+    public function company(Request $request, string $siret): Response
     {
-        $result = null;
-        if (! \App\Support\FrenchRegistration::valid($siret)) {
-            return response()->json(['company' => null], 200, ['Cache-Control' => 'private, no-store']);
-        }
-        try {
-            $response = \Illuminate\Support\Facades\Http::acceptJson()->connectTimeout(3)->timeout(7)
-                ->withoutRedirecting()->get('https://recherche-entreprises.api.gouv.fr/search', ['q' => $siret, 'per_page' => 1]);
-            $company = $response->successful() ? $response->json('results.0') : null;
-            if (is_array($company) && ($company['siren'] ?? null) === substr($siret, 0, 9)
-                && ($company['etat_administratif'] ?? null) === 'A') {
-                $office = strlen($siret) === 9 ? ($company['siege'] ?? []) : collect($company['matching_etablissements'] ?? [])->push($company['siege'] ?? [])
-                    ->first(fn ($item) => ($item['siret'] ?? null) === $siret);
-                if ($office && ($office['etat_administratif'] ?? null) === 'A') {
-                    $result = ['name' => $company['nom_complet'] ?? '', 'address' => $office['adresse'] ?? $company['siege']['adresse'] ?? ''];
-                }
-            }
-        } catch (\Illuminate\Http\Client\ConnectionException) {
-            // The public directory is optional. Manual entry remains available.
+        $result = \App\Services\CompanyRegister::lookup($siret);
+        if (! $request->boolean('details')) {
+            $result = ['company' => $result['company'] ? Arr::only($result['company'], ['name', 'address']) : null];
         }
 
-        return response()->json(['company' => $result], 200, ['Cache-Control' => 'private, no-store']);
+        return response()->json($result, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function create(Request $request, string $tool): Response

@@ -356,10 +356,14 @@
         found.hidden = false;
         found.textContent = 'Consultation de l’annuaire public…';
         try {
-            const response = await fetch(lookup.dataset.lookup + '/' + siret, {headers: {'Accept': 'application/json'}});
-            const company = response.ok && (await response.json()).company;
+            const response = await fetch(lookup.dataset.lookup + '/' + siret + '?details=1', {headers: {'Accept': 'application/json'}});
+            const {company, status} = response.ok ? await response.json() : {};
+            if (status === 'closed') {
+                found.textContent = 'Établissement fermé. Vérifiez le numéro de l’établissement actif.';
+                return;
+            }
             if (!company?.name) throw new Error();
-            found.textContent = 'SIRET actif confirmé · ' + [company.name, company.address].filter(Boolean).join(' · ');
+            found.textContent = 'SIRET actif confirmé · ' + [company.name, company.legal, company.address].filter(Boolean).join(' · ');
             const use = document.createElement('button');
             use.type = 'button';
             use.textContent = 'Utiliser ces informations';
@@ -367,6 +371,10 @@
                 if (value('siret') !== siret) return;
                 field('seller_name').value = company.name.slice(0,160);
                 if (company.address) field('seller_address').value = company.address.slice(0,400);
+                if (company.form && !(company.form === 'EI' && value('legal_form') === 'micro')) {
+                    field('legal_form').value = company.form;
+                }
+                field('seller_name').dispatchEvent(new Event('input', {bubbles:true}));
                 use.remove();
                 review();
             };

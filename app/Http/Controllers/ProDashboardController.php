@@ -1576,7 +1576,7 @@ class ProDashboardController extends Controller
         $user = $this->ensurePro();
 
         $validated = $request->validate([
-            'pro_status' => 'required|in:particulier,auto-entrepreneur,entreprise',
+            'pro_status' => 'required|in:particulier,auto-entrepreneur,ei,entreprise',
             'company_name' => 'nullable|string|max:255',
             'siret' => [
                 'nullable', 'string', 'max:64',
@@ -1603,14 +1603,13 @@ class ProDashboardController extends Controller
             : null;
 
         $updateData = [
-            'pro_status' => $validated['pro_status'],
             'company_name' => $validated['company_name'] ?? $user->company_name,
             'siret' => $validated['siret'] ?? $user->siret,
             'tva_number' => $validated['tva_number'] ?? $user->tva_number,
             'insurance_number' => $validated['insurance_number'] ?? $user->insurance_number,
         ];
 
-        if ($validated['pro_status'] === 'entreprise') {
+        if (in_array($validated['pro_status'], ['entreprise', 'ei'], true)) {
             $updateData['user_type'] = 'professionnel';
             $updateData['account_type'] = 'professionnel';
             $updateData['business_type'] = 'entreprise';
@@ -1630,6 +1629,11 @@ class ProDashboardController extends Controller
         }
 
         $wasProfessional = $user->isProfessionnel();
+        // The subscription service may independently change pro_status to active/inactive.
+        $user->professional_form = $validated['pro_status'] === 'ei' ? 'ei' : null;
+        if (! in_array($user->pro_status, ['active', 'inactive'], true)) {
+            $updateData['pro_status'] = $validated['pro_status'] === 'ei' ? 'entreprise' : $validated['pro_status'];
+        }
         $user->update($updateData);
 
         // Passage en professionnel : on enchaîne sur l'identité qui figurera sur ses

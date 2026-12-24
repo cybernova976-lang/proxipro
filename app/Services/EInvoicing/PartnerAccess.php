@@ -64,7 +64,7 @@ final class PartnerAccess
 
     public static function enabled(User $user): bool
     {
-        if (! $user->exists || $user->id <= 0 || ! self::configured()) {
+        if (! $user->exists || $user->id <= 0 || $user->isAdmin() || ! self::configured()) {
             return false;
         }
         $selection = config('einvoicing.partner.pilot_ids', []);

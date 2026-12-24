@@ -524,6 +524,11 @@ class User extends Authenticatable
         return $this->account_type === 'professionnel' && $this->business_type === 'entreprise';
     }
 
+    public function isIndividualBusiness(): bool
+    {
+        return $this->isEntreprise() && $this->professional_form === 'ei';
+    }
+
     /**
      * Vérifie si l'utilisateur est un auto-entrepreneur
      */
@@ -585,6 +590,9 @@ class User extends Authenticatable
      */
     public function getAccountTypeLabel(): string
     {
+        if ($this->isIndividualBusiness()) {
+            return 'Entreprise individuelle';
+        }
         if ($this->isEntreprise()) {
             return 'Entreprise';
         } elseif ($this->isAutoEntrepreneur()) {

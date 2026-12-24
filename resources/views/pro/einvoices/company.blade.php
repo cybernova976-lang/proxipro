@@ -96,7 +96,7 @@
                     <form method="post" action="{{ route('pro.einvoices.partner.check') }}">@csrf
                         <button class="fx-btn">Actualiser les vérifications</button>
                     </form>
-                    <a class="fx-btn alt" href="{{ route('pro.einvoices.index',['tab'=>'demo']) }}">Essayer sur un exemple →</a>
+                    <a class="fx-btn alt" href="{{ route('pro.einvoices.simulator') }}">Essayer sur un exemple →</a>
                 </div>
                 @break
             @case('send')

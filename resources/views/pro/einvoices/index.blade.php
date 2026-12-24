@@ -12,7 +12,10 @@
 @endphp
 <div class="fx-head">
     <div><h1>Facturation électronique</h1><p>Préparez vos Factur-X et suivez chaque dossier.</p></div>
-    @if($tab !== 'demo')<a class="fx-btn" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Essayer avec un exemple <span aria-hidden="true">→</span></a>@endif
+    <div class="fx-actions">
+        <a class="fx-btn alt" href="{{ route('pro.einvoices.orientation') }}">Quel circuit choisir ?</a>
+        @if($tab !== 'demo')<a class="fx-btn" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Essayer avec un exemple <span aria-hidden="true">→</span></a>@endif
+    </div>
 </div>
 @if(in_array($tab, ['prepare', 'archive']))
     <div class="fx-company">
@@ -41,6 +44,12 @@
     @include('pro.einvoices.sync')
 @endif
 @if($tab === 'demo')
+    <section class="fx-card">
+        <div class="fx-kicker">Exercice guidé · Deux entreprises fictives</div>
+        <h2>De la première facture au règlement</h2>
+        <p>Jouez le fournisseur puis le client. Essayez un refus, préparez un avoir et suivez le paiement sans créer de pièce comptable.</p>
+        <a class="fx-btn" href="{{ route('pro.einvoices.simulator') }}">Ouvrir le simulateur →</a>
+    </section>
     <section class="fx-card fx-tint">
         <div class="fx-kicker">{{ $sandbox ? 'Bac à sable SUPER PDP' : 'Simulation locale' }}</div>
         <h2>Tester le parcours</h2>

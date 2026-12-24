@@ -7,6 +7,7 @@ use App\Models\PublisherWorkspace;
 use App\Models\SuperPdpConnection as Link;
 use App\Models\User;
 use App\Services\EInvoicing\PartnerAccess;
+use App\Services\EInvoicing\PilotCandidate;
 use App\Services\EInvoicing\PilotEvidence;
 use App\Services\EInvoicing\PilotHealth;
 use App\Services\EInvoicing\PilotRollout;
@@ -18,6 +19,20 @@ use Illuminate\Http\Request;
 
 final class PartnerStatusController extends Controller
 {
+    public function preparation(Request $request)
+    {
+        abort_unless($request->user()->isPrincipalAdmin(), 403);
+        $siret = '';
+        $report = null;
+        if ($request->isMethod('post')) {
+            $siret = $request->validate(['siret' => ['required', 'string', 'max:24']])['siret'];
+            $report = PilotCandidate::assess($siret);
+        }
+
+        return response()->view('admin.pilot-preparation', compact('siret', 'report'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function __invoke(Request $request, ProductionCheck $check)
     {
         abort_unless($request->user()->isPrincipalAdmin(), 403);

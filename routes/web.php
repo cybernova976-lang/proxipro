@@ -709,6 +709,8 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
     Route::prefix('facturation-electronique')->name('einvoices.')
         ->controller(\App\Http\Controllers\EInvoiceController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/simulateur', 'simulator')->name('simulator');
+            Route::get('/orientation', 'orientation')->name('orientation');
             Route::get('/preparer/{id}', 'prepare')->whereNumber('id')->name('prepare');
             Route::post('/preparer/{id}', 'generate')->whereNumber('id')->middleware('throttle:10,1,fx.generate:')->name('generate');
             Route::post('/exemple', 'sample')->middleware('throttle:10,1,fx.sample:')->name('sample');
@@ -834,6 +836,8 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/facturation-electronique', \App\Http\Controllers\PartnerStatusController::class)->name('admin.einvoices');
+    Route::match(['get', 'post'], '/facturation-electronique/preparation', [\App\Http\Controllers\PartnerStatusController::class, 'preparation'])
+        ->middleware('throttle:10,1,fx.candidate:')->name('admin.einvoices.preparation');
     Route::post('/facturation-electronique/connexion/verifier', [\App\Http\Controllers\PartnerStatusController::class, 'verifyProduction'])
         ->middleware('throttle:3,1,admin.einvoice.verify:')->name('admin.einvoices.verify');
     Route::get('/facturation-electronique/economie', \App\Http\Controllers\InvoiceEconomicsController::class)->name('admin.einvoices.economics');

@@ -50,7 +50,8 @@ class AdminUserProfile
     {
         $rows = [];
         if (filled($user->business_type)) {
-            $rows[] = ['label' => 'Statut', 'value' => self::BUSINESS_TYPES[$user->business_type] ?? Str::headline($user->business_type)];
+            $rows[] = ['label' => 'Statut', 'value' => $user->isIndividualBusiness() ? 'Entreprise individuelle'
+                : (self::BUSINESS_TYPES[$user->business_type] ?? Str::headline($user->business_type))];
         }
         self::push($rows, 'Raison sociale', $user->company_name);
         if (filled($user->siret)) {

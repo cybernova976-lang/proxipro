@@ -13,6 +13,7 @@ use App\Services\EInvoicing\PartnerDirectory;
 use App\Services\EInvoicing\Reporting;
 use App\Services\EInvoicing\Routing;
 use App\Services\EInvoicing\SuperPdp;
+use App\Services\EInvoicing\TerritoryGuide;
 use App\Support\CommercialIdentity;
 use DomainException;
 use Illuminate\Http\Client\ConnectionException;
@@ -62,6 +63,28 @@ final class EInvoiceController extends Controller
         $addresses = $request->session()->get('fx_addresses', []);
 
         return $this->screen($user, 'index', compact('tab', 'counts', 'items', 'addresses'));
+    }
+
+    public function simulator(Request $request)
+    {
+        return $this->screen($request->user(), 'simulator', []);
+    }
+
+    public function orientation(Request $request)
+    {
+        $fields = TerritoryGuide::fields();
+        $choices = [];
+        $result = null;
+        if ($request->hasAny(array_keys($fields))) {
+            foreach ($fields as $key => [, $options]) {
+                $value = $request->query()[$key] ?? null;
+                abort_unless(is_string($value) && isset($options[$value]), 422);
+                $choices[$key] = $value;
+            }
+            $result = TerritoryGuide::explain($choices);
+        }
+
+        return $this->screen($request->user(), 'orientation', compact('fields', 'choices', 'result'));
     }
 
     public function prepare(Request $request, int $id, Cii $cii)

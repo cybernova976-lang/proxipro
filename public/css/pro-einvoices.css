@@ -7,6 +7,7 @@
     overflow-wrap: anywhere;
 }
 .fx :is(h1,h2,p,form,ol) { margin: 0; }
+.fx #orientation { scroll-margin-top: 90px; }
 .fx h1 { font-size: clamp(1.45rem, 3vw, 2rem); letter-spacing: -.035em; font-weight: 800; }
 .fx h2 { font-size: 1.13rem; font-weight: 750; letter-spacing: -.02em; }
 .fx :is(p,small,footer) { color: #52617b; }

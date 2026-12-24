@@ -4,13 +4,15 @@
 
 @section('content')
 @php
-    $currentStatus = $user->isEntreprise() ? 'entreprise' : ($user->isAutoEntrepreneur() ? 'auto-entrepreneur' : 'particulier');
+    $currentStatus = $user->isIndividualBusiness() ? 'ei' : ($user->isEntreprise() ? 'entreprise' : ($user->isAutoEntrepreneur() ? 'auto-entrepreneur' : 'particulier'));
     $selectedStatus = old('pro_status', $currentStatus);
     $statusOptions = [
         'particulier' => ['icon' => 'fa-user', 'title' => 'Particulier prestataire',
             'text' => 'Vous rendez des services ponctuels, sans activité déclarée. Vos devis et factures portent votre nom, sans numéro SIRET.'],
         'auto-entrepreneur' => ['icon' => 'fa-user-tie', 'title' => 'Auto-entrepreneur',
             'text' => 'Micro-entreprise immatriculée. Devis et factures à votre nom, avec votre SIRET.'],
+        'ei' => ['icon' => 'fa-id-card', 'title' => 'Entreprise individuelle',
+            'text' => 'Vous exercez en nom propre, hors régime micro. Vos factures portent votre nom et la mention EI.'],
         'entreprise' => ['icon' => 'fa-building', 'title' => 'Société',
             'text' => 'SASU, SAS, SARL, EURL, SA… Devis et factures au nom de votre société.'],
     ];
@@ -26,6 +28,18 @@
 
 <form method="POST" action="{{ route('pro.account-status.update') }}" class="pk-status-form">
     @csrf @method('PUT')
+
+    <section class="pro-card" data-register="{{ url('/outils/documents/entreprise') }}">
+        <h2 class="pro-card-title">Retrouver mon entreprise</h2>
+        <label for="register-id" class="form-label">SIREN ou SIRET français</label>
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <input id="register-id" class="form-control flex-grow-1 w-auto" inputmode="numeric" maxlength="24"
+                   value="{{ old('siret', $user->siret) }}" placeholder="9 ou 14 chiffres" style="min-width:0;max-width:100%">
+            <button type="button" class="btn btn-pro-primary" data-search>Vérifier dans l’annuaire</button>
+        </div>
+        <div role="status" aria-live="polite" data-result class="mt-2"></div>
+        <small>Source publique · Annuaire des entreprises. Une recherche ne change ni votre profil ni vos droits. Vous pouvez aussi tout saisir à la main.</small>
+    </section>
 
     <fieldset class="pro-card">
         <legend class="pro-card-title">Quelle est votre situation ?</legend>
@@ -73,3 +87,6 @@
     </div>
 </form>
 @endsection
+@push('head')
+    <script defer src="{{ asset('js/pro-register.js') }}?v={{ filemtime(public_path('js/pro-register.js')) }}"></script>
+@endpush

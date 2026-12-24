@@ -220,6 +220,9 @@ class IdentityVerification extends Model
      */
     public static function getRequiredProfessionalDocumentType($user): ?string
     {
+        if ($user->isIndividualBusiness()) {
+            return 'sirene';
+        }
         if ($user->isEntreprise()) {
             return 'kbis';
         } elseif ($user->isAutoEntrepreneur()) {
