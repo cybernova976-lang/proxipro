@@ -12,7 +12,7 @@ final class ToolCatalog
             'card_benefit' => '+ outil d’édition PDF',
             'share_title' => 'Prokejem Outils',
             'share_preview' => 'Après activation, envoyez et recevez vos factures électroniques depuis Prokejem via SUPER PDP, plateforme agréée par l’État.',
-            'share' => 'Préparez un devis, transformez-le en facture ou signez un PDF sur Prokejem, depuis votre téléphone ou votre ordinateur.',
+            'share' => 'Préparez un devis, transformez-le en facture ou modifiez un PDF sur Prokejem, depuis votre téléphone ou votre ordinateur.',
             'path' => '/outils', 'updated' => '2026-12-25',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
