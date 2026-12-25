@@ -2,10 +2,14 @@
 @section('workspace')
 @php
     $tabs = ['prepare' => 'À préparer', 'archive' => 'Mes Factur-X', 'inbox' => 'Fournisseurs', 'demo' => 'Essais', 'alerts' => 'À vérifier'];
+    if ($tab !== 'demo' && ! $sandbox && ! $counts['demo']) {
+        unset($tabs['demo']);
+    }
+    $canCollect = $receiving && in_array('active', $partner->addresses ?? [], true);
     $hints = [
         'prepare' => 'Choisissez une facture émise pour vérifier son circuit et préparer son PDF avec les données XML intégrées.',
         'archive' => 'Retrouvez chaque original généré, son fichier XML et le journal des opérations.',
-        'inbox' => 'Retrouvez ici les originaux reçus pour votre entreprise. Les exemples sont rangés dans « Essais ».',
+        'inbox' => 'Retrouvez ici les originaux reçus pour votre entreprise.',
         'demo' => 'Essayez le dépôt et la déclaration d’une vente sans toucher à votre comptabilité.',
         'alerts' => 'Ouvrez le dossier concerné pour examiner le retour et la prochaine action.',
     ];
@@ -14,23 +18,42 @@
     <div><h1>Facturation électronique</h1><p>Préparez vos Factur-X et suivez chaque dossier.</p></div>
     <div class="fx-actions">
         <a class="fx-btn alt" href="{{ route('pro.einvoices.orientation') }}">Quel circuit choisir ?</a>
-        @if($tab !== 'demo')<a class="fx-btn" href="{{ route('pro.einvoices.simulator') }}">Essayer avec un exemple <span aria-hidden="true">→</span></a>@endif
+        @if($tab !== 'demo' && ! $readonly)<a class="fx-btn" href="{{ route('pro.invoices.create') }}">Créer une facture <span aria-hidden="true">→</span></a>@endif
     </div>
 </div>
-@if(in_array($tab, ['prepare', 'archive']))
+@if($tab !== 'demo')
     <div class="fx-company">
         <span class="fx-company-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V4a1 1 0 0 1 1-1h11v18M15 9h6v12M1 21h22M7 7h1m3 0h.5M7 11h1m3 0h.5M7 21v-6h4v6"/></svg></span>
         <div>
-            <strong>{{ $ready ? $partner->company_name : 'Mon entreprise et SUPER PDP' }}</strong>
-            <small>{{ $ready ? ($sending && ! $readonly ? 'Entreprise vérifiée · envoi disponible' : 'Entreprise vérifiée · dépôt réel fermé') : ($checkedOnly ? 'Entreprise vérifiée · vérification seule' : ($partner ? 'Vérifications à compléter' : 'Identité, autorisation et adresse de réception')) }}</small>
+            <strong>{{ $checkedOnly ? $partner->company_name : 'Mon entreprise et SUPER PDP' }}</strong>
+            <small>
+                @if($readonly)Consultez vos documents et leur historique.
+                @elseif($ready)
+                    Envoi {{ $sending ? 'disponible' : 'fermé' }} · Réception {{ $canCollect ? 'disponible' : ($receiving ? 'à vérifier · adresse inactive ou inconnue' : 'fermée') }}
+                @elseif($checkedOnly)Entreprise vérifiée · vérification seule
+                @elseif($partner)Vérifications à compléter
+                @else Renseignez votre SIRET puis vérifiez votre identité pour demander l’activation.
+                @endif
+            </small>
+            @if($ready && ! $readonly)
+                <small>
+                    @if($partner->failures)La relève s’est interrompue. Vérifiez la connexion avant de reprendre.
+                    @elseif($counts['alerts'])<a href="{{ route('pro.einvoices.index', ['tab'=>'alerts']) }}">Consulter les retours à vérifier →</a>
+                    @elseif($sending && $counts['prepare'])<a href="{{ route('pro.einvoices.index') }}#dossiers">Choisir une facture à préparer →</a>
+                    @elseif($canCollect)<a href="{{ route('pro.einvoices.index', ['tab'=>'inbox']) }}#reception">Relever mes factures fournisseurs →</a>
+                    @elseif($sending)Créez une facture ou reprenez un dossier dans « Mes Factur-X ».
+                    @else Vérifiez votre adresse de réception chez SUPER PDP.
+                    @endif
+                </small>
+            @endif
         </div>
-        <a class="fx-btn alt" href="{{ route('pro.einvoices.partner.index') }}">{{ $partner ? 'Gérer ma connexion' : 'Préparer mon entreprise' }} →</a>
+        <a class="fx-btn alt" href="{{ route('pro.einvoices.partner.index') }}">{{ $checkedOnly && ! $ready ? 'Voir mes autorisations' : ($partner ? 'Gérer ma connexion' : 'Préparer mon entreprise') }} →</a>
     </div>
 @endif
 @if($tab !== 'demo')
     @include('pro.einvoices.volume')
 @endif
-<nav aria-label="Dossiers de facturation" class="fx-tabs">
+<nav id="dossiers" aria-label="Dossiers de facturation" class="fx-tabs">
     @foreach($tabs as $name => $label)
         <a href="{{ route('pro.einvoices.index', ['tab' => $name]) }}" @if($tab === $name) aria-current="page" @endif>
             <span>{{ $label }}</span><strong>{{ $counts[$name] }}</strong>

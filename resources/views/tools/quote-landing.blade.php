@@ -28,6 +28,7 @@
         ['Suivi des paiements', 'Une facture envoyée et échue passe « En retard » toute seule. Vos montants en attente et encaissés sont calculés pour vous.'],
     ];
     $pkPremium = [
+        ...(config('einvoicing.controlled') ? ['Facturation électronique via SUPER PDP avec une formule éligible, après vérification et accord de Prokejem'] : []),
         'Création de devis et de factures après les 7 jours d’essai',
         'Vos devis et vos factures sans le filigrane de la version gratuite',
         'Modèles de devis réutilisables',
@@ -53,7 +54,7 @@
             @include('tools.share', ['tool' => 'landing'])
         </div>
         @include('tools.other-tools', ['tool' => 'landing'])
-        <h1 id="pk-docs-title">Vos devis et vos factures, sans crédits à acheter.</h1>
+        <h1 id="pk-docs-title">Du devis accepté à la facture réglée</h1>
         <div class="pk-docs__start">
             <div>
                 <p class="pk-docs__lead">Commencez dans Prokejem Outils, sans créer de compte.</p>
@@ -68,8 +69,8 @@
                 <span>Total TTC <b>240,00 €</b></span>
             </div>
         </div>
-        <h2>Quand passer à la facturation électronique en France ?</h2>
-        <p>Les démarches dépendent de la taille de votre entreprise et de vos clients. Prokejem vous aide à vérifier les mentions de votre facture et à préparer un fichier Factur-X dans l’espace Pro. La transmission passe par une plateforme agréée.</p>
+        <h2>Comment passer à la facturation électronique avec Prokejem ?</h2>
+        <p>Les démarches dépendent de la taille de votre entreprise et de vos clients. Prokejem vous aide à vérifier les mentions de votre facture et à préparer un fichier Factur-X dans l’espace Pro. @if(config('einvoicing.controlled'))Après activation, envoyez vos factures via SUPER PDP et suivez leur statut. Vous pouvez aussi activer séparément la réception des factures fournisseurs.@else La transmission passe par une plateforme agréée.@endif</p>
         <a class="pk-docs__link" href="{{ route('tools.e-invoicing') }}#calendrier">Voir les démarches pour mon entreprise →</a>
         <h2>Pour suivre vos clients dans l’espace pro</h2>
         <p class="pk-docs__lead">Essayez la création de devis et factures pendant 7 jours sans carte bancaire.

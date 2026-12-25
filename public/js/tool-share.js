@@ -19,7 +19,9 @@
         const option = picker.selectedOptions[0];
         const text = option.dataset.message;
         const url = option.value;
-        const title = picker.selectedIndex === 0 ? option.text : option.text + ' | Prokejem Outils';
+        const title = option.dataset.shareTitle;
+        dialog.querySelector('[data-cover]').src = option.dataset.image;
+        dialog.querySelector('[data-title]').textContent = title;
         payload = { title, text, url };
         message = text + '\n\n' + url;
         dialog.querySelector('p[data-message]').textContent = text;

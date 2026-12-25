@@ -9,13 +9,14 @@ final class ToolCatalog
     public const PAGES = [
         'index' => [
             'card_title' => 'Devis, factures, PDF et photos',
-            'share_title' => 'Prokejem Outils – Devis, factures, PDF et photos',
-            'share_preview' => 'Corrigez le texte d’un document scanné, remplissez et signez un formulaire PDF ou retouchez une photo sans rien installer.',
-            'share' => 'Créez vos devis et vos factures avec Prokejem. Dans l’espace Pro, vérifiez les mentions obligatoires et préparez vos factures électroniques au format Factur-X pour votre plateforme agréée.',
-            'path' => '/outils', 'updated' => '2026-12-22',
+            'card_benefit' => 'Du devis au suivi des paiements dans l’espace Pro',
+            'share_title' => 'Devis et factures électroniques, PDF et photos',
+            'share_preview' => 'Créez un Factur-X dans l’espace Pro, corrigez un document scanné, remplissez un formulaire PDF ou retouchez une photo.',
+            'share' => 'Créez vos devis et vos factures électroniques au format Factur-X dans Prokejem Pro. Après activation, envoyez et recevez vos factures via SUPER PDP, plateforme agréée.',
+            'path' => '/outils', 'updated' => '2026-12-25',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
-            'description' => 'Créez vos devis et factures en ligne, découvrez la facturation électronique en France, modifiez vos PDF et photos, convertissez ou compressez vos fichiers.',
+            'description' => 'Créez des devis et des factures en ligne, passez à la facturation électronique avec SUPER PDP, remplissez vos formulaires PDF et retouchez vos photos.',
         ],
         'convert' => [
             'card_title' => 'Convertisseur de fichiers',
@@ -39,10 +40,11 @@ final class ToolCatalog
         ],
         'create-quote' => [
             'card_title' => 'Devis en ligne',
-            'share_title' => 'Chiffrez vos prestations en détail',
-            'share_preview' => 'Premier devis offert sans inscription.',
-            'share' => 'Avec Prokejem, précisez vos tarifs et l’acompte, puis téléchargez un devis PDF prêt à envoyer.',
-            'path' => '/outils/creer-devis', 'updated' => '2026-12-18', 'model' => 'devis',
+            'card_benefit' => 'Enregistrez l’accord du client et passez à la facture',
+            'share_title' => 'Faites accepter vos devis en ligne',
+            'share_preview' => 'Du devis accepté à la facture dans Prokejem Pro.',
+            'share' => 'Chiffrez une prestation avec Prokejem, puis retrouvez le devis dans votre espace Pro pour le facturer.',
+            'path' => '/outils/creer-devis', 'updated' => '2026-12-25', 'model' => 'devis',
             'name' => 'Créer un devis',
             'title' => 'Créer un devis en ligne avec un modèle PDF | Prokejem',
             'description' => 'Créez un devis personnalisé en ligne. Ajoutez vos prestations, la durée de validité et un acompte. Téléchargez votre premier devis PDF sans inscription.',
@@ -51,25 +53,27 @@ final class ToolCatalog
         ],
         'create-invoice' => [
             'card_title' => 'Facture en ligne',
-            'share_title' => 'Facturez dès la fin de la prestation',
-            'share_preview' => 'Première facture offerte sans inscription.',
-            'share' => 'Saisissez vos prestations sur Prokejem. Les totaux HT, TVA et TTC se calculent automatiquement.',
-            'path' => '/outils/creer-facture', 'updated' => '2026-12-22', 'model' => 'facture',
+            'card_benefit' => 'Calculez la TVA et suivez les règlements dans l’espace Pro',
+            'share_title' => 'Créez votre facture avec Prokejem',
+            'share_preview' => 'Calcul de TVA, PDF et suivi des paiements dans Pro.',
+            'share' => 'Créez une facture PDF avec Prokejem. Dans l’espace Pro, préparez un Factur-X et suivez le règlement.',
+            'path' => '/outils/creer-facture', 'updated' => '2026-12-25', 'model' => 'facture',
             'name' => 'Créer une facture',
             'title' => 'Créer une facture en ligne avec un modèle PDF | Prokejem',
             'description' => 'Créez une facture en ligne, calculez les montants HT, la TVA et le total TTC. Vérifiez les mentions et téléchargez votre première facture PDF sans inscription.',
             'group' => 'create', 'kind' => 'invoice', 'color' => 'teal',
-            'short' => 'Préparez les mentions de la facturation électronique et calculez la TVA.',
+            'short' => 'Calculez la TVA et préparez une facture PDF. Passez à Factur-X dans l’espace Pro.',
         ],
         'e-invoicing' => [
             'card_title' => 'Facturation électronique',
-            'share_title' => 'Vérifiez vos dates clés',
-            'share_preview' => 'Un guide adapté à votre activité.',
-            'share' => 'Avec Prokejem, découvrez comment préparer une facture Factur-X et la transmettre via une plateforme agréée.',
+            'card_benefit' => 'Envoi et réception via SUPER PDP après activation',
+            'share_title' => 'Facturation électronique avec Prokejem',
+            'share_preview' => 'Envoi et réception via SUPER PDP après activation.',
+            'share' => 'Préparez vos Factur-X dans Prokejem Pro. Après activation, envoyez et recevez vos factures via SUPER PDP.',
             'path' => '/outils/facturation-electronique', 'updated' => '2026-12-25',
             'name' => 'Facturation électronique',
-            'title' => 'Facturation électronique en France – Obligations 2026 et 2027 | Prokejem',
-            'description' => 'Quand devez-vous recevoir et envoyer vos factures électroniques en France ? Sélectionnez votre entreprise et vos clients pour voir vos démarches et un exemple.',
+            'title' => 'Facturation électronique en France avec SUPER PDP | Prokejem',
+            'description' => 'Préparez vos factures Factur-X dans Prokejem. Après activation, envoyez et recevez vos factures via SUPER PDP. Suivez chaque étape et consultez vos échéances.',
             'group' => 'guide',
         ],
         'pdf-form' => [
@@ -296,8 +300,9 @@ final class ToolCatalog
             'group' => 'create',
             'name' => 'Devis et factures en ligne',
             'card_title' => 'Devis et factures pro',
-            'share_title' => 'Suivez vos paiements au même endroit',
-            'share_preview' => 'De l’accord du client au règlement.',
+            'card_benefit' => 'Suivez les paiements et relancez vos clients',
+            'share_title' => 'Du devis accepté à la facture réglée',
+            'share_preview' => 'Devis, factures et relances dans votre espace Pro.',
             'share' => 'Avec Prokejem, faites accepter vos devis en ligne, créez les factures et relancez vos clients.',
         ],
     ];
@@ -329,6 +334,17 @@ final class ToolCatalog
             'landing' => ['vat-calculator', 'pdf-form', 'quote-to-invoice', 'e-invoicing'],
             default => ['create-quote', 'create-invoice', 'pdf-editor', 'pdf-form'],
         };
+    }
+
+    public static function shareImage(string $key): string
+    {
+        if (! isset(self::SHARE_PAGES[$key])) {
+            throw new \InvalidArgumentException('Page de partage inconnue.');
+        }
+
+        $path = 'images/outils/partage/'.$key.'.jpg';
+
+        return asset($path).'?v='.filemtime(public_path($path));
     }
 
     /** Public routes only. Never reuse the current URL, which may contain a private document ID. */

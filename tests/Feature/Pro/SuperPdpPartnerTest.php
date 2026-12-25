@@ -370,11 +370,28 @@ final class SuperPdpPartnerTest extends TestCase
         $this->assertDatabaseCount('einvoice_trust_events', 3);
     }
 
+    public function test_even_an_explicitly_selected_account_must_stay_active_and_email_verified(): void
+    {
+        $link = $this->connect();
+        $owner = $this->owner;
+        $this->assertTrue(PartnerAccess::verified($owner, $link));
+        $calls = Http::recorded()->count();
+        foreach ([['is_active' => false], ['is_active' => true, 'email_verified_at' => null]] as $change) {
+            $owner->forceFill($change)->save();
+            $this->assertFalse(PartnerAccess::enabled($owner));
+            $this->assertFalse(PartnerAccess::verified($owner, $link));
+            $this->assertFalse(\App\Services\EInvoicing\PartnerGrants::allows($owner, $link, 'send'));
+        }
+        Http::assertSentCount($calls);
+    }
+
     public function test_journey_only_offers_preparation_for_a_verified_and_enabled_account_with_write_access(): void
     {
         $guide = route('tools.e-invoicing');
         $this->get($guide)->assertOk()->assertSee('Vérifier mon entreprise')->assertDontSee('Préparer mon envoi');
-        $this->get(route('pro.einvoices.index'))->assertOk()->assertSee('id="parcours-facture"', false);
+        $this->get(route('pro.einvoices.index'))->assertOk()->assertSee('id="parcours-facture"', false)
+            ->assertSee(route('pro.invoices.create'))->assertDontSee(route('pro.einvoices.simulator'))
+            ->assertDontSee('tab=demo');
         $this->get(route('pro.einvoices.index', ['tab' => 'demo']))->assertOk()->assertDontSee('id="parcours-facture"', false);
         Http::assertNothingSent();
         $this->connect();
@@ -401,7 +418,7 @@ final class SuperPdpPartnerTest extends TestCase
         $url = $this->url('index');
         $siret = $this->owner->siret;
         $this->owner->update(['siret' => null]);
-        $this->get($url)->assertOk()->assertSee('Renseigner mon SIRET')
+        $this->get($url)->assertOk()->assertSee('Renseigner mon SIRET')->assertSee('Activation')->assertDontSee(route('pro.einvoices.simulator'))
             ->assertDontSee('Continuer sur SUPER PDP')->assertDontSee('Envoi disponible');
         $this->owner->update(['siret' => $siret]);
         $this->get($url)->assertOk()->assertSee('Continuer sur SUPER PDP')
@@ -659,7 +676,11 @@ final class SuperPdpPartnerTest extends TestCase
         $this->assertTrue(PartnerAccess::verified($this->owner, $link));
         $this->assertFalse(PartnerAccess::ready($this->owner, $link));
         $this->get($this->url('index'))->assertOk()->assertSee('Vérification terminée')->assertDontSee('Contrôler mes échanges');
-        $this->get(route('pro.einvoices.index'))->assertOk()->assertSee('Entreprise vérifiée · vérification seule');
+        $this->get(route('pro.einvoices.index'))->assertOk()->assertSee('Entreprise vérifiée · vérification seule')
+            ->assertSee('Voir mes autorisations')->assertDontSee('Envoi disponible');
+        $this->get($this->url('index'))->assertSee('aria-current="step"', false)->assertSee('Activation');
+        $this->get(route('tools.e-invoicing'))->assertSee('Votre entreprise est vérifiée. L’envoi reste à activer.')
+            ->assertDontSee('Préparer mon envoi')->assertDontSee('Reliez votre espace Pro à SUPER PDP');
         $this->post($this->url('sync'))->assertSessionHas('error');
         $this->post($this->url('proofs'))->assertSessionHas('error');
         $this->post($this->url('review', $this->issued()))->assertSessionHas('error');

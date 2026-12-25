@@ -72,3 +72,6 @@ body:has(#tool-share[open]) { overflow: hidden; }
 @media print {
     #tool-share, .tool-share-open { display: none !important; }
 }
+.ts-card{display:flex;align-items:center;gap:12px;margin-bottom:10px;line-height:1.25;color:#162345}
+.ts-card img{display:block;width:36%;max-width:164px;height:auto;aspect-ratio:1200/630;border-radius:8px;box-shadow:0 1px 5px #1725541a}
+.ts-card strong{min-width:0;font-size:1rem}

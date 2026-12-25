@@ -6,6 +6,23 @@
     <title>Offres et tarifs prestataires — {{ config('app.name', 'Prokejem') }}</title>
     <meta name="description" content="Découvrez les coûts avant de créer votre profil prestataire : inscription, contrôle d’identité, options de visibilité et offres PRO disponibles sur PROKEJEM.">
     <link rel="canonical" href="{{ route('public.provider-offers') }}">
+    @php
+        $summary = 'Présentez vos services, faites accepter vos devis et suivez vos factures. Comparez les tarifs et les options de Prokejem.';
+        $cover = \App\Support\ToolCatalog::shareImage('landing');
+    @endphp
+    <meta property="og:url" content="{{ route('public.provider-offers') }}">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:title" content="Offres Prokejem pour les professionnels">
+    <meta property="og:description" content="{{ $summary }}">
+    <meta property="og:image" content="{{ $cover }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Devis et factures dans Prokejem Pro">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Offres Prokejem pour les professionnels">
+    <meta name="twitter:description" content="{{ $summary }}">
+    <meta name="twitter:image" content="{{ $cover }}">
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     @include('partials.pwa-head')
     <style>
@@ -97,6 +114,13 @@
         <h2 id="offers-pro">Les offres PRO</h2>
         @if($subscriptionPlans !== [])
             <p>Les abonnements donnent accès aux fonctions PRO indiquées dans chaque offre. Les conditions, le renouvellement et le paiement sont présentés dans votre compte avant la souscription.</p>
+            @if(config('einvoicing.controlled'))
+                <p class="offers-note"><strong>Vous facturez des entreprises en France ?</strong>
+                    Préparez une facture Factur-X, vérifiez son destinataire et suivez sa livraison depuis Prokejem.
+                    Sur les formules éligibles, l’envoi et la réception via SUPER PDP s’activent séparément après vérification et accord de Prokejem.
+                    <a href="{{ route('tools.e-invoicing') }}">Voir les étapes et un exemple de facture →</a>
+                </p>
+            @endif
             @include('partials.subscription-transparency')
             <div class="offers-grid">
                 @foreach($subscriptionPlans as $fxPlanKey => $plan)

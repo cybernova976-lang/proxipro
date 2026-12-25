@@ -1,4 +1,4 @@
-<section class="fx-card fx-tint">
+<section id="reception" class="fx-card fx-tint">
     <div class="fx-kicker">Réception et suivi</div>
     @if($ready)
         @php
@@ -8,6 +8,9 @@
             $polling = $canAuto && \App\Services\EInvoicing\RecurringExchange::polling(auth()->user(), $partner);
         @endphp
         <h2>{{ $partner->company_name }}</h2>
+        @if($reception && ! in_array('active', $partner->addresses ?? [], true))
+            <p class="fx-notice">Réception autorisée, adresse active à confirmer. <a href="{{ route('pro.einvoices.partner.index') }}">Vérifier mon adresse →</a></p>
+        @endif
         @if($canAuto)
             <p><strong>{{ $polling ? 'Relève automatique active' : 'Relève automatique disponible' }}</strong> · Toutes les cinq minutes, Prokejem consulte les statuts{{ $reception ? ' et importe jusqu’à cinq factures fournisseurs' : '' }}. Vous pouvez arrêter à tout moment. Aucune réponse ni déclaration n’est envoyée par la relève.</p>
         @elseif($partner->auto_sync)

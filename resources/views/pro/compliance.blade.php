@@ -119,7 +119,7 @@
         <div class="pro-card" style="background: #eff6ff; border-color: #bfdbfe;">
             <h6 class="fw-bold"><i class="fas fa-info-circle text-primary me-2"></i>Facturation électronique</h6>
             <a class="btn btn-pro-outline mb-2" href="{{ route('pro.einvoices.index') }}">Ouvrir mon suivi Factur-X</a>
-            <p class="mb-0 text-muted" style="font-size: .84rem;">Un PDF ne constitue pas, à lui seul, un flux de facturation électronique réglementaire. Vérifiez avec votre comptable les obligations et le calendrier applicables à votre activité et à vos clients. Cet outil ne constitue pas une plateforme agréée de facturation électronique.</p>
+            <p class="mb-0 text-muted" style="font-size: .84rem;">Un PDF ne constitue pas, à lui seul, un flux de facturation électronique réglementaire. Vérifiez avec votre comptable les obligations et le calendrier applicables à votre activité et à vos clients. @if(config('einvoicing.controlled'))Prokejem prépare vos Factur-X. SUPER PDP assure les échanges après vérification de l’entreprise et activation de chaque service. <a href="{{ route('pro.einvoices.partner.index') }}">Voir mes autorisations</a>@else Cet outil ne constitue pas une plateforme agréée de facturation électronique.@endif</p>
             <a class="small d-inline-block mt-2" href="https://www.impots.gouv.fr/professionnel/je-decouvre-la-facturation-electronique" target="_blank" rel="noopener noreferrer">Consulter les informations officielles <i class="fas fa-external-link-alt ms-1" aria-hidden="true"></i></a>
         </div>
     </div>

@@ -52,13 +52,17 @@ final class InvoiceGuidanceTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_public_walkthrough_has_eight_steps_and_the_actual_progress_never_assumes_payment(): void
+    public function test_public_guide_prioritizes_creation_and_actual_progress_never_assumes_payment(): void
     {
         Http::fake();
+        config(['einvoicing.controlled' => true]);
         $content = $this->get(route('tools.e-invoicing'))->assertOk()
-            ->assertSee('id="simulateur"', false)->assertSee('invoice-lab.js')
-            ->assertSee('Créer la facture fictive')->getContent();
-        $this->assertSame(8, substr_count($content, 'data-art="'));
+            ->assertSee('Comment activer la facturation électronique ?')
+            ->assertSee('après vérification de votre entreprise et accord de Prokejem')
+            ->assertSee('Ouvrir mon espace Pro')
+            ->assertDontSee('invoice-lab.js')->assertDontSee('Créer la facture fictive')
+            ->assertSee('Créer une facture →')->assertSee('Voir pas à pas')->getContent();
+        $this->assertSame(1, substr_count($content, 'id="parcours-facture"'));
         $doc = new ElectronicDocument(['circuit' => 'invoice', 'direction' => 'out', 'scope' => 'member']);
         foreach (['prepared' => 2, 'directory' => 3, 'fr:200' => 4, 'fr:203' => 5, 'fr:210' => 6, 'fr:211' => 7, 'fr:212' => 8] as $state => $index) {
             $doc->state = $state;

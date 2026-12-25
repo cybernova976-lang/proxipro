@@ -31,6 +31,9 @@ const styles = `
     header img { width:288px; display:block; }
     header span { border-left:2px solid #c3c7db; padding-left:20px; }
     h1 { top:50%; transform:translateY(-50%); margin:0; font-size:74px; line-height:1.07; letter-spacing:-2px; width:550px; font-weight:750; }
+    .pitch { position:absolute; top:50%; left:72px; width:554px; transform:translateY(-50%); z-index:1; }
+    .pitch h1 { position:static; transform:none; font-size:66px; }
+    .pitch p { font-size:33px; line-height:1.2; margin:21px 0 0; color:#37456a; font-weight:550; }
     footer { display:flex; align-items:center; gap:18px; bottom:67px; color:#4338ca; font-weight:700; letter-spacing:-.7px; }
     footer svg { background:#4f46e5; color:#fff; border-radius:50%; padding:11px; }
     figure { position:absolute; z-index:1; right:-9px; top:50%; width:620px; transform:translateY(-50%); margin:0; }
@@ -43,14 +46,18 @@ async function render() {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
     try {
         const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+        const requested = process.argv.slice(2);
+        let count = 0;
         for (const [key, entry] of Object.entries(pages)) {
+            if (requested.length && !requested.includes(key)) continue;
+            count++;
             const heading = entry.card_title;
             // Avoid illustrating specialised tax and deposit templates with a standard invoice.
             const art = entry.model && entry.group === 'create' ? `<img class="paper" src="${png('outils/modele-' + entry.model)}">`
                 : `<figure>${['create', 'guide', 'business'].includes(entry.group) ? invoices : tools}</figure>`;
             await page.setContent(`<!doctype html><html lang="fr"><style>${styles}</style><main>
                 <header><img src="${logo}"><span>Outils</span></header>
-                <h1></h1>${art}
+                ${entry.card_benefit ? '<div class="pitch"><h1></h1><p></p></div>' : '<h1></h1>'}${art}
                 <footer>prokejem.fr/outils
                     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4">
                         <path d="M4 12h16m-7-7 7 7-7 7"/>
@@ -65,9 +72,13 @@ async function render() {
                     h1.style.fontSize = --size + 'px';
                 }
             }, heading);
+            if (entry.card_benefit) await page.locator('.pitch p').evaluate((p, text) => {
+                p.textContent = text;
+                if (p.parentElement.offsetHeight > 332) throw new Error('Aperçu trop haut ' + text);
+            }, entry.card_benefit);
             await page.screenshot({path: `${out}/${key}.jpg`, quality: 90});
         }
-        console.log(Object.keys(pages).length + ' aperçus créés');
+        console.log(count + ' aperçus créés');
     } finally {
         await browser.close();
     }

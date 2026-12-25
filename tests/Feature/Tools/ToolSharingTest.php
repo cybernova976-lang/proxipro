@@ -50,6 +50,8 @@ class ToolSharingTest extends TestCase
             $this->assertSame(1, $selected->length, $key);
             $this->assertSame($url, $selected->item(0)->getAttribute('value'));
             $this->assertSame($entry['share'], $selected->item(0)->getAttribute('data-message'));
+            $this->assertSame($entry['share_title'], $selected->item(0)->getAttribute('data-share-title'));
+            $this->assertSame(ToolCatalog::shareImage($key), $selected->item(0)->getAttribute('data-image'));
 
             $links = [];
             foreach ($xpath->query($options) as $option) {

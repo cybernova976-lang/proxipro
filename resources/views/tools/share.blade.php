@@ -22,18 +22,19 @@
                 $groups = ['edit' => 'Modifier et signer', 'create' => 'Devis et factures', 'guide' => 'Guides',
                     'business' => 'Modèles et calculs pro', 'convert' => 'Convertir', 'compress' => 'Compresser'];
             @endphp
-            <option value="{{ \App\Support\ToolCatalog::shareUrl('index') }}" data-message="{{ $pages['index']['share'] }}" @selected($tool === 'index')>Tous les outils Prokejem</option>
+            <option value="{{ \App\Support\ToolCatalog::shareUrl('index') }}" data-message="{{ $pages['index']['share'] }}" data-share-title="{{ $pages['index']['share_title'] }}" data-image="{{ \App\Support\ToolCatalog::shareImage('index') }}" @selected($tool === 'index')>Tous les outils Prokejem</option>
             @foreach($groups as $group => $label)
                 <optgroup label="{{ $label }}">
                     @foreach($pages as $key => $entry)
                         @if((($entry['regional'] ?? false) ? 'guide' : ($entry['group'] ?? $key)) === $group)
-                            <option value="{{ \App\Support\ToolCatalog::shareUrl($key) }}" data-message="{{ $entry['share'] }}" @selected($tool === $key)>{{ $entry['card_title'] }}</option>
+                            <option value="{{ \App\Support\ToolCatalog::shareUrl($key) }}" data-message="{{ $entry['share'] }}" data-share-title="{{ $entry['share_title'] }}" data-image="{{ \App\Support\ToolCatalog::shareImage($key) }}" @selected($tool === $key)>{{ $entry['card_title'] }}</option>
                         @endif
                     @endforeach
                 </optgroup>
             @endforeach
         </select>
         <div class="ts-preview" aria-live="polite">
+            <div class="ts-card"><img data-cover alt="" width="1200" height="630"><strong data-title></strong></div>
             <p data-message></p>
             <span data-url></span>
         </div>

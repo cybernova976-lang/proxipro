@@ -8,7 +8,7 @@
                 <p>Choisissez ce que vous voulez obtenir. Pour réunir plusieurs photos dans un document, sélectionnez « Image en PDF ».</p>
             @else
                 <h1>Devis, factures et <span>outils PDF</span></h1>
-                <p>Chiffrez une prestation, préparez votre facture ou remplissez un PDF directement depuis votre téléphone ou votre ordinateur.</p>
+                <p>Créez un devis, passez à la facturation électronique ou remplissez un PDF depuis votre téléphone ou votre ordinateur.</p>
                 <a class="hub-invoicing" href="{{ route('tools.e-invoicing') }}#calendrier">
                     <span>Facturation électronique en France <strong>Voir mes démarches</strong></span>
                     <span aria-hidden="true">→</span>
@@ -58,7 +58,7 @@
                         <div class="invoicing-art">@include('tools.invoicing-illustration')</div>
                         <div class="invoicing-copy">
                             <h3>{{ $entry['name'] }}</h3>
-                            <p>Quand devez-vous recevoir et envoyer vos factures ? Choisissez votre situation et suivez un exemple illustré.</p>
+                            <p>Préparez vos Factur-X et suivez vos paiements.@if(config('einvoicing.controlled')) Envoi et réception via SUPER PDP après activation dans l’espace Pro.@endif</p>
                         </div>
                         <span class="template-action">Consulter le guide <span aria-hidden="true">→</span></span>
                     </a>

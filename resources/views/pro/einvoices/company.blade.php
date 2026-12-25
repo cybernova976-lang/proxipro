@@ -7,7 +7,8 @@
     $labels = \App\Models\SuperPdpConnection::LABELS;
     $lines = $ready ? $link->addresses : null;
     $resume = in_array($journey?->stage, ['started','expired','cancelled','interrupted'], true);
-    $milestone = ! $siren ? 1 : (! $available ? 2 : (! $current ? 3 : ($ready ? 5 : 4)));
+    $canCollect = $receiving && in_array('active', $lines ?? [], true);
+    $milestone = ! $siren ? 1 : (! $available ? 2 : (! $current ? 3 : ($ready ? (($sending || $canCollect) ? 6 : 5) : 4)));
 @endphp
 <div class="fx-head">
     <h1>Mon accès à SUPER&nbsp;PDP</h1>
@@ -15,7 +16,7 @@
 </div>
 @unless($plan['readonly'])
     <ol class="fx-journey" aria-label="Raccordement de l’entreprise">
-        @foreach([1 => 'Profil', 2 => 'Accès', 3 => 'Connexion', 4 => 'Vérification'] as $i => $title)
+        @foreach([1 => 'Profil', 2 => 'Accès', 3 => 'Connexion', 4 => 'Vérification', 5 => 'Activation'] as $i => $title)
             <li @class(['passed' => $i < $milestone]) @if($i === $milestone) aria-current="step" @endif>
                 <span aria-hidden="true">{{ $i < $milestone ? '✓' : $i }}</span>
                 @if($i < $milestone)<span class="visually-hidden">Terminé · </span>@endif{{ $title }}
@@ -26,10 +27,10 @@
 @if(config('einvoicing.controlled') && $ready && ($privatePilot || $publisher))
     <section class="fx-card">
         <div class="fx-kicker">Production contrôlée · SIREN {{ $siren }}</div>
-        <h2>{{ $link->controlled_ref ? 'Votre demande de passage en production' : 'Passer aux échanges réels' }}</h2>
+        <h2>{{ ($sending || $receiving) ? 'Vos autorisations d’échange' : ($link->controlled_ref ? 'Votre demande de passage en production' : 'Passer aux échanges réels') }}</h2>
         <p>L’administration autorise chaque sens. Vous confirmez chaque envoi. La relève et les déclarations programmées demandent votre accord séparé.</p>
         @if(!$link->request_reception)
-            <p>Votre connexion actuelle couvre uniquement l’envoi. Pour recevoir, une nouvelle connexion avec la réception demandée sera nécessaire. Ne modifiez pas l’annuaire pour effectuer un essai.</p>
+            <p>Votre connexion actuelle ne prévoit pas la réception. Pour recevoir, une nouvelle connexion avec la réception demandée sera nécessaire. Ne modifiez pas l’annuaire pour effectuer un essai.</p>
         @endif
         <form class="fx-stack" method="post" action="{{ route('pro.einvoices.partner.consent') }}">
             @csrf
@@ -148,12 +149,11 @@
                     <h2>Entreprise sélectionnée</h2>
                     <p>La connexion est momentanément suspendue. Votre sélection reste enregistrée, sans envoi ni réception.</p>
                 @elseif(! $user->email_verified_at && ! $user->isAdmin())
-                    <p>Confirmez votre adresse e-mail pour demander à participer au pilote.</p>
+                    <p>Confirmez votre adresse e-mail pour demander l’activation.</p>
                 @endif
-                <h2>Essayez avec une facture fictive</h2>
+                <h2>Préparez vos documents</h2>
                 <p>Découvrez comment vérifier le destinataire et suivre une facture. Vous pouvez déjà préparer vos fichiers Factur-X. {{ config('einvoicing.controlled') ? 'L’envoi nécessite une entreprise vérifiée et une autorisation active.' : 'L’envoi réel reste réservé aux entreprises pilotes.' }}</p>
                 <div class="fx-actions">
-                    <a class="fx-btn" href="{{ route('pro.einvoices.index',['tab'=>'demo']) }}">Essayer sur un exemple →</a>
                     <a class="fx-btn alt" href="{{ route('pro.einvoices.index') }}">Préparer une facture</a>
                 </div>
                 @break
@@ -243,20 +243,25 @@
                     <form method="post" action="{{ route('pro.einvoices.partner.check') }}">@csrf
                         <button class="fx-btn">Actualiser les vérifications</button>
                     </form>
-                    <a class="fx-btn alt" href="{{ route('pro.einvoices.simulator') }}">Essayer sur un exemple →</a>
                 </div>
                 @break
             @case('send')
             @case('prepare')
-                <h2>{{ $sending ? 'Choisissez la facture à envoyer' : ($receiving ? 'Recevez vos factures fournisseurs' : 'Entreprise vérifiée') }}</h2>
+                <h2>{{ $sending ? 'Choisissez la facture à envoyer' : ($canCollect ? 'Recevez vos factures fournisseurs' : ($receiving ? 'Adresse de réception à vérifier' : 'Entreprise vérifiée')) }}</h2>
                 @if($sending)
                     <p>Vérifiez l’adresse du client dans l’annuaire, puis confirmez chaque dépôt.</p>
-                @elseif($receiving)
+                @elseif($receiving && ! $canCollect)
+                    <p>La réception est autorisée. Actualisez les vérifications pour confirmer votre adresse avant la relève.</p>
+                @elseif($canCollect)
                     <p>La réception est ouverte. Retrouvez vos factures dans « Réception et suivi » et choisissez la relève manuelle ou automatique selon vos droits.</p>
                 @else
                     <p>La connexion est enregistrée. L’envoi et la réception restent fermés jusqu’à leur autorisation individuelle.</p>
                 @endif
-                <div class="fx-actions"><a class="fx-btn" href="{{ route('pro.einvoices.index') }}">Mes factures →</a></div>
+                <div class="fx-actions">
+                    @if($sending)<a class="fx-btn" href="{{ route('pro.einvoices.index') }}#dossiers">Préparer un envoi →</a>@endif
+                    @if($canCollect)<a class="fx-btn {{ $sending ? 'alt' : '' }}" href="{{ route('pro.einvoices.index',['tab'=>'inbox']) }}#reception">Mes factures fournisseurs →</a>@endif
+                    @if(!$sending && !$canCollect)<a class="fx-btn alt" href="{{ route('pro.einvoices.index') }}">Mes factures →</a>@endif
+                </div>
                 @break
             @default
                 @if($step === 'review')
@@ -329,9 +334,9 @@
                     <p>{{ $sending ? 'Disponible sur confirmation de chaque facture.' : 'Aucune facture ne partira de Prokejem pour le moment.' }}</p>
                 </div>
             </li>
-            <li @class(['done' => $receiving])>
+            <li @class(['done' => $canCollect])>
                 <div><strong>Réception dans Prokejem</strong>
-                    <p>{{ $receiving ? 'Relève disponible.' : 'Aucune facture fournisseur ne sera collectée.' }}</p>
+                    <p>{{ $canCollect ? 'Relève disponible.' : ($receiving ? 'Confirmez votre adresse de réception.' : 'Aucune facture fournisseur ne sera collectée.') }}</p>
                 </div>
             </li>
         </ol>
@@ -422,7 +427,7 @@
         <section class="fx-card">
             <h2>Mon client utilise une autre plateforme</h2>
             <p>Vous pouvez conserver la vôtre. L’annuaire permet de retrouver son adresse de facturation à partir de son SIREN.</p>
-            <a href="{{ route('pro.einvoices.simulator') }}">Suivre une facture de la création au règlement →</a>
+            <a href="{{ route('tools.e-invoicing') }}#parcours-facture">Comprendre le trajet de ma facture →</a>
         </section>
     </div>
 </div>

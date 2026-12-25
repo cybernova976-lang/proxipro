@@ -46,6 +46,7 @@ final class EInvoiceController extends Controller
         return response()->view('pro.einvoices.'.$view, $data + [
             'ready' => PartnerGrants::allows($user, $partner, 'sync'), 'partner' => $partner,
             'sending' => $sending,
+            'receiving' => PartnerGrants::allows($user, $partner, 'receive'),
             'checkedOnly' => PartnerAccess::verified($user, $partner),
             'readonly' => DocumentAccess::for($user)['readonly'], 'sandbox' => SuperPdp::enabled($user),
         ])->header('Cache-Control', 'private, no-store');
@@ -63,7 +64,7 @@ final class EInvoiceController extends Controller
         abort_unless(in_array($tab, ['prepare', 'archive', 'inbox', 'demo', 'alerts'], true), 404);
         $all = Document::where('user_id', $user->id);
         $pending = $user->proInvoices()->whereNotNull('finalized_at')->whereNotIn('status', ['draft', 'cancelled'])
-            ->whereNotIn('id', (clone $all)->whereNotNull('pro_invoice_id')->select('pro_invoice_id'));
+            ->whereNotIn('id', (clone $all)->where('scope', 'member')->where('direction', 'out')->whereNotNull('pro_invoice_id')->select('pro_invoice_id'));
         $queries = [
             'prepare' => $pending, 'archive' => (clone $all)->where('scope', 'member')->where('direction', 'out'),
             'inbox' => (clone $all)->where('direction', 'in')->where('scope', 'member'),

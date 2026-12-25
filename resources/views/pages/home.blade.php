@@ -12,7 +12,7 @@
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website">
     <meta property="og:title" content="{{ config('app.name', 'Prokejem') }} — Décrivez votre besoin, recevez des propositions">
-    <meta property="og:description" content="Décrivez votre besoin, comparez les propositions et choisissez le prestataire qui vous convient.">
+    <meta property="og:description" content="Trouvez un prestataire et comparez ses propositions. Professionnels, présentez vos services, créez vos devis et suivez vos factures avec Prokejem.">
     <meta property="og:url" content="{{ url('/') }}">
     <meta property="og:image" content="{{ asset('images/social-card.png') }}">
     <meta property="og:image:type" content="image/png">
@@ -23,7 +23,7 @@
     <meta property="og:locale" content="fr_FR">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ config('app.name', 'Prokejem') }} — Services de proximité">
-    <meta name="twitter:description" content="Publiez un besoin et comparez les propositions de prestataires.">
+    <meta name="twitter:description" content="Trouvez un prestataire ou proposez vos services. Créez vos devis et suivez vos factures dans votre espace Pro.">
     <meta name="twitter:image" content="{{ asset('images/social-card.png') }}">
     <script type="application/ld+json">
         {!! json_encode([

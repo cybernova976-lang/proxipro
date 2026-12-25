@@ -114,7 +114,8 @@ final class EInvoicingTest extends TestCase
         $this->assertStringContainsString('fx:ConformanceLevel>EN 16931', $xmp);
         $this->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('Factur-X prêt')->assertDontSee('Déposer la facture fictive')
             ->assertSee('Étape 2 sur 8 · Factur-X')->assertSee('data-art="1"', false)->assertDontSee('data-art="7"', false)
-            ->assertSee('aria-current="step"', false)->assertSee('Essayer le parcours complet');
+            ->assertSee('aria-current="step"', false)->assertSee('href="#journal-facture"', false)
+            ->assertDontSee(route('pro.einvoices.simulator'));
         $this->get(route('pro.einvoices.download', [$doc, 'original']))->assertOk()->assertContent($doc->bytes());
         $this->get(route('pro.einvoices.download', [$doc, 'xml']))->assertOk()->assertContent($doc->xml);
         $this->get(route('pro.einvoices.download', [$doc, 'journal']))->assertOk()->assertJsonPath('sha256', $doc->digest);

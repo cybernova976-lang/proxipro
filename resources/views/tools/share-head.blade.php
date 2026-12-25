@@ -1,8 +1,7 @@
 @php
     $page = \App\Support\ToolCatalog::SHARE_PAGES[$tool];
     $title = $page['share_title'];
-    $imagePath = 'images/outils/partage/'.$tool.'.jpg';
-    $image = asset($imagePath).'?v='.filemtime(public_path($imagePath));
+    $image = \App\Support\ToolCatalog::shareImage($tool);
     $imageAlt = $page['card_title'].' | Prokejem Outils';
 @endphp
 <meta property="og:url" content="{{ \App\Support\ToolCatalog::shareUrl($tool) }}">

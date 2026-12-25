@@ -12,5 +12,8 @@
         @if(!config('einvoicing.partner.receive')) Réception fermée. @endif
         Alerte à {{ $fxOffer['threshold'] }} documents par mois, sans supplément automatique.
         À la fin de l’accès, les échanges s’arrêtent et les copies enregistrées restent consultables.
+        @if(request()->routeIs('pro.subscription'))
+            <a href="{{ route('pro.einvoices.partner.index') }}">Vérifier mes accès à SUPER PDP →</a>
+        @endif
     @endif
 </div>

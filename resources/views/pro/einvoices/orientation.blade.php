@@ -2,7 +2,6 @@
 @section('workspace')
 <div class="fx-head">
     <div><h1>Quel circuit choisir ?</h1><p>Comparez les situations sans créer de facture ni modifier votre profil.</p></div>
-    <a class="fx-btn alt" href="{{ route('pro.einvoices.simulator') }}">Essayer une facture fictive</a>
 </div>
 @php
     $base = ['origin'=>'france', 'client'=>'business', 'destination'=>'france', 'type'=>'services', 'operation'=>'france', 'regime'=>'standard'];

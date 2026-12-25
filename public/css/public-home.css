@@ -200,6 +200,7 @@
 .ph-band li { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; background: rgba(255, 255, 255, .09); }
 .ph-band li > i { flex: none; width: 22px; margin-top: 3px; color: var(--ph-200); font-size: 17px; text-align: center; }
 .ph-band li b { display: block; margin-bottom: 2px; font-size: 15px; }
+.ph-band li span a { color:#fff; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
 .ph-band li span { font-size: 13.5px; line-height: 1.45; color: #d5daff; }
 
 /* ---------- Questions ---------- */

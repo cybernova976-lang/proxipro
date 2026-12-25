@@ -18,6 +18,8 @@ class PublicProviderOffersTest extends TestCase
 
         $response = $this->get(route('public.provider-offers'))->assertOk()
             ->assertSee('Les coûts, avant de vous lancer.')
+            ->assertSee('property="og:url" content="'.route('public.provider-offers').'"', false)
+            ->assertSee('property="og:image" content="'.\App\Support\ToolCatalog::shareImage('landing').'"', false)
             ->assertSee('Gratuit')
             ->assertSee('Badge gratuit et facultatif')
             ->assertSee('sans envoyer de pièce d’identité')

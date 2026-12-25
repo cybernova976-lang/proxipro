@@ -51,7 +51,8 @@ class PublicPdfToolTest extends TestCase
             ->assertSeeInOrder(['Vue du client', 'Vue du logiciel', '100,00 €', '20,00 €', '120,00 €', '100.00', '20.00', '120.00'])
             ->assertSee('e-reporting')->assertSee('franchise en base')->assertSee('Factur-X')
             ->assertSee('exemples fictifs')->assertSee('votre plateforme agréée')
-            ->assertSee('href="'.route('pro.einvoices.index', ['tab' => 'demo']).'"', false)
+            ->assertDontSee('href="'.route('pro.einvoices.index', ['tab' => 'demo']).'"', false)
+            ->assertSee('href="'.route('tools.create-invoice').'"', false)
             ->assertSee('https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees')
             ->assertSee('js/electronic-guide.js')->assertSee('css/electronic-guide.css');
 

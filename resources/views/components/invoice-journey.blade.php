@@ -13,7 +13,9 @@
     $sending = config('einvoicing.partner.send') === true;
     $readonly = $user && DocumentAccess::for($user)['readonly'];
     $eligible = $sending && $user && ! $readonly && PartnerAccess::enabled($user);
-    $ready = $eligible && \App\Services\EInvoicing\PartnerGrants::allows($user, PartnerAccess::link($user), 'send');
+    $connection = $eligible ? PartnerAccess::link($user) : null;
+    $checked = $eligible && PartnerAccess::verified($user, $connection);
+    $ready = $checked && \App\Services\EInvoicing\PartnerGrants::allows($user, $connection, 'send');
 @endphp
 
 <div class="ij" id="parcours-facture">
@@ -120,6 +122,9 @@
             @elseif($ready)
                 <strong>Votre entreprise est reliée à SUPER PDP.</strong>
                 Vérifiez le destinataire de votre Factur-X avant de confirmer l’envoi.
+            @elseif($checked)
+                <strong>Votre entreprise est vérifiée. L’envoi reste à activer.</strong>
+                Consultez vos autorisations et vos demandes de validation avant de transmettre une facture.
             @elseif($eligible)
                 <strong>Vérifiez votre entreprise pour activer l’envoi.</strong>
                 Reliez votre espace Pro à SUPER PDP avant votre premier envoi.
@@ -146,7 +151,9 @@
         @elseif($context !== 'workspace' && $ready)
             <a class="ij-action" href="{{ route('pro.einvoices.index') }}" @if($editor) target="_blank" rel="noopener" @endif>Préparer mon envoi →</a>
         @elseif($eligible && ! $ready)
-            <a class="ij-action" href="{{ route('pro.einvoices.partner.index') }}" @if($editor) target="_blank" rel="noopener" @endif>Vérifier mon entreprise →</a>
+            <a class="ij-action" href="{{ route('pro.einvoices.partner.index') }}" @if($editor) target="_blank" rel="noopener" @endif>{{ $checked ? 'Voir mes autorisations' : 'Vérifier mon entreprise' }} →</a>
+        @elseif($sending && $user && ! $readonly && config('einvoicing.controlled'))
+            <a class="ij-action" href="{{ route('pro.einvoices.partner.index') }}" @if($editor) target="_blank" rel="noopener" @endif>Préparer mon accès →</a>
         @elseif($sending && ! $user)
             <a class="ij-action" href="{{ route('login', ['continue'=>'e-invoicing', 'from_tool'=>$context === 'generator' ? 'create-invoice' : 'e-invoicing']) }}" @if($editor) target="_blank" rel="noopener" @endif>Vérifier mon accès →</a>
         @elseif($context === 'guide')

@@ -10,7 +10,7 @@
                 @endif
             </span>
         </div>
-        <a href="{{ route('pro.einvoices.partner.index') }}">{{ $flow['linked'] ? 'Gérer ma connexion' : 'Préparer mon entreprise' }} <span aria-hidden="true">→</span></a>
+        <a href="{{ route('pro.einvoices.partner.index') }}">{{ $flow['linked'] ? 'Gérer ma connexion' : ($flow['checked'] ? 'Voir mes autorisations' : 'Préparer mon entreprise') }} <span aria-hidden="true">→</span></a>
     </div>
     <div class="pk-flow__links">
         @foreach(['prepare'=>['Factures clients','À préparer','M6 3h8l4 4v14H6z M13 3v5h5 M9 12h6 M9 16h4'],

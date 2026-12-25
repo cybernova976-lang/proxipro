@@ -20,7 +20,7 @@ class QuoteToolRetiredTest extends TestCase
     public function test_the_public_page_presents_the_pro_space_without_false_promises_or_cookie(): void
     {
         $response = $this->get(route('quote-tool.landing'))->assertOk()
-            ->assertSee('Vos devis et vos factures, sans crédits à acheter.')
+            ->assertSee('Du devis accepté à la facture réglée')
             ->assertSee('Devis accepté en ligne')->assertSee('Avoirs')
             ->assertSee('css/quote-landing.css', false)
             ->assertSee('7 jours sans carte bancaire')

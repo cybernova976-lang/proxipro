@@ -9,16 +9,28 @@
 <article class="fe-guide">
     <div class="fe-intro">
         <h1>Facturation électronique</h1>
+        <section class="fe-value" aria-label="Facturer avec Prokejem">
+            <div>
+                <strong>Du devis accepté à la facture payée</strong>
+                <p>Créez une facture Factur-X et suivez son règlement dans l’espace Pro.@if(config('einvoicing.controlled')) L’envoi et la réception via SUPER PDP s’activent séparément avec une formule Premium éligible, après vérification de votre entreprise et accord de Prokejem.@endif</p>
+            </div>
+            <div class="fe-actions">
+                <a class="fe-create" href="{{ route('tools.create-invoice') }}">Créer une facture →</a>
+                @auth
+                    <a href="{{ route('pro.einvoices.index') }}">Mon suivi et mes accès</a>
+                @else
+                    <a href="{{ route('register', ['continue'=>'e-invoicing','from_tool'=>'e-invoicing']) }}">Ouvrir mon espace Pro</a>
+                @endauth
+            </div>
+        </section>
         <x-invoice-journey context="guide" />
         <nav class="fe-links" aria-label="Dans ce guide">
-            <a class="fe-go" href="#simulateur">Essayer une facture fictive →</a>
             <a href="#exemples">Autres exemples ↓</a>
             <a href="#pilote">{{ config('einvoicing.controlled') ? 'Activer mes échanges' : 'Participer au pilote' }}</a>
             <a class="fe-go" href="#calendrier">Mes démarches ↓</a>
         </nav>
     </div>
 
-    @include('components.invoice-lab', ['public' => true])
 
     @include('tools.document-protection')
     @include('tools.invoice-plan')
@@ -87,18 +99,17 @@
     </section>
 
     <section class="fe-try" id="pilote" aria-labelledby="titre-essai">
-        <h2 id="titre-essai">Essayez avec Prokejem</h2>
+        <h2 id="titre-essai">{{ config('einvoicing.controlled') ? 'Comment activer la facturation électronique ?' : 'Essayez avec Prokejem' }}</h2>
         @if(config('einvoicing.controlled'))
             @php($activeOffers = collect(\App\Services\EInvoicing\PartnerCommerce::offers(\App\Services\EInvoicing\PartnerCommerce::rules()))->where('included', true))
-            <h3>De votre première facture au suivi des paiements</h3>
+            <h3>Choisissez les services utiles à votre entreprise</h3>
             <p>@if($activeOffers->count() === 3) La facturation électronique est incluse dans les trois formules Premium. @else Vérifiez les formules éligibles dans l’espace Pro. @endif L’envoi et la réception s’activent séparément après vérification de votre entreprise et accord de Prokejem.</p>
             <ol>
-                <li><strong>Connectez votre entreprise.</strong> Saisissez votre SIRET et validez votre identité chez SUPER PDP. Conservez votre plateforme de réception actuelle si vous le souhaitez.</li>
+                <li><strong>Connectez votre entreprise.</strong> Renseignez votre SIRET, choisissez les services souhaités puis faites vérifier votre identité chez SUPER PDP. Conservez votre plateforme de réception actuelle si vous le souhaitez.</li>
                 <li><strong>Envoyez une facture.</strong> Par exemple, après une intervention chez un client professionnel en France, créez un Factur-X, vérifiez l’adresse et confirmez le dépôt. Selon votre autorisation, un accord individuel peut être nécessaire.</li>
                 <li><strong>Suivez la livraison.</strong> Activez la relève pour récupérer les statuts et, avec une adresse de réception active, vos factures fournisseurs. Prokejem vérifie les nouveautés toutes les cinq minutes dans les limites autorisées.</li>
                 <li><strong>Déclarez les opérations éligibles.</strong> Pour une vente à un particulier ou un encaissement concerné, vérifiez les données et choisissez la transmission manuelle ou programmée par dossier. Les cas particuliers nécessitent une vérification séparée.</li>
             </ol>
-            <p>Vous préférez découvrir le parcours avant de vous inscrire ? <a href="#simulateur">Essayez une facture fictive</a> sans transmission réelle.</p>
         @else
         <p>Utilisez les exemples fictifs de l’espace Pro pour tester le parcours sans envoyer de facture réelle. Vous pouvez aussi y classer vos factures fournisseurs et suivre les échéances.</p>
         <h3>Participer au pilote de facturation électronique</h3>
@@ -122,7 +133,6 @@
         @endif
         <div class="fe-actions">
             <a class="primary" href="{{ route('tools.create-invoice') }}">Créer une facture PDF <span aria-hidden="true">→</span></a>
-            <a class="secondary" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Tester avec un exemple dans l’espace Pro</a>
             <a href="{{ route('tools.create-quote') }}">Créer un devis</a>
         </div>
     </section>

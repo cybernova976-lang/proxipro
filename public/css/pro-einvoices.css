@@ -23,7 +23,7 @@
 .fx .fx-volume-warning { display:block; margin-top:.4rem; color:#92420d; }
 .fx .fx-journey {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 6px;
     padding: 0;
     margin: 0 0 18px;
@@ -53,7 +53,9 @@
 }
 .fx-journey li .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 680px) {
-    .fx .fx-journey { gap: 3px; }
+    .fx .fx-journey { gap: 5px; grid-template-columns: repeat(6,minmax(0,1fr)); }
+    .fx-journey li { grid-column:span 2; }
+    .fx-journey li:nth-child(4) { grid-column:2 / span 2; }
     .fx-journey li { flex-direction: column; justify-content: flex-start; text-align: center; font-size: clamp(10px, 2.85vw, 13px); padding: 6px 0; overflow-wrap: anywhere; }
 }
 .fx {
@@ -177,3 +179,6 @@
 .fx .fx-application, .fx .fx-diagnostics { margin-block: 12px 20px; }
 .fx .fx-before { margin-top: 20px; font-size: 1.08rem; font-weight: 720; }
 .fx .fx-application + h2 { padding-top: 18px; border-top: 1px solid #d6ddf1; }
+.fx :is(#reception,#dossiers){scroll-margin-top:94px}
+.fx-company small + small{margin-top:5px}
+.fx-company small a{color:#3930ab;font-weight:650}

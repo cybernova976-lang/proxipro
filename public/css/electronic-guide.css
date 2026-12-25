@@ -165,3 +165,11 @@ main:has(> .fe-guide) { width:min(1090px,100% - 48px); }
     .fe-guide .fe-story[hidden] { display:block !important; }
     .fe-story,.fe-dates,.fe-checks { break-inside:avoid; }
 }
+.fe-guide .fe-value {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px 36px;margin:16px 0 10px;padding:22px 26px;background:linear-gradient(112deg,#eef0ff,#e2f8f6);border:1px solid #d5def7;border-radius:20px}
+.fe-value strong {font-size:clamp(18px,2vw,24px);letter-spacing:-.4px;line-height:1.24}
+.fe-value p {margin:8px 0 0;max-width:80ch;color:#394b6c;line-height:1.55}
+.fe-value .fe-actions {display:grid;min-width:215px;text-align:center;gap:2px}
+.fe-value .fe-actions a {padding:11px 12px;line-height:1.4;font-weight:650}
+.fe-value .fe-actions .fe-create {background:#4438ca;color:white;text-decoration:none;border-radius:12px}
+.fe-value .fe-actions .fe-create:hover {background:#312e81}
+@media(max-width:780px){.fe-guide .fe-value{display:grid;padding:16px;gap:12px}.fe-value .fe-actions{min-width:0}.fe-value p{font-size:15px}}

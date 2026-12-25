@@ -41,7 +41,7 @@
             <strong>Étape {{ $progress['number'] }} sur 8 · {{ $progress['title'] }}</strong>
             <p>{{ $progress['hint'] }}</p>
         </div>
-        <a href="{{ route('pro.einvoices.simulator') }}">Essayer le parcours complet →</a>
+        <a href="#journal-facture">Consulter le journal du dossier ↓</a>
         <ol aria-label="Repères du parcours">
             @foreach(\App\Services\EInvoicing\InvoiceProgress::STEPS as $label)
                 <li @if($loop->iteration === $progress['number']) aria-current="step" @endif>
