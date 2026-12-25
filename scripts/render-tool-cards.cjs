@@ -12,6 +12,7 @@ const illustration = name => fs.readFileSync('resources/views/tools/' + name + '
 const logo = png('brand/prokejem-logo-transparent');
 const tools = illustration('illustration');
 const invoices = illustration('invoicing-illustration');
+const documents = illustration('share-documents');
 
 const styles = `
     * { box-sizing:border-box; }
@@ -39,6 +40,13 @@ const styles = `
     figure { position:absolute; z-index:1; right:-9px; top:50%; width:620px; transform:translateY(-50%); margin:0; }
     figure svg { display:block; width:100%; overflow:visible; }
     .paper { position:absolute; z-index:1; width:437px; right:77px; top:80px; transform:rotate(7deg); border-radius:14px; box-shadow:0 12px 52px #2525894a; }
+    .collection::before { right:-197px; background:linear-gradient(150deg,#c7cbff,#8f84ff 64%,#6550ee); }
+    .collection::after { right:-222px; }
+    .collection figure { width:540px; right:17px; }
+    .collection .pitch, .collection h1 { width:564px; }
+    .collection h1 { font-size:73px; line-height:1.07; letter-spacing:-2.6px; }
+    .collection h1::first-line { font-size:49px; font-weight:650; letter-spacing:-1.4px; line-height:1.4; color:#4f46e5; }
+    .collection .pitch p { font-size:43px; font-weight:650; letter-spacing:-1px; margin-top:23px; }
 `;
 
 async function render() {
@@ -53,9 +61,10 @@ async function render() {
             count++;
             const heading = entry.card_title;
             // Avoid illustrating specialised tax and deposit templates with a standard invoice.
+            const graphic = key === 'index' ? documents : ['create', 'guide', 'business'].includes(entry.group) ? invoices : tools;
             const art = entry.model && entry.group === 'create' ? `<img class="paper" src="${png('outils/modele-' + entry.model)}">`
-                : `<figure>${['create', 'guide', 'business'].includes(entry.group) ? invoices : tools}</figure>`;
-            await page.setContent(`<!doctype html><html lang="fr"><style>${styles}</style><main>
+                : `<figure>${graphic}</figure>`;
+            await page.setContent(`<!doctype html><html lang="fr"><style>${styles}</style><main class="${key === 'index' ? 'collection' : ''}">
                 <header><img src="${logo}"><span>Outils</span></header>
                 ${entry.card_benefit ? '<div class="pitch"><h1></h1><p></p></div>' : '<h1></h1>'}${art}
                 <footer>prokejem.fr/outils
@@ -66,7 +75,7 @@ async function render() {
             </main></html>`);
             await page.locator('h1').evaluate((h1, text) => {
                 h1.textContent = text;
-                let size = 74;
+                let size = parseFloat(getComputedStyle(h1).fontSize);
                 while (h1.scrollWidth > h1.clientWidth || h1.offsetHeight > 246) {
                     if (size < 52) throw new Error('Titre trop long : ' + text);
                     h1.style.fontSize = --size + 'px';

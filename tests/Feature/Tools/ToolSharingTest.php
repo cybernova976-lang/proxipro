@@ -29,9 +29,12 @@ class ToolSharingTest extends TestCase
             $this->assertSame([1200, 630, IMAGETYPE_JPEG], array_slice(getimagesize(public_path($image)), 0, 3));
             $this->assertNotEmpty($entry['share']);
             $this->assertNotEmpty($entry['share_preview']);
-            if ($key !== 'index') {
-                $this->assertNotSame($entry['share_preview'], $entry['share'], $key);
-            }
+            $this->assertNotSame($entry['share_preview'], $entry['share'], $key);
+            $this->assertDoesNotMatchRegularExpression(
+                '/facture?[ -]?x|prokejem pro\b|partenariat/iu',
+                implode(' ', [$entry['card_title'], $entry['card_benefit'] ?? '', $entry['share_title'], $entry['share_preview'], $entry['share']]),
+                $key
+            );
             $response = $this->get($url.'?utm_source=tracking&token=private-test')->assertOk()
                 ->assertSee('property="og:url" content="'.$url.'"', false)
                 ->assertSee('property="og:title" content="'.e($entry['share_title']).'"', false)
@@ -52,6 +55,7 @@ class ToolSharingTest extends TestCase
             $this->assertSame(1, $selected->length, $key);
             $this->assertSame($url, $selected->item(0)->getAttribute('value'));
             $this->assertSame($entry['share'], $selected->item(0)->getAttribute('data-message'));
+            $this->assertSame($entry['share_preview'], $selected->item(0)->getAttribute('data-preview'));
             $this->assertSame($entry['share_title'], $selected->item(0)->getAttribute('data-share-title'));
             $this->assertSame(ToolCatalog::shareImage($key), $selected->item(0)->getAttribute('data-image'));
 
@@ -88,14 +92,14 @@ class ToolSharingTest extends TestCase
         }
     }
 
-    public function test_collection_card_and_shared_message_match_the_public_preview(): void
+    public function test_collection_card_and_message_describe_complementary_uses(): void
     {
         $page = ToolCatalog::SHARE_PAGES['index'];
-        $caption = 'Création de Devis et Facture + outil d’édition PDF';
-        $description = 'Envoyez et recevez vos factures électroniques directement depuis Prokejem, en partenariat avec SUPER PDP, plateforme agréée par l’État.';
+        $caption = 'Essayez l’outil intuitif de création de devis et facture + outil d’édition PDF';
         $this->assertSame($caption, $page['card_title'].' '.$page['card_benefit']);
-        $this->assertSame($description, $page['share_preview']);
-        $this->assertSame($description, $page['share']);
+        $this->assertStringContainsString('Après activation, envoyez et recevez vos factures électroniques', $page['share_preview']);
+        $this->assertStringContainsString('via SUPER PDP, plateforme agréée par l’État', $page['share_preview']);
+        $this->assertMatchesRegularExpression('/devis.*facture.*PDF.*téléphone.*ordinateur/u', $page['share']);
         $this->get(route('tools.index'))->assertOk()
             ->assertSee('property="og:image:alt" content="'.$caption.' | Prokejem Outils"', false)
             ->assertSee('name="twitter:image:alt" content="'.$caption.' | Prokejem Outils"', false);

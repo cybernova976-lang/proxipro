@@ -79,14 +79,19 @@ async function check(browser, width, path, mode) {
     assert.equal(await picker.inputValue(), url);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await dialog.locator('[data-native]').isVisible(), mode !== 'desktop');
+    await dialog.locator('[data-cover]').evaluate(image => image.decode());
     await shot('dialog');
     const preview = await page.locator('meta[property="og:description"]').getAttribute('content');
     const text = await picker.locator('option:checked').getAttribute('data-message');
     assert.ok(preview && text);
     assert.notEqual(text, preview);
+    assert.equal(await dialog.locator('p[data-preview]').textContent(), preview);
+    assert.equal(await dialog.locator('[data-cover]').getAttribute('src'), await page.locator('meta[property="og:image"]').getAttribute('content'));
     if (path === '/outils') {
-        assert.match(preview, /document scanné.*formulaire PDF.*photo/);
-        assert.match(text, /devis.*factures électroniques.*Factur-X/);
+        assert.match(preview, /Après activation.*factures électroniques.*via SUPER PDP/);
+        assert.match(text, /devis.*facture.*PDF/);
+        assert.doesNotMatch(preview + ' ' + text, /facture?[ -]?x|prokejem pro|partenariat/i);
+        assert.ok(await dialog.locator('[data-channel="whatsapp"]').evaluate(a => a.getBoundingClientRect().bottom <= innerHeight));
     }
     const message = text + '\n\n' + url;
     assert.equal(await dialog.locator('p[data-message]').textContent(), text);
@@ -109,6 +114,8 @@ async function check(browser, width, path, mode) {
 
     const other = new URL(path === '/outils' ? '/outils/pdf-en-word' : '/outils', base).href;
     await picker.selectOption(other);
+    assert.equal(await dialog.locator('p[data-preview]').textContent(), await picker.locator('option:checked').getAttribute('data-preview'));
+    assert.notEqual(await dialog.locator('p[data-preview]').textContent(), preview);
     assert.equal(await dialog.locator('[data-url]').textContent(), other);
     assert.notEqual(await dialog.locator('p[data-message]').textContent(), text);
     assert.equal(await dialog.locator('textarea').isVisible(), false);
@@ -141,10 +148,14 @@ async function check(browser, width, path, mode) {
     const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
     try {
         await check(browser, 375, '/outils', 'mobile');
+        await check(browser, 320, '/outils', 'mobile');
+        await check(browser, 1366, '/outils', 'desktop');
         await check(browser, 320, '/outils/modifier-pdf', 'mobile');
         await check(browser, 375, '/outils/modifier-photo', 'mobile');
         await check(browser, 320, '/outils/remplir-formulaire-pdf', 'blocked');
         await check(browser, 390, '/outils/creer-facture', 'mobile');
+        await check(browser, 375, '/outils/creer-devis', 'mobile');
+        await check(browser, 1366, '/outils/facturation-electronique', 'desktop');
         await check(browser, 1366, '/outils/pdf-en-word', 'desktop');
         await check(browser, 414, '/creer-devis-facture-gratuit', 'desktop');
     } finally {

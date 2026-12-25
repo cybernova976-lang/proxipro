@@ -4,17 +4,15 @@ namespace App\Support;
 
 final class ToolCatalog
 {
-    private const INDEX_SHARE = 'Envoyez et recevez vos factures électroniques directement depuis Prokejem, en partenariat avec SUPER PDP, plateforme agréée par l’État.';
-
     // One entry per public URL. The same list drives routing, menus, metadata and the sitemap.
     // The card heading, link title, preview and outgoing message can all appear together.
     public const PAGES = [
         'index' => [
-            'card_title' => 'Création de Devis et Facture',
+            'card_title' => 'Essayez l’outil intuitif de création de devis et facture',
             'card_benefit' => '+ outil d’édition PDF',
             'share_title' => 'Prokejem Outils',
-            'share_preview' => self::INDEX_SHARE,
-            'share' => self::INDEX_SHARE,
+            'share_preview' => 'Après activation, envoyez et recevez vos factures électroniques depuis Prokejem via SUPER PDP, plateforme agréée par l’État.',
+            'share' => 'Préparez un devis, transformez-le en facture ou signez un PDF sur Prokejem, depuis votre téléphone ou votre ordinateur.',
             'path' => '/outils', 'updated' => '2026-12-25',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
@@ -44,8 +42,8 @@ final class ToolCatalog
             'card_title' => 'Devis en ligne',
             'card_benefit' => 'Enregistrez l’accord du client et passez à la facture',
             'share_title' => 'Faites accepter vos devis en ligne',
-            'share_preview' => 'Du devis accepté à la facture dans Prokejem Pro.',
-            'share' => 'Chiffrez une prestation avec Prokejem, puis retrouvez le devis dans votre espace Pro pour le facturer.',
+            'share_preview' => 'Transformez le devis accepté en facture.',
+            'share' => 'Indiquez vos prestations et vos tarifs sur Prokejem, puis partagez le devis avec votre client.',
             'path' => '/outils/creer-devis', 'updated' => '2026-12-25', 'model' => 'devis',
             'name' => 'Créer un devis',
             'title' => 'Créer un devis en ligne avec un modèle PDF | Prokejem',
@@ -55,10 +53,10 @@ final class ToolCatalog
         ],
         'create-invoice' => [
             'card_title' => 'Facture en ligne',
-            'card_benefit' => 'Calculez la TVA et suivez les règlements dans l’espace Pro',
+            'card_benefit' => 'Calculez la TVA et suivez les paiements',
             'share_title' => 'Créez votre facture avec Prokejem',
-            'share_preview' => 'Calcul de TVA, PDF et suivi des paiements dans Pro.',
-            'share' => 'Créez une facture PDF avec Prokejem. Dans l’espace Pro, préparez un Factur-X et suivez le règlement.',
+            'share_preview' => 'Les montants se calculent automatiquement.',
+            'share' => 'Ajoutez vos prestations et vos tarifs sur Prokejem, puis téléchargez votre facture en PDF.',
             'path' => '/outils/creer-facture', 'updated' => '2026-12-25', 'model' => 'facture',
             'name' => 'Créer une facture',
             'title' => 'Créer une facture en ligne avec un modèle PDF | Prokejem',
@@ -71,7 +69,7 @@ final class ToolCatalog
             'card_benefit' => 'Envoi et réception via SUPER PDP après activation',
             'share_title' => 'Facturation électronique avec Prokejem',
             'share_preview' => 'Envoi et réception via SUPER PDP après activation.',
-            'share' => 'Préparez vos Factur-X dans Prokejem Pro. Après activation, envoyez et recevez vos factures via SUPER PDP.',
+            'share' => 'Découvrez comment créer, envoyer et recevoir une facture électronique avec Prokejem, étape par étape.',
             'path' => '/outils/facturation-electronique', 'updated' => '2026-12-25',
             'name' => 'Facturation électronique',
             'title' => 'Facturation électronique en France avec SUPER PDP | Prokejem',
@@ -301,10 +299,10 @@ final class ToolCatalog
         'landing' => [
             'group' => 'create',
             'name' => 'Devis et factures en ligne',
-            'card_title' => 'Devis et factures pro',
+            'card_title' => 'Vos devis et factures',
             'card_benefit' => 'Suivez les paiements et relancez vos clients',
             'share_title' => 'Du devis accepté à la facture réglée',
-            'share_preview' => 'Devis, factures et relances dans votre espace Pro.',
+            'share_preview' => 'Retrouvez vos devis et factures au même endroit.',
             'share' => 'Avec Prokejem, faites accepter vos devis en ligne, créez les factures et relancez vos clients.',
         ],
     ];

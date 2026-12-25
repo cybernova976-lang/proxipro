@@ -22,6 +22,7 @@
         const title = option.dataset.shareTitle;
         dialog.querySelector('[data-cover]').src = option.dataset.image;
         dialog.querySelector('[data-title]').textContent = title;
+        dialog.querySelector('p[data-preview]').textContent = option.dataset.preview;
         payload = { title, text, url };
         message = text + '\n\n' + url;
         dialog.querySelector('p[data-message]').textContent = text;
