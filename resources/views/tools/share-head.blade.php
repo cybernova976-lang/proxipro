@@ -11,6 +11,9 @@
 <meta property="og:title" content="{{ $title }}">
 <meta property="og:description" content="{{ $page['share_preview'] }}">
 <meta property="og:image" content="{{ $image }}">
+@if(str_starts_with($image, 'https://'))
+<meta property="og:image:secure_url" content="{{ $image }}">
+@endif
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -20,5 +23,6 @@
 <meta name="twitter:description" content="{{ $page['share_preview'] }}">
 <meta name="twitter:image" content="{{ $image }}">
 <meta name="twitter:image:alt" content="{{ $imageAlt }}">
+<link rel="image_src" href="{{ $image }}">
 <link rel="stylesheet" href="{{ asset('css/tool-share.css') }}?v={{ filemtime(public_path('css/tool-share.css')) }}">
 <script defer src="{{ asset('js/tool-share.js') }}?v={{ filemtime(public_path('js/tool-share.js')) }}"></script>

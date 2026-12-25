@@ -6,11 +6,11 @@
     <title>Devis et factures en ligne, essai gratuit de 7 jours — {{ config('app.name', 'Prokejem') }}</title>
     <meta name="description" content="Créez un devis et une facture sans inscription. Essayez la gestion de vos documents dans l’espace pro pendant 7 jours sans carte bancaire.">
     <link rel="canonical" href="{{ route('quote-tool.landing') }}">
+    @include('tools.share-head', ['tool' => 'landing'])
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     @include('partials.pwa-head')
     @include('tools.measure', ['tool' => 'landing'])
     <link rel="stylesheet" href="{{ asset('css/quote-landing.css') }}?v={{ filemtime(public_path('css/quote-landing.css')) }}">
-    @include('tools.share-head', ['tool' => 'landing'])
     <link rel="stylesheet" href="{{ asset('css/other-tools.css') }}?v={{ filemtime(public_path('css/other-tools.css')) }}">
 </head>
 <body class="pk-docs">

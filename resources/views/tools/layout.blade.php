@@ -7,6 +7,9 @@
     <meta name="description" content="{{ $meta['description'] }}">
     <meta name="robots" content="{{ ($privateDocument ?? false) ? 'noindex,nofollow' : 'index,follow,max-image-preview:large' }}">
     <link rel="canonical" href="{{ route('tools.'.$tool) }}">
+    @unless($privateDocument ?? false)
+        @include('tools.share-head')
+    @endunless
     <meta name="theme-color" content="#4f46e5">
     <link rel="icon" href="{{ asset('images/brand/prokejem-symbol.png') }}">
     @include('partials.structured-data')
@@ -21,12 +24,9 @@
         <link rel="stylesheet" href="{{ asset('css/business-tools.css') }}?v={{ filemtime(public_path('css/business-tools.css')) }}">
     @endif
     @stack('head')
-    @unless($privateDocument ?? false)
-        @include('tools.share-head')
-        @if($tool !== 'index')
-            <link rel="stylesheet" href="{{ asset('css/other-tools.css') }}?v={{ filemtime(public_path('css/other-tools.css')) }}">
-        @endif
-    @endunless
+    @if(!($privateDocument ?? false) && $tool !== 'index')
+        <link rel="stylesheet" href="{{ asset('css/other-tools.css') }}?v={{ filemtime(public_path('css/other-tools.css')) }}">
+    @endif
 </head>
 <body>
     <a class="skip" href="#content">Aller au contenu</a>

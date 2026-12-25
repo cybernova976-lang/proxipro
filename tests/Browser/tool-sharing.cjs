@@ -1,6 +1,7 @@
 // node tests/Browser/tool-sharing.cjs [origin]. No submissions or external messages.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const base = new URL(process.argv[2] || 'http://127.0.0.1:8963');
 const screenshots = process.env.PK_TEST_SCREENSHOTS;
 
@@ -54,8 +55,17 @@ async function check(browser, width, path, mode) {
                 window.copied = text;
             },
         }});
+        Object.defineProperty(navigator, 'canShare', {value: data => !data.files || mode !== 'desktop'});
         Object.defineProperty(navigator, 'share', {value: mode === 'desktop' ? undefined : async payload => {
             if (mode === 'blocked') throw new DOMException('Cancelled', 'AbortError');
+            if (payload.files) {
+                const file = payload.files[0];
+                window.sharedImage = {
+                    text: payload.text, name: file.name, type: file.type, count: payload.files.length,
+                    bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
+                };
+                return;
+            }
             window.shared = payload;
         }});
     }, mode);
@@ -80,6 +90,17 @@ async function check(browser, width, path, mode) {
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await dialog.locator('[data-native]').isVisible(), mode !== 'desktop');
     await dialog.locator('[data-cover]').evaluate(image => image.decode());
+    const shareImage = dialog.locator('[data-share-image]');
+    const download = dialog.locator('[data-download-image]');
+    const cover = new URL(await page.locator('meta[property="og:image"]').getAttribute('content'));
+    const version = cover.searchParams.get('v');
+    assert.match(version, /^[a-f0-9]{8}$/);
+    assert.equal(await download.getAttribute('href'), cover.href);
+    if (mode !== 'desktop') await shareImage.waitFor();
+    else assert.equal(await shareImage.isVisible(), false);
+    if (base.protocol === 'https:') {
+        assert.equal(await page.locator('meta[property="og:image:secure_url"]').getAttribute('content'), cover.href);
+    }
     await shot('dialog');
     const preview = await page.locator('meta[property="og:description"]').getAttribute('content');
     const text = await picker.locator('option:checked').getAttribute('data-message');
@@ -97,13 +118,30 @@ async function check(browser, width, path, mode) {
     assert.equal(await dialog.locator('p[data-message]').textContent(), text);
     assert.doesNotMatch(await dialog.innerText(), /private-test|#trace|Client confidentiel/);
     const channel = async name => new URL(await dialog.locator(`[data-channel="${name}"]`).getAttribute('href'));
-    assert.equal((await channel('whatsapp')).searchParams.get('text'), message);
+    assert.equal((await channel('whatsapp')).searchParams.get('text'), message + '?apercu=' + version);
     assert.equal((await channel('email')).searchParams.get('body'), message);
     assert.equal((await channel('facebook')).searchParams.get('u'), url);
     assert.equal((await channel('linkedin')).searchParams.get('url'), url);
+    if (mode === 'mobile' && path === '/outils') {
+        await shareImage.click();
+        await dialog.waitFor({state: 'hidden'});
+        const shared = await page.evaluate(() => window.sharedImage);
+        assert.equal(shared.text, message);
+        assert.equal(shared.count, 1);
+        assert.equal(shared.name, 'prokejem-index.jpg');
+        assert.equal(shared.type, 'image/jpeg');
+        assert.ok(Buffer.from(shared.bytes).equals(fs.readFileSync('public/images/outils/partage/index.jpg')));
+        await trigger.click();
+    } else if (mode === 'desktop' && path === '/outils') {
+        const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
+        assert.equal(file.suggestedFilename(), 'prokejem-index.jpg');
+        assert.ok(fs.readFileSync(await file.path()).equals(fs.readFileSync('public/images/outils/partage/index.jpg')));
+    }
     await dialog.locator('[data-copy=message]').click();
     if (mode === 'blocked') {
         assert.equal(await dialog.locator('textarea').inputValue(), message);
+        await shareImage.click();
+        assert.ok(await dialog.isVisible() && await download.isVisible());
         await dialog.locator('[data-native]').click();
         assert.equal(await dialog.locator('[role=status]').innerText(), '');
     } else {
@@ -119,7 +157,9 @@ async function check(browser, width, path, mode) {
     assert.equal(await dialog.locator('[data-url]').textContent(), other);
     assert.notEqual(await dialog.locator('p[data-message]').textContent(), text);
     assert.equal(await dialog.locator('textarea').isVisible(), false);
-    assert.ok((await channel('whatsapp')).searchParams.get('text').endsWith('\n\n' + other));
+    const otherCover = new URL(await picker.locator('option:checked').getAttribute('data-image'));
+    assert.equal(await download.getAttribute('href'), otherCover.href);
+    assert.ok((await channel('whatsapp')).searchParams.get('text').endsWith('\n\n' + other + '?apercu=' + otherCover.searchParams.get('v')));
     await page.keyboard.press('Escape');
     await trigger.click();
     assert.equal(await picker.inputValue(), url);

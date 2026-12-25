@@ -53,6 +53,17 @@ body:has(#tool-share[open]) { overflow: hidden; }
 #tool-share [data-channel="linkedin"] svg { background: #dff2ff; color: #0a66a1; }
 #tool-share [data-native] svg { background: #edf1f7; color: #40506a; }
 #tool-share .ts-channels :is(button,a):hover svg { filter: brightness(.94); }
+#tool-share .ts-image-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; margin-bottom: 10px; }
+#tool-share .ts-image-actions :is(a,button):not([hidden]) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    color: #4338ca; min-height: 40px; font-size: 14px; font-weight: 600;
+}
+#tool-share .ts-image-actions button { background: #eeefff; border-radius: 10px; padding: 6px 12px; }
+#tool-share .ts-image-actions button:hover { background: #e0e4ff; }
+#tool-share .ts-image-actions a { text-underline-offset: 3px; }
+@media (max-width: 470px) {
+    #tool-share .ts-image-actions button { width: 100%; }
+}
 #tool-share .ts-privacy { font-size: 13px; color: #546580; padding-top: 14px; border-top: 1px solid #e1e7f1; }
 @media (max-width: 680px) {
     .crumbs:has(.tool-share-open) { gap: 6px; padding-block: 7px; }

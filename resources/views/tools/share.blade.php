@@ -70,7 +70,15 @@
                 <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><circle cx="6" cy="16" r="2.6"/><circle cx="16" cy="16" r="2.6"/><circle cx="26" cy="16" r="2.6"/></svg>Autres
             </button>
         </div>
-        <p class="ts-privacy">Seule la page publique est partagée. Vos fichiers et les informations saisies ne sont jamais joints au message.</p>
+        <div class="ts-image-actions">
+            <button type="button" data-share-image hidden>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 3 3 5-6 5 5"/>
+                </svg>Partager avec l’image
+            </button>
+            <a data-download-image download>Télécharger l’image</a>
+        </div>
+        <p class="ts-privacy">Seuls le lien, le message et le visuel public peuvent être partagés. Vos documents et vos réponses restent privés.</p>
     </div>
 </dialog>
 @endpush

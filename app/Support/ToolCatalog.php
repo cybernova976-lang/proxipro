@@ -344,7 +344,8 @@ final class ToolCatalog
 
         $path = 'images/outils/partage/'.$key.'.jpg';
 
-        return asset($path).'?v='.filemtime(public_path($path));
+        // A deployment changes the timestamps of every asset, even when the card is identical.
+        return asset($path).'?v='.hash_file('crc32b', public_path($path));
     }
 
     /** Public routes only. Never reuse the current URL, which may contain a private document ID. */

@@ -85,7 +85,7 @@ async function render() {
                 p.textContent = text;
                 if (p.parentElement.offsetHeight > 332) throw new Error('Aperçu trop haut ' + text);
             }, entry.card_benefit);
-            await page.screenshot({path: `${out}/${key}.jpg`, quality: 90});
+            await page.screenshot({path: `${out}/${key}.jpg`, quality: key === 'index' ? 82 : 90});
         }
         console.log(count + ' aperçus créés');
     } finally {

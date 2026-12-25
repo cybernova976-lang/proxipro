@@ -25,7 +25,7 @@ class ToolSharingTest extends TestCase
         foreach ($pages as $key => $entry) {
             $url = $key === 'landing' ? route('quote-tool.landing') : url($entry['path']);
             $image = 'images/outils/partage/'.$key.'.jpg';
-            $imageUrl = asset($image).'?v='.filemtime(public_path($image));
+            $imageUrl = asset($image).'?v='.hash_file('crc32b', public_path($image));
             $this->assertSame([1200, 630, IMAGETYPE_JPEG], array_slice(getimagesize(public_path($image)), 0, 3));
             $this->assertNotEmpty($entry['share']);
             $this->assertNotEmpty($entry['share_preview']);
@@ -44,6 +44,7 @@ class ToolSharingTest extends TestCase
                 ->assertSee('property="og:image" content="'.$imageUrl.'"', false)
                 ->assertSee('name="twitter:image" content="'.$imageUrl.'"', false)
                 ->assertSee('js/tool-share.js')->assertSee('css/tool-share.css');
+            $this->assertStringContainsString('property="og:image" content="'.$imageUrl.'"', substr($response->getContent(), 0, 2048), $key);
 
             $dom = new DOMDocument;
             $dom->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
@@ -100,7 +101,10 @@ class ToolSharingTest extends TestCase
         $this->assertStringContainsString('Après activation, envoyez et recevez vos factures électroniques', $page['share_preview']);
         $this->assertStringContainsString('via SUPER PDP, plateforme agréée par l’État', $page['share_preview']);
         $this->assertMatchesRegularExpression('/devis.*facture.*PDF.*téléphone.*ordinateur/u', $page['share']);
-        $this->get(route('tools.index'))->assertOk()
+        $this->get(route('tools.index').'?apercu=12345678')->assertOk()
+            ->assertSee('rel="canonical" href="'.route('tools.index').'"', false)
+            ->assertSee('property="og:url" content="'.route('tools.index').'"', false)
+            ->assertSee('rel="image_src" href="'.ToolCatalog::shareImage('index').'"', false)
             ->assertSee('property="og:image:alt" content="'.$caption.' | Prokejem Outils"', false)
             ->assertSee('name="twitter:image:alt" content="'.$caption.' | Prokejem Outils"', false);
     }
