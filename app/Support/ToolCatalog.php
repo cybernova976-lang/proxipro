@@ -4,15 +4,17 @@ namespace App\Support;
 
 final class ToolCatalog
 {
+    private const INDEX_SHARE = 'Envoyez et recevez vos factures électroniques directement depuis Prokejem, en partenariat avec SUPER PDP, plateforme agréée par l’État.';
+
     // One entry per public URL. The same list drives routing, menus, metadata and the sitemap.
     // The card heading, link title, preview and outgoing message can all appear together.
     public const PAGES = [
         'index' => [
-            'card_title' => 'Devis, factures, PDF et photos',
-            'card_benefit' => 'Du devis au suivi des paiements dans l’espace Pro',
-            'share_title' => 'Devis et factures électroniques, PDF et photos',
-            'share_preview' => 'Créez un Factur-X dans l’espace Pro, corrigez un document scanné, remplissez un formulaire PDF ou retouchez une photo.',
-            'share' => 'Créez vos devis et vos factures électroniques au format Factur-X dans Prokejem Pro. Après activation, envoyez et recevez vos factures via SUPER PDP, plateforme agréée.',
+            'card_title' => 'Création de Devis et Facture',
+            'card_benefit' => '+ outil d’édition PDF',
+            'share_title' => 'Prokejem Outils',
+            'share_preview' => self::INDEX_SHARE,
+            'share' => self::INDEX_SHARE,
             'path' => '/outils', 'updated' => '2026-12-25',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
