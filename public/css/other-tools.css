@@ -44,6 +44,15 @@
     border-radius: 12px;
 }
 .other-tools .other-tools__quick a:hover { background: #f3f6fe; color: #382ab5; }
+.other-tools .other-tools__quick .other-tools__pdf {
+    background: #eeefff;
+    color: #3730a3;
+    font-weight: 700;
+    text-wrap: balance;
+    border-radius: 14px 0 0 14px;
+}
+.other-tools .other-tools__quick .other-tools__pdf:hover { background: #e0e3ff; }
+.other-tools .other-tools__pdf .tool-icon { color: #fff; background: #4f46e5; }
 .other-tools .tool-icon {
     width: 30px;
     height: 30px;
@@ -98,6 +107,8 @@ main:has(:is(#editor,#pf-work,#workspace,.word-image #file-panel):not([hidden]))
 @media (max-width: 580px) {
     .other-tools { --row: 4.9em; font-size: clamp(12px, 3.3vw, 14px); margin-bottom: 16px; }
     .other-tools .other-tools__quick a, .other-tools summary { flex-direction: column; padding: 7px 2px; gap: 4px; }
+    .other-tools .other-tools__quick:has(.other-tools__pdf) { grid-template-columns: 1.3fr 1fr; }
+    .other-tools:has(.other-tools__pdf) { --slot: 31%; --row: 6.3em; }
     .other-tools .tool-icon { width: 26px; height: 26px; border-radius: 8px; }
     .other-tools .tool-icon svg { width: 18px; height: 18px; }
     .other-tools summary > svg { height: 26px; }

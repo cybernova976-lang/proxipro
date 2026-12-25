@@ -1,6 +1,11 @@
 @php
     $pages = \App\Support\ToolCatalog::SHARE_PAGES;
     $picks = \App\Support\ToolCatalog::shortcuts($tool);
+    $pdfAction = match ($tool) {
+        'pdf-form' => 'pdf-editor',
+        'pdf-editor' => 'pdf-form',
+        default => null,
+    };
     $links = [
         'pdf-editor' => 'Éditeur PDF', 'pdf-form' => 'Signer un PDF', 'photo-editor' => 'Éditeur photo',
         'image-pdf' => 'Photo en PDF', 'pdf-compressor' => 'Alléger un PDF', 'image-compressor' => 'Alléger une photo',
@@ -11,9 +16,13 @@
 <nav class="other-tools" aria-label="Changer d’outil">
     <div class="other-tools__quick">
         @foreach($picks as $key)
-            <a href="{{ \App\Support\ToolCatalog::shareUrl($key) }}">
+            <a href="{{ \App\Support\ToolCatalog::shareUrl($key) }}" @if($key === $pdfAction) class="other-tools__pdf" @endif>
                 @include('tools.icon', ['icon' => $key, 'color' => $pages[$key]['color'] ?? 'indigo'])
-                <span>{{ $links[$key] ?? $pages[$key]['card_title'] }}</span>
+                @if($key === $pdfAction)
+                    <span>{{ $key === 'pdf-editor' ? 'Modifier un PDF scanné' : 'Remplir un formulaire PDF' }}</span>
+                @else
+                    <span>{{ $links[$key] ?? $pages[$key]['card_title'] }}</span>
+                @endif
             </a>
         @endforeach
     </div>

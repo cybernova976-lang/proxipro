@@ -93,6 +93,22 @@ class ToolSharingTest extends TestCase
         }
     }
 
+    public function test_form_promotes_both_pdf_tools_without_sharing_the_current_document_url(): void
+    {
+        $form = route('tools.pdf-form');
+        $editor = route('tools.pdf-editor');
+        $page = ToolCatalog::SHARE_PAGES['pdf-form'];
+        $this->assertMatchesRegularExpression('/Remplissez un formulaire PDF.*modifiez.*PDF scannés.*qualité.*mise en page/u', $page['share']);
+        $response = $this->get($form.'?apercu=56df7f70&token=private-test')->assertOk()
+            ->assertSee('rel="canonical" href="'.$form.'"', false)
+            ->assertSee('property="og:image:alt" content="Formulaires et PDF scannés ', false)
+            ->assertSeeInOrder(['class="other-tools__quick"', 'href="'.$editor.'"', 'class="other-tools__pdf"', 'Modifier un PDF scanné', 'id="browse"'], false);
+        $this->assertDoesNotMatchRegularExpression('/sans\s+imprimer|écrivez sur les pointillés/iu', $response->getContent());
+        $this->assertStringNotContainsString('http', $page['share']);
+        $this->get($editor)->assertOk()
+            ->assertSeeInOrder(['class="other-tools__quick"', 'href="'.$form.'"', 'class="other-tools__pdf"', 'Remplir un formulaire PDF', 'id="browse"'], false);
+    }
+
     public function test_collection_card_and_message_describe_complementary_uses(): void
     {
         $page = ToolCatalog::SHARE_PAGES['index'];

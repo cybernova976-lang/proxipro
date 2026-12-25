@@ -14,7 +14,7 @@
         <section class="pf-hero card">
             <div class="pf-pitch">
                 <h1>Remplir un formulaire <span>PDF</span></h1>
-                <p>Écrivez sur les lignes, cochez les cases et signez directement sur le document, même à partir d’une photo.</p>
+                <p>Saisissez vos réponses, cochez les cases et signez directement sur le formulaire, même à partir d’une photo.</p>
                 @include('tools.pdf-drafts-preference', ['editing' => false])
                 <div id="drop" class="pf-drop">
                     <input type="file" id="document-file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
@@ -90,7 +90,7 @@
             </details>
         </section>
         <div class="related">
-            <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF →</a>
+            <a href="{{ route('tools.pdf-editor') }}">Modifier un PDF scanné →</a>
             <a href="{{ route('tools.image-pdf') }}">Regrouper des photos en PDF →</a>
             <a href="{{ route('tools.pdf-compressor') }}">Compresser le PDF →</a>
         </div>

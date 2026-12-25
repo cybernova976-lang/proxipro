@@ -12,7 +12,10 @@ const illustration = name => fs.readFileSync('resources/views/tools/' + name + '
 const logo = png('brand/prokejem-logo-transparent');
 const tools = illustration('illustration');
 const invoices = illustration('invoicing-illustration');
-const documents = illustration('share-documents');
+const featured = {
+    index: illustration('share-documents'),
+    'pdf-form': illustration('share-pdf'),
+};
 
 const styles = `
     * { box-sizing:border-box; }
@@ -47,6 +50,10 @@ const styles = `
     .collection h1 { font-size:73px; line-height:1.07; letter-spacing:-2.6px; }
     .collection h1::first-line { font-size:49px; font-weight:650; letter-spacing:-1.4px; line-height:1.4; color:#4f46e5; }
     .collection .pitch p { font-size:43px; font-weight:650; letter-spacing:-1px; margin-top:23px; }
+    .pdf-form figure { width:540px; right:22px; }
+    .pdf-form .pitch h1 { font-size:76px; letter-spacing:-2.7px; text-wrap:balance; }
+    .pdf-form .pitch p { font-size:36px; letter-spacing:-.7px; text-wrap:balance; color:#4338ca; }
+    .pdf-form footer svg { background:none; padding:0; color:inherit; }
 `;
 
 async function render() {
@@ -61,17 +68,23 @@ async function render() {
             count++;
             const heading = entry.card_title;
             // Avoid illustrating specialised tax and deposit templates with a standard invoice.
-            const graphic = key === 'index' ? documents : ['create', 'guide', 'business'].includes(entry.group) ? invoices : tools;
+            const graphic = featured[key] ?? (['create', 'guide', 'business'].includes(entry.group) ? invoices : tools);
             const art = entry.model && entry.group === 'create' ? `<img class="paper" src="${png('outils/modele-' + entry.model)}">`
                 : `<figure>${graphic}</figure>`;
-            await page.setContent(`<!doctype html><html lang="fr"><style>${styles}</style><main class="${key === 'index' ? 'collection' : ''}">
+            await page.setContent(`<!doctype html><html lang="fr"><style>${styles}</style><main class="${key === 'index' ? 'collection' : key}">
                 <header><img src="${logo}"><span>Outils</span></header>
                 ${entry.card_benefit ? '<div class="pitch"><h1></h1><p></p></div>' : '<h1></h1>'}${art}
-                <footer>prokejem.fr/outils
+                ${key === 'pdf-form' ? `<footer>
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7">
+                        <path d="M12 16H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M6 20h6m-3-4v4"/>
+                        <rect x="15" y="9" width="7" height="12" rx="1.4"/><path d="M18.5 18.5h.01"/>
+                    </svg>
+                    Sur mobile et ordinateur
+                </footer>` : `<footer>prokejem.fr/outils
                     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4">
                         <path d="M4 12h16m-7-7 7 7-7 7"/>
                     </svg>
-                </footer>
+                </footer>`}
             </main></html>`);
             await page.locator('h1').evaluate((h1, text) => {
                 h1.textContent = text;

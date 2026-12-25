@@ -70,6 +70,10 @@ async function check(browser, width, path, mode) {
         }});
     }, mode);
     const url = new URL(path, base).href;
+    const form = '/outils/remplir-formulaire-pdf';
+    const editor = '/outils/modifier-pdf';
+    const isForm = path === form;
+    const editorUrl = new URL(editor, base).href;
     const result = await page.goto(url + '?token=private-test#trace', { waitUntil: 'domcontentloaded', timeout: 60000 });
     assert.equal(result.status(), 200);
     const trigger = page.locator('.tool-share-open');
@@ -82,6 +86,17 @@ async function check(browser, width, path, mode) {
     const shot = async name => {
         if (screenshots) await page.screenshot({path: `${screenshots}/share-${width}-${path.split('/').pop()}-${name}.png`});
     };
+    const action = page.locator('.other-tools__pdf');
+    if (isForm || path === editor) {
+        assert.equal((await action.textContent()).trim(), isForm ? 'Modifier un PDF scanné' : 'Remplir un formulaire PDF');
+        assert.ok(await action.evaluate(a => {
+            const box = a.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth && box.height >= 44 && box.bottom <= innerHeight;
+        }));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    } else {
+        assert.equal(await action.count(), 0);
+    }
     await shot('page');
     if (path !== '/outils') await checkDirectory(page, width, url, shot);
     assert.ok(await trigger.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
@@ -115,6 +130,12 @@ async function check(browser, width, path, mode) {
         assert.ok(await dialog.locator('[data-channel="whatsapp"]').evaluate(a => a.getBoundingClientRect().bottom <= innerHeight));
     }
     const message = text + '\n\n' + url;
+    if (isForm) {
+        assert.match(text, /Remplissez un formulaire PDF.*modifiez.*PDF scannés.*qualité.*mise en page/);
+        assert.doesNotMatch(await dialog.innerText(), /sans imprimer|écrivez sur les pointillés/i);
+        assert.deepEqual((await dialog.locator('.ts-preview').innerText()).match(/https?:\/\/\S+/g), [url]);
+        assert.equal(await dialog.locator('[data-copy=link]').innerText(), 'Copier le lien');
+    }
     assert.equal(await dialog.locator('p[data-message]').textContent(), text);
     assert.doesNotMatch(await dialog.innerText(), /private-test|#trace|Client confidentiel/);
     const channel = async name => new URL(await dialog.locator(`[data-channel="${name}"]`).getAttribute('href'));
@@ -122,20 +143,21 @@ async function check(browser, width, path, mode) {
     assert.equal((await channel('email')).searchParams.get('body'), message);
     assert.equal((await channel('facebook')).searchParams.get('u'), url);
     assert.equal((await channel('linkedin')).searchParams.get('url'), url);
-    if (mode === 'mobile' && path === '/outils') {
+    const imageName = isForm ? 'pdf-form.jpg' : 'index.jpg';
+    if (mode === 'mobile' && (path === '/outils' || isForm)) {
         await shareImage.click();
         await dialog.waitFor({state: 'hidden'});
         const shared = await page.evaluate(() => window.sharedImage);
         assert.equal(shared.text, message);
         assert.equal(shared.count, 1);
-        assert.equal(shared.name, 'prokejem-index.jpg');
+        assert.equal(shared.name, 'prokejem-' + imageName);
         assert.equal(shared.type, 'image/jpeg');
-        assert.ok(Buffer.from(shared.bytes).equals(fs.readFileSync('public/images/outils/partage/index.jpg')));
+        assert.ok(Buffer.from(shared.bytes).equals(fs.readFileSync('public/images/outils/partage/' + imageName)));
         await trigger.click();
-    } else if (mode === 'desktop' && path === '/outils') {
+    } else if (mode === 'desktop' && (path === '/outils' || isForm)) {
         const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
-        assert.equal(file.suggestedFilename(), 'prokejem-index.jpg');
-        assert.ok(fs.readFileSync(await file.path()).equals(fs.readFileSync('public/images/outils/partage/index.jpg')));
+        assert.equal(file.suggestedFilename(), 'prokejem-' + imageName);
+        assert.ok(fs.readFileSync(await file.path()).equals(fs.readFileSync('public/images/outils/partage/' + imageName)));
     }
     await dialog.locator('[data-copy=message]').click();
     if (mode === 'blocked') {
@@ -171,6 +193,14 @@ async function check(browser, width, path, mode) {
         await dialog.locator('[data-close]').click();
     }
     await dialog.waitFor({state: 'hidden'});
+    if (isForm || path === editor) {
+        const target = isForm ? editorUrl : new URL(form, base).href;
+        if (mobile) await action.tap();
+        else await action.click();
+        await page.waitForURL(target);
+        assert.equal(await action.getAttribute('href'), url);
+        await page.locator('#browse').waitFor();
+    }
     if (path === '/outils/creer-facture') {
         assert.equal(await page.locator('input[name=client_name]').inputValue(), 'Client confidentiel');
     }
@@ -193,6 +223,8 @@ async function check(browser, width, path, mode) {
         await check(browser, 320, '/outils/modifier-pdf', 'mobile');
         await check(browser, 375, '/outils/modifier-photo', 'mobile');
         await check(browser, 320, '/outils/remplir-formulaire-pdf', 'blocked');
+        await check(browser, 375, '/outils/remplir-formulaire-pdf', 'mobile');
+        await check(browser, 1366, '/outils/remplir-formulaire-pdf', 'desktop');
         await check(browser, 390, '/outils/creer-facture', 'mobile');
         await check(browser, 375, '/outils/creer-devis', 'mobile');
         await check(browser, 1366, '/outils/facturation-electronique', 'desktop');
