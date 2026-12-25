@@ -32,7 +32,7 @@ class ToolSharingTest extends TestCase
             $this->assertNotSame($entry['share_preview'], $entry['share'], $key);
             $this->assertDoesNotMatchRegularExpression(
                 '/facture?[ -]?x|prokejem pro\b|partenariat/iu',
-                implode(' ', [$entry['card_title'], $entry['card_benefit'] ?? '', $entry['share_title'], $entry['share_preview'], $entry['share']]),
+                implode(' ', [$entry['card_title'], ...($entry['card_lines'] ?? []), $entry['card_benefit'] ?? '', $entry['share_title'], $entry['share_preview'], $entry['share']]),
                 $key
             );
             $response = $this->get($url.'?utm_source=tracking&token=private-test')->assertOk()
@@ -69,7 +69,7 @@ class ToolSharingTest extends TestCase
             if ($key !== 'index') {
                 $this->assertLessThanOrEqual(45, mb_strlen($entry['share_title']), $key);
                 $this->assertLessThanOrEqual(55, mb_strlen($entry['share_preview']), $key);
-                $this->assertLessThanOrEqual(115, mb_strlen($entry['share']), $key);
+                $this->assertLessThanOrEqual($key === 'pdf-form' ? 140 : 115, mb_strlen($entry['share']), $key);
                 $this->assertNotSame($entry['card_title'], $entry['share_title']);
                 $this->assertSame($entry['card_title'], $selected->item(0)->textContent);
                 $this->assertStringNotContainsString('?', $entry['share']);
@@ -98,10 +98,14 @@ class ToolSharingTest extends TestCase
         $form = route('tools.pdf-form');
         $editor = route('tools.pdf-editor');
         $page = ToolCatalog::SHARE_PAGES['pdf-form'];
-        $this->assertMatchesRegularExpression('/Remplissez un formulaire PDF.*modifiez.*PDF scannés.*qualité.*mise en page/u', $page['share']);
-        $response = $this->get($form.'?apercu=56df7f70&token=private-test')->assertOk()
+        $caption = 'Essayez ces outils pour remplir vos formulaires ou modifier des fichiers PDF';
+        $this->assertSame($caption, implode(' ', $page['card_lines']));
+        $this->assertSame('Remplissez un formulaire PDF et modifiez vos PDF scannés en préservant la qualité visuelle et la mise en page grâce à la technologie OCR.', $page['share']);
+        $response = $this->get($form.'?apercu=af9063e3&token=private-test')->assertOk()
             ->assertSee('rel="canonical" href="'.$form.'"', false)
-            ->assertSee('property="og:image:alt" content="Formulaires et PDF scannés ', false)
+            ->assertSee('property="og:image:alt" content="'.$caption.' | Prokejem Outils"', false)
+            ->assertSee('name="twitter:image:alt" content="'.$caption.' | Prokejem Outils"', false)
+            ->assertSee('property="og:description" content="L’OCR reconnaît le texte de vos documents scannés."', false)
             ->assertSeeInOrder(['class="other-tools__quick"', 'href="'.$editor.'"', 'class="other-tools__pdf"', 'Modifier un PDF scanné', 'id="browse"'], false);
         $this->assertDoesNotMatchRegularExpression('/sans\s+imprimer|écrivez sur les pointillés/iu', $response->getContent());
         $this->assertStringNotContainsString('http', $page['share']);

@@ -2,7 +2,10 @@
     $page = \App\Support\ToolCatalog::SHARE_PAGES[$tool];
     $title = $page['share_title'];
     $image = \App\Support\ToolCatalog::shareImage($tool);
-    $imageAlt = $page['card_title'].(isset($page['card_benefit']) ? ' '.$page['card_benefit'] : '').' | Prokejem Outils';
+    $caption = isset($page['card_lines'])
+        ? implode(' ', $page['card_lines'])
+        : trim($page['card_title'].' '.($page['card_benefit'] ?? ''));
+    $imageAlt = $caption.' | Prokejem Outils';
 @endphp
 <meta property="og:url" content="{{ \App\Support\ToolCatalog::shareUrl($tool) }}">
 <meta property="og:type" content="{{ in_array($tool, ['e-invoicing', 'mayotte-invoicing'], true) ? 'article' : 'website' }}">

@@ -7,14 +7,15 @@ const out = 'public/images/outils/partage';
 const pages = JSON.parse(execFileSync('php', ['-r',
     "require 'app/Support/ToolCatalog.php'; echo json_encode(App\\Support\\ToolCatalog::SHARE_PAGES);"
 ]));
-const png = path => 'data:image/png;base64,' + fs.readFileSync('public/images/' + path + '.png').toString('base64');
+const pngFile = path => 'data:image/png;base64,' + fs.readFileSync(path).toString('base64');
+const png = path => pngFile('public/images/' + path + '.png');
 const illustration = name => fs.readFileSync('resources/views/tools/' + name + '.blade.php', 'utf8');
 const logo = png('brand/prokejem-logo-transparent');
 const tools = illustration('illustration');
 const invoices = illustration('invoicing-illustration');
 const featured = {
     index: illustration('share-documents'),
-    'pdf-form': illustration('share-pdf'),
+    'pdf-form': `<img alt="" src="${pngFile('resources/design/pdf-form-ocr.png')}">`,
 };
 
 const styles = `
@@ -50,10 +51,24 @@ const styles = `
     .collection h1 { font-size:73px; line-height:1.07; letter-spacing:-2.6px; }
     .collection h1::first-line { font-size:49px; font-weight:650; letter-spacing:-1.4px; line-height:1.4; color:#4f46e5; }
     .collection .pitch p { font-size:43px; font-weight:650; letter-spacing:-1px; margin-top:23px; }
-    .pdf-form figure { width:540px; right:22px; }
-    .pdf-form .pitch h1 { font-size:76px; letter-spacing:-2.7px; text-wrap:balance; }
-    .pdf-form .pitch p { font-size:36px; letter-spacing:-.7px; text-wrap:balance; color:#4338ca; }
-    .pdf-form footer svg { background:none; padding:0; color:inherit; }
+    .pdf-form { background:radial-gradient(ellipse at 85% 30%,#e0e9ff,#eaf0ff 35%,#fff 72%); }
+    .pdf-form::before, .pdf-form::after {
+        width:660px; height:740px; border-radius:19%; transform:rotate(28deg);
+        top:65px; right:-261px; background:radial-gradient(ellipse at top left,#638fff,#5147ec 65%,#211978);
+    }
+    .pdf-form::after { top:25px; right:-204px; border-color:#ffffffcf; background:linear-gradient(145deg,#c7d8ff80 10%,#a7adff22 60%); }
+    .pdf-form header { top:58px; font-size:34px; gap:18px; }
+    .pdf-form header img { width:268px; }
+    .pdf-form h1 { top:175px; width:534px; transform:none; font-size:71px; letter-spacing:-2.7px; line-height:1.08; }
+    .pdf-form h1 span { display:block; }
+    .pdf-form h1 span:first-child { font-size:54px; font-weight:700; letter-spacing:-1.6px; margin-bottom:20px; color:#443be1; }
+    .pdf-form h1 span:last-child { color:#443be1; }
+    .pdf-form figure { right:26px; width:534px; transform:translateY(-51%) rotate(4deg); }
+    .pdf-form figure img { display:block; width:100%; filter:drop-shadow(3px 22px 18px #131a723a) drop-shadow(0 3px 3px #14204812); }
+    .pdf-form figure::after {
+        content:""; position:absolute; width:62px; height:62px; right:48px; top:-10px;
+        transform:rotate(-4deg); background:radial-gradient(#ffffffcf 2px,transparent 2.5px) 0 0/15px 15px;
+    }
 `;
 
 async function render() {
@@ -66,7 +81,7 @@ async function render() {
         for (const [key, entry] of Object.entries(pages)) {
             if (requested.length && !requested.includes(key)) continue;
             count++;
-            const heading = entry.card_title;
+            const heading = entry.card_lines ?? entry.card_title;
             // Avoid illustrating specialised tax and deposit templates with a standard invoice.
             const graphic = featured[key] ?? (['create', 'guide', 'business'].includes(entry.group) ? invoices : tools);
             const art = entry.model && entry.group === 'create' ? `<img class="paper" src="${png('outils/modele-' + entry.model)}">`
@@ -74,19 +89,27 @@ async function render() {
             await page.setContent(`<!doctype html><html lang="fr"><style>${styles}</style><main class="${key === 'index' ? 'collection' : key}">
                 <header><img src="${logo}"><span>Outils</span></header>
                 ${entry.card_benefit ? '<div class="pitch"><h1></h1><p></p></div>' : '<h1></h1>'}${art}
-                ${key === 'pdf-form' ? `<footer>
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7">
-                        <path d="M12 16H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M6 20h6m-3-4v4"/>
-                        <rect x="15" y="9" width="7" height="12" rx="1.4"/><path d="M18.5 18.5h.01"/>
-                    </svg>
-                    Sur mobile et ordinateur
-                </footer>` : `<footer>prokejem.fr/outils
+                ${key === 'pdf-form' ? '' : `<footer>prokejem.fr/outils
                     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4">
                         <path d="M4 12h16m-7-7 7 7-7 7"/>
                     </svg>
                 </footer>`}
             </main></html>`);
+            await page.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())));
             await page.locator('h1').evaluate((h1, text) => {
+                if (Array.isArray(text)) {
+                    for (const phrase of text) {
+                        const line = document.createElement('span');
+                        line.textContent = phrase;
+                        h1.append(line);
+                    }
+                    const box = h1.getBoundingClientRect();
+                    if (h1.scrollWidth > h1.clientWidth || box.bottom > innerHeight - 48 ||
+                        box.right > document.querySelector('figure').getBoundingClientRect().left) {
+                        throw new Error('Titre hors de la zone de lecture : ' + text.join(' '));
+                    }
+                    return;
+                }
                 h1.textContent = text;
                 let size = parseFloat(getComputedStyle(h1).fontSize);
                 while (h1.scrollWidth > h1.clientWidth || h1.offsetHeight > 246) {

@@ -131,7 +131,18 @@ async function check(browser, width, path, mode) {
     }
     const message = text + '\n\n' + url;
     if (isForm) {
-        assert.match(text, /Remplissez un formulaire PDF.*modifiez.*PDF scannés.*qualité.*mise en page/);
+        assert.equal(text, 'Remplissez un formulaire PDF et modifiez vos PDF scannés en préservant la qualité visuelle et la mise en page grâce à la technologie OCR.');
+        assert.match(preview, /OCR reconnaît le texte/);
+        assert.equal(await page.locator('meta[property="og:image:alt"]').getAttribute('content'),
+            'Essayez ces outils pour remplir vos formulaires ou modifier des fichiers PDF | Prokejem Outils');
+        if (page.viewportSize().height >= 800) {
+            const image = await dialog.locator('[data-cover]').boundingBox();
+            assert.ok(image.width >= Math.min(290, width - 80), 'PDF card too small to read');
+        }
+        if (mode === 'desktop') {
+            assert.ok(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'PDF preview cut off on desktop');
+        }
+        assert.ok(await dialog.locator('[data-channel="whatsapp"]').evaluate(a => a.getBoundingClientRect().bottom <= innerHeight));
         assert.doesNotMatch(await dialog.innerText(), /sans imprimer|écrivez sur les pointillés/i);
         assert.deepEqual((await dialog.locator('.ts-preview').innerText()).match(/https?:\/\/\S+/g), [url]);
         assert.equal(await dialog.locator('[data-copy=link]').innerText(), 'Copier le lien');
