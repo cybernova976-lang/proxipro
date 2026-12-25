@@ -5,11 +5,30 @@ namespace App\Http\Controllers\Admin;
 use App\Models\UsageDailyMetric;
 use App\Services\ToolUsage;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 final class ToolUsageReportController
 {
+    public function reset(Request $request): Response
+    {
+        abort_unless($request->user()?->isPrincipalAdmin(), 403);
+        $input = $request->validate([
+            'confirmation' => ['required', 'accepted'],
+            'depuis' => ['required', 'integer', 'min:0'],
+            'period' => ['sometimes', 'integer', 'in:1,7,30,90'],
+            'outil' => ['sometimes', Rule::in(['all', ...array_keys(ToolUsage::pages())])],
+        ]);
+        $return = redirect()->route('admin.tools', $request->only('period', 'outil'));
+        if (! ToolUsage::reset((int) $input['depuis'])) {
+            return $return->with('error', 'Les statistiques ont déjà été réinitialisées. Aucun nouveau changement.');
+        }
+
+        return $return->with('success', 'Statistiques réinitialisées pour tous les outils. L’historique reste disponible.');
+    }
+
     public function __invoke(Request $request): Response
     {
         $period = $request->integer('period', 30);
@@ -18,16 +37,23 @@ final class ToolUsageReportController
         $page = $request->query('outil');
         $scope = is_string($page) && isset($pages[$page]) ? $page : 'all';
         $includeHistory = $request->boolean('historique');
+        $reset = ToolUsage::lastReset($request);
+        $resetAt = $reset ? Carbon::createFromTimestamp($reset, config('app.timezone')) : null;
+        $sinceReset = $resetAt && ! $includeHistory && ! $request->boolean('cumul');
         $hasLegacy = false;
         $start = today()->subDays($period - 1);
         $end = today();
+        $cut = $sinceReset && $resetAt->gte($start);
+        if ($cut) {
+            $start = $resetAt->copy()->startOfDay();
+        }
         $labels = ['visitor' => 'Sessions'] + ToolUsage::BROWSER + ToolUsage::SERVER
             + ['trial' => 'Essais démarrés', 'paid' => 'Premiers abonnements réglés après essai', 'cents' => 'Premiers paiements en centimes'];
         $empty = array_fill_keys(array_keys($labels), 0);
         $totals = array_fill_keys(['all', ...array_keys($pages)], $empty);
         $days = [];
-        for ($i = 0; $i < $period; $i++) {
-            $days[$start->copy()->addDays($i)->toDateString()] = $empty;
+        for ($day = $start->copy(); $day->lte($end); $day->addDay()) {
+            $days[$day->toDateString()] = $empty;
         }
         $devices = ['desktop' => 0, 'mobile' => 0, 'tablet' => 0];
         $export = [];
@@ -69,8 +95,24 @@ final class ToolUsageReportController
                 }
             }
             $suffix = substr($metric->route_name, strlen($filtered ? ToolUsage::METRIC_PREFIX : 'tools.'));
-            [$key, $gap] = array_pad(explode('.', $suffix, 2), 2, 0);
+            $window = 0;
+            if (preg_match('/^r(\d+)\./', $suffix, $match)) {
+                $window = (int) $match[1];
+                $suffix = substr($suffix, strlen($match[0]));
+            }
+            if ($sinceReset && $window !== $reset) {
+                continue;
+            }
+            [$key, $gap, $marker] = array_pad(explode('.', $suffix, 3), 3, null);
             $event = substr($metric->event_name, 5);
+            if ($event === 'visitor' && $marker === 'first') {
+                if ($sinceReset) {
+                    $gap = 90;
+                } elseif ((int) $gap === 0) {
+                    // This session already appears in today's pre-reset bucket.
+                    continue;
+                }
+            }
             $record($key, $metric->metric_date->toDateString(), $event, $metric->count, (int) $gap);
             if ($event === 'view' && ($scope === 'all' || $scope === $key) && isset($devices[$metric->device_type])) {
                 $devices[$metric->device_type] += $metric->count;
@@ -79,9 +121,12 @@ final class ToolUsageReportController
 
         // The source is set only on a measured trial activation. Count the
         // first subscription payment, never its renewals or a browser redirect.
+        // Billing timestamps are precise to the second. Keep the second
+        // containing the reset in history to avoid restoring earlier payments.
+        $from = $cut ? $resetAt->copy()->addSecond() : $start;
         $admins = DB::table('users')->where('role', 'admin')->select('id');
         $trials = DB::table('document_trials')->whereNotNull('source')->whereNotIn('user_id', $admins)
-            ->where('started_at', '>=', $start)->where('started_at', '<', $end->copy()->addDay())
+            ->where('started_at', '>=', $from)->where('started_at', '<', $end->copy()->addDay())
             ->selectRaw('source, DATE(started_at) as started_day, COUNT(*) as qty')
             ->groupBy('source')->groupByRaw('DATE(started_at)')->get();
         foreach ($trials as $trial) {
@@ -95,7 +140,7 @@ final class ToolUsageReportController
             ->join('document_trials as d', 'd.user_id', '=', 't.user_id')
             ->whereNotIn('d.user_id', $admins)
             ->whereNotNull('d.source')->whereColumn('t.created_at', '>=', 'd.started_at')
-            ->where('t.created_at', '>=', $start)->where('t.created_at', '<', $end->copy()->addDay())
+            ->where('t.created_at', '>=', $from)->where('t.created_at', '<', $end->copy()->addDay())
             ->selectRaw('d.source, DATE(t.created_at) as paid_day, COUNT(*) as qty, SUM(t.amount) as gross')
             ->groupBy('d.source')->groupByRaw('DATE(t.created_at)')->get();
         foreach ($payments as $payment) {
@@ -105,7 +150,7 @@ final class ToolUsageReportController
         $headers = ['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex, nofollow'];
         if ($csv) {
             ksort($export);
-            $audience = $includeHistory ? 'avec-historique' : 'hors-admin';
+            $audience = $sinceReset ? 'depuis-reset-'.$reset : ($includeHistory ? 'avec-historique' : 'hors-admin');
 
             return response()->streamDownload(static function () use ($labels, $export, $pages) {
                 $file = fopen('php://output', 'w');
@@ -126,6 +171,6 @@ final class ToolUsageReportController
         uksort($pages, fn ($a, $b) => $totals[$b]['view'] <=> $totals[$a]['view']);
 
         return response()->view('admin.tools', compact('period', 'start', 'end', 'pages', 'scope', 'summary', 'days',
-            'devices', 'totals', 'labels', 'includeHistory', 'hasLegacy'), 200, $headers);
+            'devices', 'totals', 'labels', 'includeHistory', 'hasLegacy', 'resetAt', 'sinceReset'), 200, $headers);
     }
 }

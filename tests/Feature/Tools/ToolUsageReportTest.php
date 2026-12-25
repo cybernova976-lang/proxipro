@@ -26,6 +26,107 @@ class ToolUsageReportTest extends TestCase
         $this->postJson(route('tool-usage.store'), compact('page', 'event') + ['mode' => 'browser'])->assertNoContent();
     }
 
+    public function test_reset_is_confirmed_principal_only_and_a_stale_form_cannot_reset_again(): void
+    {
+        $this->withoutVite();
+        $url = route('admin.tools.reset');
+        $payload = ['confirmation' => '1', 'depuis' => '0'];
+        $this->post($url, $payload)->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create())->post($url, $payload)->assertForbidden();
+        $this->actingAs(User::factory()->delegatedAdmin('view_stats')->create())
+            ->get(route('admin.tools'))->assertOk()->assertDontSee('ot-reset-dialog');
+        $this->post($url, $payload)->assertForbidden();
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->get(route('admin.tools'))->assertOk()->assertSee('ot-reset-dialog')->assertSee('Remettre à zéro');
+        $this->postJson($url, ['depuis' => 0])->assertUnprocessable();
+        $this->get(route('admin.tools'))->assertViewHas('resetAt', null);
+        $this->post($url, $payload)->assertRedirect(route('admin.tools'))->assertSessionHas('success');
+        $first = $this->get(route('admin.tools'))->viewData('resetAt')->timestamp;
+        $this->travel(2)->minutes();
+        $this->post($url, $payload)->assertSessionHas('error');
+        $this->get(route('admin.tools'))->assertViewHas('resetAt', fn ($at) => $at->timestamp === $first);
+        $this->post($url, ['confirmation' => 1, 'depuis' => $first])->assertSessionHas('success');
+        $this->get(route('admin.tools'))->assertViewHas('resetAt', fn ($at) => $at->timestamp > $first);
+    }
+
+    public function test_reset_splits_same_day_counts_globally_and_preserves_sessions_in_history_and_csv(): void
+    {
+        $this->withoutVite();
+        $this->travelTo(today()->setTime(23, 59));
+        $admin = User::factory()->principalAdmin()->create();
+        $member = User::factory()->create();
+        $this->actingAs($member);
+        $this->event('index');
+        $this->event('index', 'search');
+        $this->event('pdf-form');
+        $this->event('pdf-form', 'file');
+        $filter = ['period' => 7, 'outil' => 'index'];
+        $this->actingAs($admin)->post(route('admin.tools.reset'), $filter + ['confirmation' => 1, 'depuis' => 0])
+            ->assertRedirect(route('admin.tools', $filter));
+        $this->get(route('admin.tools'))->assertOk()->assertSee('Inclure les chiffres précédents')
+            ->assertViewHas('summary', fn ($s) => array_sum($s) === 0)
+            ->assertViewHas('devices', fn ($d) => array_sum($d) === 0)
+            ->assertViewHas('days', fn ($d) => count($d) === 1 && array_sum(reset($d)) === 0);
+        $csv = $this->get(route('admin.tools', ['format' => 'csv']))->streamedContent();
+        $this->assertStringNotContainsString('Pages vues', $csv);
+
+        // Same session, same day. The first page is still a new session
+        // inside the new window, even if its previous visit was seconds ago.
+        $this->actingAs($member);
+        $this->event('index');
+        $this->event('index');
+        $this->event('index', 'open');
+        $this->actingAs($admin)->get(route('admin.tools'))->assertOk()
+            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 1 && $s['view'] === 2 && $s['open'] === 1 && !$s['search'] && !$s['file'])
+            ->assertViewHas('totals', fn ($t) => $t['index']['visitor'] === 1 && !$t['pdf-form']['visitor'])
+            ->assertViewHas('devices', fn ($d) => array_sum($d) === 2);
+        $this->get(route('admin.tools', ['cumul' => 1]))->assertSee('name="cumul" value="1"', false)
+            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 1 && $s['view'] === 4 && $s['file'] === 1)
+            ->assertViewHas('days', fn ($d) => array_sum(array_column($d, 'visitor')) === 1);
+        foreach ([0 => 2, 1 => 3] as $combined => $views) {
+            $csv = $this->get(route('admin.tools', $filter + ['format' => 'csv', 'cumul' => $combined]))->streamedContent();
+            $this->assertStringContainsString('"Pages vues";'.$views."\n", $csv);
+            $this->assertSame(1, substr_count($csv, ';Sessions;1'));
+        }
+
+        $this->travel(2)->minutes();
+        $this->actingAs($member);
+        $this->event('pdf-form');
+        $this->actingAs($admin)->get(route('admin.tools'))->assertOk()
+            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 1 && $s['view'] === 3)
+            ->assertViewHas('days', fn ($d) => array_sum(array_column($d, 'visitor')) === 2)
+            ->assertViewHas('totals', fn ($t) => $t['pdf-form']['visitor'] === 1);
+        $this->get(route('admin.tools', ['period' => 1]))
+            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 1 && $s['view'] === 1);
+        $this->get(route('admin.tools', ['historique' => 1]))
+            ->assertViewHas('summary', fn ($s) => $s['visitor'] === 1 && $s['view'] === 5);
+    }
+
+    public function test_reset_only_filters_attributed_trials_and_first_payments_and_never_touches_billing(): void
+    {
+        $this->withoutVite();
+        $this->travelTo(today()->setTime(12, 0));
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $subscribe = function (User $owner, string $ref) {
+            Transaction::create(['user_id' => $owner->id, 'amount' => 12.35, 'type' => 'SUBSCRIPTION',
+                'status' => 'completed', 'description' => 'Test', 'stripe_session_id' => $ref]);
+        };
+        DB::table('document_trials')->insert(['user_id' => $first->id, 'source' => 'landing', 'started_at' => now()]);
+        $subscribe($first, 'before');
+        $this->actingAs(User::factory()->principalAdmin()->create())
+            ->post(route('admin.tools.reset'), ['confirmation' => 1, 'depuis' => 0])->assertSessionHas('success');
+        $this->get(route('admin.tools'))->assertViewHas('summary', fn ($s) => !$s['trial'] && !$s['paid'] && !$s['cents']);
+        $this->travel(1)->minute();
+        $subscribe($first, 'renewal');
+        DB::table('document_trials')->insert(['user_id' => $second->id, 'source' => 'landing', 'started_at' => now()]);
+        $subscribe($second, 'after');
+        $this->get(route('admin.tools'))->assertViewHas('summary', fn ($s) => $s['trial'] === 1 && $s['paid'] === 1 && $s['cents'] === 1235);
+        $this->get(route('admin.tools', ['cumul' => 1]))->assertViewHas('summary', fn ($s) => $s['trial'] === 2 && $s['paid'] === 2 && $s['cents'] === 2470);
+        $this->assertDatabaseCount('document_trials', 2);
+        $this->assertDatabaseCount('transactions', 3);
+    }
+
     public function test_admin_visits_and_interactions_are_ignored_even_if_the_script_is_replayed(): void
     {
         $this->withoutVite();

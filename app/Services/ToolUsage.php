@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Support\ToolCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Jenssegers\Agent\Agent;
 use Throwable;
 
@@ -17,7 +18,9 @@ final class ToolUsage
     // Keep anonymous counters from before the exclusion out of the new report,
     // even on deployment day. A session crossing the change gets a fresh first view.
     public const METRIC_PREFIX = 'tools.audience.';
+    private const RESET_KEY = 'tools_audience_reset_at';
     private const DAYS = 'tool_usage.audience.days';
+    private const WINDOWS = 'tool_usage.audience.windows';
     private const SOURCE = 'tool_usage.audience.auth';
     private const MODE = 'tool_usage.audience.mode';
 
@@ -72,6 +75,37 @@ final class ToolUsage
             self::BROWSER + self::SERVER + ['visitor' => true]);
     }
 
+    // One boundary for all tools. Read it once per request, never from a
+    // worker's long-lived cache. A view and its two session counters must agree.
+    public static function lastReset(Request $request): int
+    {
+        if (! $request->attributes->has(self::RESET_KEY)) {
+            $request->attributes->set(self::RESET_KEY, (int) DB::table('settings')
+                ->where('key', self::RESET_KEY)->value('value'));
+        }
+
+        return $request->attributes->get(self::RESET_KEY);
+    }
+
+    public static function reset(int $expected): bool
+    {
+        $now = now();
+        if ($expected >= $now->timestamp) {
+            return false;
+        }
+        // Compare and swap: double submissions and stale tabs cannot move
+        // the boundary again. No metrics or business records are rewritten.
+        $values = ['value' => (string) $now->timestamp, 'updated_at' => $now];
+        if (! $expected) {
+            return DB::table('settings')->insertOrIgnore($values + [
+                'key' => self::RESET_KEY, 'group' => 'analytics', 'created_at' => $now,
+            ]) === 1;
+        }
+
+        return DB::table('settings')->where('key', self::RESET_KEY)
+            ->where('value', (string) $expected)->update($values) === 1;
+    }
+
     private static function eligible(Request $request): bool
     {
         if (! $request->hasSession() || UsageAnalytics::isInternal($request)
@@ -91,18 +125,30 @@ final class ToolUsage
         }
         $session = $request->session();
         if ($event === 'view') {
+            try {
+                $reset = self::lastReset($request);
+            } catch (Throwable $e) {
+                report($e);
+                return;
+            }
             $today = today();
             foreach ([$page, 'all'] as $scope) {
                 $key = self::DAYS.'.'.$scope;
                 $previous = $session->get($key);
-                if ($previous === $today->toDateString()) {
+                $firstSinceReset = $reset && $session->get(self::WINDOWS.'.'.$scope) !== $reset;
+                if ($previous === $today->toDateString() && ! $firstSinceReset) {
                     continue;
                 }
                 // A session belongs to a period once, on its first visit inside
-                // the period. Bucket the gap (not a timestamp) up to 90 days.
-                $gap = $previous ? min(90, max(1, (int) Carbon::parse($previous)->diffInDays($today))) : 90;
-                self::increment($request, $scope.'.'.$gap, 'visitor', $mode);
+                // the period. Keep the original gap for the combined report:
+                // gap zero means it was already counted earlier on reset day.
+                $gap = $previous ? min(90, (int) Carbon::parse($previous)->diffInDays($today)) : 90;
+                $suffix = $firstSinceReset && $previous ? '.first' : '';
+                self::increment($request, $scope.'.'.$gap.$suffix, 'visitor', $mode);
                 $session->put($key, $today->toDateString());
+                if ($firstSinceReset) {
+                    $session->put(self::WINDOWS.'.'.$scope, $reset);
+                }
             }
             $session->put(self::MODE, $mode);
         }
@@ -113,7 +159,7 @@ final class ToolUsage
     {
         $request->session()->forget('tool_usage');
         if ($request->user()) {
-            \Illuminate\Support\Facades\DB::table('document_trials')->where('user_id', $request->user()->id)->update(['source' => null]);
+            DB::table('document_trials')->where('user_id', $request->user()->id)->update(['source' => null]);
         }
     }
 
@@ -128,7 +174,7 @@ final class ToolUsage
             return;
         }
         try {
-            $page = \Illuminate\Support\Facades\DB::table('document_trials')
+            $page = DB::table('document_trials')
                 ->where('user_id', $request->user()->id)
                 ->where('started_at', '<=', now()->subDays(DocumentAccess::DAYS))->value('source');
             if ($page && isset(self::pages()[$page])) {
@@ -148,7 +194,9 @@ final class ToolUsage
     private static function increment(Request $request, string $key, string $event, string $mode): void
     {
         try {
-            app(UsageAnalytics::class)->record('tool_'.$event, self::METRIC_PREFIX.$key,
+            $reset = self::lastReset($request);
+            $prefix = self::METRIC_PREFIX.($reset ? 'r'.$reset.'.' : '');
+            app(UsageAnalytics::class)->record('tool_'.$event, $prefix.$key,
                 (string) $request->attributes->get('device_type', 'desktop'), $mode);
         } catch (Throwable $e) {
             // Business actions must still succeed if counters are unavailable.

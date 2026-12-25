@@ -973,6 +973,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/stats', [AdminController::class, 'stats'])->name('admin.stats');
     Route::get('/usage', UsageDashboardController::class)->name('admin.usage');
     Route::get('/outils', \App\Http\Controllers\Admin\ToolUsageReportController::class)->name('admin.tools');
+    Route::post('/outils/reinitialiser', [\App\Http\Controllers\Admin\ToolUsageReportController::class, 'reset'])
+        ->middleware('throttle:6,1,admin-tools-reset:')->name('admin.tools.reset');
     Route::get('/campagnes', \App\Http\Controllers\Admin\CampaignReportController::class)->name('admin.campaigns');
 
     // Paramètres

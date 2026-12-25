@@ -4,7 +4,7 @@
     const mode = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'pwa' : 'browser';
     function enabled() {
         try {
-            return navigator.doNotTrack !== '1' && window.doNotTrack !== '1'
+            return navigator.webdriver !== true && navigator.doNotTrack !== '1' && window.doNotTrack !== '1'
                 && !navigator.globalPrivacyControl && localStorage.getItem('prokejem_usage_disabled') !== '1';
         } catch { return false; }
     }

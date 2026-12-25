@@ -3,13 +3,15 @@
 @section('adminParent', 'admin.usage')
 @push('page-styles')
     <link rel="stylesheet" href="{{ asset('css/admin-tools.css') }}?v={{ filemtime(public_path('css/admin-tools.css')) }}">
+    <script defer src="{{ asset('js/admin-tools.js') }}?v={{ filemtime(public_path('js/admin-tools.js')) }}"></script>
 @endpush
 @section('content')
 @php
     $num = fn ($n) => number_format($n, 0, ',', ' ');
     $eur = fn ($n) => number_format($n / 100, 2, ',', ' ').' €';
     $selection = ['period' => $period, 'outil' => $scope];
-    $filter = $selection + ($includeHistory ? ['historique' => 1] : []);
+    $previous = $resetAt && !$sinceReset;
+    $filter = $selection + ($previous ? ['cumul' => 1] : []) + ($includeHistory ? ['historique' => 1] : []);
     $maxViews = max(1, max(array_column($days, 'view')));
     $catalog = \App\Support\ToolCatalog::PAGES;
     $isCommercial = in_array($scope, ['all', 'landing'], true) || isset($catalog[$scope]['kind']);
@@ -34,24 +36,63 @@
             <h1>{{ $pages[$scope] ?? 'Activité des outils' }}</h1>
             <span>Du {{ $start->format('d/m/Y') }} au {{ $end->format('d/m/Y') }}</span>
         </div>
-        <a class="ot-export" href="{{ route('admin.tools', $filter + ['format' => 'csv']) }}">↓ Exporter en CSV</a>
+        <div class="ot-actions">
+            <a class="ot-export" href="{{ route('admin.tools', $filter + ['format' => 'csv']) }}">↓ Exporter en CSV</a>
+            @if(auth()->user()->isPrincipalAdmin())
+                <button class="ot-reset" type="button" aria-haspopup="dialog" aria-controls="ot-reset-dialog" aria-label="Réinitialiser les statistiques">
+                    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2.5 7.3M3 4v7h7"/></svg>
+                    Réinitialiser
+                </button>
+                <dialog id="ot-reset-dialog" aria-labelledby="ot-reset-title" aria-describedby="ot-reset-description">
+                    <h2 id="ot-reset-title">Repartir de zéro ?</h2>
+                    <p id="ot-reset-description">Les compteurs de <strong>toutes les pages de Prokejem Outils</strong> repartiront de zéro dès la confirmation, même si vous avez filtré une seule page.</p>
+                    <p>Vous pourrez revoir les chiffres précédents. Les comptes, documents, essais et paiements restent intacts.</p>
+                    <form method="post" action="{{ route('admin.tools.reset') }}">
+                        @csrf
+                        <input type="hidden" name="depuis" value="{{ $resetAt?->timestamp ?? 0 }}">
+                        <input type="hidden" name="period" value="{{ $period }}">
+                        <input type="hidden" name="outil" value="{{ $scope }}">
+                        <button class="ot-cancel" type="button" autofocus>Annuler</button>
+                        <button class="ot-confirm" type="submit" name="confirmation" value="1">Remettre à zéro</button>
+                    </form>
+                </dialog>
+            @endif
+        </div>
     </header>
+    @if($resetAt)
+        <div class="ot-window">
+            <div>
+                <strong>{{ $sinceReset ? 'Depuis la remise à zéro' : 'Chiffres précédents inclus' }}</strong>
+                <time datetime="{{ $resetAt->toIso8601String() }}">{{ $resetAt->format('d/m/Y à H:i:s') }} UTC</time>
+            </div>
+            @if($sinceReset)
+                <a href="{{ route('admin.tools', $selection + ['cumul' => 1]) }}">Inclure les chiffres précédents</a>
+            @else
+                <a href="{{ route('admin.tools', $selection) }}">Revenir à la remise à zéro</a>
+            @endif
+        </div>
+    @endif
     <div class="ot-audience {{ $includeHistory ? 'ot-history' : '' }}">
         @if($includeHistory)
             <div>
                 <strong>Historique inclus</strong>
                 <p>Les anciens chiffres peuvent inclure les tests des administrateurs. Une session commencée avant le filtrage et poursuivie après peut compter deux fois.</p>
             </div>
-            <a href="{{ route('admin.tools', $selection) }}">Revenir aux mesures filtrées</a>
+            <a href="{{ route('admin.tools', $selection + ($previous ? ['cumul' => 1] : [])) }}">Revenir aux mesures filtrées</a>
         @else
             <div>
                 <strong>Administrateurs exclus</strong>
-                @if($hasLegacy)
+                @if($hasLegacy && !$sinceReset)
                     <p>Seules les visites depuis le début du filtrage sont affichées.</p>
                 @endif
+                <details>
+                    <summary>Que comptent les sessions et les vues ?</summary>
+                    <p>Une personne qui recharge deux fois la même page dans la même session compte pour 1 session et 3 vues. Si elle change de navigateur, une nouvelle session commence.</p>
+                    <p>Une mise à jour du site ne crée aucune vue. Un test en navigation privée peut compter. Les robots reconnus et les navigateurs qui signalent un test automatisé sont écartés.</p>
+                </details>
             </div>
-            @if($hasLegacy)
-                <a href="{{ route('admin.tools', $selection + ['historique' => 1]) }}">Inclure l’historique</a>
+            @if($hasLegacy && !$sinceReset)
+                <a href="{{ route('admin.tools', $filter + ['historique' => 1]) }}">Inclure l’historique</a>
             @endif
         @endif
     </div>
@@ -63,6 +104,7 @@
         </nav>
         <form action="{{ route('admin.tools') }}" method="get">
             <input type="hidden" name="period" value="{{ $period }}">
+            @if($previous)<input type="hidden" name="cumul" value="1">@endif
             @if($includeHistory)<input type="hidden" name="historique" value="1">@endif
             <select name="outil" aria-label="Filtrer par page">
                 <option value="all">Toutes les pages</option>
@@ -102,7 +144,7 @@
                     </div>
                 @endforeach
                 </div>
-                <div class="ot-axis"><span>{{ $start->format('d/m') }}</span>@if($period > 1)<span>{{ $end->format('d/m') }}</span>@endif</div>
+                <div class="ot-axis"><span>{{ $start->format('d/m') }}</span>@if(count($days) > 1)<span>{{ $end->format('d/m') }}</span>@endif</div>
             @else
                 <div class="ot-empty">Aucune vue mesurée pour cette sélection.</div>
             @endif

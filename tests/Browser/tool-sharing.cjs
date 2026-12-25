@@ -45,6 +45,9 @@ async function check(browser, width, path, mode) {
     page.on('pageerror', e => errors.push(e.message));
     await context.route('**/*', route => {
         const request = route.request();
+        if (request.method() === 'POST' && request.url() === base.origin + '/usage/outils') {
+            errors.push('Le navigateur de test a tenté de compter une visite.');
+        }
         if (request.method() !== 'GET' || new URL(request.url()).origin !== base.origin) return route.abort();
         return route.continue();
     });
