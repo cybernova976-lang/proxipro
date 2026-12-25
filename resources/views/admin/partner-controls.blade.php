@@ -1,6 +1,6 @@
 <div class="pd-controls">
     @if(config('einvoicing.controlled') && !$row['open']['send'])
-        <p>Validation avant envoi · <strong>systématique par défaut</strong>. L’option « Entreprise de confiance » devient disponible une fois l’envoi ouvert pour cet établissement.</p>
+        <p><strong>Validation avant envoi</strong> · Choisissez les envois directs ou votre accord à chaque facture au moment de l’ouverture.</p>
     @endif
     @if(config('einvoicing.controlled') && $row['open']['send'] && $grant)
         @php($policy = \App\Services\EInvoicing\InvoiceTrust::latest($pilot->id, $grant->id))
@@ -25,7 +25,7 @@
                         <label>Envois par jour avant validation individuelle<input name="daily_limit" class="form-control" type="number" min="1" max="10000" value="{{ $policy?->daily_limit ?? 30 }}" required></label>
                         <p>Au-delà, chaque dépôt exige votre accord. Toutes les tentatives de dépôt du même SIREN comptent, même interrompues. Le compteur repart à minuit, heure de Paris.</p>
                         <p>Pour ce seul établissement, la vérification des destinataires et les dépôts de factures nationales pourront entraîner des frais sans nouvelle validation. Les contrôles techniques, le consentement du professionnel et les limites du pilote restent obligatoires.</p>
-                        <p>La dispense prend fin si vous la retirez ou si cette autorisation d’envoi est fermée. Les demandes en attente seront annulées. Les déclarations, réponses et réceptions restent soumises à validation.</p>
+                        <p>La dispense prend fin si vous la retirez ou si cette autorisation d’envoi est fermée. Les demandes en attente seront annulées. Les réponses restent manuelles. Les déclarations et la relève ont leurs propres autorisations.</p>
                         <label>Recopiez le SIREN {{ $link->siren }}<input class="form-control" name="siren" inputmode="numeric" pattern="[0-9]{9}" required autocomplete="off"></label>
                         <label><input type="checkbox" name="confirm" required> Je confirme les envois directs pour le SIRET {{ $pilot->siret }} et les frais associés.</label>
                         <button class="btn btn-primary" name="mode" value="trusted">{{ $policy?->trusted ? 'Mettre à jour le plafond' : 'Déclarer cette entreprise de confiance' }}</button>
@@ -61,6 +61,10 @@
             @if($row['only'])
                 <p>Cette entreprise reste en vérification seule. Un plan ne modifie ni le serveur, ni l’annuaire, ni les droits de connexion.</p>
             @endif
+            @if($grant?->action === 'activate' && $grant->monthly_limit)
+                <p>Relève automatique {{ $grant->allow_sync ? ($link->auto_sync ? 'active' : 'à activer par le professionnel') : 'fermée' }} · Déclarations programmées {{ $grant->allow_reports ? 'sur accord par dossier' : 'fermées' }}</p>
+                <p>{{ \App\Services\EInvoicing\RecurringExchange::usage($link->siren) }} / {{ $grant->monthly_limit }} opérations autonomes ce mois-ci. Pour changer le périmètre, fermez puis renouvelez l’autorisation.</p>
+            @endif
             @if($grant?->action !== 'activate')
                 <form method="post" action="{{ route('admin.einvoices.grants', $pilot->id) }}">
                     @csrf
@@ -88,6 +92,28 @@
                         @foreach(['send', 'receive'] as $dir)
                             @if($grant->$dir)<input type="hidden" name="directions[]" value="{{ $dir }}">@endif
                         @endforeach
+                        @if(config('einvoicing.controlled'))
+                            <fieldset class="border rounded-3 p-3 mb-3">
+                                <legend class="h6 fw-bold">Autorisations du SIRET {{ $pilot->siret }}</legend>
+                                @if($grant->send)
+                                    <label>Factures nationales
+                                        <select name="dispatch" class="form-select">
+                                            <option value="direct">Envoi direct</option>
+                                            <option value="manual">Validation par facture</option>
+                                        </select>
+                                    </label>
+                                    <label>Envois directs par jour<input name="daily_limit" class="form-control" type="number" min="1" max="10000" value="30" required></label>
+                                    <small>Envoi direct après confirmation du professionnel, avec vérification de l’adresse du client. Vous pouvez rétablir votre validation à tout moment.</small>
+                                    <label><input type="checkbox" name="allow_reports" value="1"> Permettre les déclarations programmées, uniquement pour les dossiers confirmés par le professionnel.</label>
+                                @endif
+                                <label><input type="checkbox" name="allow_sync" value="1" checked> Permettre la relève automatique des statuts{{ $grant->receive ? ' et des factures reçues' : '' }} après activation par le professionnel.</label>
+                                <label>Opérations sans validation individuelle par mois pour ce SIREN
+                                    <input type="number" name="monthly_limit" min="1" max="10000" value="50" class="form-control" required>
+                                </label>
+                                <p>Un dépôt, un import ou une déclaration consomme une unité. Limite globale de {{ \App\Services\EInvoicing\PartnerCommerce::rules()['budget'] }} unités par mois. Au plafond, la validation individuelle reste possible.</p>
+                                <label><input type="checkbox" name="consent_costs" value="1"> J’accepte les frais des options choisies dans ces limites. Estimation de 0,01 € HT par unité, hors vérification d’identité et minimum contractuel.</label>
+                            </fieldset>
+                        @endif
                         <label>Recopiez le SIREN {{ $row['siren'] }} pour confirmer
                             <input class="form-control" name="siren" required inputmode="numeric" pattern="[0-9]{9}" autocomplete="off">
                         </label>

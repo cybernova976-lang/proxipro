@@ -68,6 +68,7 @@ final class PilotHealth
         return [
             ...($issue ? [$issue => 1] : []),
             'Connexions à vérifier' => self::connections()->count(),
+            'Déclarations programmées suspendues' => \Illuminate\Support\Facades\DB::table('einvoice_report_tasks')->where('state', 'review')->count(),
             'Demandes sans réponse certaine ou en attente depuis plus de 15 minutes' => (clone $base)
                 ->where(fn ($q) => $q->where('state', 'uncertain')
                     ->orWhere(fn ($q) => $q->where('state', 'pending')->where('updated_at', '<', now()->subMinutes(15))))->count(),

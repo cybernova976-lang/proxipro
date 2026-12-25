@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class ElectronicDocument extends Model
 {
     public const STATES = [
+        'auto-on' => 'Déclarations programmées', 'auto-off' => 'Programmation arrêtée',
         'manual' => 'Import personnel', 'expense' => 'Suivi de la dépense modifié',
         'replaced' => 'Ancienne copie · remplacée',
         'prepared' => 'Factur-X prêt', 'incoming' => 'Reçue', 'request' => 'Demande enregistrée',

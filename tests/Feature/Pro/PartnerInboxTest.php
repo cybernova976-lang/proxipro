@@ -38,6 +38,8 @@ final class PartnerInboxTest extends TestCase
 
     private bool $lost = false;
 
+    private bool $routed = true;
+
     private string $xml = '<?xml version="1.0"?><Invoice/>';
 
     private string $buyer = '999999998';
@@ -81,6 +83,8 @@ final class PartnerInboxTest extends TestCase
 
             return Http::response(match ($path) {
                 'companies' => [],
+                'directory_entries' => ['data' => [['company' => ['id' => 71], 'directory' => 'ppf', 'identifier' => $this->buyer, 'status' => 'created']]],
+                'entries' => ['data' => [['company' => ['number' => $this->buyer], 'identifier' => '0225:'.$this->buyer, 'is_active' => $this->routed]]],
                 'me' => str_contains($request->url(), 'companies/me') ? ['env' => 'production', 'id' => 71, 'number_scheme' => 'fr_siren', 'number' => '999999998', 'formal_name' => 'Ma société'] : ['client_id' => 'client-prod', 'company_verification_status' => 'verified', 'user_identity_verification_status' => 'verified'],
                 'invoice_events' => ['data' => collect($this->events)->filter(fn ($e) => $e['id'] > (int) ($request['starting_after_id'] ?? 0))->values(), 'has_after' => false],
                 default => throw new \LogicException($path)
@@ -98,6 +102,53 @@ final class PartnerInboxTest extends TestCase
         $this->post($this->url('sync'))->assertSessionHas('success');
 
         return Doc::firstOrFail();
+    }
+
+    public function test_scheduled_collection_requires_both_consents_and_stops_before_exceeding_limit(): void
+    {
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $grant = DB::table('einvoice_grants')->value('id');
+        DB::table('einvoice_grants')->update(['scope_siret' => $this->user->siret, 'actor_id' => $admin->id,
+            'allow_sync' => true, 'monthly_limit' => 2]);
+        $this->ids = [101, 102, 103];
+        $this->post($this->url('automatic'), ['active' => 1, 'grant' => $grant])->assertForbidden();
+        $this->link->update(['addresses' => ['0225:999999998' => 'active']]);
+        $this->get($this->url('index'))->assertOk()->assertSee('Activer la relève');
+        $this->post($this->url('automatic'), ['active' => 1, 'grant' => $grant + 1])->assertForbidden();
+        $this->artisan('einvoices:sync-partners')->assertSuccessful();
+        Http::assertNothingSent();
+        $this->post($this->url('automatic'), ['active' => 1, 'grant' => $grant])->assertSessionHas('success');
+        $this->artisan('einvoices:sync-partners')->assertSuccessful();
+        $this->assertSame(102, $this->link->fresh()->incoming_cursor);
+        $this->assertTrue($this->link->fresh()->more);
+        $this->post($this->url('sync'), ['scheduled' => 1, 'grant' => $grant])->assertSessionHas('success');
+        $this->assertSame(2, Doc::count());
+        $this->assertDatabaseCount('einvoice_auto_usage', 2);
+        $this->assertDatabaseCount('einvoice_approvals', 0);
+        $before = count(Http::recorded());
+        $admin->forceFill(['is_active' => false])->save();
+        $this->artisan('einvoices:sync-partners')->assertSuccessful();
+        $this->assertCount($before, Http::recorded());
+        $this->post($this->url('automatic'), ['active' => 0])->assertSessionHas('success');
+        $this->assertNull($this->link->fresh()->auto_grant_id);
+        $this->assertSame([], $this->posts);
+    }
+
+    public function test_scheduled_collection_stops_before_reading_originals_when_routing_disappears(): void
+    {
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $grant = DB::table('einvoice_grants')->value('id');
+        DB::table('einvoice_grants')->update(['scope_siret' => $this->user->siret, 'actor_id' => $admin->id,
+            'allow_sync' => true, 'monthly_limit' => 2]);
+        $this->link->update(['addresses' => ['0225:999999998' => 'active']]);
+        $this->post($this->url('automatic'), ['active' => 1, 'grant' => $grant])->assertSessionHas('success');
+        $this->routed = false;
+        $this->artisan('einvoices:sync-partners')->assertFailed();
+        $this->assertFalse($this->link->fresh()->auto_sync);
+        $this->assertDatabaseCount('einvoice_auto_usage', 0);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/invoices') || str_contains($request->url(), '/invoice_events'));
     }
 
     public function test_controlled_sync_is_manual_and_consent_is_bound_to_the_actual_reply(): void

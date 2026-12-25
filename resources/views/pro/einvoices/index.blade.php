@@ -102,7 +102,7 @@
     <p>{{ $hints[$tab] }}</p>
     @if($tab === 'inbox')
         @php $hasReception = !$readonly && $checkedOnly && in_array('active', $partner->addresses ?? [], true) && \App\Services\EInvoicing\PartnerGrants::allows(auth()->user(), $partner, 'receive'); @endphp
-        <p><strong>{{ $hasReception ? ($partner->auto_sync && config('einvoicing.partner.auto_sync') ? 'Relève automatique activée' : 'Réception manuelle') : 'Réception automatique fermée' }}</strong>
+        <p><strong>{{ $hasReception ? (\App\Services\EInvoicing\RecurringExchange::polling(auth()->user(), $partner) ? 'Relève automatique activée' : 'Réception manuelle') : 'Réception automatique fermée' }}</strong>
             · {{ $checkedOnly && in_array('active', $partner->addresses ?? [], true) ? 'Adresse active chez SUPER PDP' : 'Adresse de réception à vérifier' }}
             <a href="{{ route('pro.einvoices.partner.index') }}">Vérifier ma connexion →</a>
         </p>

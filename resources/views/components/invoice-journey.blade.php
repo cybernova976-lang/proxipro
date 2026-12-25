@@ -123,6 +123,9 @@
             @elseif($eligible)
                 <strong>Vérifiez votre entreprise pour activer l’envoi.</strong>
                 Reliez votre espace Pro à SUPER PDP avant votre premier envoi.
+            @elseif($sending && config('einvoicing.controlled'))
+                <strong>Envoyez et recevez vos factures via SUPER PDP après activation.</strong>
+                Dans votre espace Pro, renseignez votre SIRET puis choisissez les échanges à autoriser. La réception nécessite une adresse active.
             @elseif($sending)
                 <strong>L’envoi via SUPER PDP est réservé aux entreprises pilotes vérifiées.</strong>
                 @guest

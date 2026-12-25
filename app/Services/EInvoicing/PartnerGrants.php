@@ -43,6 +43,12 @@ final class PartnerGrants
             || $grant->commercial_ref !== PartnerCommerce::access($user)['reference']) {
             return false;
         }
+        if ($grant->scope_siret !== null && $grant->scope_siret !== preg_replace('/\s+/', '', (string) $user->siret)) {
+            return false;
+        }
+        if ($grant->monthly_limit && ! RecurringExchange::approved($grant)) {
+            return false;
+        }
         $send = $grant->send && self::permitted($user, $link, 'send');
         $receive = $grant->receive && self::permitted($user, $link, 'receive');
 
@@ -52,14 +58,17 @@ final class PartnerGrants
             'reply' => $receive && PilotTrial::permits($user, 'reply') && config('einvoicing.partner.reply') === true,
             'report' => $send && PilotTrial::permits($user, 'report') && config('einvoicing.partner.report') === true,
             'sync' => $receive || $send,
-            'automatic' => ! OperationApproval::enforced() && ($receive || $send) && config('einvoicing.partner.auto_sync') === true,
+            'automatic' => ($receive || $send) && config('einvoicing.partner.auto_sync') === true
+                && (! OperationApproval::enforced() || ($grant->allow_sync && RecurringExchange::approved($grant)
+                    && (! $receive || in_array('active', $link->addresses ?? [], true)))),
             default => false,
         };
     }
 
     public function decide(User $actor, User $user, array $data): void
     {
-        abort_unless($actor->isPrincipalAdmin(), 403);
+        $actor = $actor->fresh();
+        abort_unless($actor?->is_active && $actor->isPrincipalAdmin() && $actor->id != $user->id, 403);
         app(PartnerAccess::class)->exclusive($user, function () use ($actor, $user, $data) {
             DB::transaction(function () use ($actor, $user, $data) {
                 $user = User::lockForUpdate()->findOrFail($user->id);
@@ -94,7 +103,31 @@ final class PartnerGrants
                     || ($receive && ! self::available($user, $link, 'receive')))) {
                     throw new DomainException('Ouverture refusée. Vérifiez le plan, les autorisations du professionnel et les limites du serveur.');
                 }
-                self::record($actor, $link, $action, $send, $receive);
+                $opening = $action === 'activate' && config('einvoicing.controlled');
+                $limit = (int) ($data['monthly_limit'] ?? 50);
+                $daily = (int) ($data['daily_limit'] ?? 30);
+                $direct = $opening && $send && ($data['dispatch'] ?? 'manual') === 'direct';
+                $sync = $opening && ! empty($data['allow_sync']);
+                $reports = $opening && $send && ! empty($data['allow_reports']);
+                if ($daily < 1 || $daily > 10000 || $limit < 1 || $limit > 10000
+                    || (($direct || $sync || $reports) && ! filter_var($data['consent_costs'] ?? false, FILTER_VALIDATE_BOOLEAN))) {
+                    throw new DomainException('Confirmez les opérations récurrentes et leurs plafonds avant ouverture.');
+                }
+                $grantId = self::record($actor, $link, $action, $send, $receive, $opening ? [
+                    'scope_siret' => preg_replace('/\s+/', '', $user->siret),
+                    'allow_sync' => $sync, 'allow_reports' => $reports, 'monthly_limit' => $limit,
+                ] : []);
+                if ($direct) {
+                    DB::table('einvoice_trust_events')->insert([
+                        'user_id' => $user->id, 'actor_id' => $actor->id, 'grant_id' => $grantId,
+                        'siret' => preg_replace('/\s+/', '', $user->siret), 'trusted' => true,
+                        'daily_limit' => $daily, 'created_at' => now(),
+                    ]);
+                }
+                if ($opening) {
+                    $link->update(['auto_sync' => false, 'auto_grant_id' => null]);
+                    $user->notify(new \App\Notifications\EInvoiceNotice('Accès aux échanges ouvert · vérifiez vos options', pilot: true));
+                }
             });
         });
     }
@@ -102,19 +135,21 @@ final class PartnerGrants
     /** Caller holds the same per-company lock as the exchange jobs. */
     public static function close(User $actor, Link $link): void
     {
-        $link->update(['auto_sync' => false]);
+        $link->update(['auto_sync' => false, 'auto_grant_id' => null]);
+        DB::table('einvoice_report_tasks')->where('user_id', $link->user_id)
+            ->whereIn('state', ['active', 'review'])->update(['state' => 'stopped', 'updated_at' => now()]);
         if (in_array(self::latest($link)?->action, ['draft', 'activate'], true)) {
             self::record($actor, $link, 'close', false, false);
         }
     }
 
-    private static function record(User $actor, Link $link, string $action, bool $send, bool $receive): void
+    private static function record(User $actor, Link $link, string $action, bool $send, bool $receive, array $options = []): int
     {
         $ref = $action === 'activate' ? PartnerCommerce::access(User::findOrFail($link->user_id))['reference'] : null;
         if ($action === 'activate' && ! $ref) {
             throw new DomainException('La formule ne couvre pas les échanges électroniques.');
         }
-        DB::table('einvoice_grants')->insert([
+        return DB::table('einvoice_grants')->insertGetId($options + [
             'commercial_ref' => $ref,
             'user_id' => $link->user_id, 'actor_id' => $actor->id, 'connection_id' => $link->id,
             'company_id' => $link->company_id, 'siren' => $link->siren, 'client_ref' => hash('sha256', $link->client_id),

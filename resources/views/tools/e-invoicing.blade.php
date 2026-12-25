@@ -13,7 +13,7 @@
         <nav class="fe-links" aria-label="Dans ce guide">
             <a class="fe-go" href="#simulateur">Essayer une facture fictive →</a>
             <a href="#exemples">Autres exemples ↓</a>
-            <a href="#pilote">Participer au pilote</a>
+            <a href="#pilote">{{ config('einvoicing.controlled') ? 'Activer mes échanges' : 'Participer au pilote' }}</a>
             <a class="fe-go" href="#calendrier">Mes démarches ↓</a>
         </nav>
     </div>
@@ -88,6 +88,18 @@
 
     <section class="fe-try" id="pilote" aria-labelledby="titre-essai">
         <h2 id="titre-essai">Essayez avec Prokejem</h2>
+        @if(config('einvoicing.controlled'))
+            @php($activeOffers = collect(\App\Services\EInvoicing\PartnerCommerce::offers(\App\Services\EInvoicing\PartnerCommerce::rules()))->where('included', true))
+            <h3>De votre première facture au suivi des paiements</h3>
+            <p>@if($activeOffers->count() === 3) La facturation électronique est incluse dans les trois formules Premium. @else Vérifiez les formules éligibles dans l’espace Pro. @endif L’envoi et la réception s’activent séparément après vérification de votre entreprise et accord de Prokejem.</p>
+            <ol>
+                <li><strong>Connectez votre entreprise.</strong> Saisissez votre SIRET et validez votre identité chez SUPER PDP. Conservez votre plateforme de réception actuelle si vous le souhaitez.</li>
+                <li><strong>Envoyez une facture.</strong> Par exemple, après une intervention chez un client professionnel en France, créez un Factur-X, vérifiez l’adresse et confirmez le dépôt. Selon votre autorisation, un accord individuel peut être nécessaire.</li>
+                <li><strong>Suivez la livraison.</strong> Activez la relève pour récupérer les statuts et, avec une adresse de réception active, vos factures fournisseurs. Prokejem vérifie les nouveautés toutes les cinq minutes dans les limites autorisées.</li>
+                <li><strong>Déclarez les opérations éligibles.</strong> Pour une vente à un particulier ou un encaissement concerné, vérifiez les données et choisissez la transmission manuelle ou programmée par dossier. Les cas particuliers nécessitent une vérification séparée.</li>
+            </ol>
+            <p>Vous préférez découvrir le parcours avant de vous inscrire ? <a href="#simulateur">Essayez une facture fictive</a> sans transmission réelle.</p>
+        @else
         <p>Utilisez les exemples fictifs de l’espace Pro pour tester le parcours sans envoyer de facture réelle. Vous pouvez aussi y classer vos factures fournisseurs et suivre les échéances.</p>
         <h3>Participer au pilote de facturation électronique</h3>
         <p><strong>Déjà invité ?</strong> Connectez-vous avec votre compte professionnel habituel. Vous disposez de 30 jours à partir de votre accord, sans carte ni renouvellement. Retrouvez votre exercice sur ordinateur et téléphone et donnez votre avis.</p>
@@ -95,6 +107,7 @@
         <p>Les essais utilisent deux entreprises fictives. Ils ne modifient ni votre annuaire ni votre comptabilité. Tout passage à des échanges réels fera l’objet d’une étape distincte.</p>
         <p>Vous facturez des professionnels en France ? Préparez votre SIRET et indiquez si vous souhaitez envoyer ou recevoir des factures. Vous pourrez demander à être accompagné.</p>
         <p>Après examen de votre demande, retrouvez la décision dans « Mon entreprise ». Si vous êtes sélectionné, vous pourrez vérifier votre identité chez SUPER PDP. Cette étape laisse les échanges réels fermés.</p>
+        @endif
         <div class="fe-actions">
             @guest
                 <a class="primary" href="{{ route('register',['continue'=>'e-invoicing','from_tool'=>'e-invoicing']) }}">Préparer mon espace Pro</a>
@@ -104,6 +117,9 @@
                 <a class="secondary" href="{{ route('pro.einvoices.purchases') }}">Mes dépenses</a>
             @endguest
         </div>
+        @if(config('einvoicing.controlled'))
+            <p>Vous disposez déjà d’une invitation à l’essai de 30 jours ? <a href="{{ route('pro.trial.index') }}">Retrouver mon invitation →</a></p>
+        @endif
         <div class="fe-actions">
             <a class="primary" href="{{ route('tools.create-invoice') }}">Créer une facture PDF <span aria-hidden="true">→</span></a>
             <a class="secondary" href="{{ route('pro.einvoices.index', ['tab' => 'demo']) }}">Tester avec un exemple dans l’espace Pro</a>

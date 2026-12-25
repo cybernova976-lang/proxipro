@@ -54,6 +54,9 @@
     <form method="post" action="{{ route('admin.einvoices.commerce') }}">
         @csrf
         <input type="hidden" name="previous" value="{{ $rules['id'] }}">
+        @if(config('einvoicing.controlled'))
+            <p><strong>{{ \App\Services\EInvoicing\RecurringExchange::usage() }} / {{ $rules['budget'] }} opérations autonomes ce mois-ci.</strong> Le seuil global sert aussi à limiter les envois directs, imports et déclarations programmées, à raison d’une unité par centime. Les accords individuels, contrôles d’identité et frais contractuels restent distincts. Ce compteur ne plafonne pas la facture du fournisseur.</p>
+        @endif
         <label class="pd-budget">M’avertir à partir de (€ HT par mois)
             <input class="form-control" type="number" step="0.01" min="0.01" max="1000000" name="budget" value="{{ $rules['budget'] / 100 }}" required>
         </label>
@@ -77,7 +80,7 @@
                 </fieldset>
             @endforeach
         </div>
-        <p>Le professionnel et l’administrateur sont avertis à 80 % puis à 100 % du seuil. Au-delà, examinez les besoins du client avant de proposer une offre adaptée. Aucun blocage de réception, aucun supplément automatique.</p>
+        <p>Le professionnel et l’administrateur sont avertis à 80 % puis à 100 % du seuil. Au-delà, examinez les besoins du client avant de proposer une offre adaptée. Ce seuil par formule n’ajoute aucun supplément. Les limites des autorisations automatiques s’appliquent séparément.</p>
         <p>La simulation se recalcule après enregistrement. Elle suppose 25 abonnés, 25 vérifications par an et 20 % de TVA incluse. Elle déduit les frais de paiement, le stockage, l’assistance et les frais fixes. Le volume sert à la simulation, sans quota ni supplément.</p>
         <a href="{{ route('admin.einvoices.economics') }}">Ajuster les hypothèses dans le simulateur →</a>
         <label><input type="checkbox" name="confirm" required> Je confirme ces règles. Retirer une formule bloque ses échanges et impose une nouvelle autorisation si elle redevient éligible.</label>

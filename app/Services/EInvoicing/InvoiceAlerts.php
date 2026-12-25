@@ -267,7 +267,7 @@ final class InvoiceAlerts
         $url = $item->admin
             ? ($row ? route('admin.einvoices.approvals', ['ticket' => $row->id, 'history' => $row->state === 'pending' ? 0 : 1])
                 : route('admin.einvoices').match ($item->event) {
-                    'access' => '#candidatures', 'incident' => '#incidents', 'cost' => '#cost-alerts', default => '',
+                    'access' => '#candidatures', 'verified' => '#pilotes', 'incident' => '#incidents', 'cost' => '#cost-alerts', default => '',
                 })
             : route('pro.einvoices.partner.index').'#validation-'.$row->id;
         [$title, $message] = match ($item->event) {
@@ -283,7 +283,8 @@ final class InvoiceAlerts
             'unusual' => ['Activité inhabituelle', 'Plusieurs échecs rapprochés ont été constatés. Vérifiez le journal des opérations.'],
             'direct' => ['Dépôt direct effectué', 'Consultez la réponse de la plateforme dans le dossier.'],
             'private' => ['Demande de production contrôlée', 'Vérifiez les autorisations demandées par l’espace privé.'],
-            'access' => ['Accès demandé', 'Une entreprise souhaite participer au pilote. Vérifiez son dossier.'],
+            'access' => ['Accès demandé', 'Une entreprise souhaite activer la facturation électronique. Vérifiez son dossier.'],
+            'verified' => ['Entreprise vérifiée', 'Examinez la connexion et choisissez les autorisations d’envoi et de réception.'],
             'remind720' => ['Dernier rappel avant expiration', 'Cette opération attend toujours votre décision.'],
             'remind30', 'remind120' => ['Rappel de validation', 'Une opération attend votre décision dans Prokejem.'],
             default => ['Validation demandée', 'Consultez les données et le coût avant de prendre votre décision. La demande expire le '.self::hour($row).' (Paris).'],

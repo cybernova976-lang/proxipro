@@ -269,7 +269,13 @@ final class SuperPdpController extends Controller
         $target = route('pro.einvoices.index', ['tab' => 'inbox']);
 
         return $this->attempt(function () use ($request, $sync, $target) {
-            $result = $sync->run($request->user());
+            $automatic = $request->boolean('scheduled');
+            if ($automatic) {
+                $link = PartnerAccess::link($request->user());
+                abort_unless($link && \App\Services\EInvoicing\RecurringExchange::polling($request->user(), $link)
+                    && $link->auto_grant_id == $request->integer('grant'), 403);
+            }
+            $result = $sync->run($request->user(), $automatic);
             $message = "Nouvelles factures : {$result['received']} · Événements ajoutés : {$result['changed']}.";
 
             return redirect($target)->with('success', $message.($result['more'] ? ' Poursuivez la relève pour la suite.' : ' Relève terminée.'));
@@ -282,7 +288,7 @@ final class SuperPdpController extends Controller
         $active = $request->boolean('active');
 
         return $this->attempt(function () use ($request, $active) {
-            $this->access->setAutomatic($request->user(), $active);
+            $this->access->setAutomatic($request->user(), $active, $request->integer('grant'));
 
             return to_route('pro.einvoices.index', ['tab' => 'inbox'])->with('success', $active ? 'Relève automatique activée.' : 'Relève automatique arrêtée.');
         });
@@ -299,6 +305,24 @@ final class SuperPdpController extends Controller
             $inbox->reply($request->user(), $doc, $data['decision'], $data['reason'] ?? null);
 
             return redirect($target)->with('success', 'Réponse enregistrée par SUPER PDP. Aucun paiement effectué.');
+        }, $target);
+    }
+
+    public function scheduleReport(Request $request, int $id)
+    {
+        $doc = $this->own($request, $id);
+        $request->validate([
+            'active' => 'required|boolean', 'grant' => 'required|integer|min:1',
+            'confirm' => $request->boolean('active') ? 'accepted' : 'nullable',
+            'review' => $request->boolean('active') ? 'required|string|size:64' : 'nullable',
+        ]);
+        $target = route('pro.einvoices.show', $doc);
+
+        return $this->attempt(function () use ($request, $doc, $target) {
+            $active = $request->boolean('active');
+            \App\Services\EInvoicing\ReportSchedule::change($request->user(), $doc, $active, $request->integer('grant'), (string) $request->input('review'));
+
+            return redirect($target)->with('success', $active ? 'Programmation activée pour ce dossier.' : 'Programmation arrêtée.');
         }, $target);
     }
 

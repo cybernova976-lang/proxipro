@@ -11,7 +11,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-/** One deliberate submission per source entry. The scheduler never submits fiscal data. */
+/** One submission per source entry, either manual or explicitly scheduled. */
 final class PartnerReporting
 {
     private const STATES = ['pending' => 'report-pending', 'to_send' => 'report-queued', 'sent' => 'report-sent', 'error' => 'report-error'];
@@ -101,7 +101,7 @@ final class PartnerReporting
         return $entry;
     }
 
-    public function send(User $user, Document $doc, string $key, string $fingerprint): void
+    public function send(User $user, Document $doc, string $key, string $fingerprint, ?int $task = null): void
     {
         if (config('einvoicing.partner.report') !== true || $doc->scope !== 'member' || $doc->user_id != $user->id) {
             throw new DomainException('Transmission désactivée.');
@@ -112,7 +112,12 @@ final class PartnerReporting
             'Remise' => $entry['label'], 'Date' => $entry['date'] ?? 'Voir le dossier',
             'Montant déclaré' => $entry['amount'] ?? 'Facture complète', 'Circuit' => $entry['endpoint'],
         ], [$key, $fingerprint]);
-        $this->access->operate($user, 'report', $operation, function (PendingRequest $api, Link $link, array $company) use ($doc, $user, $key, $fingerprint, $pdf) {
+        if ($task !== null) {
+            $operation['task'] = $task;
+        } elseif (ReportSchedule::current($user, $doc)?->state === 'active') {
+            throw new DomainException('Arrêtez la programmation avant une transmission manuelle.');
+        }
+        $this->access->operate($user, 'report', $operation, function (PendingRequest $api, Link $link, array $company) use ($doc, $user, $key, $fingerprint, $pdf, $task) {
             $entry = $this->source($user, $doc, $link, $key, $fingerprint);
             if (! in_array($company['vat_regime'] ?? null, ['monthly', 'quarterly', 'simplified'], true)
                 || ($company['has_vat_on_debits'] ?? null) !== $entry['debits']) {
@@ -120,6 +125,9 @@ final class PartnerReporting
             }
             $endpoint = $entry['endpoint'];
             $external = $doc->reference.'-'.$key;
+            if ($task !== null && ($endpoint === 'invoices' || ! RecurringExchange::reserve($user, $link, 'report', $doc->id.'|'.$key))) {
+                throw new DomainException('Transmission programmée indisponible.');
+            }
             if ($endpoint === 'invoices') {
                 PilotTrial::reserve($user, 'report', $doc->id.'|'.$key);
                 $report = PartnerApi::data((clone $api)->attach('file', $pdf, 'factur-x.pdf', ['Content-Type' => 'application/pdf'])->post('validation_reports'));
@@ -133,13 +141,16 @@ final class PartnerReporting
                     throw new DomainException('Un encaissement externe existe déjà. Rapprochez le journal chez SUPER PDP avant toute déclaration.');
                 }
             }
-            DB::transaction(function () use ($user, $doc, $link, $key, $fingerprint, $entry, $external) {
+            DB::transaction(function () use ($user, $doc, $link, $key, $fingerprint, $entry, $external, $task) {
                 $owner = User::lockForUpdate()->findOrFail($user->id);
                 $current = Document::lockForUpdate()->findOrFail($doc->id);
                 $this->source($owner, $current, $link, $key, $fingerprint, true);
+                if ($task !== null && ! ReportSchedule::authorized($owner, $link, $task, $doc->id)) {
+                    throw new DomainException('Programmation suspendue.');
+                }
                 if (! Archive::log($current, 'intent-'.$key, 'request', ['company' => $link->company_id, 'reference' => $doc->reference,
                     'sha256' => $doc->digest, 'confirmed_by' => $user->id, 'endpoint' => $entry['endpoint'], 'external_id' => $key === 'submit' ? $doc->reference : $external,
-                    'payload' => $entry['data'], 'previous' => $current->state])) {
+                    'payload' => $entry['data'], 'schedule' => $task, 'previous' => $current->state])) {
                     throw new DomainException('Demande déjà enregistrée.');
                 }
                 PilotTrial::reserve($owner, 'report', $doc->id.'|'.$key);
@@ -206,14 +217,18 @@ final class PartnerReporting
         });
     }
 
-    public function check(User $user, Document $doc, string $key): void
+    public function check(User $user, Document $doc, string $key, ?int $task = null): void
     {
         $intent = $doc->events()->where('token', 'intent-'.$key)->firstOrFail()->proof;
         if ($doc->circuit !== 'consumer' || $doc->scope !== 'member' || $doc->user_id != $user->id
             || ! in_array($intent['endpoint'] ?? null, ['b2c_transactions', 'b2c_payments'], true)) {
             throw new DomainException('Aucune remise B2C à vérifier.');
         }
-        $this->access->operate($user, 'report', OperationApproval::document('report_status', $doc, ['Remise' => $key], $intent), function (PendingRequest $api, Link $link) use ($doc, $key, $intent) {
+        $operation = OperationApproval::document('report_status', $doc, ['Remise' => $key], $intent);
+        if ($task !== null) {
+            $operation['task'] = $task;
+        }
+        $this->access->operate($user, 'report', $operation, function (PendingRequest $api, Link $link) use ($doc, $key, $intent) {
             if ($intent['company'] !== $link->company_id || $doc->metadata['seller'] !== $link->siren) {
                 throw new DomainException('Entreprise différente de celle du dépôt.');
             }

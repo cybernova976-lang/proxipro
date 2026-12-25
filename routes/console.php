@@ -45,7 +45,17 @@ if (array_filter(config('einvoicing.partner.pilot_ids', [])) || \App\Services\EI
     Schedule::command('einvoices:monitor-pilot')->everyFiveMinutes()->withoutOverlapping(10);
 }
 
+Artisan::command('einvoices:scheduled-reports', function () {
+    $failures = \App\Services\EInvoicing\ReportSchedule::run(app(\App\Services\EInvoicing\PartnerReporting::class));
+    $this->info("Déclarations mises en pause pour contrôle : $failures.");
+
+    return $failures ? 1 : 0;
+})->purpose('Traiter les déclarations individuellement autorisées');
+
 if (config('einvoicing.partner.auto_sync') === true) {
+    if (config('einvoicing.controlled') && config('einvoicing.partner.report')) {
+        Schedule::command('einvoices:scheduled-reports')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
+    }
     Schedule::command('einvoices:sync-partners')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
 }
 

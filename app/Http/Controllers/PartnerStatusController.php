@@ -144,6 +144,9 @@ final class PartnerStatusController extends Controller
             'connection' => 'required|integer|min:1', 'siren' => ['required', 'string', 'regex:/^[0-9]{9}$/D'],
             'directions' => 'required_unless:action,close|array|min:1|max:2',
             'directions.*' => 'string|distinct|in:send,receive', 'confirm' => 'accepted',
+            'dispatch' => 'sometimes|in:manual,direct', 'daily_limit' => 'sometimes|integer|between:1,10000',
+            'allow_sync' => 'sometimes|boolean', 'allow_reports' => 'sometimes|boolean',
+            'monthly_limit' => 'sometimes|integer|between:1,10000', 'consent_costs' => 'sometimes|accepted',
         ]);
         try {
             $grants->decide($request->user(), User::findOrFail($id), $data);

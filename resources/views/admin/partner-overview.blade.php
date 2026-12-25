@@ -48,7 +48,7 @@
     </details>
     @if($requests->total())
         <details class="pd-import" id="candidatures" open>
-            <summary>Candidatures au pilote · {{ $requests->total() }}</summary>
+            <summary>{{ config('einvoicing.controlled') ? 'Demandes d’activation' : 'Candidatures au pilote' }} · {{ $requests->total() }}</summary>
             <p>Contrôlez le profil avant de le sélectionner en vérification seule. Une candidature ne donne aucun droit et ne lance aucune vérification payante.</p>
             @foreach($requests as $candidate)
                 <p><strong>{{ $candidate->company_name }}</strong> · SIREN {{ $candidate->siren }} · compte n° {{ $candidate->user_id }} · {{ $when($candidate->updated_at) }} (Paris)</p>
@@ -75,7 +75,7 @@
         </details>
     @endif
     <div class="pd-head">
-        <h3>Accès des entreprises pilotes · {{ $pilots->total() }}</h3>
+        <h3>Accès des entreprises · {{ $pilots->total() }}</h3>
         <small>État actuel · volumes du mois sélectionné</small>
     </div>
     @forelse($pilots as $pilot)
@@ -114,6 +114,10 @@
                         @if($row['volume']['level'])<small class="pd-attention">{{ $row['volume']['level'] === 100 ? 'Volume à réexaminer' : 'Seuil bientôt atteint' }}</small>@endif
                     @endif
                     <small @class(['pd-attention' => $issues])>{{ $countLabel($issues, 'dossier') }} à contrôler</small>
+                    @if($row['reports']->isNotEmpty())
+                        <small>Déclarations programmées · {{ $row['reports']['active'] ?? 0 }} en cours</small>
+                        @if($row['reports']['review'] ?? 0)<small class="pd-attention">{{ $row['reports']['review'] }} à contrôler avec le professionnel</small>@endif
+                    @endif
                     @if($link?->failures)<small class="pd-attention">{{ $countLabel($link->failures, 'échec') }} de relève</small>@endif
                 </div>
                 <div><span>Coût estimé HT</span>

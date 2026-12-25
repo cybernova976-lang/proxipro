@@ -277,6 +277,32 @@ final class SuperPdpPartnerTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_monthly_autonomy_limit_queues_new_deposits_and_keeps_the_first_receipt(): void
+    {
+        $link = $this->connect();
+        $doc = $this->issued();
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        $grant = DB::table('einvoice_grants')->value('id');
+        DB::table('einvoice_grants')->update(['actor_id' => $admin->id, 'scope_siret' => $this->owner->siret, 'monthly_limit' => 1]);
+        $this->actingAs($admin)->post(route('admin.einvoices.trust', $this->owner), [
+            'mode' => 'trusted', 'grant' => $grant, 'previous' => 0, 'confirm' => 'on', 'siren' => $link->siren, 'daily_limit' => 10,
+        ])->assertSessionHas('success');
+        $this->actingAs($this->owner);
+        $this->post($this->url('send', $doc), $this->review($doc))->assertSessionMissing('error');
+        $this->assertCount(1, $this->uploads);
+        $this->assertTrue(\App\Services\EInvoicing\RecurringExchange::reserve($this->owner, $link, 'send', (string) $doc->id));
+        $this->assertDatabaseCount('einvoice_auto_usage', 1);
+        try {
+            \App\Services\EInvoicing\OperationApproval::execute($this->owner, $link, ['send', ['Dossier' => $doc->id + 1]], fn () => $this->fail());
+            $this->fail();
+        } catch (\App\Services\EInvoicing\ApprovalRequired) {
+            $this->assertDatabaseHas('einvoice_approvals', ['action' => 'send', 'state' => 'pending', 'trust_id' => null]);
+            $this->assertDatabaseHas('einvoice_alerts', ['event' => 'cost', 'channel' => 'bell']);
+        }
+        $this->assertCount(1, $this->uploads);
+    }
+
     public function test_daily_threshold_requires_manual_approval_without_changing_trust_or_making_a_second_upload(): void
     {
         $link = $this->connect();
@@ -385,7 +411,7 @@ final class SuperPdpPartnerTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Envoi disponible')->assertSee('Choisissez la facture à envoyer')
             ->assertDontSee('Continuer sur SUPER PDP')->assertSee('La relève des originaux dans Prokejem reste fermée.');
         config(['einvoicing.partner.send' => false, 'einvoicing.partner.receive' => true]);
-        $this->get($url)->assertOk()->assertSee('Vérifiez votre destinataire')->assertSee('Envoi réel fermé')
+        $this->get($url)->assertOk()->assertSee('Recevez vos factures fournisseurs')->assertSee('Envoi réel fermé')
             ->assertSee('Accéder aux factures fournisseurs')->assertDontSee('Choisissez la facture à envoyer');
         config(['einvoicing.partner.client_id' => 'different']);
         $this->get($url)->assertOk()->assertSee('Connexion à vérifier')->assertDontSee('Adresse active')

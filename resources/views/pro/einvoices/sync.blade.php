@@ -1,8 +1,21 @@
 <section class="fx-card fx-tint">
     <div class="fx-kicker">Réception et suivi</div>
     @if($ready)
-        @php($reception = \App\Services\EInvoicing\PartnerInbox::open($partner))
+        @php
+            $reception = \App\Services\EInvoicing\PartnerInbox::open($partner);
+            $syncGrant = \App\Services\EInvoicing\PartnerGrants::latest($partner);
+            $canAuto = \App\Services\EInvoicing\PartnerGrants::allows(auth()->user(), $partner, 'automatic');
+            $polling = $canAuto && \App\Services\EInvoicing\RecurringExchange::polling(auth()->user(), $partner);
+        @endphp
         <h2>{{ $partner->company_name }}</h2>
+        @if($canAuto)
+            <p><strong>{{ $polling ? 'Relève automatique active' : 'Relève automatique disponible' }}</strong> · Toutes les cinq minutes, Prokejem consulte les statuts{{ $reception ? ' et importe jusqu’à cinq factures fournisseurs' : '' }}. Vous pouvez arrêter à tout moment. Aucune réponse ni déclaration n’est envoyée par la relève.</p>
+        @elseif($partner->auto_sync)
+            <p class="fx-notice">Relève automatique suspendue. Vérifiez vos droits et l’adresse de réception.</p>
+        @endif
+        @if($syncGrant?->monthly_limit)
+            <small>{{ \App\Services\EInvoicing\RecurringExchange::usage($partner->siren) }} / {{ $syncGrant->monthly_limit }} opérations sans validation individuelle ce mois-ci, tous sens confondus. Au plafond, utilisez la validation individuelle.</small>
+        @endif
         @if($partner->failures)
             <p class="fx-notice" role="alert">Relève interrompue. La reprise repart du dernier élément conservé. Vérifiez la connexion et les originaux chez SUPER PDP.</p>
         @endif
@@ -14,10 +27,17 @@
         @unless($readonly)
             <div class="fx-actions">
                 <form method="post" action="{{ route('pro.einvoices.partner.sync') }}">@csrf
+                    @if($polling)
+                        <input type="hidden" name="grant" value="{{ $syncGrant->id }}">
+                        <button class="fx-btn" name="scheduled" value="1">Relever maintenant</button>
+                        <button class="fx-btn alt">Demander une relève individuelle</button>
+                    @else
                     <button class="fx-btn">{{ $partner->more ? 'Poursuivre la relève' : ($reception ? 'Relever les factures' : 'Actualiser les statuts') }}</button>
+                    @endif
                 </form>
-                @if(config('einvoicing.partner.auto_sync') === true || $partner->auto_sync)
+                @if($canAuto || $partner->auto_sync)
                     <form method="post" action="{{ route('pro.einvoices.partner.automatic') }}">@csrf
+                        <input type="hidden" name="grant" value="{{ $syncGrant?->id }}">
                         <button class="fx-btn alt" name="active" value="{{ (int)!$partner->auto_sync }}">{{ $partner->auto_sync ? 'Arrêter la relève automatique' : 'Activer la relève toutes les 5 min' }}</button>
                     </form>
                 @endif

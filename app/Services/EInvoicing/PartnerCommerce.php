@@ -42,6 +42,28 @@ final class PartnerCommerce
         return $offers;
     }
 
+    /** Initial rollout only. An explicit admin rule, even an opt-out, always wins. */
+    public static function includeCurrentPlans(): bool
+    {
+        $current = self::rules();
+        if ($current['id'] || ! config('einvoicing.controlled')) {
+            return false;
+        }
+        $plans = [];
+        $offers = self::offers($current);
+        foreach (['monthly', 'pass_3m', 'pass_6m'] as $key) {
+            if (! isset($offers[$key]) || $offers[$key]['limit'] < 50) {
+                throw new DomainException('Catalogue ou seuil de rentabilité à vérifier.');
+            }
+            $plans[$key] = ['revision' => (string) Str::uuid(), 'volume' => 50, 'threshold' => 50];
+        }
+
+        return DB::table('einvoice_commercial_rules')->insertOrIgnore([
+            'actor_id' => null, 'previous' => 0, 'created_at' => now(),
+            'budget_cents' => $current['budget'], 'plans' => json_encode($plans, JSON_THROW_ON_ERROR),
+        ]) === 1;
+    }
+
     public static function save(User $actor, array $data): void
     {
         abort_unless($actor->isPrincipalAdmin(), 403);

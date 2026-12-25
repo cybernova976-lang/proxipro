@@ -80,13 +80,15 @@ final class PartnerDashboard
                 $open[$direction] = PartnerGrants::allows($user, $link, $direction);
                 $available[$direction] = $verified && PartnerGrants::available($user, $link, $direction);
             }
+            $reports = DB::table('einvoice_report_tasks')->where('user_id', $user->id)
+                ->whereIn('state', ['active', 'review'])->selectRaw('state, count(*) as total')->groupBy('state')->pluck('total', 'state');
             $activity = $counts->get($user->id);
             $volume = PartnerVolume::evaluate($activity->out + $activity->in, $commercial, $offers);
             $history = DB::table('einvoice_grants')->where('user_id', $user->id)->latest('id')->limit(5)
                 ->get(['action', 'created_at', 'actor_id', 'send', 'receive', 'siren']);
 
             return [$user->id => compact('siren', 'link', 'stage', 'admission', 'journey', 'verified', 'grant', 'address', 'open',
-                'available', 'history', 'only', 'activity', 'cost', 'local', 'commercial', 'volume')];
+                'available', 'history', 'only', 'activity', 'reports', 'cost', 'local', 'commercial', 'volume')];
         });
 
         return compact('pilots', 'requests', 'usage', 'companies', 'month', 'search', 'meter', 'rules', 'alerts', 'offers');

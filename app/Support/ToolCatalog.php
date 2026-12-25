@@ -66,7 +66,7 @@ final class ToolCatalog
             'share_title' => 'Vérifiez vos dates clés',
             'share_preview' => 'Un guide adapté à votre activité.',
             'share' => 'Avec Prokejem, découvrez comment préparer une facture Factur-X et la transmettre via une plateforme agréée.',
-            'path' => '/outils/facturation-electronique', 'updated' => '2026-12-22',
+            'path' => '/outils/facturation-electronique', 'updated' => '2026-12-25',
             'name' => 'Facturation électronique',
             'title' => 'Facturation électronique en France – Obligations 2026 et 2027 | Prokejem',
             'description' => 'Quand devez-vous recevoir et envoyer vos factures électroniques en France ? Sélectionnez votre entreprise et vos clients pour voir vos démarches et un exemple.',

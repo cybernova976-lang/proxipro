@@ -137,7 +137,10 @@ final class PartnerSync
                     'starting_after_id' => $link->event_cursor, 'limit' => 100,
                 ])));
                 $events = self::page($page, $link->event_cursor, 100);
-                [$received, $remaining] = $this->inbox->receive($api, $link, $user);
+                [$received, $remaining] = $this->inbox->receive($api, $link, $user, $automatic);
+                if ($automatic && OperationApproval::enforced() && ! RecurringExchange::polling($user->fresh(), $link->fresh())) {
+                    throw new DomainException('La relève automatique a été suspendue.');
+                }
                 $changed = 0;
                 foreach ($events as $event) {
                     $remote = $event['invoice_id'] ?? null;
@@ -180,6 +183,9 @@ final class PartnerSync
                 }
                 if (! $link->failures) {
                     $user->notify(new EInvoiceNotice('Synchronisation interrompue'));
+                    if (OperationApproval::enforced()) {
+                        InvoiceAlerts::admin('failure', 'incident', key: 'poll-'.$link->id.'-'.now()->format('YmdH'));
+                    }
                 }
                 $failures = min(10, $link->failures + 1);
                 $link->update(['failures' => $failures, 'retry_at' => now()->addMinutes(min(120, 5 * 2 ** ($failures - 1)))]);

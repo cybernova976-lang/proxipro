@@ -29,7 +29,8 @@ final class SyncPartnerInvoices extends Command
         foreach ($links as $link) {
             try {
                 $user = User::find($link->user_id);
-                if (! $user || ! PartnerGrants::allows($user, $link, 'automatic') || DocumentAccess::for($user)['readonly']) {
+                if (! $user || (config('einvoicing.controlled') && ! \App\Services\EInvoicing\RecurringExchange::polling($user, $link))
+                    || ! PartnerGrants::allows($user, $link, 'automatic') || DocumentAccess::for($user)['readonly']) {
                     continue;
                 }
                 $sync->run($user, true);

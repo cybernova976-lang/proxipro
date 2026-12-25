@@ -234,6 +234,30 @@ final class PartnerRolloutTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_opening_with_direct_dispatch_requires_cost_confirmation_and_creates_scoped_rights(): void
+    {
+        $this->futureConfiguration();
+        config(['einvoicing.controlled' => true]);
+        $link = $this->connection(false);
+        $url = route('admin.einvoices.grants', $this->owner);
+        $this->actingAs($this->admin)->post($url, $this->decision($link, 'draft'))->assertSessionHas('success');
+        $this->get(route('admin.einvoices'))->assertOk()->assertSee('Envoi direct après confirmation');
+        $options = $this->decision($link, 'activate') + [
+            'dispatch' => 'direct', 'daily_limit' => 2, 'monthly_limit' => 10, 'allow_reports' => 1, 'allow_sync' => 1,
+        ];
+        $this->post($url, $options)->assertSessionHas('error');
+        $this->assertDatabaseCount('einvoice_trust_events', 0);
+        $this->post($url, $options + ['consent_costs' => 1])->assertSessionHas('success');
+        $grant = PartnerGrants::latest($link);
+        $this->assertDatabaseHas('einvoice_trust_events', ['grant_id' => $grant->id, 'trusted' => true, 'daily_limit' => 2]);
+        $this->assertTrue(PartnerGrants::allows($this->owner, $link, 'automatic'));
+        $this->assertFalse($link->fresh()->auto_sync);
+        $this->assertTrue(\App\Services\EInvoicing\RecurringExchange::reporting($this->owner, $link));
+        $this->post($url, $this->decision($link, 'close'))->assertSessionHas('success');
+        $this->assertFalse(PartnerGrants::allows($this->owner, $link, 'automatic'));
+        Http::assertNothingSent();
+    }
+
     public function test_plan_requires_fresh_separate_confirmation_and_pause_erases_the_grant(): void
     {
         $link = $this->connection();

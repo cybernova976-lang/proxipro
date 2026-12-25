@@ -27,7 +27,10 @@
 @elseif($checklist['canReview'] ?? false)
     @if(\App\Services\EInvoicing\OperationApproval::enforced())
         @php($trustRule = \App\Services\EInvoicing\InvoiceTrust::active(auth()->user(), $partner, 'send'))
-        @if($trustRule && \App\Services\EInvoicing\InvoiceTrust::used($partner->siren) >= $trustRule->daily_limit)
+        @php($autonomy = \App\Services\EInvoicing\PartnerGrants::latest($partner))
+        @if($trustRule && $autonomy?->monthly_limit && (\App\Services\EInvoicing\RecurringExchange::usage($partner->siren) >= $autonomy->monthly_limit || \App\Services\EInvoicing\RecurringExchange::usage() >= \App\Services\EInvoicing\PartnerCommerce::rules()['budget']))
+            <p class="fx-notice">Plafond mensuel atteint. Chaque nouveau dépôt nécessite une validation individuelle.</p>
+        @elseif($trustRule && \App\Services\EInvoicing\InvoiceTrust::used($partner->siren) >= $trustRule->daily_limit)
             <p class="fx-notice"><strong>Plafond quotidien atteint.</strong> Pour poursuivre aujourd’hui, demandez la validation de chaque dépôt. Les envois directs reprennent à minuit, heure de Paris, si votre autorisation reste valide.</p>
         @elseif($trustRule)
             <p class="fx-notice"><strong>Envoi direct.</strong> Après votre confirmation, Prokejem vérifiera le destinataire et déposera la facture sans attendre de validation administrative.</p>

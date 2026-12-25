@@ -50,6 +50,23 @@ final class PartnerCostsTest extends TestCase
             'request_reception' => $receive, 'tokens' => ['access' => 'never-display'], 'checked_at' => now()]);
     }
 
+    public function test_rollout_includes_existing_formulas_once_without_opening_any_business(): void
+    {
+        config(['einvoicing.controlled' => true]);
+        $this->assertTrue(PartnerCommerce::includeCurrentPlans());
+        $this->assertFalse(PartnerCommerce::includeCurrentPlans());
+        $plans = PartnerCommerce::rules()['plans'];
+        $this->assertSame(['monthly', 'pass_3m', 'pass_6m'], array_keys($plans));
+        $this->assertFalse(PartnerCommerce::access($this->owner)['included']);
+        ApprovedPilot::subscriber($this->owner);
+        $this->assertTrue(PartnerCommerce::access($this->owner)['included']);
+        PartnerCommerce::save($this->admin, $this->policy([]));
+        $this->assertFalse(PartnerCommerce::includeCurrentPlans());
+        $this->assertFalse(PartnerCommerce::access($this->owner)['included']);
+        $this->assertDatabaseCount('einvoice_grants', 0);
+        Http::assertNothingSent();
+    }
+
     private function policy(array $eligible = [], int $volume = 50): array
     {
         $current = PartnerCommerce::rules();

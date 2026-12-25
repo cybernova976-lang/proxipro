@@ -15,7 +15,7 @@
 </div>
 @unless($plan['readonly'])
     <ol class="fx-journey" aria-label="Raccordement de l’entreprise">
-        @foreach([1 => 'Profil', 2 => 'Accès pilote', 3 => 'Connexion', 4 => 'Vérification'] as $i => $title)
+        @foreach([1 => 'Profil', 2 => 'Accès', 3 => 'Connexion', 4 => 'Vérification'] as $i => $title)
             <li @class(['passed' => $i < $milestone]) @if($i === $milestone) aria-current="step" @endif>
                 <span aria-hidden="true">{{ $i < $milestone ? '✓' : $i }}</span>
                 @if($i < $milestone)<span class="visually-hidden">Terminé · </span>@endif{{ $title }}
@@ -27,7 +27,7 @@
     <section class="fx-card">
         <div class="fx-kicker">Production contrôlée · SIREN {{ $siren }}</div>
         <h2>{{ $link->controlled_ref ? 'Votre demande de passage en production' : 'Passer aux échanges réels' }}</h2>
-        <p>Chaque sens doit être ouvert par l’administration. Une validation est ensuite requise pour chaque action réelle, sauf dispense explicite pour les envois. Aucun document ne part automatiquement.</p>
+        <p>L’administration autorise chaque sens. Vous confirmez chaque envoi. La relève et les déclarations programmées demandent votre accord séparé.</p>
         @if(!$link->request_reception)
             <p>Votre connexion actuelle couvre uniquement l’envoi. Pour recevoir, une nouvelle connexion avec la réception demandée sera nécessaire. Ne modifiez pas l’annuaire pour effectuer un essai.</p>
         @endif
@@ -89,7 +89,7 @@
                     <p>Votre compte est encore particulier. Déclarez votre activité professionnelle puis revenez dans « Facturation électronique ».</p>
                     <div class="fx-actions"><a class="fx-btn" href="{{ route('service-provider.start') }}">Compléter mon profil de prestataire →</a></div>
                 @endif
-                @unless($available)<small>L’activation de SUPER PDP reste réservée aux entreprises pilotes.</small>@endunless
+                @unless($available)<small>{{ config('einvoicing.controlled') ? 'Préparez votre SIRET pour demander l’activation.' : 'L’activation de SUPER PDP reste réservée aux entreprises pilotes.' }}</small>@endunless
                 @break
             @case('preview')
                 @if($publisher)
@@ -111,8 +111,8 @@
                         @if($journey?->stage === 'declined')
                             <p class="fx-notice">Votre candidature n’a pas été retenue. Vérifiez le SIRET et les coordonnées de l’entreprise avant une nouvelle demande.</p>
                         @endif
-                        <h2>Participer aux vérifications</h2>
-                        <p>{{ $user->company_name }} · SIREN {{ $siren }}. Demandez à l’équipe Prokejem d’examiner votre candidature. Cette demande ne crée aucun compte chez SUPER PDP et n’entraîne aucun frais.</p>
+                        <h2>Vérifier mon entreprise</h2>
+                        <p>{{ $user->company_name }} · SIREN {{ $siren }}. Choisissez l’envoi, la réception ou les deux. La préparation ne crée aucun compte chez SUPER PDP et n’entraîne aucun frais.</p>
                         <form method="post" action="{{ route('pro.einvoices.partner.application') }}" class="fx-actions">@csrf
                             <button class="fx-btn alt" name="choice" value="lookup">Vérifier mon SIRET au registre public</button>
                             <a href="{{ route('pro.account-status', ['from'=>'einvoice']) }}#siret">Corriger mon profil</a>
@@ -141,7 +141,7 @@
                                 <label class="fx-check"><input type="checkbox" name="assistance" value="1"> J’aimerais être accompagné pour la première vérification.</label>
                                 <small>Après sélection, vous confirmerez votre identité chez SUPER PDP. Vous gardez la main sur chaque autorisation.</small>
                             </div>
-                            <button class="fx-btn" name="choice" value="apply">Demander un accès pilote</button>
+                            <button class="fx-btn" name="choice" value="apply">{{ config('einvoicing.controlled') ? 'Demander une activation accompagnée' : 'Demander un accès pilote' }}</button>
                         </form>
                     @endif
                 @elseif($journey?->stage === 'selected')
@@ -151,7 +151,7 @@
                     <p>Confirmez votre adresse e-mail pour demander à participer au pilote.</p>
                 @endif
                 <h2>Essayez avec une facture fictive</h2>
-                <p>Découvrez comment vérifier le destinataire et suivre une facture. Vous pouvez déjà préparer vos fichiers Factur-X. L’envoi réel reste réservé aux entreprises pilotes.</p>
+                <p>Découvrez comment vérifier le destinataire et suivre une facture. Vous pouvez déjà préparer vos fichiers Factur-X. {{ config('einvoicing.controlled') ? 'L’envoi nécessite une entreprise vérifiée et une autorisation active.' : 'L’envoi réel reste réservé aux entreprises pilotes.' }}</p>
                 <div class="fx-actions">
                     <a class="fx-btn" href="{{ route('pro.einvoices.index',['tab'=>'demo']) }}">Essayer sur un exemple →</a>
                     <a class="fx-btn alt" href="{{ route('pro.einvoices.index') }}">Préparer une facture</a>
@@ -221,13 +221,21 @@
             @case('checked')
                 <h2>{{ $lines === null ? 'Entreprise vérifiée, adresse à confirmer' : 'Vérification terminée' }}</h2>
                 @if($lines === [])
-                    <p><strong>Aucune démarche supplémentaire pour ce pilote.</strong> Une adresse sera utile si vous choisissez plus tard de recevoir vos factures ici.</p>
+                    @if(config('einvoicing.controlled'))
+                        <p>Pour recevoir vos factures ici, vérifiez l’adresse de réception avec SUPER PDP avant d’activer la relève. L’envoi peut être autorisé séparément.</p>
+                    @else
+                        <p><strong>Aucune démarche supplémentaire pour ce pilote.</strong> Une adresse sera utile si vous choisissez plus tard de recevoir vos factures ici.</p>
+                    @endif
                 @elseif(in_array('error', $lines ?? [], true))
                     <p>Une adresse demande un contrôle chez SUPER PDP. Votre identité reste vérifiée.</p>
                 @elseif(in_array('pending', $lines ?? [], true))
                     <p>Une adresse est en attente. Laissez SUPER PDP terminer son traitement.</p>
                 @endif
-                <p>Prokejem vérifie votre entreprise et ses adresses. L’envoi, la collecte et les réponses aux factures restent désactivés.</p>
+                @if(config('einvoicing.controlled') && \App\Services\EInvoicing\PilotAdmission::current($user))
+                    <p>Votre identité est vérifiée. L’équipe Prokejem doit maintenant confirmer les droits d’échange. Vous serez averti dans votre espace Pro.</p>
+                @else
+                    <p>Prokejem vérifie votre entreprise et ses adresses. L’envoi, la collecte et les réponses aux factures restent désactivés.</p>
+                @endif
                 @if($lines === null)
                     <p>Le dernier contrôle de l’annuaire n’a pas abouti. Actualisez les vérifications pour réessayer.</p>
                 @endif
@@ -240,11 +248,11 @@
                 @break
             @case('send')
             @case('prepare')
-                <h2>{{ $sending ? 'Choisissez la facture à envoyer' : ($receiving ? 'Vérifiez votre destinataire' : 'Entreprise vérifiée') }}</h2>
+                <h2>{{ $sending ? 'Choisissez la facture à envoyer' : ($receiving ? 'Recevez vos factures fournisseurs' : 'Entreprise vérifiée') }}</h2>
                 @if($sending)
                     <p>Vérifiez l’adresse du client dans l’annuaire, puis confirmez chaque dépôt.</p>
                 @elseif($receiving)
-                    <p>Seule la réception est ouverte. Vous pouvez contrôler les coordonnées du client sur vos brouillons.</p>
+                    <p>La réception est ouverte. Retrouvez vos factures dans « Réception et suivi » et choisissez la relève manuelle ou automatique selon vos droits.</p>
                 @else
                     <p>La connexion est enregistrée. L’envoi et la réception restent fermés jusqu’à leur autorisation individuelle.</p>
                 @endif
@@ -329,6 +337,9 @@
         </ol>
     </section>
 </div>
+@if($ready && ($sending || $receiving))
+    @include('pro.einvoices.sync', ['partner' => $link])
+@endif
 @if($ready && !$verificationOnly)
     <section class="fx-card">
         <h2>Mes échanges réels</h2>
@@ -370,7 +381,7 @@
             @elseif(! $link->request_reception)
                 <small>Votre autorisation porte uniquement sur l’envoi.</small>
                 @if(config('einvoicing.partner.receive') === true)
-                    <p>Pour examiner aussi la réception, demandez un accompagnement avant de renouveler la connexion. La déconnexion ferme les accès actuels.</p>
+                    <p>Pour recevoir, renouvelez la connexion via « Gérer la connexion » puis cochez « Examiner aussi la réception » si cette option est proposée. La déconnexion ferme les accès actuels. Une nouvelle autorisation sera nécessaire.</p>
                 @endif
             @else
                 <small>La relève des originaux dans Prokejem reste fermée.</small>

@@ -7,7 +7,7 @@
     @if(empty($fxOffer['included']))
         Échanges via SUPER PDP non inclus. Acheter cette formule ne débloque ni l’envoi ni la réception.
     @else
-        Accès sous réserve de vérification de l’entreprise et d’autorisation par sens.
+        Inclus après vérification de l’entreprise et autorisation par sens. Envoi sur confirmation et relève automatique en option, selon les droits et plafonds accordés.
         @if(!config('einvoicing.partner.send')) Envoi fermé. @endif
         @if(!config('einvoicing.partner.receive')) Réception fermée. @endif
         Alerte à {{ $fxOffer['threshold'] }} documents par mois, sans supplément automatique.

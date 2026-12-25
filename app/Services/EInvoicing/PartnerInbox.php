@@ -90,15 +90,17 @@ final class PartnerInbox
     }
 
     /** Advance only after the encrypted original and its evidence have committed. */
-    public function receive(PendingRequest $api, Link $link, User $user): array
+    public function receive(PendingRequest $api, Link $link, User $user, bool $automatic = false): array
     {
         if (! self::open($link)) {
             return [0, false];
         }
+        $recurring = $automatic && OperationApproval::enforced();
+        $limit = $recurring ? RecurringExchange::BATCH : (OperationApproval::enforced() ? 1 : 3);
         $page = PartnerApi::data((clone $api)->get('invoices', array_filter([
-            'direction' => 'in', 'order' => 'asc', 'limit' => OperationApproval::enforced() ? 1 : 3, 'starting_after_id' => $link->incoming_cursor,
+            'direction' => 'in', 'order' => 'asc', 'limit' => $limit, 'starting_after_id' => $link->incoming_cursor,
         ])));
-        $rows = PartnerSync::page($page, $link->incoming_cursor, OperationApproval::enforced() ? 1 : 3);
+        $rows = PartnerSync::page($page, $link->incoming_cursor, $limit);
         $count = 0;
         foreach ($rows as $item) {
             $id = $item['id'];
@@ -108,11 +110,22 @@ final class PartnerInbox
                 throw new DomainException('Ce document est rattaché à une autre entreprise.');
             }
             if (! $existing) {
+                if ($recurring) {
+                    if (! RecurringExchange::polling($user->fresh(), $link->fresh()) || ! self::open($link)) {
+                        throw new DomainException('Relève suspendue pendant le traitement.');
+                    }
+                    if (! RecurringExchange::reserve($user, $link, 'receive', (string) $id)) {
+                        return [$count, true];
+                    }
+                }
                 PilotTrial::reserve($user, 'receive', $link->company_id.'|'.$id);
                 $row = $this->detail($api, $link, $id);
                 [$file, $format] = $this->original($api, $id);
-                DB::transaction(function () use ($user, $link, $row, $file, $format) {
+                DB::transaction(function () use ($user, $link, $row, $file, $format, $recurring) {
                     $owner = User::lockForUpdate()->findOrFail($user->id);
+                    if (! self::open($link) || ($recurring && ! RecurringExchange::polling($owner, $link->fresh()))) {
+                        throw new DomainException('La réception a été suspendue.');
+                    }
                     if (DocumentAccess::for($owner)['readonly']) {
                         throw new DomainException('Votre espace est en lecture seule.');
                     }

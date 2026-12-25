@@ -195,14 +195,15 @@ final class PartnerAccess
         }
     }
 
-    public function setAutomatic(User $user, bool $active): void
+    public function setAutomatic(User $user, bool $active, ?int $grant = null): void
     {
-        $this->exclusive($user, function () use ($user, $active) {
-            DB::transaction(function () use ($user, $active) {
+        $this->exclusive($user, function () use ($user, $active, $grant) {
+            DB::transaction(function () use ($user, $active, $grant) {
                 $owner = User::lockForUpdate()->findOrFail($user->id);
                 $link = self::link($owner);
                 abort_unless($link && (! $active || PartnerGrants::allows($owner, $link, 'automatic')), 403);
-                $link->update(['auto_sync' => $active]);
+                abort_if($active && OperationApproval::enforced() && PartnerGrants::latest($link)->id != $grant, 403);
+                $link->update(['auto_sync' => $active, 'auto_grant_id' => $active ? PartnerGrants::latest($link)->id : null]);
             });
         });
     }
@@ -268,7 +269,9 @@ final class PartnerAccess
         }
         $admission = PilotAdmission::current($user);
 
-        return config('einvoicing.partner.receive') === true && $admission?->connection_id
+        $first = config('einvoicing.controlled') && $admission && PartnerCommerce::access($user)['included']
+            && in_array(PartnerOnboarding::current($user)?->goal, ['receive', 'both'], true);
+        return config('einvoicing.partner.receive') === true && ($admission?->connection_id || $first)
             && ! in_array((string) $user->id, self::staticIds(), true)
             && ! self::publisher($user) && PilotAdmission::matches($user, $admission) && ! self::link($user);
     }
@@ -414,7 +417,7 @@ final class PartnerAccess
             if ($work && ! PartnerGrants::allows($user, $link, $scope)) {
                 throw new DomainException('Cette opération est fermée pour votre entreprise. Consultez votre accès à SUPER PDP.');
             }
-            return OperationApproval::execute($user, $link, $operation, function () use ($user, $link, $work, $scope) {
+            $call = function () use ($user, $link, $work, $scope) {
                 if ($link->expires_at->lte(now()->addMinute())) {
                     $this->rotate($link, ['grant_type' => 'refresh_token', 'refresh_token' => $link->tokens['refresh']]);
                 }
@@ -422,6 +425,14 @@ final class PartnerAccess
                     PartnerOnboarding::save($user, 'check_failed');
                 }
                 $api = $this->verify($link, ! $work, $company);
+                if ($api && $scope === 'automatic' && OperationApproval::enforced() && PartnerGrants::allows($user, $link, 'receive')) {
+                    $addresses = PartnerDirectory::reception($api, $link);
+                    $link->update(['addresses' => $addresses]);
+                    if (! in_array('active', $addresses, true)) {
+                        $link->update(['auto_sync' => false, 'auto_grant_id' => null]);
+                        throw new DomainException('Adresse de réception inactive. Vérifiez la connexion avant de reprendre.');
+                    }
+                }
                 if (! $work) {
                     PartnerOnboarding::save($user, 'linked');
                     return $link;
@@ -430,8 +441,19 @@ final class PartnerAccess
                     throw new DomainException('SUPER PDP doit confirmer votre identité et votre entreprise avant cette opération.');
                 }
 
+                if (OperationApproval::enforced() && $scope === 'automatic'
+                    && ! RecurringExchange::polling($user->fresh(), $link->fresh())) {
+                    throw new DomainException('La relève a été suspendue.');
+                }
+
                 return $work($api, $link, $company);
-            });
+            };
+
+            if (OperationApproval::enforced() && ($scope === 'automatic' || isset($operation['task']))) {
+                return OperationApproval::recurring($user, $link, $operation, $call);
+            }
+
+            return OperationApproval::execute($user, $link, $operation, $call);
         });
     }
 
@@ -473,6 +495,11 @@ final class PartnerAccess
         if ($checkReception) {
             $link->update(['addresses' => null]);
             $link->update(['addresses' => PartnerDirectory::reception($api, $link)]);
+            $user = User::find($link->user_id);
+            if (config('einvoicing.controlled') && $user && $link->verified()
+                && PilotAdmission::matches($user, PilotAdmission::current($user)) && ! PilotAdmission::eligible($user)) {
+                InvoiceAlerts::admin('connect', 'verified', key: 'verified-'.$link->id);
+            }
         }
 
         return $api;
@@ -490,6 +517,9 @@ final class PartnerAccess
             $link = self::link($user);
             if (! $link) {
                 return;
+            }
+            if (! $link->disabled_at) {
+                PartnerGrants::close($user, $link);
             }
             // Stop local use immediately. Keep the encrypted grant only to allow a failed revocation to be retried.
             $link->update(['disabled_at' => now(), 'addresses' => null]);

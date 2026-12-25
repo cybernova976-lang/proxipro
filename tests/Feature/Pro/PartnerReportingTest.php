@@ -11,6 +11,8 @@ use App\Services\EInvoicing\Example;
 use App\Services\EInvoicing\PartnerApi;
 use App\Services\EInvoicing\PartnerReporting;
 use App\Services\EInvoicing\Reporting;
+use App\Services\EInvoicing\ReportSchedule;
+use Illuminate\Support\Facades\DB;
 use App\Services\InvoiceReceipts;
 use App\Support\DocumentTotals;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -109,6 +111,79 @@ final class PartnerReportingTest extends TestCase
     private function send(Doc $doc, string $key = 'sale'): void
     {
         $this->post(route('pro.einvoices.partner.report', $doc), $this->entry($doc, $key))->assertSessionHas('success');
+    }
+
+    private function permission(Doc $doc): array
+    {
+        config(['einvoicing.controlled' => true]);
+        $admin = User::factory()->principalAdmin()->create(['is_active' => true]);
+        DB::table('einvoice_grants')->update(['actor_id' => $admin->id, 'scope_siret' => $this->user->siret,
+            'allow_reports' => true, 'monthly_limit' => 3]);
+        $data = Reporting::prepare(ProInvoice::findOrFail($doc->pro_invoice_id), $doc->metadata['route']);
+
+        return ['active' => 1, 'grant' => DB::table('einvoice_grants')->value('id'), 'confirm' => '1',
+            'review' => ReportSchedule::review(PartnerReporting::items($doc, $data))];
+    }
+
+    public function test_scheduled_sale_waits_for_receipt_before_following_recorded_payments(): void
+    {
+        $invoice = $this->issue();
+        $doc = app(Archive::class)->member($this->user, $invoice->id, 'france', false, null);
+        $payload = $this->permission($doc);
+        $url = route('pro.einvoices.partner.scheduleReport', $doc);
+        $this->get(route('pro.einvoices.show', $doc))->assertOk()->assertSee('Programmer les déclarations');
+        $this->post($url, ['confirm' => '0'] + $payload)->assertSessionHasErrors('confirm');
+        $this->post($url, ['review' => str_repeat('0', 64)] + $payload)->assertSessionHas('error');
+        $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+        $this->post($url, $payload)->assertSessionHas('success');
+        Http::assertNothingSent();
+        $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+        $this->assertCount(1, $this->submitted);
+        $this->pay($invoice, '45');
+        $this->travel(6)->minutes();
+        $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+        $this->assertCount(1, $this->submitted);
+        $this->submitted[0]['status'] = 'sent';
+        $this->travel(6)->minutes();
+        $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+        $this->travel(6)->minutes();
+        $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+        $this->assertCount(2, $this->submitted);
+        $this->assertDatabaseCount('einvoice_auto_usage', 2);
+        $this->assertDatabaseCount('einvoice_approvals', 0);
+        $this->post($url, ['active' => 0, 'grant' => $payload['grant']])->assertSessionHas('success');
+        $this->assertSame('stopped', ReportSchedule::current($this->user, $doc)->state);
+    }
+
+    public function test_scheduled_receipts_finish_after_a_confirmed_full_collection(): void
+    {
+        $invoice = $this->issue();
+        $doc = app(Archive::class)->member($this->user, $invoice->id, 'france', false, null);
+        $this->pay($invoice, '300');
+        $this->post(route('pro.einvoices.partner.scheduleReport', $doc), $this->permission($doc))->assertSessionHas('success');
+        foreach ([0, 1] as $idx) {
+            $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+            $this->submitted[$idx]['status'] = 'sent';
+            $this->travel(6)->minutes();
+            $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+            $this->travel(6)->minutes();
+        }
+        $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+        $this->assertSame('done', ReportSchedule::current($this->user, $doc)->state);
+        $this->assertCount(2, $this->submitted);
+    }
+
+    public function test_scheduled_uncertain_response_requires_review_without_replay(): void
+    {
+        $doc = app(Archive::class)->member($this->user, $this->issue()->id, 'france', false, null);
+        $this->post(route('pro.einvoices.partner.scheduleReport', $doc), $this->permission($doc))->assertSessionHas('success');
+        $this->lose = true;
+        $this->artisan('einvoices:scheduled-reports')->assertFailed();
+        $this->assertSame('review', ReportSchedule::current($this->user, $doc)->state);
+        $this->assertSame('uncertain', $doc->fresh()->state);
+        $this->travel(10)->minutes();
+        $this->artisan('einvoices:scheduled-reports')->assertSuccessful();
+        $this->assertCount(1, $this->submitted);
     }
 
     public function test_installments_across_months_balance_and_no_double_count_on_settlement(): void

@@ -138,6 +138,11 @@ final class OperationApproval
             $fields['Validation'] = 'Plafond quotidien atteint · accord individuel requis';
             $trust = null;
         }
+        if ($trust && $action === 'send' && PartnerGrants::latest($link)?->monthly_limit
+            && ! RecurringExchange::reserve($user, $link, 'send', (string) ($fields['Dossier'] ?? hash('sha256', serialize($operation))))) {
+            $fields['Validation'] = 'Plafond mensuel atteint · accord individuel requis';
+            $trust = null;
+        }
         $fingerprint = hash_hmac('sha256', serialize([
             self::ACTIONS[$action], $operation, $fields, $user->id, $siren, config('einvoicing.partner.client_id'),
             $link?->id, $link?->company_id, $link?->request_reception, $link?->controlled_ref,
@@ -185,6 +190,22 @@ final class OperationApproval
         }
 
         return $id;
+    }
+
+    /** Polling and the fiscal task runner cannot create or consume one-off transmission tickets. */
+    public static function recurring(User $user, Link $link, array $operation, callable $work): mixed
+    {
+        RecurringExchange::validate($user, $link, $operation);
+        if (self::$authorized) {
+            throw new DomainException('Opération imbriquée refusée.');
+        }
+        try {
+            self::$authorized = true;
+
+            return $work();
+        } finally {
+            self::$authorized = false;
+        }
     }
 
     public static function execute(User $user, ?Link $link, array $operation, callable $work): mixed

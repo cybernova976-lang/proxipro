@@ -710,6 +710,7 @@ Route::middleware(['auth', \App\Http\Middleware\DocumentWriteAccess::class])->pr
             Route::post('/entreprise/automatique', 'automatic')->middleware('throttle:6,1,pdp.auto:')->name('automatic');
             Route::post('/dossier/{id}/reponse', 'reply')->whereNumber('id')->middleware('throttle:6,1,pdp.reply:')->name('reply');
             Route::post('/dossier/{id}/actualiser', 'refresh')->whereNumber('id')->middleware('throttle:10,1,pdp.refresh:')->name('refresh');
+            Route::post('/dossier/{id}/declaration/programmer', 'scheduleReport')->whereNumber('id')->middleware('throttle:6,1,pdp.scheduleReport:')->name('scheduleReport');
             Route::post('/dossier/{id}/declarer', 'report')->whereNumber('id')->middleware('throttle:6,1,pdp.report:')->name('report');
             Route::post('/dossier/{id}/declaration/verifier', 'checkReport')->whereNumber('id')->middleware('throttle:8,1,pdp.checkReport:')->name('checkReport');
             Route::post('/preparer/{id}/annuaire', 'lookupRecipient')->whereNumber('id')->middleware('throttle:12,1,pdp.lookup:')->name('directory');
