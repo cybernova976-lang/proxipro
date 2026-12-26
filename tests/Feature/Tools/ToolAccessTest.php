@@ -34,7 +34,12 @@ class ToolAccessTest extends TestCase
 
     public function test_guest_and_member_share_two_distinct_documents_across_both_editors(): void
     {
-        $this->get(route('tools.pdf-form'))->assertOk()->assertSee('Premier PDF offert');
+        foreach (['pdf-form', 'pdf-editor', 'word-image', 'pdf-image', 'pdf-converter', 'image-pdf', 'image-converter'] as $tool) {
+            $this->get(route('tools.'.$tool))->assertOk()->assertSee('id="tool-access"', false)
+                ->assertDontSee('Premier PDF offert')->assertDontSee('deuxième document')
+                ->assertDontSee('troisième document')->assertDontSee('fichiers par jour')
+                ->assertDontSee('Conditions de téléchargement')->assertDontSee('quota gratuit');
+        }
         $this->download('pdf-form', 'one', 'free');
         $this->download('pdf-editor', 'one', 'repeat');
         $this->download('pdf-editor', 'two', 'login');
@@ -51,7 +56,7 @@ class ToolAccessTest extends TestCase
             'plan' => 'monthly', 'amount' => 9.99, 'status' => 'active',
             'starts_at' => now()->subMinute(), 'ends_at' => now()->addMonth(),
         ]);
-        $this->get(route('tools.pdf-form'))->assertOk()->assertSee('Premium actif');
+        $this->get(route('tools.pdf-form'))->assertOk()->assertDontSee('Conditions de téléchargement');
         $this->download('pdf-form', 'three', 'premium');
         $this->download('pdf-converter', 'large', 'premium', 25);
         $sub->update(['status' => 'expired']);

@@ -20,7 +20,6 @@
     <div class="intro">
         <h1>@if($mixed)Compresser un fichier <span>gratuitement</span>@else{{ $meta['name'] }}@endif</h1>
         <p>{{ $meta['description'] }}</p>
-        @include('tools.download-note')
     </div>
     <section class="card converter file-tool" data-tool="{{ $tool }}" aria-label="{{ $meta['name'] }}">
         <noscript>Activez JavaScript dans votre navigateur pour traiter vos fichiers sur cet appareil.</noscript>

@@ -28,7 +28,6 @@ class ToolController extends Controller
         $items = ToolCatalog::items($tool === 'convert' ? 'convert' : null);
         $response = response()->view($view, [
             'downloadGate' => $downloadGate,
-            'toolPremium' => $downloadGate && request()->user()?->hasActiveProSubscription(),
             'tool' => $tool, 'meta' => $meta, 'items' => $items,
             'pkStructuredData' => SeoStructuredData::forTool($tool, $meta, $items),
         ]);

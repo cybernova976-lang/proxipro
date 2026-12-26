@@ -37,7 +37,7 @@
 @if(is_string(request('from_tool')) && \App\Services\ToolDownloadAccess::applies(request('from_tool')))
     <div class="alert alert-info" role="status">
         <strong>Prokejem Outils · {{ \App\Support\ToolCatalog::PAGES[request('from_tool')]['name'] }}</strong><br>
-        Premium inclut les téléchargements de PDF et les conversions au-delà du quota gratuit.
+        Premium inclut les téléchargements de PDF et les conversions.
         Gardez le premier onglet ouvert pour retrouver votre document après activation. Les limites techniques par fichier restent applicables.
     </div>
 @elseif(!$pkActive && \App\Services\DocumentAccess::for(auth()->user())['readonly'])

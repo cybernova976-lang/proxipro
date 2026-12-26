@@ -10,7 +10,7 @@
         <h1 class="mb-4">Politique des cookies</h1>
         <h4 class="mt-4">1. Cookies utilisés</h4>
         <p>La plateforme utilise des cookies strictement nécessaires à la session, à la protection CSRF, à la connexion et à certaines mesures de prévention des abus. Sans eux, l’authentification, les formulaires ou certains outils ne peuvent pas fonctionner correctement.</p>
-        <p>Dans Prokejem Outils, le cookie <code>pk_document_browser</code> identifie le navigateur pendant un an pour gérer les téléchargements offerts et rattacher vos créations à votre compte. Il est distinct de la mesure d’audience.</p>
+        <p>Dans Prokejem Outils, le cookie <code>pk_document_browser</code> identifie le navigateur pendant un an pour gérer l’accès aux téléchargements et rattacher vos créations à votre compte. Il est distinct de la mesure d’audience.</p>
 
         <h4 class="mt-4">2. Mesure d’audience et publicité</h4>
         <p>Prokejem réalise une mesure d’audience interne, limitée à l’amélioration du service. Elle utilise la session déjà nécessaire au fonctionnement du site et ne dépose aucun cookie publicitaire ou identifiant tiers.</p>

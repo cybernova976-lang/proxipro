@@ -18,16 +18,10 @@
 <div @class(['commercial', 'biz-form' => $special])>
     <div class="doc-heading">
         <h1>{{ $meta['name'] }}</h1>
-        @if(!$access && $free)
-            <span class="doc-tag">{{ $invoice ? 'Première facture offerte' : 'Premier devis offert' }}</span>
-        @endif
     </div>
     <p class="doc-intro">
         @if(!$access)
-            @if($free)Remplissez le formulaire et téléchargez votre premier PDF sans inscription.@else
-                Préparez votre aperçu puis retrouvez-le dans votre espace pro.
-            @endif
-            Profitez ensuite de 7 jours gratuits sans carte bancaire.
+            Renseignez vos coordonnées et celles du client, puis ajoutez vos prestations. Les totaux se calculent automatiquement.
         @elseif($access['state'] === 'available')
             La création du PDF démarre vos 7 jours gratuits sans carte. Sans abonnement, vos documents passeront ensuite en lecture seule.
         @elseif(!$access['readonly'])
@@ -214,7 +208,7 @@
                 <p>{{ $tool === 'deposit-invoice' ? 'Acompte TTC' : 'Total TTC' }} <output id="grand-total">—</output></p>
             </div>
             <div>
-                <button class="primary" type="submit">{{ $tool === 'deposit-invoice' && ($free || $access) ? 'Créer ma facture d’acompte' : ($access ? ($invoice ? 'Créer ma facture' : 'Créer mon devis') : ($free ? ($invoice ? 'Créer ma facture gratuite' : 'Créer mon devis gratuit') : 'Voir l’aperçu')) }}</button>
+                <button class="primary" type="submit">{{ $tool === 'deposit-invoice' && ($free || $access) ? 'Créer ma facture d’acompte' : (($access || $free) ? ($invoice ? 'Créer ma facture' : 'Créer mon devis') : 'Voir l’aperçu') }}</button>
                 <small>{{ $free ? 'Vérifiez vos informations avant de créer le PDF.' : 'Vous pourrez corriger le document avant de le valider.' }}</small>
             </div>
         </section>

@@ -72,14 +72,10 @@ async function check(body) {
 }
 
 function message(type) {
-    const conversion = !['pdf-form', 'pdf-editor'].includes(panel.dataset.tool);
-    const reason = conversion
-        ? 'Cette conversion dépasse le volume courant. Les petits fichiers restent gratuits dans la limite quotidienne.'
-        : 'Le remplissage et la modification de PDF partagent les mêmes téléchargements gratuits.';
     const content = {
-        login: ['Un deuxième document offert', 'Créez un compte gratuit ou connectez-vous pour récupérer votre fichier. Aucune carte bancaire demandée. ' + reason],
+        login: ['Votre document est prêt', 'Connectez-vous ou créez votre compte pour télécharger votre document.'],
         expired: ['Reconnectez-vous', 'Votre session a expiré. Votre document est resté ouvert sur votre appareil.'],
-        subscribe: ['Continuer avec Premium', 'Vos deux téléchargements offerts ont été utilisés. Choisissez un abonnement pour télécharger ce nouveau document. ' + reason],
+        subscribe: ['Télécharger avec Premium', 'Choisissez un abonnement pour télécharger votre document. Si vous êtes déjà abonné, vérifiez que vous êtes connecté au bon compte.'],
         error: ['Votre travail est toujours là', 'Nous ne pouvons pas vérifier votre accès pour le moment. Vérifiez votre connexion et les cookies du site, puis réessayez.'],
         limit: ['Un instant, s’il vous plaît', 'Plusieurs téléchargements se suivent. Patientez une minute et réessayez avec ce même document.'],
         ready: ['Votre fichier est prêt', 'Votre accès a été mis à jour. Vous pouvez reprendre le téléchargement ici.'],

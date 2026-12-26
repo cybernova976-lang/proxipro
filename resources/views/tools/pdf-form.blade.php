@@ -16,7 +16,6 @@
                 <h1>Remplir un formulaire <span>PDF</span></h1>
                 <p>Saisissez vos réponses, cochez les cases et signez directement sur le formulaire, même à partir d’une photo.</p>
                 @include('tools.pdf-drafts-preference', ['editing' => false])
-                @include('tools.download-note')
                 <div id="drop" class="pf-drop">
                     <input type="file" id="document-file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
                     <button class="primary" type="button" id="browse" disabled>

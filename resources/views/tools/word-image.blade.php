@@ -6,7 +6,6 @@
     <div class="intro">
         <h1>Convertir un fichier Word <span>en image</span></h1>
         <p>Enregistrez une page en JPG ou PNG, ou téléchargez toutes les pages en une seule fois.</p>
-        @include('tools.download-note')
     </div>
     <section class="card converter file-tool word-image" aria-label="Convertisseur Word en image">
         <noscript>Activez JavaScript dans votre navigateur pour convertir votre document.</noscript>

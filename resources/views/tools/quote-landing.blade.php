@@ -60,7 +60,7 @@
                 <p class="pk-docs__lead">Commencez dans Prokejem Outils, sans créer de compte.</p>
                 <a class="pk-docs__button" href="{{ route('tools.create-invoice') }}">Ouvrir le générateur de facture →</a>
                 <a class="pk-docs__button pk-docs__alt" href="{{ route('tools.create-quote') }}">Préparer un devis</a>
-                <p class="pk-docs__note">Votre premier devis et votre première facture sont offerts, sans inscription.</p>
+                <p class="pk-docs__note">Personnalisez votre document et vérifiez le résultat avant de le télécharger.</p>
             </div>
             <div class="pk-docs__sample" aria-hidden="true">
                 <strong>FACTURE</strong><small>Exemple</small>

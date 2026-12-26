@@ -8,8 +8,8 @@
     <h2 id="ta-title"></h2>
     <p id="ta-message" role="status"></p>
     <div id="ta-auth" class="ta-actions" hidden>
-        <a class="primary" target="_blank" rel="noopener" href="{{ route('register', ['from_tool' => $tool, 'reprise' => 1]) }}">Créer mon compte gratuit</a>
-        <a class="secondary" target="_blank" rel="noopener" href="{{ route('login', ['from_tool' => $tool, 'reprise' => 1]) }}">J’ai déjà un compte</a>
+        <a class="primary" target="_blank" rel="noopener" href="{{ route('register', ['from_tool' => $tool, 'reprise' => 1]) }}">Créer mon compte</a>
+        <a class="secondary" target="_blank" rel="noopener" href="{{ route('login', ['from_tool' => $tool, 'reprise' => 1]) }}">Se connecter</a>
     </div>
     <a class="primary" id="ta-plans" href="{{ route('pro.subscription', ['from_tool' => $tool]) }}" target="_blank" rel="noopener" hidden>Choisir mon abonnement</a>
     <button id="ta-resume" class="secondary" type="button">Reprendre le téléchargement</button>
