@@ -7,7 +7,10 @@
     $stale = $checked && $checked->lt($now->copy()->subMinutes(5));
     $problem = ! $delivery['ready'] || $stale || ($last && in_array($last->mail_status, ['failed', 'uncertain'], true));
     $status = ['sent' => 'transmis', 'failed' => 'échec', 'pending' => 'en attente', 'uncertain' => 'envoi non confirmé',
-        'sending' => 'en cours', 'quota' => 'plafond atteint', 'cancelled' => 'annulé', 'standby' => 'en secours'];
+        'sending' => 'en cours', 'quota' => 'plafond atteint', 'cancelled' => 'annulé', 'standby' => 'en secours',
+        'reserved' => 'réservé aux urgences', 'partial' => 'transmis sur certains appareils'];
+    $limit = \App\Services\SecurityAlertDelivery::SMS_LIMIT;
+    $reserve = \App\Services\SecurityAlertDelivery::RESERVED;
 @endphp
 <details class="security-panel security-delivery mb-4" id="security-notifications"
          @if($delivery['challenge'] || $result || $problem || $errors->has('factor')) open @endif>
@@ -15,6 +18,13 @@
         <i class="fas fa-bell" aria-hidden="true"></i>
         <span>Alertes hors connexion
             <small>{{ $problem ? 'Envois à vérifier' : ($delivery['challenge'] ? 'Confirmer mon téléphone' : $modes[$delivery['mode']]) }}</small>
+            @if($delivery['mode'] !== 'mail')
+                <small class="{{ $delivery['used'] >= $limit ? 'text-danger' : '' }}">{{ $delivery['used'] }} / {{ $limit }} SMS utilisés sur 24 h
+                    @if($delivery['used'] >= $limit) · Reprise le {{ $delivery['next']->copy()->timezone('Indian/Mayotte')->format('d/m à H:i') }} (Mayotte)
+                    @elseif($delivery['used'] >= $limit - $reserve) · Réserve de sécurité
+                    @endif
+                </small>
+            @endif
         </span>
         <span class="security-delivery-toggle">Réglages <i class="fas fa-chevron-down" aria-hidden="true"></i></span>
     </summary>
@@ -53,7 +63,7 @@
             </form>
         @endif
         @if(!$delivery['challenge'])
-            <p>Prokejem surveille les connexions chaque minute, même quand votre navigateur est fermé. Les alertes du même type sont regroupées pendant {{ \App\Services\SecurityAlertDelivery::COOLDOWN_MINUTES }} minutes.</p>
+            <p>Prokejem vérifie les alertes chaque minute, même après déconnexion. Les échecs répétés sont regroupés pendant {{ \App\Services\SecurityAlertDelivery::COOLDOWN_MINUTES }} minutes.</p>
             @if($stale)
                 <p class="alert alert-warning">Le dernier contrôle remonte à plus de cinq minutes. Les notifications peuvent avoir du retard.</p>
             @endif
@@ -78,7 +88,13 @@
                             <button class="btn btn-primary" name="action" value="request">Recevoir un code par SMS</button>
                         </form>
                     @endif
-                    <small>Chaque SMS, y compris le code, consomme des crédits Brevo. {{ $delivery['used'] }} sur {{ \App\Services\SecurityAlertDelivery::SMS_LIMIT }} SMS d’alerte utilisés en 24 h. En cas d’échec ou si la limite est atteinte, l’e-mail prend le relais.</small>
+                    <div class="security-sms-gauge" aria-hidden="true">
+                        @for($i = 1; $i <= $limit; $i++)
+                            <span class="{{ $i <= $delivery['used'] ? 'spent' : ($i > $limit - $reserve ? 'reserved' : '') }}"></span>
+                        @endfor
+                    </div>
+                    <small>{{ $delivery['used'] }} sur {{ $limit }} SMS d’alerte utilisés en 24 h. Les {{ $reserve }} derniers sont réservés aux incidents critiques. Le dernier reste disponible pour une connexion à vérifier, un changement de mot de passe, un blocage ou la désactivation de la double authentification.</small>
+                    <small>Une fois le plafond atteint, l’e-mail prend le relais. Chaque SMS consomme des crédits Brevo. Les codes de vérification du téléphone sont comptés séparément.</small>
                 </div>
             </div>
         @else
@@ -89,6 +105,7 @@
             <small>{{ json_decode($last->kinds, true) === [\App\Services\SecurityAlertSimulation::KIND] ? 'Test automatique' : 'Dernière alerte' }} · {{ \Illuminate\Support\Carbon::parse($last->occurred_at, 'UTC')->timezone('Indian/Mayotte')->format('d/m à H:i') }}
                 @if($last->mail_status !== 'off') · E-mail {{ $status[$last->mail_status] ?? 'indisponible' }} @endif
                 @if($last->sms_status !== 'off') · SMS {{ $status[$last->sms_status] ?? 'indisponible' }} @endif
+                @if($last->push_status !== 'off') · Notification {{ $status[$last->push_status] ?? 'indisponible' }} @endif
             </small>
         @endif
     @endif

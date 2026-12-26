@@ -131,7 +131,8 @@ final class PrincipalPasskeyController extends Controller
             $keys->where('id', $key->id)->update(['credential' => $encrypted, 'last_used_at' => $now, 'updated_at' => $now]);
             if ($purpose === 'second') {
                 $this->candidate($request, 'second');
-                PrincipalDevices::open($owner, $request, 'passkey', $request->boolean('trust'), $state->generation);
+                $pending = PrincipalFactor::pending($request);
+                PrincipalDevices::open($owner, $request, 'passkey', $request->boolean('trust'), $state->generation, warning: $pending[2]['warning'] ?? null);
                 PrincipalFactor::finish($request, $owner, 'passkey');
 
                 return response()->json(['next' => route('admin.dashboard')]);

@@ -106,7 +106,7 @@ final class PrincipalDevices
             && hash_equals($device->ip_hash, hash_hmac('sha256', $ip, config('app.key')));
     }
 
-    public static function open(User $actor, Request $request, string $method, bool $trust, int $generation, bool $setup = false): void
+    public static function open(User $actor, Request $request, string $method, bool $trust, int $generation, bool $setup = false, ?string $warning = null): void
     {
         $now = now('UTC');
         $device = self::find($actor, $request);
@@ -152,6 +152,7 @@ final class PrincipalDevices
         $request->session()->put(self::SESSION, ['id' => $session, 'generation' => $generation]);
         if ($reasons || $method === 'recovery') {
             PrincipalNotices::record($actor, $setup ? 'factor' : 'login', $info + ['method' => $method, 'reasons' => $reasons]);
+            PrincipalNotices::combine($actor, $warning, $request, $info['browser']);
         }
     }
 

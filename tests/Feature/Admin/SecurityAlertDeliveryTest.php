@@ -273,7 +273,7 @@ class SecurityAlertDeliveryTest extends TestCase
     {
         Http::fake(['api.brevo.com/*' => Http::response([], 201)]);
         $this->activate('sms');
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 3; $i++) {
             $this->incident();
             SecurityAlertDelivery::run();
             $this->travel(31)->minutes();
@@ -281,9 +281,10 @@ class SecurityAlertDeliveryTest extends TestCase
         Mail::assertNothingSent();
         $this->incident();
         SecurityAlertDelivery::run();
-        $this->assertDatabaseHas('security_alert_deliveries', ['sms_status' => 'quota', 'mail_status' => 'sent']);
+        $this->assertDatabaseHas('security_alert_deliveries', ['sms_status' => 'reserved', 'mail_status' => 'sent']);
         Mail::assertSentCount(1);
-        Http::assertSentCount(6);
+        Http::assertSentCount(4);
+        $this->assertSame(3, SecurityAlertDelivery::smsUsed($this->owner->id));
         $this->actingAs($this->owner)->post($this->endpoint, ['action' => 'save', 'mode' => 'mail'])
             ->assertSessionHas('security_delivery_result.ok', true);
         $this->assertFalse(SecurityAlertContacts::panel($this->owner)['verified']);
@@ -291,7 +292,7 @@ class SecurityAlertDeliveryTest extends TestCase
         $this->incident();
         SecurityAlertDelivery::run();
         Mail::assertSentCount(2);
-        Http::assertSentCount(6);
+        Http::assertSentCount(4);
     }
 
     public function test_a_scheduled_restart_recovers_an_interrupted_sms_with_email_only(): void

@@ -912,6 +912,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/activite-securite', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity');
     Route::post('/activite-securite/alertes', [\App\Http\Controllers\Admin\AccountSecurityController::class, 'notifications'])
         ->middleware('throttle:15,1,admin.security-activity.notifications:')->name('admin.security-activity.notifications');
+    Route::post('/activite-securite/notifications', \App\Http\Controllers\Admin\SecurityPushController::class)
+        ->middleware('throttle:8,1,admin.security-activity.push:')->name('admin.security-activity.push');
     Route::post('/activite-securite/rechercher-compte', [\App\Http\Controllers\Admin\AccountSecurityController::class, 'lookup'])
         ->middleware('throttle:30,1,admin.security-activity.lookup:')->name('admin.security-activity.lookup');
     // Santé du flux par territoire, en lecture seule.

@@ -78,7 +78,7 @@ final class PrincipalSecurityController extends Controller
                 }
                 $recovery = $factor === 'recovery';
                 PrincipalDevices::open($user, $request, $recovery ? 'recovery' : $pending['method'],
-                    ! $recovery && $request->boolean('trust'), $generation, (bool) $setup);
+                    ! $recovery && $request->boolean('trust'), $generation, (bool) $setup, $pending['warning'] ?? null);
             });
         PrincipalFactor::finish($request, $user, $pending['method']);
         if ($codes) {
@@ -109,7 +109,7 @@ final class PrincipalSecurityController extends Controller
                 $query->where('trusted_until', '>', now('UTC'))->orWhere('id', $currentDevice);
             })->orderByDesc('updated_at')->get();
         $history = DB::table('principal_notices')->where('user_id', $owner->id)->latest('created_at')
-            ->limit(8)->get(['created_at', 'event', 'mail_status', 'sms_status']);
+            ->limit(12)->get(['created_at', 'event', 'mail_status', 'sms_status', 'push_status']);
 
         return view('principal.security', [
             'mode' => 'devices', 'current' => $current, 'currentDevice' => $currentDevice,

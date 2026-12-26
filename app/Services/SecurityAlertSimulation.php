@@ -42,7 +42,7 @@ final class SecurityAlertSimulation
         $panel = SecurityAlertContacts::panel($actor);
 
         return $panel['ready'] && $panel['mode'] === 'both' && $panel['sms'] && ! $panel['challenge']
-            && $panel['used'] < SecurityAlertDelivery::SMS_LIMIT
+            && $panel['used'] < SecurityAlertDelivery::SMS_LIMIT - SecurityAlertDelivery::RESERVED
             && config('session.driver') === 'database'
             && ! DB::connection(config('session.connection'))->table(config('session.table'))
                 ->where('user_id', $actor->id)

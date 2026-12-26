@@ -3,6 +3,8 @@
 @section('title', 'Activité et sécurité')
 
 @push('page-styles')
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <link rel="stylesheet" href="{{ asset('css/admin-security.css') }}?v={{ filemtime(public_path('css/admin-security.css')) }}">
 @endpush
 
@@ -39,6 +41,7 @@
             @endif
             <a class="btn btn-outline-primary" href="{{ route('principal.devices') }}">Gérer mes appareils et sessions</a>
         </section>
+        @include('admin.security.push')
         @include('admin.security.notifications')
     @endif
     <section class="security-panel security-visibility mb-4" aria-label="Visibilité de mon profil administrateur">

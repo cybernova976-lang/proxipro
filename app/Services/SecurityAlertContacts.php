@@ -64,7 +64,7 @@ final class SecurityAlertContacts
             'challenge' => $challenge && hash_equals($challenge['ref'], self::reference($actor)),
             'mode' => $verified ? $row->mode : 'mail',
             'checked' => $row?->checked_at,
-            'used' => SecurityAlertDelivery::smsUsed($actor->id),
+            ...SecurityAlertDelivery::smsWindow($actor->id),
             'last' => DB::table('security_alert_deliveries')->where('user_id', $actor->id)->latest('id')->first(),
         ];
     }

@@ -13,15 +13,42 @@ use Throwable;
 final class SecurityAlertDelivery
 {
     public const SMS_LIMIT = 5;
+    public const RESERVED = 2;
     public const COOLDOWN_MINUTES = 30;
+
+    /** One rolling window for both queues, including uncertain hand-offs and legacy records. */
+    public static function smsWindow(int $userId): array
+    {
+        $times = collect();
+        $since = now('UTC')->subDay();
+        foreach (['security_alert_deliveries', 'principal_notices'] as $table) {
+            $times = $times->concat(DB::table($table)->where('user_id', $userId)
+                ->whereIn('sms_status', ['sending', 'sent', 'failed', 'uncertain'])
+                ->whereRaw('COALESCE(sms_attempted_at, created_at) > ?', [$since])
+                ->selectRaw('COALESCE(sms_attempted_at, created_at) AS attempted')->get()->pluck('attempted'));
+        }
+
+        return [
+            'used' => $times->count(),
+            'next' => $times->isEmpty() ? null : Carbon::parse($times->min(), 'UTC')->addDay(),
+        ];
+    }
 
     public static function smsUsed(int $userId): int
     {
-        return DB::table('security_alert_deliveries')->where('user_id', $userId)
-            ->where('created_at', '>', now('UTC')->subDay())
-            ->whereIn('sms_status', ['sending', 'sent', 'failed', 'uncertain'])->count()
-            + DB::table('principal_notices')->where('user_id', $userId)->where('created_at', '>', now('UTC')->subDay())
-                ->whereIn('sms_status', ['sending', 'sent', 'failed', 'uncertain'])->count();
+        return self::smsWindow($userId)['used'];
+    }
+
+    public static function smsHold(int $userId, ?string $event = null): ?string
+    {
+        $limit = match ($event) {
+            'login', 'blocked', 'disabled', 'password' => self::SMS_LIMIT,
+            'password_seen', 'attempt', 'session', 'disable_request' => self::SMS_LIMIT - 1,
+            default => self::SMS_LIMIT - self::RESERVED,
+        };
+        $used = self::smsUsed($userId);
+
+        return $used >= self::SMS_LIMIT ? 'quota' : ($used >= $limit ? 'reserved' : null);
     }
 
     public static function run(): void
@@ -29,7 +56,7 @@ final class SecurityAlertDelivery
         // Shared by Railway replicas, manual invocations and scheduler restarts.
         Cache::store('database')->lock('security-alerts:dispatch', 240)->get(function () {
             $now = now('UTC');
-            DB::table('security_alert_deliveries')->where('created_at', '<', $now->copy()->subHours(48))->delete();
+            DB::table('security_alert_deliveries')->whereRaw('COALESCE(sms_attempted_at, created_at) < ?', [$now->copy()->subHours(48)])->delete();
             $email = config('admin.principal_admin.email');
             $actor = $email ? User::where('email', $email)->first() : null;
             if (! SecurityAlertContacts::eligible($actor)) {
@@ -84,6 +111,7 @@ final class SecurityAlertDelivery
                 $sms = in_array($row->mode, ['both', 'sms'], true) && SecurityAlertContacts::verified($actor, $row);
                 DB::table('security_alert_deliveries')->insert([
                     'user_id' => $actor->id, 'kinds' => json_encode(array_keys($alerts), JSON_THROW_ON_ERROR),
+                    'push_status' => isset($alerts[SecurityAlertSimulation::KIND]) ? 'off' : SecurityPush::initialStatus($actor->id),
                     'occurred_at' => Carbon::createFromTimestamp(max(array_column($alerts, 'time')), 'UTC'),
                     'phone_ref' => $sms ? $row->phone_ref : null,
                     'sms_status' => $sms ? 'pending' : 'off',
@@ -114,10 +142,10 @@ final class SecurityAlertDelivery
             if (! SmsSender::enabled() || ! SecurityAlertContacts::verified($actor, $row)
                 || $row->mode === 'mail' || $row->phone_ref !== $item->phone_ref) {
                 $item->sms_status = 'off';
-            } elseif (self::smsUsed($actor->id) >= self::SMS_LIMIT) {
-                $item->sms_status = 'quota';
+            } elseif ($hold = self::smsHold($actor->id)) {
+                $item->sms_status = $hold;
             } else {
-                $delivery->update(['sms_status' => 'sending', 'updated_at' => $now]);
+                $delivery->update(['sms_status' => 'sending', 'sms_attempted_at' => $now, 'updated_at' => $now]);
                 try {
                     app(SmsSender::class)->send(SecurityAlertContacts::phone($actor), self::sms($kinds, $item->occurred_at));
                     $item->sms_status = 'sent';

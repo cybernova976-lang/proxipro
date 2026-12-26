@@ -11,6 +11,14 @@ Artisan::command('security:deliver-alerts', function () {
 })->purpose('Détecter et transmettre les alertes de sécurité au compte principal');
 Schedule::command('security:deliver-alerts')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
+Artisan::command('security:deliver-push', function () {
+    $actor = \App\Models\User::where('email', config('admin.principal_admin.email'))->first();
+    if (\App\Services\SecurityAlertContacts::eligible($actor)) {
+        \App\Services\SecurityPush::drain($actor);
+    }
+})->purpose('Transmettre les notifications de sécurité aux appareils autorisés');
+Schedule::command('security:deliver-push')->everyMinute()->withoutOverlapping(5)->runInBackground();
+
 Artisan::command('security:simulate-login-alert {--confirm : Autoriser un e-mail et un SMS réels au compte principal}', function () {
     if (! $this->option('confirm')) {
         $this->error('Ajoutez --confirm pour autoriser un e-mail et un SMS de test sur les crédits existants.');

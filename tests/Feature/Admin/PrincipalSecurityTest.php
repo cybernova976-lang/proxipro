@@ -9,6 +9,8 @@ use App\Services\PrincipalFactor;
 use App\Services\PrincipalNotices;
 use App\Services\SecurityAlertContacts;
 use App\Services\SecurityAlertDelivery;
+use App\Services\SecurityPush;
+use App\Services\SecurityPushSender;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
@@ -211,7 +213,9 @@ final class PrincipalSecurityTest extends TestCase
                 ->assertSessionMissing('_old_input.factor');
         }
         $this->post(route('principal.verify'), ['factor' => $this->code()])->assertSessionHasErrors('factor');
-        $this->assertDatabaseCount('principal_notices', 1);
+        $this->assertDatabaseCount('principal_notices', 2);
+        $this->assertSame(1, DB::table('principal_notices')->where('event', 'attempt')->count());
+        $this->assertDatabaseHas('principal_notices', ['event' => 'password_seen']);
         $this->assertGuest();
         $this->travel(11)->minutes();
         $this->post(route('principal.verify'), ['factor' => $this->code()])->assertRedirect(route('admin.dashboard'));
@@ -363,14 +367,201 @@ final class PrincipalSecurityTest extends TestCase
         $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
         $this->travel(1)->minute();
         $response = $this->enter(true);
-        $payload = Crypt::decryptString(DB::table('principal_notices')->latest('created_at')->value('payload'));
+        $payload = Crypt::decryptString(DB::table('principal_notices')->where('event', 'login')->latest('created_at')->value('payload'));
         $this->assertStringContainsString('Changement de pays', $payload);
         $this->assertStringNotContainsString('8.8.8.8', $payload);
         $this->post('/logout');
         $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
         $this->travel(31)->days();
         $this->enter();
+        $this->assertSame(3, DB::table('principal_notices')->where('event', 'login')->count());
+        $this->assertDatabaseHas('principal_notices', ['event' => 'password_seen', 'mail_status' => 'combined']);
+    }
+
+    private function pushSetup(): array
+    {
+        config(['webpush.vapid.public_key' => 'public-test', 'webpush.vapid.private_key' => 'private-test']);
+        $this->smartLogin();
+        $this->enterFromKnownDevice();
+        $this->withCredentials();
+        $encode = fn ($bytes) => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+
+        return [
+            'action' => 'enable', 'factor' => $this->code(),
+            'subscription' => ['endpoint' => 'https://fcm.googleapis.com/fcm/send/testing-browser',
+                'keys' => ['p256dh' => $encode("\x04".str_repeat('x', 64)), 'auth' => $encode(str_repeat('a', 16))]],
+        ];
+    }
+
+    private function enterFromKnownDevice(): void
+    {
+        $result = $this->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(PrincipalDevices::COOKIE, $result->getCookie(PrincipalDevices::COOKIE)->getValue());
+    }
+
+    public function test_security_push_is_private_separate_from_general_push_and_requires_a_new_factor(): void
+    {
+        $request = $this->pushSetup();
+        $route = route('admin.security-activity.push');
+        $this->get(route('admin.security-activity'))->assertOk()->assertSee('Activer sur cet appareil');
+        $this->postJson($route, ['factor' => 'wrong'] + $request)->assertUnprocessable();
+        $invalid = $request;
+        $invalid['subscription']['endpoint'] = 'https://outside.example.test/not-a-browser';
+        $this->postJson($route, $invalid)->assertUnprocessable();
+        $this->assertDatabaseCount('principal_push_devices', 0);
+        $this->postJson($route, $request)->assertOk()->assertJson(['status' => 'enabled']);
+        $entry = DB::table('principal_push_devices')->sole();
+        $this->assertStringNotContainsString('testing-browser', $entry->subscription);
+        $this->assertDatabaseCount('push_subscriptions', 0);
+        $this->get(route('admin.security-activity'))->assertOk()->assertSee('Activées ici')
+            ->assertDontSee('private-test')->assertDontSee('testing-browser');
+        $this->mock(SecurityPushSender::class)->shouldReceive('send')->once()
+            ->withArgs(fn ($target, $payload) => $target['endpoint'] === $request['subscription']['endpoint']
+                && str_contains($payload, 'Test réussi'))->andReturn('sent');
+        $this->postJson($route, ['action' => 'test'])->assertOk();
+        $this->postJson($route, ['action' => 'disable', 'device' => $entry->device_id, 'factor' => $this->code()])
+            ->assertUnprocessable();
+        $this->travel(1)->minute();
+        $this->postJson($route, ['action' => 'disable', 'device' => $entry->device_id, 'factor' => $this->code()])
+            ->assertOk()->assertJson(['status' => 'disabled']);
+        $this->assertDatabaseCount('principal_push_devices', 0);
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create())
+            ->postJson($route, $request)->assertForbidden();
+    }
+
+    public function test_offline_push_on_valid_password_works_without_sms_and_expires_independently(): void
+    {
+        Mail::fake();
+        $this->both();
+        $request = $this->pushSetup();
+        $route = route('admin.security-activity.push');
+        $this->postJson($route, $request)->assertOk();
+        $this->post('/logout');
+        $this->assertGuest();
+        SecurityAlertDelivery::run();
+        for ($i = 0; $i < 4; $i++) {
+            PrincipalNotices::record($this->owner, 'login');
+        }
+        $this->mock(SecurityPushSender::class, function ($sender) {
+            $sender->shouldReceive('send')->times(4)->andReturn('sent');
+            $sender->shouldReceive('send')->once()->withArgs(function ($target, $payload) {
+                return str_contains($payload, 'Mot de passe accepté') && ! str_contains($payload, 'example.test')
+                    && ! str_contains($payload, 'http') && ! str_contains($payload, '127.0.');
+            })->andReturn('sent');
+            $sender->shouldReceive('send')->once()->andReturn('expired');
+        });
+        SecurityAlertDelivery::run();
+        $this->artisan('security:deliver-push')->assertSuccessful();
+        $this->assertSame(5, SecurityAlertDelivery::smsUsed($this->owner->id));
+        $this->withCookie(PrincipalDevices::COOKIE, 'new-device');
+        $this->begin();
+        $this->assertGuest();
+        $this->artisan('security:deliver-push')->assertSuccessful();
+        SecurityAlertDelivery::run();
+        $this->assertDatabaseHas('principal_notices', ['event' => 'password_seen', 'mail_status' => 'sent',
+            'sms_status' => 'quota', 'push_status' => 'sent']);
+        SecurityPush::drain($this->owner);
+        PrincipalNotices::record($this->owner, 'attempt');
+        SecurityPush::drain($this->owner);
+        $this->assertDatabaseHas('principal_notices', ['event' => 'attempt', 'push_status' => 'failed']);
+        $this->assertDatabaseCount('principal_push_devices', 0);
+        $this->assertDatabaseCount('principal_devices', 1);
+    }
+
+    public function test_failed_push_never_prevents_delivery_and_revocation_removes_the_subscription(): void
+    {
+        $this->both();
+        Mail::fake();
+        $request = $this->pushSetup();
+        $this->postJson(route('admin.security-activity.push'), $request)->assertOk();
+        $this->mock(SecurityPushSender::class)->shouldReceive('send')->once()->andThrow(new \RuntimeException('offline'));
+        PrincipalNotices::record($this->owner, 'login');
+        SecurityPush::drain($this->owner);
+        SecurityAlertDelivery::run();
+        $this->assertDatabaseHas('principal_notices', ['event' => 'login', 'push_status' => 'failed',
+            'sms_status' => 'sent', 'mail_status' => 'sent']);
+        PrincipalDevices::revokeAll($this->owner);
+        $this->assertDatabaseCount('principal_push_devices', 0);
+    }
+
+    public function test_unknown_valid_password_warns_even_when_the_visitor_walks_away(): void
+    {
+        Mail::fake();
+        $this->both();
+        $this->enrolled();
+        DB::table('principal_factors')->update(['smart' => true]);
+        $this->post('/login', ['email' => $this->owner->email, 'password' => 'incorrect'])->assertSessionHasErrors('email');
+        $this->assertDatabaseCount('principal_notices', 0);
+        $this->begin();
+        $this->assertDatabaseHas('principal_notices', ['event' => 'password_seen', 'sms_status' => 'pending']);
+        $this->post(route('principal.verify'), ['action' => 'cancel']);
+        $this->begin();
+        $this->assertGuest();
+        $this->assertDatabaseCount('principal_sessions', 0);
+        $this->assertDatabaseCount('principal_notices', 1);
+        SecurityAlertDelivery::run();
+        Mail::assertSent(PrincipalNoticeMail::class, 1);
+        $letter = Mail::sent(PrincipalNoticeMail::class)->first();
+        $this->assertStringContainsString('bloque encore', $letter->render());
+        $this->assertNotNull($letter->reportUrl);
+        Http::assertSentCount(2);
+        $this->travel(6)->minutes();
+        $this->enter(true);
+        SecurityAlertDelivery::run();
+        Mail::assertSent(PrincipalNoticeMail::class, 2);
+        Http::assertSentCount(3);
+        $this->assertDatabaseHas('principal_notices', ['event' => 'login', 'sms_status' => 'sent']);
+        $this->assertDatabaseHas('principal_notices', ['event' => 'password_seen', 'sms_status' => 'combined']);
+        $this->post('/logout');
+        $this->post('/login', ['email' => $this->owner->email, 'password' => 'password'])->assertRedirect(route('admin.dashboard'));
         $this->assertDatabaseCount('principal_notices', 3);
+    }
+
+    public function test_daily_reserve_survives_settings_changes_and_preserves_a_final_slot_for_actual_access(): void
+    {
+        $this->both();
+        Mail::fake();
+        foreach (['key_added', 'factor', 'smart_on', 'alert_change', 'contact'] as $name) {
+            PrincipalNotices::record($this->owner, $name);
+            SecurityAlertDelivery::run();
+        }
+        $this->assertSame(3, SecurityAlertDelivery::smsUsed($this->owner->id));
+        $this->assertDatabaseHas('principal_notices', ['event' => 'alert_change', 'sms_status' => 'reserved']);
+        foreach (['password_seen', 'attempt', 'login', 'login'] as $name) {
+            PrincipalNotices::record($this->owner, $name);
+            SecurityAlertDelivery::run();
+        }
+        $this->assertDatabaseHas('principal_notices', ['event' => 'password_seen', 'sms_status' => 'sent']);
+        $this->assertDatabaseHas('principal_notices', ['event' => 'attempt', 'sms_status' => 'reserved']);
+        $this->assertDatabaseHas('principal_notices', ['event' => 'login', 'sms_status' => 'sent']);
+        $this->assertDatabaseHas('principal_notices', ['event' => 'login', 'sms_status' => 'quota']);
+        Mail::assertSent(PrincipalNoticeMail::class, 9);
+        Http::assertSentCount(6);
+        $this->assertSame(5, SecurityAlertDelivery::smsUsed($this->owner->id));
+        $this->travel(24)->hours();
+        $this->assertSame(0, SecurityAlertDelivery::smsUsed($this->owner->id));
+    }
+
+    public function test_security_sms_window_counts_delayed_handoffs_and_earlier_alerts_across_queues(): void
+    {
+        $this->both();
+        Mail::fake();
+        $now = now('UTC');
+        DB::table('security_alert_deliveries')->insert([
+            'user_id' => $this->owner->id, 'kinds' => '["account"]', 'occurred_at' => $now->copy()->subHours(23),
+            'sms_status' => 'sent', 'mail_status' => 'sent', 'created_at' => $now->copy()->subHours(23),
+        ]);
+        PrincipalNotices::record($this->owner, 'login');
+        DB::table('principal_notices')->update(['created_at' => $now->copy()->subHours(25)]);
+        SecurityAlertDelivery::run();
+        $panel = SecurityAlertContacts::panel($this->owner);
+        $this->assertSame(2, $panel['used']);
+        $this->assertTrue($panel['next']->eq($now->copy()->startOfSecond()->addHour()));
+        $this->travel(61)->minutes();
+        $this->assertSame(1, SecurityAlertDelivery::smsUsed($this->owner->id));
+        $this->travel(23)->hours();
+        $this->assertSame(0, SecurityAlertDelivery::smsUsed($this->owner->id));
     }
 
     public function test_sms_budget_is_shared_and_an_expired_emergency_link_cannot_lock_the_account(): void

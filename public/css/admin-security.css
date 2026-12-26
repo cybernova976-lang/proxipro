@@ -40,6 +40,35 @@
 .security-online-list > li { background: #f3f9f7; border-color: #cee3da; }
 .security-visibility { background: #f3f7fc; padding-block: 1rem; }
 .security-visibility p { color: #43536b; }
+.security-push { scroll-margin-top: 6rem; overflow-wrap: anywhere; }
+.security-push [hidden] { display: none !important; }
+.security-push-top, .security-push-buttons, .security-push-list li {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .7rem;
+}
+.security-push-top h2 { font-size: 1.17rem; margin: 0 0 .25rem; font-weight: 750; }
+.security-push-top a { font-size: .95rem; font-weight: 600; margin-left: auto; }
+.security-push-icon { display: grid; place-items: center; background: #e8f1ff; color: #1556b5; border-radius: .85rem; width: 48px; height: 48px; }
+.security-push-badge { font-size: .85rem; color: #445973; font-weight: 600; }
+.security-push[data-active="1"] .security-push-badge { color: #087056; }
+.security-push p { line-height: 1.5; margin: .85rem 0; max-width: 62rem; }
+.security-push :is(button,input) { min-height: 44px; font-size: 1rem; }
+.security-push-list { list-style: none; padding: 0; margin: 1rem 0 0; }
+.security-push-list li { padding: .8rem 0; justify-content: space-between; border-top: 1px solid #e1e9f4; }
+.security-push-list small, .security-push-confirm small { display: block; color: #4a6078; margin-top: .2rem; }
+.security-push-confirm { margin-top: .9rem; padding: 1rem; border: 1px solid #bfd4ef; border-radius: .85rem; background: #f5f8fe; }
+.security-push-confirm input { max-width: 18rem; margin-block: .45rem; }
+.security-push-foot { display: block; color: #345477; margin-top: 1rem; }
+.security-push-foot i { margin-right: .25rem; color: #1556b5; }
+.security-sms-gauge { display: flex; gap: .35rem; margin-top: .9rem; }
+.security-sms-gauge span { flex: 1; background: #1b65c7; height: .45rem; border-radius: 1rem; }
+.security-sms-gauge .reserved { background: #00846b; }
+.security-sms-gauge .spent { background: #ccd7e4; }
+@media (max-width: 540px) {
+    .security-push-icon { display: none; }
+    .security-push-top a { width: 100%; }
+    .security-push-buttons button { flex: 1 1 100%; }
+    .security-push-confirm { padding: .75rem; }
+}
 .security-delivery { scroll-margin-block-start: 5.5rem; padding-block: .9rem; }
 .security-delivery summary, .security-delivery-form { display: flex; gap: .75rem; align-items: center; }
 .security-delivery summary { list-style: none; font-weight: 700; min-height: 48px; }

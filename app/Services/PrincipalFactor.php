@@ -91,8 +91,13 @@ final class PrincipalFactor
                 return redirect()->route('admin.dashboard');
             }
         }
+        // Only a verified password can reach this point. Do not wait for a second request:
+        // the visitor may abandon the challenge altogether.
+        $warning = ! $enroll && $state->secret && $method === 'password' && ! PrincipalDevices::familiar($user, $request)
+            ? PrincipalNotices::passwordAccepted($user, $request) : null;
         $request->session()->put(self::PENDING, [
             'id' => $user->id, 'method' => $method, 'stamp' => self::stamp($user, $state),
+            'warning' => $warning,
             'until' => now()->addMinutes(15)->timestamp, 'nonce' => Str::random(48),
             'smart' => $enroll ? $smart : (bool) $state->smart,
         ]);

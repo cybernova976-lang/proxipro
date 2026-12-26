@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
 use App\Services\SecurityAlertContacts;
+use App\Services\SecurityPush;
+use App\Services\SecurityPushSender;
 use App\Support\AccountSecurityActivity;
 use App\Support\AdminAccess;
 use App\Support\AutomatedTraffic;
@@ -175,6 +177,12 @@ final class AccountSecurityController extends Controller
 
         $delivery = ! $account && $request->user()->isPrincipalAdmin()
             ? SecurityAlertContacts::panel($request->user()) : null;
+        if ($delivery) {
+            $delivery['current'] = SecurityPush::currentDevice($request);
+            $delivery['pushKey'] = SecurityPushSender::configured() ? config('webpush.vapid.public_key') : null;
+            $delivery['devices'] = SecurityPush::devices($request->user()->id)
+                ->orderByDesc('p.created_at')->get(['p.device_id', 'p.created_at', 'd.browser']);
+        }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
             'technical', 'technicalEvents', 'byAgent', 'alerts', 'delivery'))

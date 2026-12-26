@@ -1,6 +1,7 @@
 @php
     $time = fn ($value) => \Illuminate\Support\Carbon::parse($value, 'UTC')->timezone('Indian/Mayotte')->format('d/m/Y à H:i');
-    $states = ['pending' => 'en attente', 'sent' => 'transmis', 'uncertain' => 'non confirmé', 'off' => 'désactivé', 'failed' => 'échec', 'quota' => 'plafond atteint', 'sending' => 'en cours'];
+    $states = ['pending' => 'en attente', 'sent' => 'transmis', 'uncertain' => 'non confirmé', 'off' => 'désactivé', 'failed' => 'échec', 'quota' => 'plafond atteint', 'sending' => 'en cours',
+        'combined' => 'regroupé avec la connexion', 'reserved' => 'réservé aux urgences', 'partial' => 'transmis sur certains appareils'];
 @endphp
 <small>Administration · Sécurité</small>
 <h1>Mes appareils et sessions</h1>
@@ -19,7 +20,7 @@
                     @include('principal.action', ['action'=>'close', 'label'=>'Fermer cette session', 'reference'=>$session->id, 'help'=>'Cet accès sera interrompu dès la prochaine requête.'])
                 </article>
             @endforeach
-            @include('principal.action', ['action'=>'all', 'label'=>'Fermer toutes les sessions', 'help'=>'Vous serez aussi déconnecté et tous les appareils reconnus seront retirés.'])
+            @include('principal.action', ['action'=>'all', 'label'=>'Fermer toutes les sessions', 'help'=>'Vous serez aussi déconnecté. Tous les appareils reconnus et leurs notifications de sécurité seront retirés.'])
         </section>
         <section>
             <h2>Appareils</h2>
@@ -31,7 +32,7 @@
                     <p>{{ $device->network }} · {{ $device->country ?? 'Pays inconnu' }}</p>
                     @if($device->trusted_until && now('UTC')->lt($device->trusted_until))
                         <p>Reconnu jusqu’au {{ $time($device->trusted_until) }}</p>
-                        @include('principal.action', ['action'=>'revoke', 'label'=>'Retirer cet appareil', 'reference'=>$device->id, 'help'=>'Toutes les sessions de cet appareil seront fermées.'])
+                        @include('principal.action', ['action'=>'revoke', 'label'=>'Retirer cet appareil', 'reference'=>$device->id, 'help'=>'Les sessions et notifications de sécurité de cet appareil seront arrêtées.'])
                     @else
                         @include('principal.action', ['action'=>'trust', 'label'=>'Reconnaître cet appareil', 'reference'=>$device->id, 'help'=>'À réserver à un appareil personnel.'])
                     @endif
@@ -55,14 +56,16 @@
             <h2>Activité suspecte ?</h2>
             @include('principal.action', ['action'=>'block', 'label'=>'Protéger mon compte', 'help'=>'Ferme toutes les sessions, retire les appareils et clés d’accès et impose une réinitialisation du mot de passe.'])
         </section>
-        <section>
+        <section id="alertes">
             <h2>Alertes du compte</h2>
             <a href="{{ route('admin.security-activity') }}#security-notifications">Gérer les e-mails et SMS</a>
+            <p><a href="{{ route('admin.security-activity') }}#alertes-mobiles">Gérer les notifications de sécurité</a></p>
             <p>Sur les dernières 48 heures. « Transmis » indique la remise au service d’envoi.</p>
             @forelse($history as $item)
                 <article>
                     <strong>{{ \App\Services\PrincipalNotices::MESSAGES[$item->event][0] ?? 'Activité du compte' }}</strong>
                     <p>{{ $time($item->created_at) }}<br>E-mail {{ $states[$item->mail_status] }} · SMS {{ $states[$item->sms_status] }}</p>
+                    @if($item->push_status !== 'off')<p>Notification · {{ $states[$item->push_status] }}</p>@endif
                 </article>
             @empty
                 <p>Aucune alerte récente.</p>
