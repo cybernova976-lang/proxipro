@@ -14,11 +14,22 @@ final class SiteCheck
     private const HEADER = 'X-Prokejem-Check';
     private const AGENT = 'Prokejem-Monitor/1.0';
 
+    public static function deployment(): ?string
+    {
+        // Railpack caches Laravel's configuration before Railway assigns the running deployment.
+        if (! app()->isProduction() || getenv('RAILWAY_ENVIRONMENT_NAME') !== 'production'
+            || getenv('RAILWAY_SERVICE_NAME') !== 'web') {
+            return null;
+        }
+
+        return getenv('RAILWAY_DEPLOYMENT_ID') ?: null;
+    }
+
     public static function due(): bool
     {
-        $deployment = config('admin.site_check_deployment');
+        $deployment = self::deployment();
 
-        return app()->isProduction() && $deployment
+        return $deployment !== null
             && Cache::store('database')->add('robot-check:deployment:'.$deployment, true, now()->addDays(30));
     }
 
@@ -32,7 +43,7 @@ final class SiteCheck
         $cache = Cache::store('database');
         $ticket = Str::random(48);
         $key = self::key($ticket);
-        if (! $cache->put($key, config('admin.site_check_deployment') ?: 'manual', 60)) {
+        if (! $cache->put($key, self::deployment() ?? 'manual', 60)) {
             return false;
         }
         try {
@@ -60,7 +71,7 @@ final class SiteCheck
         try {
             $cache = Cache::store('database');
 
-            return $cache->get($key) === (config('admin.site_check_deployment') ?: 'manual')
+            return $cache->get($key) === (self::deployment() ?? 'manual')
                 && $cache->add($key.':used', true, 90);
         } catch (Throwable) {
             return false;

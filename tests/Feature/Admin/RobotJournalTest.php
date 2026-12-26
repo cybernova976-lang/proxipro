@@ -160,17 +160,33 @@ final class RobotJournalTest extends TestCase
 
     public function test_site_check_is_scoped_to_one_production_deployment(): void
     {
-        config(['admin.site_check_deployment' => 'local-sample']);
-        $this->assertFalse(SiteCheck::due());
         $initial = $this->app['env'];
+        $vars = ['RAILWAY_ENVIRONMENT_NAME', 'RAILWAY_SERVICE_NAME', 'RAILWAY_DEPLOYMENT_ID'];
+        $original = array_map('getenv', $vars);
         try {
+            putenv('RAILWAY_ENVIRONMENT_NAME=production');
+            putenv('RAILWAY_SERVICE_NAME=web');
+            putenv('RAILWAY_DEPLOYMENT_ID=local-sample');
+            $this->assertFalse(SiteCheck::due());
             $this->app['env'] = 'production';
+            putenv('RAILWAY_SERVICE_NAME=worker');
+            $this->assertFalse(SiteCheck::due());
+            putenv('RAILWAY_SERVICE_NAME=web');
+            putenv('RAILWAY_ENVIRONMENT_NAME=staging');
+            $this->assertFalse(SiteCheck::due());
+            putenv('RAILWAY_ENVIRONMENT_NAME=production');
+            $this->assertSame('local-sample', SiteCheck::deployment());
             $this->assertTrue(SiteCheck::due());
             $this->assertFalse(SiteCheck::due());
-            config(['admin.site_check_deployment' => 'local-next']);
+            putenv('RAILWAY_DEPLOYMENT_ID=local-next');
             $this->assertTrue(SiteCheck::due());
+            putenv('RAILWAY_DEPLOYMENT_ID');
+            $this->assertFalse(SiteCheck::due());
         } finally {
             $this->app['env'] = $initial;
+            foreach ($vars as $i => $key) {
+                putenv($original[$i] === false ? $key : $key.'='.$original[$i]);
+            }
         }
         Http::assertNothingSent();
     }
