@@ -108,6 +108,13 @@ class AdminUsersListsTest extends TestCase
 
         // Cette page est réservée à l'administrateur principal.
         config(['admin.principal_admin.email' => $this->admin->email]);
+        // A delegated session cannot silently acquire principal rights.
+        $this->get(route('admin.admins'))->assertRedirect(route('login'));
+        $this->assertGuest();
+        $login = $this->post(route('login.attempt'), ['email' => $this->admin->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+        $cookie = \App\Services\PrincipalDevices::COOKIE;
+        $this->withCookie($cookie, $login->getCookie($cookie)->getValue());
         $this->get(route('admin.admins'))->assertOk()->assertSee('&role=user&liste=tous', false);
     }
 }

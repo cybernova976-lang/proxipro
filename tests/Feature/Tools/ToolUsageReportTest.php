@@ -156,9 +156,11 @@ class ToolUsageReportTest extends TestCase
         $admin = User::factory()->principalAdmin()->create(['is_active' => true, 'password' => 'audience-test-2026']);
         $this->event('index');
         $this->get(route('login', ['from_tool' => 'index']))->assertOk();
-        $this->post(route('login'), ['email' => $admin->email, 'password' => 'audience-test-2026'])
+        $login = $this->post(route('login'), ['email' => $admin->email, 'password' => 'audience-test-2026'])
             ->assertSessionHasNoErrors()->assertRedirect();
         $this->assertAuthenticatedAs($admin);
+        $cookie = \App\Services\PrincipalDevices::COOKIE;
+        $this->withCookie($cookie, $login->getCookie($cookie)->getValue());
         $this->get(route('legal.cookies'))->assertOk()->assertSee('const excluded = true', false);
         $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_login_start', 'count' => 1]);
         $this->assertDatabaseMissing('usage_daily_metrics', ['event_name' => 'tool_login']);
