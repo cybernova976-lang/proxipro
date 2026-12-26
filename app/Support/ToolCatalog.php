@@ -92,7 +92,7 @@ final class ToolCatalog
         'pdf-editor' => [
             'card_title' => 'Éditeur PDF efficace',
             'share_title' => 'Modifiez vos PDF, même scannés',
-            'share_preview' => 'Corrigez le texte et les images en gardant la mise en page.',
+            'share_preview' => 'Corrigez le texte en gardant la mise en page.',
             'share' => 'Avec Prokejem, corrigez le texte directement dans votre PDF en conservant la mise en page.',
             'path' => '/outils/modifier-pdf', 'updated' => '2026-12-25',
             'name' => 'Éditeur PDF efficace',
