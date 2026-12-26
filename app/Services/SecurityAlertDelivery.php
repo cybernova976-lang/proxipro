@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Support\SecurityAlerts;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/** Minute-based security notifications, independent of login sessions and page views. */
+final class SecurityAlertDelivery
+{
+    public const SMS_LIMIT = 5;
+    public const COOLDOWN_MINUTES = 30;
+
+    public static function smsUsed(int $userId): int
+    {
+        return DB::table('security_alert_deliveries')->where('user_id', $userId)
+            ->where('created_at', '>', now('UTC')->subDay())
+            ->whereIn('sms_status', ['sending', 'sent', 'failed', 'uncertain'])->count();
+    }
+
+    public static function run(): void
+    {
+        // Shared by Railway replicas, manual invocations and scheduler restarts.
+        Cache::store('database')->lock('security-alerts:dispatch', 240)->get(function () {
+            $now = now('UTC');
+            DB::table('security_alert_deliveries')->where('created_at', '<', $now->copy()->subHours(48))->delete();
+            $email = config('admin.principal_admin.email');
+            $actor = $email ? User::where('email', $email)->first() : null;
+            if (! SecurityAlertContacts::eligible($actor)) {
+                return;
+            }
+            self::collect($actor, $now);
+            $items = DB::table('security_alert_deliveries')->where('user_id', $actor->id)
+                ->where('due_at', '<=', $now)->orderBy('due_at')->limit(4)->get();
+            foreach ($items as $item) {
+                self::deliver($item);
+            }
+        });
+    }
+
+    private static function collect(User $actor, Carbon $now): void
+    {
+        DB::transaction(function () use ($actor, $now) {
+            DB::table('security_alert_preferences')->insertOrIgnore(['user_id' => $actor->id]);
+            $settings = DB::table('security_alert_preferences')->where('user_id', $actor->id);
+            $row = $settings->lockForUpdate()->first();
+            // Overlap one minute to cover late commits. Never replay the old journal on activation.
+            $since = $row->checked_at
+                ? Carbon::parse($row->checked_at, 'UTC')->subMinute()->max($now->copy()->subHours(48))
+                : $now->copy()->subMinutes(10);
+            $alerts = SecurityAlerts::recent($now, null, $since);
+            if ($alerts) {
+                // Compare the incident time, not the next scheduler run. A paused
+                // worker must not replay activity already covered by an earlier digest.
+                $recent = DB::table('security_alert_deliveries')->where('user_id', $actor->id)
+                    ->where('created_at', '>=', $since->copy()->subMinutes(self::COOLDOWN_MINUTES))
+                    ->get(['kinds', 'created_at']);
+                foreach ($recent as $previous) {
+                    $until = Carbon::parse($previous->created_at, 'UTC')->addMinutes(self::COOLDOWN_MINUTES)->timestamp;
+                    foreach (json_decode($previous->kinds, true, flags: JSON_THROW_ON_ERROR) as $kind) {
+                        if (isset($alerts[$kind]) && $alerts[$kind]['time'] < $until) {
+                            unset($alerts[$kind]);
+                        }
+                    }
+                }
+            }
+            if ($alerts) {
+                $sms = in_array($row->mode, ['both', 'sms'], true) && SecurityAlertContacts::verified($actor, $row);
+                DB::table('security_alert_deliveries')->insert([
+                    'user_id' => $actor->id, 'kinds' => json_encode(array_keys($alerts), JSON_THROW_ON_ERROR),
+                    'occurred_at' => Carbon::createFromTimestamp(max(array_column($alerts, 'time')), 'UTC'),
+                    'phone_ref' => $sms ? $row->phone_ref : null,
+                    'sms_status' => $sms ? 'pending' : 'off',
+                    'mail_status' => $sms && $row->mode === 'sms' ? 'standby' : 'pending',
+                    'created_at' => $now, 'updated_at' => $now, 'due_at' => $now,
+                ]);
+            }
+            $settings->update(['checked_at' => $now]);
+        });
+    }
+
+    private static function deliver(object $item): void
+    {
+        $actor = User::find($item->user_id);
+        $delivery = DB::table('security_alert_deliveries')->where('id', $item->id);
+        $now = now('UTC');
+        if (! SecurityAlertContacts::eligible($actor)) {
+            $delivery->update(['due_at' => null, 'mail_status' => 'cancelled', 'updated_at' => $now]);
+            return;
+        }
+
+        $kinds = json_decode($item->kinds, true, flags: JSON_THROW_ON_ERROR);
+        // A crash after hand-off can leave an unknown result. Do not send a second paid SMS.
+        if ($item->sms_status === 'sending') {
+            $item->sms_status = 'uncertain';
+        } elseif ($item->sms_status === 'pending') {
+            $row = DB::table('security_alert_preferences')->where('user_id', $actor->id)->first();
+            if (! SmsSender::enabled() || ! SecurityAlertContacts::verified($actor, $row)
+                || $row->mode === 'mail' || $row->phone_ref !== $item->phone_ref) {
+                $item->sms_status = 'off';
+            } elseif (self::smsUsed($actor->id) >= self::SMS_LIMIT) {
+                $item->sms_status = 'quota';
+            } else {
+                $delivery->update(['sms_status' => 'sending', 'updated_at' => $now]);
+                try {
+                    app(SmsSender::class)->send(SecurityAlertContacts::phone($actor), self::sms($kinds, $item->occurred_at));
+                    $item->sms_status = 'sent';
+                } catch (Throwable) {
+                    $item->sms_status = 'failed';
+                }
+            }
+        }
+        if ($item->mail_status === 'standby') {
+            $item->mail_status = $item->sms_status === 'sent' ? 'off' : 'pending';
+        }
+        $delivery->update(['sms_status' => $item->sms_status, 'mail_status' => $item->mail_status, 'updated_at' => $now]);
+
+        $due = null;
+        if ($item->mail_status === 'sending') {
+            $item->mail_status = 'uncertain';
+        } elseif ($item->mail_status === 'pending') {
+            $delivery->update(['mail_status' => 'sending', 'mail_attempts' => ++$item->mail_attempts]);
+            try {
+                SecurityAlertContacts::sendMail($actor, $kinds, $item->occurred_at);
+                $item->mail_status = 'sent';
+            } catch (Throwable) {
+                // Never log provider responses, e-mail addresses, numbers or message contents.
+                if ($item->mail_attempts < 3) {
+                    $due = $now->copy()->addMinutes($item->mail_attempts === 1 ? 2 : 10);
+                } else {
+                    $item->mail_status = 'failed';
+                }
+            }
+        }
+        $delivery->update(['mail_status' => $item->mail_status, 'due_at' => $due, 'updated_at' => now('UTC')]);
+    }
+
+    private static function sms(array $kinds, string $at): string
+    {
+        $reason = count($kinds) > 1 ? 'Plusieurs alertes de connexion' : match ($kinds[0]) {
+            'account' => 'Refus repetes sur un compte',
+            'refusals' => 'Nombre eleve de refus de connexion',
+            'sms' => 'Refus repetes de codes SMS',
+            default => 'Incidents de connexion Google',
+        };
+        $time = Carbon::parse($at, 'UTC')->timezone('Indian/Mayotte')->format('d/m H:i');
+
+        return "Prokejem - Securite. $reason le $time (Mayotte). Consultez Activite et securite dans votre administration.";
+    }
+}

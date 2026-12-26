@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 /** Rebuild the most recent incident of each kind from the 48-hour security log. */
 final class SecurityAlerts
 {
-    private const LIMITS = [
+    public const LIMITS = [
         'account' => [5, 'Refus répétés sur un compte'],
         'refusals' => [10, 'Nombre élevé de refus de connexion'],
         'google' => [3, 'Erreurs techniques Google répétées'],
@@ -18,12 +18,14 @@ final class SecurityAlerts
         'sms' => [5, 'Codes de vérification refusés à répétition'],
     ];
 
-    public static function recent(CarbonInterface $now, ?int $accountId = null): array
+    public static function recent(CarbonInterface $now, ?int $accountId = null, ?CarbonInterface $since = null): array
     {
         // Include credential submissions regardless of the declared browser.
         // Ordinary crawling and cancelled consent never trigger an incident.
+        // A scheduled check must see the ten minutes preceding its checkpoint.
+        $start = $since ? $since->copy()->subMinutes(10) : $now->copy()->subHours(48);
         $rows = DB::table('account_security_events')
-            ->whereBetween('occurred_at', [$now->copy()->subHours(48), $now])
+            ->whereBetween('occurred_at', [$start, $now])
             ->when($accountId, fn ($query) => $query->where('user_id', $accountId))
             ->whereIn('action', ['login', 'sms_check'])
             ->whereIn('outcome', ['invalid', 'limited', 'state_mismatch', 'expired', 'failed', 'provider_error', 'missing_email'])
@@ -49,7 +51,8 @@ final class SecurityAlerts
                 if (count($windows[$key]) > $limit) {
                     array_shift($windows[$key]);
                 }
-                if (count($windows[$key]) === $limit && $time - $windows[$key][0] <= 600) {
+                if (count($windows[$key]) === $limit && $time - $windows[$key][0] <= 600
+                    && (! $since || $time >= $since->getTimestamp())) {
                     $alerts[$type] = [
                         'title' => $title, 'limit' => $limit, 'time' => $time, 'account' => $owner,
                         'agent' => $event->agent_key,

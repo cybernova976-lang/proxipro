@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
+use App\Services\SecurityAlertContacts;
 use App\Support\AccountSecurityActivity;
 use App\Support\AdminAccess;
 use App\Support\AutomatedTraffic;
@@ -20,6 +21,35 @@ use Illuminate\Validation\Rule;
 final class AccountSecurityController extends Controller
 {
     private const NOT_FAILURES = ['success', 'cancelled', 'pending'];
+
+    public function notifications(Request $request)
+    {
+        $actor = $request->user();
+        abort_unless(SecurityAlertContacts::eligible($actor), 403);
+        $action = $request->input('action');
+        $mode = $request->input('mode');
+        $code = $request->input('code');
+        // Never flash a verification code back into the session or accept recipient overrides.
+        abort_unless(in_array($action, ['request', 'verify', 'cancel', 'save', 'test'], true)
+            && ! $request->hasAny(['email', 'phone', 'recipient', 'user_id']), 422);
+        if ($action === 'save' || $action === 'verify') {
+            abort_unless(in_array($mode, array_keys(SecurityAlertContacts::MODES), true)
+                && ($action !== 'verify' || $mode !== 'mail'), 422);
+        }
+        try {
+            if ($action === 'verify' && (! is_string($code) || ! preg_match('/^[0-9]{6}$/D', $code))) {
+                throw new \DomainException('Saisissez les six chiffres du code reçu par SMS.');
+            }
+            $message = SecurityAlertContacts::update($actor, $action, is_string($mode) ? $mode : null, is_string($code) ? $code : null);
+            $ok = true;
+        } catch (\DomainException $error) {
+            $message = $error->getMessage();
+            $ok = false;
+        }
+
+        return redirect()->to(route('admin.security-activity').'#security-notifications')
+            ->with('security_delivery_result', compact('message', 'ok'));
+    }
 
     public function lookup(Request $request)
     {
@@ -143,8 +173,11 @@ final class AccountSecurityController extends Controller
             ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id');
         [$events, $eventCount] = $technical ? [null, 0] : $this->journalByPerson($window);
 
+        $delivery = ! $account && $request->user()->isPrincipalAdmin()
+            ? SecurityAlertContacts::panel($request->user()) : null;
+
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
-            'technical', 'technicalEvents', 'byAgent', 'alerts'))
+            'technical', 'technicalEvents', 'byAgent', 'alerts', 'delivery'))
             ->header('Cache-Control', 'private, no-store');
     }
 

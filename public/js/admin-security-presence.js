@@ -2,6 +2,15 @@
     const panel = document.querySelector('[data-presence-url]');
     if (!panel) return;
 
+    const delivery = document.getElementById('security-notifications');
+    if (delivery) {
+        const revealDelivery = () => {
+            if (location.hash === '#security-notifications') delivery.open = true;
+        };
+        revealDelivery();
+        window.addEventListener('hashchange', revealDelivery);
+    }
+
     let pending = false;
     let previousHtml;
     const profiles = panel.querySelector('[data-online-profiles]');

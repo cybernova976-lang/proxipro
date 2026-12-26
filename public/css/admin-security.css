@@ -33,6 +33,34 @@
 .security-online-list > li { background: #f3f9f7; border-color: #cee3da; }
 .security-visibility { background: #f3f7fc; padding-block: 1rem; }
 .security-visibility p { color: #43536b; }
+.security-delivery { scroll-margin-block-start: 5.5rem; padding-block: .9rem; }
+.security-delivery summary, .security-delivery-form { display: flex; gap: .75rem; align-items: center; }
+.security-delivery summary { list-style: none; font-weight: 700; min-height: 48px; }
+.security-delivery summary::-webkit-details-marker { display: none; }
+.security-delivery summary > i { color: #175dc1; background: #eaf3ff; border-radius: .75rem; padding: .8rem; }
+.security-delivery summary:focus-visible { outline: 3px solid #3167bf; outline-offset: 4px; }
+.security-delivery summary small { margin: .15rem 0 0; color: #086250; font-weight: 600; }
+.security-delivery-toggle { margin-left: auto; font-size: .9rem; color: #1b579e; white-space: nowrap; }
+.security-delivery-toggle i { margin-left: .3rem; }
+.security-delivery[open] .security-delivery-toggle i { transform: rotate(180deg); }
+.security-delivery p, .security-delivery small { display: block; color: #4a6078; margin: .75rem 0; overflow-wrap: anywhere; }
+.security-delivery p { font-size: .94rem; }
+.security-delivery small { font-size: .84rem; margin-bottom: 0; }
+.security-delivery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .8rem; }
+.security-delivery-grid > div { background: #f5f8fd; border: 1px solid #d5e0ef; border-radius: .85rem; padding: 1rem; }
+.security-delivery h3 { font-weight: 700; font-size: 1rem; margin: 0; }
+.security-delivery h3 i { margin-right: .4rem; color: #1b579e; }
+.security-delivery-form { flex-wrap: wrap; align-items: end; margin-block: 1rem; }
+.security-delivery-form > div { min-width: 0; flex: 1 1 15rem; }
+.security-delivery label { font-size: .9rem; font-weight: 600; margin-bottom: .35rem; }
+.security-delivery :is(input, select, button) { min-height: 44px; font-size: 1rem; }
+@media (max-width: 520px) {
+    .security-delivery summary { flex-wrap: wrap; gap: .45rem .6rem; }
+    .security-delivery summary > i { display: none; }
+    .security-delivery-grid > div { padding: .8rem; }
+    .security-delivery button { width: 100%; padding-inline: .5rem; }
+    .security-delivery select { padding-left: .5rem; padding-right: 1.8rem; }
+}
 .security-history { margin-top: .25rem; }
 .security-history summary {
     display: list-item;

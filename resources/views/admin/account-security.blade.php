@@ -28,6 +28,9 @@
         </nav>
         <p class="security-window-note">48 dernières heures · Les robots détectés sont exclus des tentatives de connexion.</p>
     @endif
+    @if($delivery)
+        @include('admin.security.notifications')
+    @endif
     <section class="security-panel security-visibility mb-4" aria-label="Visibilité de mon profil administrateur">
         @include('settings.partials.admin-visibility', ['user' => auth()->user()])
     </section>

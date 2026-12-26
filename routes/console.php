@@ -6,6 +6,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+Artisan::command('security:deliver-alerts', function () {
+    \App\Services\SecurityAlertDelivery::run();
+})->purpose('Détecter et transmettre les alertes de sécurité au compte principal');
+Schedule::command('security:deliver-alerts')->everyMinute()->withoutOverlapping(5)->runInBackground();
+
 Artisan::command('einvoices:deliver-alerts', function () {
     \App\Services\EInvoicing\InvoiceAlerts::drain();
 })->purpose('Envoyer les alertes et rappels de validation en attente');

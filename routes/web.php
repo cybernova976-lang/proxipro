@@ -899,6 +899,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/export', [AdminController::class, 'exportData'])->name('admin.export');
     Route::get('/operations', OperationsQueueController::class)->name('admin.operations');
     Route::get('/activite-securite', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity');
+    Route::post('/activite-securite/alertes', [\App\Http\Controllers\Admin\AccountSecurityController::class, 'notifications'])
+        ->middleware('throttle:15,1,admin.security-activity.notifications:')->name('admin.security-activity.notifications');
     Route::post('/activite-securite/rechercher-compte', [\App\Http\Controllers\Admin\AccountSecurityController::class, 'lookup'])
         ->middleware('throttle:30,1,admin.security-activity.lookup:')->name('admin.security-activity.lookup');
     // Santé du flux par territoire, en lecture seule.
