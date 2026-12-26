@@ -61,12 +61,18 @@ class ProviderDirectoryExperienceFeatureTest extends TestCase
     {
         $viewer = User::factory()->create();
         $provider = $this->provider(['name' => 'Amina Très Long Nom Complet Sans Troncature', 'hourly_rate' => 987, 'show_hourly_rate' => false]);
+        $this->assertNull($provider->publicHourlyRate());
         $response = $this->actingAs($viewer)->get(route('feed.professionals'))->assertOk()
             ->assertSee($provider->name)->assertSee('Voir le profil')->assertSee('Décrire mon besoin')
-            ->assertDontSee('987')->assertDontSee('Profil vérifié');
+            ->assertSee('<article class="directory-card">', false)
+            ->assertDontSee('class="directory-rate"', false)->assertDontSee('Profil vérifié');
+        // A timestamp or token elsewhere in the layout may contain the same digits.
+        $card = \Illuminate\Support\Str::between($response->getContent(), '<article class="directory-card">', '</article>');
+        $this->assertStringContainsString($provider->name, $card);
+        $this->assertStringNotContainsString('987', $card);
         $response->assertSee(route('profile.public', ['id' => $provider->id, 'contact' => 1]).'#profile-contact', false);
         $provider->forceFill(['show_hourly_rate' => true, 'identity_verified' => true])->save();
-        $this->get(route('feed.professionals'))->assertOk()->assertSee('987')->assertSee('Profil vérifié');
+        $this->get(route('feed.professionals'))->assertOk()->assertSee('class="directory-rate">987 ', false)->assertSee('Profil vérifié');
     }
 
     public function test_compact_search_keeps_category_and_specialty_filters_available(): void
