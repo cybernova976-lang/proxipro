@@ -9,6 +9,8 @@
 
 return [
     'railway_edge' => (bool) env('RAILWAY_SERVICE_ID'),
+    'site_check_deployment' => env('RAILWAY_ENVIRONMENT_NAME') === 'production' && env('RAILWAY_SERVICE_NAME') === 'web'
+        ? env('RAILWAY_DEPLOYMENT_ID') : null,
     /*
     |--------------------------------------------------------------------------
     | Administrateur Principal

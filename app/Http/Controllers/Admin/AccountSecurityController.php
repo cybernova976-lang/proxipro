@@ -94,6 +94,7 @@ final class AccountSecurityController extends Controller
             'outcome' => ['nullable', Rule::in([...array_keys(AccountSecurityActivity::OUTCOMES), 'failures'])],
             'journal' => ['nullable', Rule::in(['technique'])],
             'robot' => ['nullable', Rule::in(array_keys(AutomatedTraffic::LABELS))],
+            'activity' => ['nullable', Rule::in(['robots', 'checks', 'review'])],
             'account' => ['nullable', 'integer', 'min:1'],
         ]);
         $now = now('UTC');
@@ -135,10 +136,23 @@ final class AccountSecurityController extends Controller
         $automated = (clone $window)->whereNotNull('agent_key');
         $byAgent = (clone $automated)->select('agent_key')->selectRaw('SUM(hit_count) as hits')
             ->groupBy('agent_key')->orderByDesc('hits')->pluck('hits', 'agent_key');
+        $checkKeys = ['internal', 'monitor'];
+        $nonRobots = [...$checkKeys, 'direct', 'traffic'];
+        $review = static fn ($query) => $query->where('origin_state', 'mismatch')
+            ->orWhereIn('action', ['login', 'traffic_limit']);
+        $activityCounts = [
+            'robots' => $byAgent->except($nonRobots)->sum(),
+            'checks' => $byAgent->only($checkKeys)->sum(),
+            'review' => $technical ? (clone $automated)->where($review)->sum('hit_count') : 0,
+        ];
+        $activity = empty($filters['robot']) ? ($filters['activity'] ?? null) : null;
         $technicalEvents = $technical ? $automated
             ->when($filters['robot'] ?? null, fn ($query, $agent) => $query->where('agent_key', $agent))
+            ->when($activity === 'robots', fn ($query) => $query->whereNotIn('agent_key', $nonRobots))
+            ->when($activity === 'checks', fn ($query) => $query->whereIn('agent_key', $checkKeys))
+            ->when($activity === 'review', fn ($query) => $query->where($review))
             ->orderByDesc('occurred_at')->orderByDesc('id')
-            ->paginate(25, ['agent_key', 'action', 'method', 'outcome', 'occurred_at', 'hit_count'], 'technical_page')
+            ->paginate(25, ['agent_key', 'action', 'method', 'outcome', 'occurred_at', 'hit_count', 'origin_state', 'public_path'], 'technical_page')
             ->withQueryString()->fragment('journal-title') : null;
 
         $window->whereNull('agent_key');
@@ -160,7 +174,8 @@ final class AccountSecurityController extends Controller
             'attempts' => (clone $logins)->whereNotIn('outcome', self::NOT_FAILURES)->count(),
             'cancelled' => (clone $logins)->where('outcome', 'cancelled')->count(),
             'pending' => (clone $logins)->where('outcome', 'pending')->count(),
-            'robots' => $byAgent->except('direct')->sum(),
+            'robots' => $activityCounts['robots'],
+            'checks' => $activityCounts['checks'],
             'direct' => (int) $byAgent->get('direct', 0),
         ];
         $recoveries = $this->recoveriesByAccount(clone $window);
@@ -185,7 +200,7 @@ final class AccountSecurityController extends Controller
         }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
-            'technical', 'technicalEvents', 'byAgent', 'alerts', 'delivery'))
+            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'alerts', 'delivery'))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -20,7 +20,7 @@
             @foreach([
                 ['logins', 'Connexions réussies', 'fa-check-circle', ['action' => 'login', 'outcome' => 'success']],
                 ['attempts', 'Connexions non abouties', 'fa-circle-exclamation', ['action' => 'login', 'outcome' => 'failures']],
-                ['robots', 'Passages de robots', 'fa-robot', ['journal' => 'technique']],
+                ['robots', 'Passages de robots', 'fa-robot', ['journal' => 'technique', 'activity' => 'robots']],
             ] as [$key, $label, $icon, $query])
                 <a class="security-summary-{{ $key }}" href="{{ route('admin.security-activity', $query) }}#journal-title">
                     <i class="fas {{ $icon }}" aria-hidden="true"></i>
@@ -28,7 +28,11 @@
                 </a>
             @endforeach
         </nav>
-        <p class="security-window-note">48 dernières heures · Les robots détectés sont exclus des tentatives de connexion.</p>
+        <p class="security-window-note">48 dernières heures · Les robots sont comptés à part. Les refus répétés restent surveillés.
+            <a href="{{ route('admin.security-activity', ['journal' => 'technique', 'activity' => 'checks']) }}#journal-title">
+                {{ $summary['checks'] }} {{ $summary['checks'] > 1 ? 'vérifications techniques' : 'vérification technique' }}
+            </a>
+        </p>
     @endif
     @if($delivery)
         <section class="security-panel mb-3">

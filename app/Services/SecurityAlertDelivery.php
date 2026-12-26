@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Middleware\TrafficGuard;
 use App\Models\User;
 use App\Support\SecurityAlerts;
 use Illuminate\Support\Carbon;
@@ -62,7 +63,20 @@ final class SecurityAlertDelivery
             if (! SecurityAlertContacts::eligible($actor)) {
                 return;
             }
-            $peak = \App\Http\Middleware\TrafficGuard::marker();
+            $peak = TrafficGuard::marker();
+            // Fold bursts by category and minute. A restarted worker cannot replay an incident.
+            foreach (TrafficGuard::LIMITS as $kind => $limit) {
+                $path = $peak.'-'.$kind;
+                clearstatcache(true, $path);
+                $time = @filemtime($path);
+                if ($time && $time > $now->timestamp - 180 && $time <= $now->timestamp) {
+                    DB::table('account_security_events')->insertOrIgnore([
+                        'agent_key' => 'traffic', 'action' => 'traffic_limit', 'method' => $kind,
+                        'visit_bucket' => 'limit:'.$kind.':'.intdiv($time, 60), 'outcome' => 'limited',
+                        'occurred_at' => Carbon::createFromTimestamp($time, 'UTC'),
+                    ]);
+                }
+            }
             clearstatcache(true, $peak);
             if (is_file($peak) && @filemtime($peak) > $now->timestamp - 180
                 && Cache::store('database')->add('security-alerts:traffic-peak', true, 1800)) {

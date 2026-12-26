@@ -6,6 +6,33 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+Artisan::command('security:refresh-robots', function () {
+    $failed = 0;
+    foreach (array_keys(\App\Support\RobotOrigins::SOURCES) as $provider) {
+        try {
+            $count = \App\Support\RobotOrigins::refresh($provider);
+            $this->info("$provider · $count");
+        } catch (\Throwable) {
+            $this->warn("$provider · actualisation indisponible");
+            $failed++;
+        }
+    }
+
+    return $failed > 0 ? 1 : 0;
+})->purpose('Actualiser les listes officielles des robots');
+Schedule::command('security:refresh-robots')->twiceDaily(2, 14)->withoutOverlapping(10)->runInBackground();
+
+Artisan::command('security:check-site', function () {
+    if (! app()->isProduction() || ! \App\Support\SiteCheck::run()) {
+        $this->error('Contrôle interne non confirmé.');
+
+        return 1;
+    }
+    $this->info('Page de connexion disponible. Contrôle interne confirmé.');
+})->purpose('Contrôler la page publique après une mise en ligne');
+Schedule::command('security:check-site')->everyMinute()->when(fn () => \App\Support\SiteCheck::due())
+    ->runInBackground();
+
 Artisan::command('security:deliver-alerts', function () {
     \App\Services\SecurityAlertDelivery::run();
 })->purpose('Détecter et transmettre les alertes de sécurité au compte principal');

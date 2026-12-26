@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Support\AccountSecurityActivity;
 use App\Support\AutomatedTraffic;
+use App\Support\SiteCheck;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,7 +31,7 @@ final class RecordAutomatedVisits
             return $response;
         }
         if ($agent = AutomatedTraffic::forRequest($request)) {
-            AccountSecurityActivity::visit($area, $agent);
+            AccountSecurityActivity::visit($area, $agent === 'monitor' && SiteCheck::matches($request) ? 'internal' : $agent);
         }
 
         return $response;

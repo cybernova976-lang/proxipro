@@ -60,7 +60,7 @@ final class AccountSecurityActivity
         'public_page' => 'Autres pages publiques',
     ];
 
-    /** One row per minute, declared agent and area. Never store a URL or raw request. */
+    /** Group only equivalent visits. No IP, query string or full user agent is stored. */
     public static function visit(string $area, string $agent): void
     {
         if (! isset(self::VISITS[$area], AutomatedTraffic::LABELS[$agent])) {
@@ -68,9 +68,12 @@ final class AccountSecurityActivity
         }
         try {
             $now = now('UTC');
-            $bucket = $now->format('YmdHi').':'.$agent.':'.$area;
+            $path = RobotPage::path(request());
+            $origin = $agent === 'internal' ? 'internal' : RobotOrigins::check($agent, request());
+            $bucket = hash('sha256', implode('|', [$now->format('YmdHi'), $agent, $area, $origin, $path]));
             $inserted = DB::table('account_security_events')->insertOrIgnore([
                 'visit_bucket' => $bucket, 'agent_key' => $agent, 'action' => 'exploration',
+                'public_path' => $path, 'origin_state' => $origin,
                 'method' => $area, 'outcome' => 'visit', 'occurred_at' => $now,
             ]);
             if (! $inserted) {
@@ -99,6 +102,7 @@ final class AccountSecurityActivity
             DB::table('account_security_events')->insert([
                 'user_id' => $userId, 'action' => $action, 'method' => $method,
                 'agent_key' => $agent,
+                ...($agent ? ['public_path' => RobotPage::path(request()), 'origin_state' => RobotOrigins::check($agent, request())] : []),
                 'attempted_email' => $recordEmail ? Crypt::encryptString($email) : null,
                 'outcome' => $outcome, 'occurred_at' => now('UTC'),
             ]);
