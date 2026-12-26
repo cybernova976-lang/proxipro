@@ -46,7 +46,10 @@ final class RobotOrigins
 
         // Match the edge policy used by TrafficGuard. Do not trust a forwarded chain.
         $ip = config('admin.railway_edge') ? $request->header('X-Real-IP') : $request->server('REMOTE_ADDR');
-        if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        // Reserved and documentation addresses are not evidence of impersonation.
+        // PHP versions do not all classify special IPv6 ranges the same way.
+        if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE)
+            || IpUtils::checkIp($ip, IpUtils::PRIVATE_SUBNETS)) {
             return 'unavailable';
         }
         try {

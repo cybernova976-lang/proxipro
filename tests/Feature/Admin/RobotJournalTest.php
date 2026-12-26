@@ -58,23 +58,25 @@ final class RobotJournalTest extends TestCase
             $this->assertSame('GET', $request->method());
             $this->assertFalse($request->hasHeader('X-Real-IP'));
 
-            return str_ends_with($request->url(), '.txt') ? Http::response("192.0.2.10/32\n")
+            return str_ends_with($request->url(), '.txt') ? Http::response("66.249.66.10/32\n")
                 : Http::response(['prefixes' => [
-                    ['ipv6Prefix' => '2001:4860:4801:10::/64'], ['ipv4Prefix' => '192.0.2.10'],
+                    ['ipv6Prefix' => '2001:4860:4801:10::/64'], ['ipv4Prefix' => '66.249.66.10'],
                 ]]);
         });
         $this->artisan('security:refresh-robots')->assertSuccessful();
-        $request = Request::create('/', 'GET', [], [], [], ['HTTP_X_REAL_IP' => '192.0.2.10']);
+        $request = Request::create('/', 'GET', [], [], [], ['HTTP_X_REAL_IP' => '66.249.66.10']);
         foreach (array_keys(RobotOrigins::SOURCES) as $key) {
             $this->assertSame('verified', RobotOrigins::check($key, $request), $key);
         }
         $request->headers->set('X-Real-IP', '2001:4860:4801:10::42');
         $this->assertSame('verified', RobotOrigins::check('google', $request));
         $this->assertSame('mismatch', RobotOrigins::check('linkup', $request));
-        $request->headers->set('X-Real-IP', '2001:db8:40::42');
-        $this->assertSame('unavailable', RobotOrigins::check('google', $request));
+        foreach (['2001:db8:40::42', '192.0.2.10', '::1', '10.0.0.1', '100.64.0.1', 'not-an-ip'] as $specialIp) {
+            $request->headers->set('X-Real-IP', $specialIp);
+            $this->assertSame('unavailable', RobotOrigins::check('google', $request), $specialIp);
+        }
         $this->assertSame('declared', RobotOrigins::check('other', $request));
-        $request->headers->set('X-Forwarded-For', '192.0.2.10');
+        $request->headers->set('X-Forwarded-For', '66.249.66.10');
         $request->headers->remove('X-Real-IP');
         $this->assertSame('unavailable', RobotOrigins::check('google', $request));
         Http::assertSentCount(count(RobotOrigins::SOURCES));
@@ -84,12 +86,12 @@ final class RobotJournalTest extends TestCase
     {
         Http::fake([
             RobotOrigins::SOURCES['google'] => Http::sequence()
-                ->push(['prefixes' => [['ipv4Prefix' => '192.0.2.0/24']]])
+                ->push(['prefixes' => [['ipv4Prefix' => '66.249.66.0/24']]])
                 ->push(['prefixes' => [['ipv4Prefix' => '0.0.0.0/0']]])
                 ->push('redirect', 302, ['Location' => 'https://example.test/'])
                 ->push(['prefixes' => []])->pushStatus(503),
         ]);
-        $request = Request::create('/', 'GET', [], [], [], ['HTTP_X_REAL_IP' => '192.0.2.7']);
+        $request = Request::create('/', 'GET', [], [], [], ['HTTP_X_REAL_IP' => '66.249.66.7']);
         $this->assertSame(1, RobotOrigins::refresh('google'));
         foreach (range(1, 4) as $n) {
             try {
@@ -106,19 +108,19 @@ final class RobotJournalTest extends TestCase
 
     public function test_separate_by_page_and_origin_in_the_same_minute_without_storing_private_parameters(): void
     {
-        Cache::store('database')->put('robots:networks:read_aloud', ['192.0.2.0/24'], 900);
-        $this->withHeaders(['User-Agent' => 'Google-Read-Aloud/1.0', 'X-Real-IP' => '192.0.2.9']);
+        Cache::store('database')->put('robots:networks:read_aloud', ['66.249.66.0/24'], 900);
+        $this->withHeaders(['User-Agent' => 'Google-Read-Aloud/1.0', 'X-Real-IP' => '66.249.66.9']);
         $this->get('/outils/remplir-formulaire-pdf?email=private@example.test')->assertOk();
         $this->get('/outils/remplir-formulaire-pdf?test=hidden')->assertOk();
         $this->get('/outils/modifier-pdf')->assertOk();
-        $this->withHeader('X-Real-IP', '198.51.100.1')->get('/outils/modifier-pdf')->assertOk();
+        $this->withHeader('X-Real-IP', '8.8.8.8')->get('/outils/modifier-pdf')->assertOk();
         $this->assertDatabaseCount('account_security_events', 3);
         $this->assertDatabaseHas('account_security_events', [
             'agent_key' => 'read_aloud', 'origin_state' => 'verified', 'hit_count' => 2,
             'public_path' => '/outils/remplir-formulaire-pdf',
         ]);
         $saved = DB::table('account_security_events')->get()->toJson();
-        foreach (['192.0.2.9', 'private@example', 'hidden', 'Google-Read-Aloud/1.0'] as $sensitive) {
+        foreach (['66.249.66.9', 'private@example', 'hidden', 'Google-Read-Aloud/1.0'] as $sensitive) {
             $this->assertStringNotContainsString($sensitive, $saved);
         }
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
