@@ -207,6 +207,7 @@ class AdminUserProfile
         $rows[] = ['label' => 'E-mails', 'value' => implode(' · ', [
             $user->email_notifications === false ? 'Notifications coupées' : 'Notifications reçues',
             $user->newsletter_subscribed ? 'abonné à la lettre d’information' : 'non abonné à la lettre d’information',
+            $user->offers_subscribed ? 'abonné aux offres Prokejem' : 'non abonné aux offres Prokejem',
         ])];
 
         return $rows;

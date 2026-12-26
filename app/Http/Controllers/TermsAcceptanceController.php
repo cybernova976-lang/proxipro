@@ -41,7 +41,7 @@ class TermsAcceptanceController extends Controller
         }
 
         $request->validate(
-            ['accept' => ['accepted']],
+            ['accept' => ['accepted'], 'newsletter' => ['sometimes', 'accepted'], 'offers' => ['sometimes', 'accepted']],
             ['accept.accepted' => 'Cochez la case pour accepter les conditions.']
         );
 
@@ -53,6 +53,10 @@ class TermsAcceptanceController extends Controller
         }
 
         $user->acceptCurrentTerms($request->ip(), 'google');
+        $user->update([
+            'newsletter_subscribed' => $request->boolean('newsletter'),
+            'offers_subscribed' => $request->boolean('offers'),
+        ]);
         $after = (array) $request->session()->pull(self::AFTER_ACCEPTANCE_KEY, []);
         if (! empty($after['welcome'])) {
             $request->session()->flash('show_provider_welcome', true);

@@ -1,3 +1,4 @@
+import {allowDownload, exampleFile} from '../tool-download.js';
 import {attachWorkspace} from './photo-workspace.js';
 import {guidedLayout,scanFields,separateFields,touchesCheckbox} from './form-fields.js';
 import {editorDrafts,restoreEdits} from './drafts.js';
@@ -188,7 +189,7 @@ async function openFile(input, startPage=0, deferText=false, draft=null) {
         if (input === 'example') {
             const response = await fetch($('sample').dataset.url);
             if (!response.ok) throw new ConversionError('L’exemple est indisponible. Réessayez ou choisissez votre PDF.');
-            input = new File([await response.blob()], 'Exemple de scan.pdf', {type:'application/pdf'});
+            input = exampleFile(new File([await response.blob()], 'Exemple de scan.pdf', {type:'application/pdf'}));
         }
         const format = await inspect(input);
         if (photoFormat && format === 'pdf') throw new ConversionError('Pour un PDF, choisissez « Modifier un PDF scanné ».');
@@ -1065,6 +1066,10 @@ async function download() {
             ? await editedPhoto(page,corrections,studio.ink,format)
             : new Blob([await editedPdf(reader, count, edits,
                 (number,total) => message('Création de la copie · Page ' + number + ' sur ' + total))], {type:'application/pdf'});
+        if (!studio && !await allowDownload([file], count)) {
+            message('Vos corrections sont conservées. Reprenez le téléchargement quand vous le souhaitez.');
+            return;
+        }
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
         link.download = file.name.replace(/\.(pdf|jpe?g|png)$/i, '') + '-modifie.' + format;

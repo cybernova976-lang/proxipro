@@ -55,6 +55,10 @@ class ManagedEmailMail extends Mailable
         }
 
         return match ($this->managedEmail->type) {
+            'offers' => [
+                'url' => URL::signedRoute('offers.unsubscribe', ['user' => $userId]),
+                'label' => 'Me désinscrire des offres Prokejem',
+            ],
             'newsletter' => [
                 'url' => URL::signedRoute('newsletter.unsubscribe', ['user' => $userId]),
                 'label' => 'Me désinscrire des newsletters sans me connecter',

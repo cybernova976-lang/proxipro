@@ -2,8 +2,7 @@
     $emailForEditor = $managedEmail ?? null;
     $existingPaths = $emailForEditor?->image_paths ?? [];
     $initialBlocks = $emailForEditor?->metadata['content_blocks'] ?? ($templateBlocks ?? null);
-    // Le comparatif des offres est un argument de vente : proposé pour une newsletter seulement.
-    $allowComparison = ($emailType ?? ($emailForEditor?->type ?? 'newsletter')) === 'newsletter';
+    $allowComparison = ($emailType ?? ($emailForEditor?->type ?? 'newsletter')) === 'offers';
     $comparisonHtml = $allowComparison ? view('emails.partials.offer-comparison')->render() : '';
     if (!$initialBlocks) {
         $initialBlocks = collect($existingPaths)->map(fn($path) => ['type'=>'image','path'=>$path,'width'=>560,'align'=>'center','caption'=>''])->all();

@@ -15,7 +15,7 @@
                 </a>
             @endif
             @if($converting)
-                <div class="benefits">Gratuit · Sans inscription · Sur votre appareil</div>
+                <div class="benefits">Conversions courantes gratuites · Sur votre appareil</div>
             @endif
         </div>
         @include('tools.illustration')

@@ -46,6 +46,8 @@ async function run(page) {
     page.on('pageerror',err=>errors.push(err.message));
     await page.context().route('**/*',route=>{
         const req=route.request();
+        const grant = require('./tool-export-fixture.cjs')(route, origin);
+        if (grant) return grant;
         return req.method()==='GET' && new URL(req.url()).origin===origin ? route.continue() : route.abort();
     });
     const res=await page.goto(origin+'/outils/remplir-formulaire-pdf');

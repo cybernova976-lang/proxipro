@@ -85,7 +85,7 @@ final class PrincipalSecurityController extends Controller
             return view('principal.security', ['mode' => 'codes', 'codes' => $codes]);
         }
 
-        return redirect()->route('admin.dashboard');
+        return PrincipalFactor::afterLogin($request, $pending['tool'] ?? null);
     }
 
     private function owner(Request $request): User

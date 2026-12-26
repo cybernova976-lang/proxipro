@@ -4,22 +4,28 @@
 @section('content')
 <h1 class="h3 fw-bold">Studio e-mail Prokejem</h1>
 <p class="text-muted">Composez votre message, placez vos photos et choisissez vos destinataires.</p>
-@php $isService = $emailType === \App\Support\ManagedEmailAudience::SERVICE; @endphp
+@php
+    $isService = $emailType === \App\Support\ManagedEmailAudience::SERVICE;
+    $isOffer = $emailType === \App\Support\ManagedEmailAudience::OFFERS;
+@endphp
 <section class="card border-0 shadow-sm mb-4" aria-labelledby="email-nature"><div class="card-body">
 <h2 class="h5" id="email-nature">Nature du message</h2>
 <div class="btn-group flex-wrap mb-2" role="group" aria-label="Nature du message">
-<a class="btn {{ $isService ? 'btn-outline-secondary' : 'btn-primary' }}" href="{{ route('admin.emails.create') }}" @if(! $isService) aria-current="true" @endif>Newsletter</a>
+<a class="btn {{ $isService || $isOffer ? 'btn-outline-secondary' : 'btn-primary' }}" href="{{ route('admin.emails.create') }}" @if(! $isService && ! $isOffer) aria-current="true" @endif>Newsletter</a>
+<a class="btn {{ $isOffer ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('admin.emails.create', ['type' => 'offers']) }}" @if($isOffer) aria-current="true" @endif>Offres Prokejem</a>
 <a class="btn {{ $isService ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('admin.emails.create', ['type' => 'service']) }}" @if($isService) aria-current="true" @endif>Message de service</a>
 </div>
 @if($isService)
 <p class="small mb-2"><strong>Message de service.</strong> Il informe sur le fonctionnement de la plateforme (ouverture, mode d’emploi, changement de règles) et part à tous les comptes actifs. Il ne doit contenir aucun argument de vente : le comparatif des offres y est refusé.</p>
+@elseif($isOffer)
+<p class="small mb-2">Les promotions et comparatifs sont réservés aux personnes qui ont accepté de recevoir les offres Prokejem.</p>
 @else
-<p class="small mb-2"><strong>Newsletter.</strong> Elle peut présenter les offres payantes. Elle ne part qu’aux comptes inscrits à la newsletter, avec un lien de désinscription.</p>
+<p class="small mb-2">Partagez vos conseils et actualités avec les abonnés à la newsletter. Pour une promotion, choisissez « Offres Prokejem ».</p>
 @endif
 <p class="small text-muted mb-1">Partir d’un modèle :</p>
 <ul class="small mb-0">
 @foreach($templates as $key => $model)
-<li><a href="{{ route('admin.emails.create', ['modele' => $key]) }}">{{ $model['label'] }}</a> — @if(($model['preselect'] ?? null) === \App\Support\LaunchEmailTemplates::PRESELECT_WITHOUT_TRADE) message de service, prestataires sans métier présélectionnés @else {{ $model['type'] === \App\Support\ManagedEmailAudience::SERVICE ? 'message de service, tous les comptes actifs' : 'newsletter, inscrits uniquement' }} @endif</li>
+<li><a href="{{ route('admin.emails.create', ['modele' => $key]) }}">{{ $model['label'] }}</a> — @if(($model['preselect'] ?? null) === \App\Support\LaunchEmailTemplates::PRESELECT_WITHOUT_TRADE) message de service, prestataires sans métier présélectionnés @else {{ $model['type'] === \App\Support\ManagedEmailAudience::SERVICE ? 'message de service, tous les comptes actifs' : ($model['type'] === 'offers' ? 'offres Prokejem, inscrits uniquement' : 'newsletter, inscrits uniquement') }} @endif</li>
 @endforeach
 </ul>
 </div></section>
@@ -40,7 +46,7 @@
 @if($isService)
 <p class="small text-muted">{{ $recipients->count() }} comptes actifs avec une adresse vérifiée, quelles que soient leurs préférences de newsletter.@if($unverifiedCount > 0) {{ $unverifiedCount }} {{ $unverifiedCount > 1 ? 'comptes actifs n’ont pas confirmé leur adresse et ne sont pas joignables' : 'compte actif n’a pas confirmé son adresse et n’est pas joignable' }}.@endif</p>
 @else
-<p class="small text-muted">{{ $recipients->count() }} comptes actifs avec une adresse vérifiée, inscrits à la newsletter et autorisant les e-mails.</p>
+<p class="small text-muted">{{ $recipients->count() }} comptes actifs avec une adresse vérifiée, inscrits {{ $isOffer ? 'aux offres Prokejem' : 'à la newsletter' }} et autorisant les e-mails.</p>
 @endif
 <input type="hidden" name="audience" id="audience" value="selected">
 @php

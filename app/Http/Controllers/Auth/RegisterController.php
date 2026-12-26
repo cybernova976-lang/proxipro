@@ -275,6 +275,8 @@ class RegisterController extends Controller
                 }
             }],
             'terms' => ['required', 'accepted'],
+            'newsletter' => ['sometimes', 'accepted'],
+            'offers' => ['sometimes', 'accepted'],
             // Honeypot: must be empty
             'website_url' => ['max:0'],
         ];
@@ -397,6 +399,7 @@ class RegisterController extends Controller
             'service_subcategories' => null,
             'profession' => null,
             'newsletter_subscribed' => isset($data['newsletter']),
+            'offers_subscribed' => isset($data['offers']),
             'is_service_provider' => $isProfessionnel,
             'service_provider_since' => $isProfessionnel ? now() : null,
             'country' => $data['country'],

@@ -65,6 +65,8 @@ async function check(browser,width) {
     page.on('console', msg => {if(msg.type()==='error') console.error(msg.text().slice(0,240));});
     await page.route('**/*', route => {
         const request = route.request();
+        const grant = require('./tool-export-fixture.cjs')(route, origin);
+        if (grant) return grant;
         if (request.method() !== 'GET' || new URL(request.url()).origin !== origin) {
             errors.push(request.method() + ' hors périmètre');
             return route.abort();
@@ -73,7 +75,7 @@ async function check(browser,width) {
     });
     const fits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),0);
     const ready = async () => {
-        await page.locator('#file-save[href], #notice:visible').first().waitFor({timeout:60000});
+        await page.locator('#file-save:enabled:visible, #notice:visible').first().waitFor({timeout:60000});
         assert.ok(!await page.isVisible('#notice'),(await page.textContent('#notice'))+' '+errors.join(', '));
     };
     const open = async file => page.locator('#document-file').setInputFiles(file);

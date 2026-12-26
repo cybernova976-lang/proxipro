@@ -20,6 +20,7 @@
     <div class="intro">
         <h1>@if($mixed)Compresser un fichier <span>gratuitement</span>@else{{ $meta['name'] }}@endif</h1>
         <p>{{ $meta['description'] }}</p>
+        @include('tools.download-note')
     </div>
     <section class="card converter file-tool" data-tool="{{ $tool }}" aria-label="{{ $meta['name'] }}">
         <noscript>Activez JavaScript dans votre navigateur pour traiter vos fichiers sur cet appareil.</noscript>
@@ -29,7 +30,7 @@
             @include('tools.icon', ['icon' => $tool, 'color' => $meta['color'] ?? 'purple'])
             <button type="button" class="primary" id="browse" disabled>{{ $multiple ? 'Choisir des images' : ($mixed ? 'Choisir un fichier' : ($pdf ? 'Choisir un PDF' : 'Choisir une image')) }}</button>
             <span class="drag-help">{{ $multiple ? 'ou déposez vos images ici' : 'ou déposez votre fichier ici' }}</span>
-            <small>{{ $pdf ? 'PDF' : ($mixed ? 'PDF, JPG, PNG ou WebP' : 'JPG, PNG ou WebP') }} · 20 Mo au total @if($multiple) · 1 à 20 images @elseif($pdf || $mixed) · 20 pages maximum par PDF @endif</small>
+            <small>{{ $pdf ? 'PDF' : ($mixed ? 'PDF, JPG, PNG ou WebP' : 'JPG, PNG ou WebP') }} · 20 Mo au total @if($multiple) · 1 à 40 images @elseif($pdf || $mixed) · {{ $compress ? 20 : 40 }} pages maximum par PDF @endif</small>
         </div>
         <div id="file-panel" hidden>
             <div class="file-bar">
@@ -133,14 +134,18 @@
             @endif
             <div id="file-result" hidden>
                 <p id="file-comparison"></p>
-                <a class="primary" id="file-save" download>Télécharger</a>
+                @if($compress)
+                    <a class="primary" id="file-save" download>Télécharger</a>
+                @else
+                    <button type="button" class="primary" id="file-save">Télécharger</button>
+                @endif
             </div>
         </div>
         <p id="file-progress" role="status" aria-live="polite"></p>
         @if($compress)
             <dialog id="preview-dialog" aria-label="Comparaison en grand format"></dialog>
         @endif
-        <p class="privacy">{{ $compress ? 'Votre original reste intact. Tout se passe sur votre appareil.' : 'Vos fichiers restent sur votre appareil. Aucun envoi au serveur.' }}</p>
+        <p class="privacy">{{ $compress ? 'Votre original reste intact. Tout se passe sur votre appareil.' : 'Vos fichiers sont convertis sur votre appareil et ne sont pas envoyés au serveur.' }}</p>
     </section>
     <section class="faq">
         @switch($tool)
@@ -205,7 +210,7 @@
             </details>
         @endif
         <details><summary>Quelles sont les limites de traitement ?</summary>
-            <p>La sélection est limitée à 20 Mo. @if($pdf || $mixed)Les PDF non protégés peuvent contenir jusqu’à 20 pages. @endif @unless($pdf)Les photos sont limitées à 40 mégapixels. Seule la première image d’un fichier animé est utilisée. @endunless Les images réencodées sont limitées à 10 mégapixels et 5 400 pixels de côté. Le traitement a lieu dans votre navigateur.</p>
+            <p>La sélection est limitée à 20 Mo. @if($pdf || $mixed)Les PDF non protégés peuvent contenir jusqu’à {{ $compress ? 20 : 40 }} pages. @endif @unless($pdf)Les photos sont limitées à 40 mégapixels. Seule la première image d’un fichier animé est utilisée. @endunless Les images réencodées sont limitées à 10 mégapixels et 5 400 pixels de côté. Le traitement a lieu dans votre navigateur.</p>
         </details>
     </section>
     <div class="related"><a href="{{ route('tools.index') }}">Tous les outils</a><a href="{{ route('tools.convert') }}">Convertir un fichier →</a></div>

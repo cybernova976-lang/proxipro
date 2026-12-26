@@ -91,19 +91,22 @@ class LaunchEmailsTest extends TestCase
     public function test_the_sales_message_carries_the_live_comparison_to_subscribers_only(): void
     {
         Mail::fake();
-        $subscribed = $this->account(['newsletter_subscribed' => true, 'email_notifications' => true]);
+        $subscribed = $this->account(['offers_subscribed' => true, 'email_notifications' => true]);
+        $this->account(['newsletter_subscribed' => true, 'email_notifications' => true]);
         $this->account();
 
         $this->actingAs($this->admin())->get(route('admin.emails.create'))->assertOk()
-            ->assertSee('name="type" value="newsletter"', false)->assertSee('id="add-comparison-block"', false);
+            ->assertSee('name="type" value="newsletter"', false)->assertDontSee('id="add-comparison-block"', false);
+        $this->get(route('admin.emails.create', ['type' => 'offers']))->assertOk()
+            ->assertSee('name="type" value="offers"', false)->assertSee('id="add-comparison-block"', false);
 
-        $this->post(route('admin.emails.store'), $this->message(['content_layout' => $this->layout([
+        $this->post(route('admin.emails.store'), $this->message(['type' => 'offers', 'content_layout' => $this->layout([
             ['type' => 'text', 'text' => 'Pourquoi payer ?'], ['type' => 'comparison'], ['type' => 'comparison'],
         ])]))->assertRedirect();
 
         $email = ManagedEmail::sole();
         $this->assertSame($subscribed->id, $email->user_id);
-        $this->assertSame('newsletter', $email->type);
+        $this->assertSame('offers', $email->type);
         // Un seul comparatif, et aucun prix enregistré avec le message.
         $this->assertSame([['type' => 'text', 'text' => 'Pourquoi payer ?'], ['type' => 'comparison']], $email->metadata['content_blocks']);
 
@@ -112,7 +115,7 @@ class LaunchEmailsTest extends TestCase
             'Votre logo sur vos devis et vos factures', 'ne garantit ni demande, ni mission, ni revenu'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
-        $this->assertStringContainsString('communications/newsletter', $html);
+        $this->assertStringContainsString('communications/offres', $html);
 
         // Les prix sont ceux du jour de l'envoi : ils suivent un changement de règles.
         config(['feed.sponsored.effective_at' => now()->subDay()->format('Y-m-d')]);
@@ -130,7 +133,7 @@ class LaunchEmailsTest extends TestCase
             ->assertSee('VOUS CHERCHEZ UN PRESTATAIRE');
 
         $this->get(route('admin.emails.create', ['modele' => 'lancement-offres']))->assertOk()
-            ->assertSee('name="type" value="newsletter"', false)
+            ->assertSee('name="type" value="offers"', false)
             ->assertSee('Publier est gratuit sur Prokejem. Alors, pourquoi payer ?')
             ->assertSee('{"type":"comparison"}', false);
 

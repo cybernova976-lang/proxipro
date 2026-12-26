@@ -62,6 +62,7 @@
     <ul class="pk-landmarks__list pk-landmarks__list--links">
         <li><a class="pk-landmarks__item" href="{{ route('profile.show') }}"><i class="far fa-user" aria-hidden="true"></i><span>Profil</span></a></li>
         <li><a class="pk-landmarks__item" href="{{ route('ads.myads') }}"><i class="fas fa-bullhorn" aria-hidden="true"></i><span>Mes annonces</span></a></li>
+        <li><a class="pk-landmarks__item" href="{{ route('tools.index') }}"><i class="fas fa-toolbox" aria-hidden="true"></i><span>Prokejem Outils</span></a></li>
     </ul>
 
     @if($pkShowProPromo)

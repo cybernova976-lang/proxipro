@@ -2,7 +2,6 @@ import { readLayout, tsvWords } from './layout.js';
 import { findTables } from './tables.js';
 
 const maxPixels = 5_500_000;
-const maxPages = 20;
 const maxBytes = 20 * 1024 * 1024;
 
 export class ConversionError extends Error {}
@@ -41,7 +40,7 @@ export class Reader {
     rotations = [];
     get signal() { return this.#abort.signal; }
 
-    async open(file) {
+    async open(file, maxPages = 20) {
         const type = await inspect(file);
         this.signal.throwIfAborted();
         if (type !== 'pdf') {
@@ -70,7 +69,7 @@ export class Reader {
             this.#pdf = await this.#task.promise;
         }
         const count = this.#pdf?.numPages ?? 1;
-        if (count > maxPages) throw new ConversionError('Ce PDF dépasse 20 pages. Divisez-le en plusieurs fichiers.');
+        if (count > maxPages) throw new ConversionError('Ce PDF dépasse ' + maxPages + ' pages. Divisez-le en plusieurs fichiers.');
         this.rotations = Array(count).fill(0);
         return count;
     }

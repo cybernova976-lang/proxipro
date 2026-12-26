@@ -1,6 +1,7 @@
 import { Reader, ConversionError, inspect } from './pdf-word/reader.js';
 import { encodeImage } from './image-export.js';
 import { fitToLimit } from './compression-limit.js';
+import { downloadCopy } from './tool-download.js';
 
 const $ = id => document.getElementById(id);
 const tool = document.querySelector('.file-tool').dataset.tool;
@@ -69,6 +70,7 @@ function clearResult() {
         showVersion(false);
     }
     $('file-save').removeAttribute('href');
+    $('file-save').onclick = null;
     $('file-result').hidden = true;
     $('notice').hidden = true;
     $('file-progress').textContent = '';
@@ -237,8 +239,8 @@ function openFiles(selection) {
     if (!selection.length || busy || files.length) return;
     run(async () => {
         $('file-progress').textContent = 'Ouverture…';
-        if (selection.length > (multiple ? 20 : 1)) {
-            throw new ConversionError(multiple ? 'Choisissez 20 images maximum.' : 'Choisissez un seul fichier à la fois.');
+        if (selection.length > (multiple ? 40 : 1)) {
+            throw new ConversionError(multiple ? 'Choisissez 40 images maximum.' : 'Choisissez un seul fichier à la fois.');
         }
         total = selection.reduce((sum, file) => sum + file.size, 0);
         if (total > 20 * 1024 * 1024) throw new ConversionError('Choisissez 20 Mo au maximum au total.');
@@ -253,7 +255,7 @@ function openFiles(selection) {
         files = selection;
         if (formats[0] === 'pdf') {
             reader = new Reader();
-            pages = await reader.open(files[0]);
+            pages = await reader.open(files[0], compression ? 20 : 40);
             const pageSelect = pageNumber || previewPage;
             if (pageSelect) {
                 pageSelect.replaceChildren(...Array.from({length: pages}, (_, i) =>
@@ -404,8 +406,13 @@ async function processFile() {
         const suffix = compression ? '-compresse' : pageNumber ? '-page-' + (Number(pageNumber.value) + 1) : '-converti';
         const stem = files.length > 1 ? 'photos' : files[0].name.replace(/\.[^.]+$/, '');
         outputUrl = URL.createObjectURL(blob);
-        $('file-save').href = outputUrl;
-        $('file-save').download = stem + suffix + '.' + format;
+        const name = stem + suffix + '.' + format;
+        if (compression) {
+            $('file-save').href = outputUrl;
+            $('file-save').download = name;
+        } else {
+            $('file-save').onclick = () => downloadCopy($('file-save'), files, reader ? pages : files.length, outputUrl, name);
+        }
         $('file-save').textContent = 'Télécharger le ' + format.toUpperCase();
     }
     $('file-result').hidden = false;

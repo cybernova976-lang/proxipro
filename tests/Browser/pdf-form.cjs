@@ -426,6 +426,8 @@ async function run(page) {
     page.on('pageerror',e=>problems.push(e.message));
     await page.context().route('**/*',route=>{
         const req=route.request();
+        const grant = require('./tool-export-fixture.cjs')(route, origin);
+        if (grant) return grant;
         if (req.method()==='GET' && new URL(req.url()).origin===origin) return route.continue();
         if (req.method()==='POST') {
             try {

@@ -1,8 +1,9 @@
 import { Reader, ConversionError } from './reader.js';
+import { allowDownload, exampleFile } from '../tool-download.js';
 import { matchLines } from './layout.js';
 
 const el = id => document.getElementById(id);
-let reader, count, index, language;
+let reader, count, index, language, source;
 let pages = [];
 let edited = false;
 let previewId = 0;
@@ -31,6 +32,7 @@ function busy(title, info) {
 function clear() {
     reader?.close();
     reader = null;
+    source = null;
     previewId++;
     pages = [];
     index = count = 0;
@@ -60,10 +62,11 @@ async function openFile(file, example = false) {
         if (example) {
             const response = await fetch(el('sample').dataset.url, {signal: session.signal});
             if (!response.ok) throw new ConversionError('L’exemple est indisponible. Choisissez votre propre fichier.');
-            file = new File([await response.blob()], 'Exemple Prokejem.pdf', {type: 'application/pdf'});
+            file = exampleFile(new File([await response.blob()], 'Exemple Prokejem.pdf', {type: 'application/pdf'}));
         }
-        count = await session.open(file);
+        count = await session.open(file, 40);
         if (reader !== session) return;
+        source = file;
         el('filename').textContent = file.name;
         el('fileinfo').textContent = count + (count > 1 ? ' pages' : ' page') + ' · ' +
             (file.size < 1048576 ? Math.ceil(file.size/1024) + ' Ko' : (file.size/1048576).toFixed(1).replace('.',',') + ' Mo');
@@ -218,6 +221,7 @@ async function save() {
         if (reader !== session) return;
         const blob = await makeWord(pages, language);
         if (reader !== session) return;
+        if (!await allowDownload([source], count, () => reader === session)) return;
         if (downloadUrl) URL.revokeObjectURL(downloadUrl);
         downloadUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');

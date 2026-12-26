@@ -9,8 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Qui peut recevoir un message rédigé dans le studio e-mail.
  *
- *  - « newsletter » : message d'information commerciale. Il ne part qu'aux
- *    comptes qui y ont consenti (inscription à la newsletter, e-mails autorisés).
+ *  - « newsletter » et « offers » ont chacun leur consentement.
  *  - « service » : message d'information sur le fonctionnement du service
  *    (ouverture, mode d'emploi, changement de règles). Il part à tous les
  *    comptes actifs, parce qu'il ne contient aucun argument de vente : le
@@ -24,7 +23,9 @@ class ManagedEmailAudience
 
     public const SERVICE = 'service';
 
-    public const TYPES = [self::NEWSLETTER, self::SERVICE];
+    public const OFFERS = 'offers';
+
+    public const TYPES = [self::NEWSLETTER, self::OFFERS, self::SERVICE];
 
     public static function normalize(mixed $type): string
     {
@@ -37,12 +38,16 @@ class ManagedEmailAudience
 
         return $type === self::SERVICE
             ? $query
-            : $query->where('newsletter_subscribed', true)->where('email_notifications', true);
+            : $query->where($type === self::OFFERS ? 'offers_subscribed' : 'newsletter_subscribed', true)
+                ->where('email_notifications', true);
     }
 
     /** Le destinataire peut-il encore recevoir ce message, à cette adresse ? */
     public static function stillReachable(ManagedEmail $email): bool
     {
+        if ($email->type !== self::OFFERS && collect($email->metadata['content_blocks'] ?? [])->contains('type', 'comparison')) {
+            return false;
+        }
         return self::query(self::normalize($email->type))
             ->whereKey($email->user_id)->where('email', $email->recipient_email)->exists();
     }

@@ -75,6 +75,7 @@ class SettingsController extends Controller
         $request->validate([
             'email_notifications' => ['sometimes', 'boolean'],
             'newsletter_subscribed' => ['sometimes', 'boolean'],
+            'offers_subscribed' => ['sometimes', 'boolean'],
             'draft_reminders_enabled' => ['sometimes', 'boolean'],
             'pro_notifications_email' => ['sometimes', 'boolean'],
         ]);
@@ -83,6 +84,7 @@ class SettingsController extends Controller
         $user->update([
             'email_notifications' => $request->boolean('email_notifications'),
             'newsletter_subscribed' => $request->boolean('newsletter_subscribed'),
+            'offers_subscribed' => $request->boolean('offers_subscribed'),
             'draft_reminders_enabled' => $request->boolean('draft_reminders_enabled'),
             'pro_notifications_email' => $request->boolean('pro_notifications_email'),
         ]);
@@ -91,6 +93,7 @@ class SettingsController extends Controller
             ->whereIn('status', [ManagedEmail::STATUS_PENDING, ManagedEmail::STATUS_FAILED])
             ->whereIn('type', array_filter([
                 ! $user->email_notifications || ! $user->newsletter_subscribed ? 'newsletter' : null,
+                ! $user->email_notifications || ! $user->offers_subscribed ? 'offers' : null,
                 ! $user->email_notifications || ! $user->draft_reminders_enabled ? 'abandoned_demand' : null,
             ]))->update(['status' => ManagedEmail::STATUS_CANCELLED]);
 

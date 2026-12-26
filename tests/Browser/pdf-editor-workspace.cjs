@@ -24,6 +24,8 @@ async function check(browser,mobile) {
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',route=>{
         const req=route.request();
+        const grant = require('./tool-export-fixture.cjs')(route, origin);
+        if (grant) return grant;
         if (req.method()!=='GET') errors.push(req.method());
         if (req.method()==='GET' && new URL(req.url()).origin===origin) return route.continue();
         return route.abort();

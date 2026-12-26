@@ -129,6 +129,16 @@ final class PrincipalSecurityTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_tool_destination_survives_the_second_factor_without_skipping_it(): void
+    {
+        $this->enrolled();
+        $this->get(route('login', ['from_tool' => 'pdf-editor']))->assertOk();
+        $this->begin();
+        $this->post(route('principal.verify'), ['factor' => $this->code()])
+            ->assertRedirect(route('tools.pdf-editor'));
+        $this->assertAuthenticatedAs($this->owner);
+    }
+
     public function test_expired_or_revoked_challenge_and_old_sessions_do_not_authorize_admin(): void
     {
         $this->be($this->owner)->get(route('admin.dashboard'))->assertRedirect(route('login'));

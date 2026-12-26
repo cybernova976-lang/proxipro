@@ -6,6 +6,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('tool_download_limits')
+    ->where('expires_at', '<=', now())->delete())->dailyAt('03:35')->name('tools:expire-download-limits');
+
 Artisan::command('security:refresh-robots', function () {
     $failed = 0;
     foreach (array_keys(\App\Support\RobotOrigins::SOURCES) as $provider) {

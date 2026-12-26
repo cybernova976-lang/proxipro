@@ -48,6 +48,8 @@ Route::get('/', [HomePageController::class, 'index'])->name('homepage');
 Route::get('/prestataires', [FeedController::class, 'publicDirectory'])->name('providers.index');
 Route::view('/qui-sommes-nous', 'pages.about')->name('about');
 Route::get('/offres-prestataires', [\App\Http\Controllers\PublicProviderOffersController::class, 'index'])->name('public.provider-offers');
+Route::match(['get', 'post'], '/communications/offres/{user}', [\App\Http\Controllers\NewsletterPreferenceController::class, 'offers'])
+    ->middleware(['signed', 'throttle:30,1,offers.unsubscribe:'])->name('offers.unsubscribe');
 Route::get('/communications/newsletter/{user}', [\App\Http\Controllers\NewsletterPreferenceController::class, 'show'])
     ->middleware(['signed', 'throttle:30,1,newsletter.unsubscribe:'])->name('newsletter.unsubscribe');
 Route::post('/communications/newsletter/{user}', [\App\Http\Controllers\NewsletterPreferenceController::class, 'unsubscribe'])
@@ -463,6 +465,11 @@ foreach (['form-drafts.' => 'outils/formulaires/brouillons', 'editor-drafts.' =>
             Route::delete('/{draft}', 'destroy')->name('destroy');
         });
 }
+
+Route::get('/outils/telechargement/session', [\App\Http\Controllers\ToolDownloadController::class, 'session'])
+    ->middleware('throttle:60,1,tools.session:')->name('tool-download.session');
+Route::post('/outils/telechargement', [\App\Http\Controllers\ToolDownloadController::class, 'store'])
+    ->middleware('throttle:60,1,tools.download:')->name('tool-download.store');
 
 foreach (\App\Support\ToolCatalog::PAGES as $key => $page) {
     $controller = isset($page['kind'])

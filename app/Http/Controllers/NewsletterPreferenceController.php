@@ -17,6 +17,14 @@ use Illuminate\Support\Facades\DB;
 class NewsletterPreferenceController extends Controller
 {
     private const TEXTS = [
+        'offers' => [
+            'page' => 'Offres Prokejem',
+            'question' => 'Arrêter les offres Prokejem ?',
+            'explanation' => 'Ce choix ne modifie ni votre newsletter ni vos notifications d’activité.',
+            'button' => 'Me désinscrire des offres',
+            'done_title' => 'Vous êtes désinscrit des offres Prokejem.',
+            'done_text' => 'Vous pouvez modifier vos choix dans les paramètres de votre compte.',
+        ],
         'newsletter' => [
             'page' => 'Mes newsletters',
             'question' => 'Arrêter les newsletters ?',
@@ -38,6 +46,16 @@ class NewsletterPreferenceController extends Controller
     public function show(Request $request, User $user)
     {
         return $this->page($request, 'newsletter', ! $user->newsletter_subscribed);
+    }
+
+    public function offers(Request $request, User $user)
+    {
+        if ($request->isMethod('post')) {
+            $this->optOut($user, 'offers', ['offers_subscribed' => false]);
+            return redirect()->to($request->fullUrl());
+        }
+
+        return $this->page($request, 'offers', ! $user->offers_subscribed);
     }
 
     public function unsubscribe(Request $request, User $user)

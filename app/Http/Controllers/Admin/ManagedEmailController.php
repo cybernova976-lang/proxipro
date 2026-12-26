@@ -28,9 +28,9 @@ class ManagedEmailController extends Controller
     /** Le comparatif des offres est un argument de vente : jamais dans un message de service. */
     private function refuseSalesContentInServiceMessage(string $type, ?array $blocks): void
     {
-        if ($type === ManagedEmailAudience::SERVICE && collect($blocks)->contains(fn ($block) => ($block['type'] ?? null) === 'comparison')) {
+        if ($type !== ManagedEmailAudience::OFFERS && collect($blocks)->contains(fn ($block) => ($block['type'] ?? null) === 'comparison')) {
             throw \Illuminate\Validation\ValidationException::withMessages([
-                'content_layout' => 'Le comparatif des offres est un argument de vente : retirez-le d’un message de service, ou envoyez-le comme newsletter.',
+                'content_layout' => 'Choisissez « Offres Prokejem » pour envoyer un comparatif commercial.',
             ]);
         }
     }
@@ -248,7 +248,7 @@ class ManagedEmailController extends Controller
         $email = DB::transaction(function () use ($managedEmail, $request, $reminders) {
             $email = ManagedEmail::lockForUpdate()->findOrFail($managedEmail->id);
             abort_unless(in_array($email->status, [ManagedEmail::STATUS_PENDING, ManagedEmail::STATUS_FAILED], true), 409);
-            if ($email->type === ManagedEmailAudience::NEWSLETTER) {
+            if (in_array($email->type, [ManagedEmailAudience::NEWSLETTER, ManagedEmailAudience::OFFERS], true)) {
                 abort_unless(ManagedEmailAudience::stillReachable($email), 409, 'Ce destinataire ne souhaite plus recevoir cette communication.');
             }
             if ($email->type === ManagedEmailAudience::SERVICE) {

@@ -135,7 +135,7 @@ final class PrincipalPasskeyController extends Controller
                 PrincipalDevices::open($owner, $request, 'passkey', $request->boolean('trust'), $state->generation, warning: $pending[2]['warning'] ?? null);
                 PrincipalFactor::finish($request, $owner, 'passkey');
 
-                return response()->json(['next' => route('admin.dashboard')]);
+                return response()->json(['next' => PrincipalFactor::afterLogin($request, $pending[2]['tool'] ?? null)->getTargetUrl()]);
             }
             $redirect = PrincipalFactor::begin($request, $owner, 'passkey');
 

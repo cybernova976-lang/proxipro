@@ -1,4 +1,5 @@
 import { encodeImage } from './image-export.js';
+import { downloadCopy } from './tool-download.js';
 
 const $ = id => document.getElementById(id);
 const input = $('document-file');
@@ -15,7 +16,7 @@ const format = () => document.querySelector('input[name="format"]:checked').valu
 const page = () => Number(picker.value);
 const size = bytes => (bytes >= MB ? bytes / MB : bytes / 1024)
     .toLocaleString('fr-FR', {maximumFractionDigits:2}) + (bytes >= MB ? ' Mo' : ' Ko');
-let doc, basename, currentImage, busy = false, cancelled = false;
+let doc, source, basename, currentImage, busy = false, cancelled = false;
 
 class WordError extends Error {}
 
@@ -34,10 +35,16 @@ function explain(error) {
         : 'Impossible d’ouvrir ce fichier. Vérifiez le document ou enregistrez une nouvelle copie en DOCX.';
 }
 
-function release(link) {
-    if (link.hasAttribute('href')) URL.revokeObjectURL(link.href);
-    link.removeAttribute('href');
-    link.removeAttribute('download');
+const urls = new WeakMap();
+function release(button) {
+    if (urls.has(button)) URL.revokeObjectURL(urls.get(button));
+    urls.delete(button);
+    button.onclick = null;
+}
+
+function offer(button, url, name) {
+    urls.set(button, url);
+    button.onclick = () => downloadCopy(button, [source], doc.pageCount, url, name);
 }
 
 function clearPage() {
@@ -56,6 +63,7 @@ function clearZip() {
 function reset() {
     doc?.destroy();
     doc = null;
+    source = null;
     clearPage();
     clearZip();
     picker.replaceChildren();
@@ -119,6 +127,7 @@ async function openWord(files) {
         resourceLimits:{maxArchiveEntryBytes:32*MB, maxTotalInflatedBytes:80*MB, maxArchiveEntries:2048},
     });
     await doc.waitUntilLayoutComplete();
+    source = file;
     if (!doc.pageCount || doc.partFailures.length) throw new WordError('Aucune page lisible. Essayez de réenregistrer le document en DOCX.');
     basename = file.name.replace(/\.docx?$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '_')
         .trim().slice(0, 100) || 'document';
@@ -175,8 +184,7 @@ async function showPage() {
         throw error;
     }
     currentImage = image;
-    download.href = url;
-    download.download = pageName(index);
+    offer(download, url, pageName(index));
     download.textContent = 'Télécharger ' + (doc.pageCount > 1 ? 'la page ' + (index + 1) : 'l’image') + ' · ' + format().toUpperCase();
     $('image-details').textContent = preview.naturalWidth + ' × ' + preview.naturalHeight + ' px · ' + size(image.size);
 }
@@ -212,8 +220,7 @@ async function exportAll() {
         }
         zip.end();
         const blob = new Blob(parts, {type:'application/zip'});
-        archive.href = URL.createObjectURL(blob);
-        archive.download = basename + '-' + format() + '.zip';
+        offer(archive, URL.createObjectURL(blob), basename + '-' + format() + '.zip');
         archive.textContent = 'Télécharger le ZIP · ' + size(blob.size);
         $('create-zip').hidden = true;
         archive.hidden = false;

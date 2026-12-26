@@ -382,10 +382,7 @@
                             J'accepte les <a href="{{ route('legal.terms') }}" target="_blank" class="text-indigo-600 hover:underline">Conditions d'utilisation</a> et la <a href="{{ route('legal.privacy') }}" target="_blank" class="text-indigo-600 hover:underline">Politique de confidentialité</a> *
                         </span>
                     </label>
-                    <label class="flex items-start gap-2.5 cursor-pointer">
-                        <input type="checkbox" name="newsletter" class="mt-0.5 w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
-                        <span class="text-xs text-gray-600">Recevoir des offres et actualités par e-mail</span>
-                    </label>
+                    @include('auth.partials.email-choices')
                 </div>
 
                 <!-- Bouton de soumission -->

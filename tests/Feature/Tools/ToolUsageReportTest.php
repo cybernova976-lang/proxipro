@@ -157,7 +157,7 @@ class ToolUsageReportTest extends TestCase
         $this->event('index');
         $this->get(route('login', ['from_tool' => 'index']))->assertOk();
         $login = $this->post(route('login'), ['email' => $admin->email, 'password' => 'audience-test-2026'])
-            ->assertSessionHasNoErrors()->assertRedirect();
+            ->assertSessionHasNoErrors()->assertRedirect(route('tools.index'));
         $this->assertAuthenticatedAs($admin);
         $cookie = \App\Services\PrincipalDevices::COOKIE;
         $this->withCookie($cookie, $login->getCookie($cookie)->getValue());

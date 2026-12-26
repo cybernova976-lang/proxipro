@@ -59,6 +59,8 @@ async function check(browser, width) {
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => {
         const request = route.request();
+        const grant = require('./tool-export-fixture.cjs')(route, origin);
+        if (grant) return grant;
         if (request.resourceType() === 'script' && new URL(request.url()).hostname === 'static.cloudflareinsights.com') return route.abort();
         if (request.method() !== 'GET' || new URL(request.url()).origin !== origin) {
             errors.push(request.method() + ' hors périmètre');

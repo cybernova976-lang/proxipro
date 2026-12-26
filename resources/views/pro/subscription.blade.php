@@ -34,7 +34,13 @@
     $pkDate = $subscription?->ends_at?->format('d/m/Y');
 @endphp
 
-@if(!$pkActive && \App\Services\DocumentAccess::for(auth()->user())['readonly'])
+@if(is_string(request('from_tool')) && \App\Services\ToolDownloadAccess::applies(request('from_tool')))
+    <div class="alert alert-info" role="status">
+        <strong>Prokejem Outils · {{ \App\Support\ToolCatalog::PAGES[request('from_tool')]['name'] }}</strong><br>
+        Premium inclut les téléchargements de PDF et les conversions au-delà du quota gratuit.
+        Gardez le premier onglet ouvert pour retrouver votre document après activation. Les limites techniques par fichier restent applicables.
+    </div>
+@elseif(!$pkActive && \App\Services\DocumentAccess::for(auth()->user())['readonly'])
     <div class="alert alert-info" role="status">
         <strong>Votre essai de 7 jours est terminé.</strong>
         Choisissez une offre Prokejem pour reprendre la création de devis et de factures. Vous pouvez aussi <a href="{{ route('pro.dashboard') }}">consulter vos documents</a> sans vous abonner.

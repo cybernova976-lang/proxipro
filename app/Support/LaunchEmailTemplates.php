@@ -9,7 +9,7 @@ namespace App\Support;
  *  - « lancement-service » : remerciement et mode d'emploi, sans argument de
  *    vente. Message de service, adressé à tous les comptes actifs.
  *  - « lancement-offres » : pourquoi payer alors que publier est gratuit, avec
- *    le comparatif. Information commerciale, réservée aux inscrits à la newsletter.
+ *    le comparatif. Information commerciale réservée aux abonnés aux offres.
  *
  * Un troisième modèle sert après l'ouverture :
  *  - « prestataires-sans-metier » : invite un prestataire qui n'a déclaré aucun
@@ -68,7 +68,7 @@ class LaunchEmailTemplates
             ],
             'lancement-offres' => [
                 'label' => 'Offres : pourquoi payer alors que publier est gratuit',
-                'type' => ManagedEmailAudience::NEWSLETTER,
+                'type' => ManagedEmailAudience::OFFERS,
                 'subject' => 'Publier est gratuit sur Prokejem. Alors, pourquoi payer ?',
                 'eyebrow' => 'Offres Prokejem',
                 'headline' => 'Ce que vous obtenez gratuitement, et ce que le payant ajoute',

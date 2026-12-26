@@ -67,6 +67,7 @@ class FeedLandmarksTest extends TestCase
         $this->assertStringContainsString('>Profil</span>', $zone);
         $this->assertStringContainsString('href="'.route('ads.myads').'"', $zone);
         $this->assertStringContainsString('>Mes annonces</span>', $zone);
+        $this->assertStringContainsString('href="'.route('tools.index').'"', $zone);
         $this->assertStringNotContainsString('Mes favoris', $zone);
         $this->assertStringNotContainsString('Mes alertes', $zone);
         $this->assertStringNotContainsString('Comment les offres sont classées', $zone);

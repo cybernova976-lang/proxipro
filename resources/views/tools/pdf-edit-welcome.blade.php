@@ -6,6 +6,7 @@
         <h1>Éditeur PDF <span>efficace</span></h1>
         <p>Corrigez un nom, une date ou une phrase directement sur votre PDF, même scanné. Gardez la mise en page de l’original.</p>
         @include('tools.pdf-drafts-preference', ['editing' => true])
+        @include('tools.download-note')
         <div id="drop" class="pf-drop">
             <input id="document-file" type="file" accept=".pdf,application/pdf" hidden>
             <button class="primary" type="button" id="browse" disabled>

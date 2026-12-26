@@ -6,6 +6,7 @@
     <div class="intro">
         <h1>Convertir un fichier Word <span>en image</span></h1>
         <p>Enregistrez une page en JPG ou PNG, ou téléchargez toutes les pages en une seule fois.</p>
+        @include('tools.download-note')
     </div>
     <section class="card converter file-tool word-image" aria-label="Convertisseur Word en image">
         <noscript>Activez JavaScript dans votre navigateur pour convertir votre document.</noscript>
@@ -50,9 +51,9 @@
                         <option value="300">Haute définition</option>
                     </select>
                     <small id="image-details" aria-live="polite"></small>
-                    <a class="primary" id="file-save" download>Télécharger l’image</a>
+                    <button class="primary" id="file-save" type="button">Télécharger l’image</button>
                     <button class="secondary" type="button" id="create-zip" hidden>Préparer toutes les pages (ZIP)</button>
-                    <a class="secondary" id="save-zip" download hidden>Télécharger le ZIP</a>
+                    <button class="secondary" id="save-zip" type="button" hidden>Télécharger le ZIP</button>
                 </div>
             </div>
             <p id="layout-note" hidden>Certains éléments peuvent s’afficher différemment dans Word. Vérifiez l’aperçu avant de partager vos images.</p>
@@ -62,7 +63,7 @@
             <progress id="zip-progress" aria-label="Création du ZIP"></progress>
             <button type="button" id="cancel-zip" class="text-button">Annuler</button>
         </div>
-        <p class="privacy">Votre document reste sur votre appareil. Aucun envoi au serveur.</p>
+        <p class="privacy">Votre document reste sur votre appareil. Aucun envoi au serveur du fichier Word ou des images.</p>
         <dialog id="preview-dialog" aria-label="Aperçu de la page en grand">
             <div class="preview-actions">
                 <strong id="zoom-title"></strong>

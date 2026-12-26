@@ -26,9 +26,13 @@ class DemandPublicationContinuation
 
     public static function remember(Request $request): void
     {
+        $source = $request->query('from_tool');
+        $tool = is_string($source) && isset(ToolCatalog::PAGES[$source])
+            && in_array($request->query('continue'), [null, 'tools'], true) ? $source : null;
         $trial = $request->routeIs('login') && ! $request->has('continue')
+            && ! $tool
             && $request->session()->get('url.intended') === route('pro.trial.index');
-        if ($trial || in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form', 'pdf-editor', 'e-invoicing'], true)) {
+        if ($tool || $trial || in_array($request->query('continue'), ['demand', 'provider', 'ad', 'profile', 'skills', 'documents', 'pdf-form', 'pdf-editor', 'e-invoicing'], true)) {
             $request->session()->forget([ToolDocument::RESUME, ToolDocument::SIGNUP]);
             $request->session()->forget([self::SESSION_KEY, self::PROVIDER_SESSION_KEY, self::AD_SESSION_KEY, self::PROFILE_SESSION_KEY, self::SITUATION_SESSION_KEY, self::SKILLS_SESSION_KEY]);
         }
@@ -37,7 +41,10 @@ class DemandPublicationContinuation
         if (! $request->user() && is_string($page)) {
             ToolUsage::beginAuth($request, $page, $request->route()->getName());
         }
-        if ($trial) {
+        if ($tool) {
+            $request->session()->forget('url.intended');
+            $request->session()->put(ToolDocument::RESUME, ($request->boolean('reprise') ? 'tools-export:' : 'tools:').$tool);
+        } elseif ($trial) {
             $request->session()->forget('url.intended');
             $request->session()->put(ToolDocument::RESUME, 'invoice-trial');
         } elseif ($request->query('continue') === 'e-invoicing') {
@@ -104,6 +111,23 @@ class DemandPublicationContinuation
         return app(ServiceSituationCatalog::class)->find($key) !== null ? $key : null;
     }
 
+    /** Only allow catalogue entries and owned drafts across a second-factor session reset. */
+    public static function toolResume(Request $request): ?string
+    {
+        $key = $request->session()->get(ToolDocument::RESUME);
+        if (! is_string($key)) {
+            return null;
+        }
+        if (in_array($key, ['pdf-form', 'pdf-editor'], true)
+            || (str_starts_with($key, 'tools:') && isset(ToolCatalog::PAGES[substr($key, 6)]))
+            || (str_starts_with($key, 'tools-export:') && isset(ToolCatalog::PAGES[substr($key, 13)]))
+            || (str_starts_with($key, 'tools-draft:') && \Illuminate\Support\Str::isUuid(substr($key, 12)))) {
+            return $key;
+        }
+
+        return null;
+    }
+
     public static function destination(Request $request, bool $signup = false): string
     {
         $resumeProvider = $request->session()->pull(self::PROVIDER_SESSION_KEY, false);
@@ -114,11 +138,29 @@ class DemandPublicationContinuation
         $resumeSkills = $request->session()->pull(self::SKILLS_SESSION_KEY, false);
 
         // Destinations fixes : les paramètres ne peuvent pas fournir une URL de retour.
+        $toolResume = self::toolResume($request);
         $documentId = $request->session()->pull(ToolDocument::RESUME);
+        $stay = $toolResume && str_starts_with($toolResume, 'tools-draft:');
+        if ($stay) {
+            $documentId = substr($toolResume, 12);
+        }
         $request->session()->forget(ToolDocument::SIGNUP);
         $document = is_string($documentId) && \Illuminate\Support\Str::isUuid($documentId);
         $destination = $document ? ToolDocument::resume($request, $documentId) : null;
-        ToolUsage::finishAuth($request, $signup, $destination !== null || $documentId === 'e-invoicing');
+        ToolUsage::finishAuth($request, $signup, $destination !== null || $documentId === 'e-invoicing' || ($toolResume && ! $stay));
+        if ($stay) {
+            if (! $destination) {
+                return route('tools.index');
+            }
+            $saved = ToolDocument::where('user_id', $request->user()->id)->find($documentId);
+            return $saved ? route($saved->is_draft ? 'tool-documents.edit' : 'tool-documents.show', $saved) : $destination;
+        }
+        if ($toolResume && str_starts_with($toolResume, 'tools:')) {
+            return route('tools.'.substr($toolResume, 6));
+        }
+        if ($toolResume && str_starts_with($toolResume, 'tools-export:')) {
+            return route('tools.'.substr($toolResume, 13)).'#reprendre-le-document';
+        }
         if ($documentId === 'invoice-trial') {
             return route('pro.trial.index');
         }

@@ -60,6 +60,7 @@ final class PrincipalFactor
 
     public static function begin(Request $request, User $user, string $method, bool $enroll = false, bool $smart = false)
     {
+        $tool = $enroll ? null : \App\Support\DemandPublicationContinuation::toolResume($request);
         if (Auth::check()) {
             Auth::logoutCurrentDevice();
         }
@@ -88,7 +89,7 @@ final class PrincipalFactor
             if ($accepted) {
                 self::finish($request, $user, $method);
 
-                return redirect()->route('admin.dashboard');
+                return self::afterLogin($request, $tool);
             }
         }
         // Only a verified password can reach this point. Do not wait for a second request:
@@ -98,11 +99,22 @@ final class PrincipalFactor
         $request->session()->put(self::PENDING, [
             'id' => $user->id, 'method' => $method, 'stamp' => self::stamp($user, $state),
             'warning' => $warning,
+            'tool' => $tool,
             'until' => now()->addMinutes(15)->timestamp, 'nonce' => Str::random(48),
             'smart' => $enroll ? $smart : (bool) $state->smart,
         ]);
 
         return redirect()->route('principal.challenge');
+    }
+
+    public static function afterLogin(Request $request, ?string $tool)
+    {
+        if ($tool) {
+            $request->session()->put(\App\Models\ToolDocument::RESUME, $tool);
+            return redirect()->to(\App\Support\DemandPublicationContinuation::destination($request));
+        }
+
+        return redirect()->route('admin.dashboard');
     }
 
     private static function recentFailures(User $user): bool

@@ -16,6 +16,23 @@ button:disabled { opacity:.53; cursor:default; }
 .mast nav,footer { max-width:1280px; padding:0 24px; min-height:69px; margin:auto; display:flex; align-items:center; gap:30px; font-size:15px; }
 .mast .brand { display:flex; margin-right:auto; }
 .mast .pk-ident { margin:0; }
+.mast .tool-feed { display:inline-flex; align-items:center; gap:7px; padding:10px 12px; font-size:14px; white-space:nowrap; }
+@media(max-width:500px) { .mast .tool-feed svg { display:none; } .mast .tool-feed span { font-size:13px; } }
+@media(max-width:340px) { .mast nav .tool-feed { padding-inline:6px; } }
+.ta-note { color:#415273; margin:12px auto; font-size:14px; line-height:1.55; }
+.ta-note summary { cursor:pointer; font-weight:650; color:#4138c8; }
+.ta-note[open] { background:#f2f5ff; padding:12px 14px; border-radius:12px; max-width:540px; }
+.ta-note[open] p { color:#374866; margin:8px 0 0; font-size:14px; font-weight:400; text-align:left; }
+#tool-access { width:min(430px, 100% - 28px); border:0; border-radius:22px; background:white; color:#131d39; padding:clamp(22px,5vw,32px); text-align:left; margin:auto; box-shadow:0 24px 80px #111e4d44; max-height:90dvh; overflow:auto; }
+#tool-access::backdrop { background:#131b3c80; backdrop-filter:blur(3px); }
+#tool-access [hidden] { display:none!important; }
+#tool-access .ta-icon { display:grid; place-items:center; width:48px; height:48px; border-radius:14px; color:#4338ca; background:#ecebff; }
+#tool-access #ta-close { position:absolute; right:14px; top:14px; width:40px; height:40px; background:#f4f6fb; border:0; color:#3e4c69; font:26px/1 sans-serif; border-radius:50%; cursor:pointer; padding:0; }
+#tool-access h2 { font-size:clamp(22px,5vw,25px); letter-spacing:-.03em; margin:18px 0 10px; line-height:1.2; }
+#tool-access p { margin:0 0 20px; font-size:16px; color:#405171; line-height:1.52; }
+#tool-access :is(.primary,.secondary) { width:100%; min-height:46px; text-align:center; font-size:16px; margin:0 0 9px; }
+#tool-access small { display:block; font-size:13px; line-height:1.55; color:#536684; margin-top:7px; }
+#tool-access .ta-wait { box-shadow:none; border:none; font-size:14px; }
 main { width:min(970px, 100% - 48px); margin:auto; padding-bottom:48px; }
 .crumbs { display:flex; align-items:center; gap:10px; padding:22px 0; color:var(--muted); font-size:14px; flex-wrap:wrap; }
 .crumbs a { color:inherit; }

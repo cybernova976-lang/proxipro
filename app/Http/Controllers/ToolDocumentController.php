@@ -237,7 +237,7 @@ class ToolDocumentController extends Controller
 
         ToolUsage::beginAuth($request, $document->toolKey(), $action);
         $request->session()->forget(ToolDocument::SIGNUP);
-        $request->session()->put(ToolDocument::RESUME, $document->id);
+        $request->session()->put(ToolDocument::RESUME, ($request->boolean('stay') ? 'tools-draft:' : '').$document->id);
 
         return redirect()->route($action);
     }

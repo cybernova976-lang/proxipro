@@ -21,8 +21,14 @@ class ToolController extends Controller
             default => 'tools.file-processor',
         };
         $meta = ToolCatalog::PAGES[$tool];
+        $downloadGate = \App\Services\ToolDownloadAccess::applies($tool);
+        if ($downloadGate) {
+            \App\Models\ToolDocument::browser(request());
+        }
         $items = ToolCatalog::items($tool === 'convert' ? 'convert' : null);
         $response = response()->view($view, [
+            'downloadGate' => $downloadGate,
+            'toolPremium' => $downloadGate && request()->user()?->hasActiveProSubscription(),
             'tool' => $tool, 'meta' => $meta, 'items' => $items,
             'pkStructuredData' => SeoStructuredData::forTool($tool, $meta, $items),
         ]);
@@ -37,6 +43,7 @@ class ToolController extends Controller
             ]));
         }
 
+        $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
     }
 

@@ -16,6 +16,7 @@
                 <h1>Remplir un formulaire <span>PDF</span></h1>
                 <p>Saisissez vos réponses, cochez les cases et signez directement sur le formulaire, même à partir d’une photo.</p>
                 @include('tools.pdf-drafts-preference', ['editing' => false])
+                @include('tools.download-note')
                 <div id="drop" class="pf-drop">
                     <input type="file" id="document-file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
                     <button class="primary" type="button" id="browse" disabled>
@@ -44,7 +45,7 @@
             </div>
         </section>
         <p class="pf-private"><svg width="19" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4v5c0 6-5 10-9 11-4-1-9-5-9-11V6Z M8 12l3 3 5-6"/></svg>
-            Aucun envoi au serveur sans votre accord pour synchroniser ce formulaire.</p>
+            Aucun envoi au serveur de votre formulaire ou de vos réponses sans votre accord pour les synchroniser.</p>
         <section class="pf-steps">
             <div><b>01</b><h2>Ouvrez le document</h2><p>Formulaire interactif, feuille scannée ou photo prise avec votre téléphone.</p></div>
             <div><b>02</b><h2>Remplissez les zones</h2><p>Suivez les repères violets ou touchez un espace libre. Réutilisez une réponse sur plusieurs pages.</p></div>

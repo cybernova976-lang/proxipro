@@ -1,3 +1,4 @@
+import {allowDownload, exampleFile} from '../tool-download.js';
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {picture, attachPen} from '../pdf-editor/artwork.js';
 import {selectionLayer, selectionTools} from './selection.js';
@@ -1018,7 +1019,7 @@ async function openFile(input,draft) {
     // Keep the entire session until the replacement has been parsed and rendered.
     const source=new Reader();
     try {
-        const nextFile=input==='sample' ? await example() : input;
+        const nextFile=input==='sample' ? exampleFile(await example()) : input;
         const type=await inspect(nextFile);
         const pages=await source.open(nextFile);
         const nextForm=type==='pdf' ? await inspectFields(nextFile,pages) : {pages:[[]],initial:new Map(),photo:true};
@@ -1138,6 +1139,7 @@ async function prepare(preview=false,transfer=false) {
             render();
             return;
         }
+        if (!await allowDownload([file], count)) return;
         const link=document.createElement('a');
         const url=URL.createObjectURL(output);
         link.href=url;

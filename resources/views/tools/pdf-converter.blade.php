@@ -20,7 +20,8 @@
                     Choisir un fichier
                 </button>
                 <span class="drag-help">ou déposez-le ici</span>
-                <small>PDF, JPG ou PNG · 20 Mo et 20 pages maximum</small>
+                <small>PDF, JPG ou PNG · 20 Mo et 40 pages maximum</small>
+                @include('tools.download-note')
             </div>
             <div class="sample"><button type="button" id="sample" data-url="{{ asset('exemples/exemple-scan.pdf') }}" disabled>Essayer avec un exemple</button></div>
         </div>
@@ -83,7 +84,7 @@
         </div>
         <div class="privacy">
             <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6ZM8 12l3 3 5-6"/></svg>
-            <span>Votre fichier reste sur votre appareil. Conversion gratuite, sans inscription.</span>
+            <span>Votre fichier reste sur votre appareil. Les conversions courantes sont gratuites.</span>
         </div>
     </section>
     <dialog id="enlarge" aria-label="Aperçu de la page originale">

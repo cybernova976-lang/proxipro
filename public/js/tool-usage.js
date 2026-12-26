@@ -12,7 +12,7 @@
         if (!enabled()) return;
         // Never send form values, URLs, filenames, errors or file contents.
         fetch(endpoint, {method: 'POST', credentials: 'same-origin', referrerPolicy: 'no-referrer',
-            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token},
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.getElementById('tool-access')?.dataset.token || token},
             body: JSON.stringify({page, event, mode}), keepalive: true}).catch(() => {});
     }
     if (!enabled()) return;
@@ -51,8 +51,9 @@
         if (event.target.closest('[data-model]')) send('model');
         if (event.target.closest('.tool-card, .tool-shortcuts a, .other-tools a, .faq a, .related a, .catalog-guide a, .pk-docs__start a, #model-dialog a, .guide-actions a, .generator-guide a, .biz-link, .biz-sources a, .biz-help a, .doc-next a')) send('open');
         if (event.target.closest('#process-file, #convert, #create-zip, #apply')) send('process');
-        if (event.target.closest('#file-save, #save-zip, #save, #download')) send('export');
+        if (!document.getElementById('tool-access') && event.target.closest('#file-save, #save-zip, #save, #download')) send('export');
     }, true);
+    document.addEventListener('tool-export', () => send('export'));
     const filler = document.getElementById('pdf-form');
     const outcome = document.getElementById('size-outcome');
     for (const status of ['met', 'miss', 'already']) {
