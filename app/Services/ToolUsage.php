@@ -2,11 +2,11 @@
 
 namespace App\Services;
 
+use App\Support\AutomatedTraffic;
 use App\Support\ToolCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Jenssegers\Agent\Agent;
 use Throwable;
 
 /**
@@ -112,10 +112,7 @@ final class ToolUsage
             || $request->header('DNT') === '1' || $request->header('Sec-GPC') === '1') {
             return false;
         }
-        $agent = new Agent;
-        $agent->setUserAgent($request->userAgent() ?? '');
-
-        return ! $agent->isRobot();
+        return AutomatedTraffic::forRequest($request) === null;
     }
 
     public static function browser(Request $request, string $page, string $event, string $mode): void

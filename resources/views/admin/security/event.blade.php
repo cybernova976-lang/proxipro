@@ -12,6 +12,8 @@
                 <strong>{{ $event->name }}</strong>
             @endif
             @if(!$event->attempted_email)<small>{{ $event->email }}</small>@endif
+        @elseif(!$event->attempted_email && $event->method === 'google' && $event->outcome !== 'success')
+            <span>Connexion Google interrompue</span>
         @elseif(!$event->attempted_email)
             <span>Compte non identifié</span>
         @endif
@@ -33,6 +35,9 @@
     <div>
         <b>{{ \App\Support\AccountSecurityActivity::ACTIONS[$event->action] }}</b>
         <small>{{ \App\Support\AccountSecurityActivity::METHODS[$event->method] ?? 'Autre' }}</small>
+        @if($event->method === 'google' && isset(\App\Support\AccountSecurityActivity::GOOGLE_REASONS[$event->outcome]))
+            <small class="security-reason">{{ \App\Support\AccountSecurityActivity::GOOGLE_REASONS[$event->outcome] }}</small>
+        @endif
     </div>
     <span @class(['security-outcome', 'is-ok' => in_array($event->outcome, ['sent', 'success'], true)])>{{ \App\Support\AccountSecurityActivity::OUTCOMES[$event->outcome] ?? $event->outcome }}</span>
 </div>

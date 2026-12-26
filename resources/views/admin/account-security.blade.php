@@ -12,6 +12,22 @@
         <h1 class="h3 fw-bold mb-0">Activité et sécurité</h1>
         <a class="btn btn-outline-primary" href="{{ request()->fullUrl() }}"><i class="fas fa-rotate-right me-1" aria-hidden="true"></i> Actualiser</a>
     </header>
+    <div data-security-alerts aria-live="polite" aria-atomic="true">@include('admin.security.alerts')</div>
+    @if(!$account)
+        <nav class="security-summary" aria-label="Bilan des 48 dernières heures">
+            @foreach([
+                ['logins', 'Connexions réussies', 'fa-check-circle', ['action' => 'login', 'outcome' => 'success']],
+                ['attempts', 'Connexions non abouties', 'fa-circle-exclamation', ['action' => 'login', 'outcome' => 'failures']],
+                ['robots', 'Passages de robots', 'fa-robot', ['journal' => 'technique']],
+            ] as [$key, $label, $icon, $query])
+                <a class="security-summary-{{ $key }}" href="{{ route('admin.security-activity', $query) }}#journal-title">
+                    <i class="fas {{ $icon }}" aria-hidden="true"></i>
+                    <b>{{ $summary[$key] }}</b><span>{{ $label }}</span>
+                </a>
+            @endforeach
+        </nav>
+        <p class="security-window-note">48 dernières heures · Les robots détectés sont exclus des tentatives de connexion.</p>
+    @endif
     <section class="security-panel security-visibility mb-4" aria-label="Visibilité de mon profil administrateur">
         @include('settings.partials.admin-visibility', ['user' => auth()->user()])
     </section>
@@ -85,6 +101,20 @@
                 </div>
             @endif
         </header>
+        @php
+            $scope = $account ? ['account' => $account->id] : [];
+        @endphp
+        <nav class="security-journals" aria-label="Choisir le journal">
+            <a href="{{ route('admin.security-activity', $scope) }}#journal-title" @if(!$technical) aria-current="page" @endif>
+                <i class="fas fa-user" aria-hidden="true"></i> Comptes et connexions
+            </a>
+            <a href="{{ route('admin.security-activity', $scope + ['journal' => 'technique']) }}#journal-title" @if($technical) aria-current="page" @endif>
+                <i class="fas fa-robot" aria-hidden="true"></i> Journal technique <span>{{ $byAgent->sum() }}</span>
+            </a>
+        </nav>
+        @if($technical)
+            @include('admin.security.technical')
+        @else
         <div class="security-lookup mb-3" id="security-lookup">
             <form action="{{ route('admin.security-activity.lookup') }}" method="post" id="security-email-search" autocomplete="off">
                 @csrf
@@ -107,8 +137,11 @@
                 </div>
             </div>
         </div>
-        @if($summary['logins'] || $summary['attempts'])
+        @if($summary['logins'] || $summary['attempts'] || $summary['cancelled'] || $summary['pending'])
             <p class="small text-muted">Sur cette période · {{ $summary['logins'] }} {{ $summary['logins'] > 1 ? 'connexions réussies' : 'connexion réussie' }} ({{ $summary['members'] }} {{ $summary['members'] > 1 ? 'comptes distincts' : 'compte distinct' }}) · {{ $summary['attempts'] }} {{ $summary['attempts'] > 1 ? 'connexions non abouties' : 'connexion non aboutie' }}.</p>
+            @if($summary['cancelled'] || $summary['pending'])
+                <p class="small text-muted">Comptées séparément · {{ $summary['cancelled'] }} {{ $summary['cancelled'] > 1 ? 'autorisations Google annulées ou refusées' : 'autorisation Google annulée ou refusée' }} · {{ $summary['pending'] }} {{ $summary['pending'] > 1 ? 'demandes de vérification' : 'demande de vérification' }}.</p>
+            @endif
         @endif
         <form class="security-filters mb-3" action="{{ route('admin.security-activity') }}#journal-title" method="get">
             @if($account)<input type="hidden" name="account" value="{{ $account->id }}">@endif
@@ -128,6 +161,16 @@
                     <option value="">Tous les modes</option>
                     @foreach(\App\Support\AccountSecurityActivity::METHODS as $value => $label)
                         <option value="{{ $value }}" @selected(($filters['method'] ?? '') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label for="security-outcome" class="form-label fw-bold">Résultat</label>
+                <select id="security-outcome" name="outcome" class="form-select">
+                    <option value="">Tous les résultats</option>
+                    <option value="failures" @selected(($filters['outcome'] ?? '') === 'failures')>Connexions non abouties</option>
+                    @foreach(\App\Support\AccountSecurityActivity::OUTCOMES as $value => $label)
+                        <option value="{{ $value }}" @selected(($filters['outcome'] ?? '') === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>
@@ -155,6 +198,7 @@
         </ol>
         @if($events->hasPages())
             <div class="mt-3">{{ $events->onEachSide(1)->links('pagination::simple-bootstrap-5') }}</div>
+        @endif
         @endif
     </section>
 </div>

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Ad;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\AutomatedTraffic;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -23,8 +24,6 @@ use Illuminate\Support\Facades\DB;
  */
 class AdViewCounter
 {
-    private const BOT_PATTERN = '/bot|crawl|spider|slurp|facebookexternalhit|preview|monitor|curl|wget|python-requests|headless|lighthouse|pingdom|semrush|ahrefs/i';
-
     /** @return bool true si la vue a réellement été comptée */
     public function record(Ad $ad, ?User $viewer, Request $request): bool
     {
@@ -32,8 +31,7 @@ class AdViewCounter
             return false;
         }
 
-        $userAgent = (string) $request->userAgent();
-        if ($userAgent === '' || preg_match(self::BOT_PATTERN, $userAgent) === 1) {
+        if (! $request->userAgent() || AutomatedTraffic::forRequest($request)) {
             return false;
         }
 

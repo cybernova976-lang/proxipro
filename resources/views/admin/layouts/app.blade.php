@@ -429,6 +429,10 @@
             <li>
                 <a href="{{ route('admin.security-activity') }}" class="{{ request()->routeIs('admin.security-activity') ? 'active' : '' }}">
                     <i class="fas fa-shield-alt me-2"></i> Activité et sécurité
+                    @php
+                        $securityBadge = \App\Support\SecurityAlerts::badge();
+                    @endphp
+                    <span class="badge rounded-pill bg-danger ms-1" data-security-badge @if(!$securityBadge) hidden @endif aria-label="Alertes de sécurité">{{ $securityBadge }}</span>
                 </a>
             </li>
             @endif

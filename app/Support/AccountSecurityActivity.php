@@ -36,7 +36,50 @@ final class AccountSecurityActivity
         'unknown' => 'Compte introuvable', 'limited' => 'Limite atteinte',
         'pending' => 'Vérification requise', 'wait' => 'Délai de renvoi en cours',
         'expired' => 'Expiré', 'no_phone' => 'Numéro indisponible', 'failed' => 'Échec',
+        'cancelled' => 'Annulée ou refusée', 'state_mismatch' => 'Retour non validé',
+        'missing_email' => 'E-mail indisponible', 'provider_error' => 'Erreur Google',
     ];
+
+    public const GOOGLE_REASONS = [
+        'expired' => 'Session expirée, déjà utilisée ou introuvable au retour de Google.',
+        'state_mismatch' => 'Le retour de Google ne correspond pas à la demande en cours. Connexion interrompue.',
+        'cancelled' => 'Autorisation annulée ou refusée chez Google.',
+        'missing_email' => 'Google n’a pas fourni l’adresse e-mail nécessaire à la connexion.',
+        'provider_error' => 'Google a renvoyé une erreur pendant l’autorisation.',
+        'failed' => 'Erreur technique pendant la connexion Google.',
+        'invalid' => 'Création ou réactivation du compte refusée.',
+    ];
+
+    public const VISITS = [
+        'google_return' => 'Retour Google sans demande de connexion',
+        'google_start' => 'Ouverture de la connexion Google',
+        'login_page' => 'Page de connexion',
+        'signup_page' => 'Page d’inscription',
+        'tools' => 'Prokejem Outils',
+        'public_page' => 'Autres pages publiques',
+    ];
+
+    /** One row per minute, declared agent and area. Never store a URL or raw request. */
+    public static function visit(string $area, string $agent): void
+    {
+        if (! isset(self::VISITS[$area], AutomatedTraffic::LABELS[$agent])) {
+            return;
+        }
+        try {
+            $now = now('UTC');
+            $bucket = $now->format('YmdHi').':'.$agent.':'.$area;
+            $inserted = DB::table('account_security_events')->insertOrIgnore([
+                'visit_bucket' => $bucket, 'agent_key' => $agent, 'action' => 'exploration',
+                'method' => $area, 'outcome' => 'visit', 'occurred_at' => $now,
+            ]);
+            if (! $inserted) {
+                DB::table('account_security_events')->where('visit_bucket', $bucket)
+                    ->increment('hit_count', 1, ['occurred_at' => $now]);
+            }
+        } catch (\Throwable $error) {
+            report($error);
+        }
+    }
 
     public static function record(string $action, string $method, string $outcome, ?int $userId = null, mixed $email = null): void
     {
@@ -48,8 +91,13 @@ final class AccountSecurityActivity
             }
             // Keep the address used at the time of the refusal, even if the profile changes.
             $recordEmail = $validEmail && $action === 'login' && in_array($outcome, ['invalid', 'limited'], true);
+            // A user agent must never hide an actual authentication or exempt
+            // a rejected credential from the security alerts.
+            $agent = $action === 'login' && ! in_array($outcome, ['success', 'pending'], true)
+                ? AutomatedTraffic::forRequest(request()) : null;
             DB::table('account_security_events')->insert([
                 'user_id' => $userId, 'action' => $action, 'method' => $method,
+                'agent_key' => $agent,
                 'attempted_email' => $recordEmail ? Crypt::encryptString($email) : null,
                 'outcome' => $outcome, 'occurred_at' => now('UTC'),
             ]);

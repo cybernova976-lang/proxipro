@@ -7,6 +7,8 @@ use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
 use App\Support\AccountSecurityActivity;
 use App\Support\AdminAccess;
+use App\Support\AutomatedTraffic;
+use App\Support\SecurityAlerts;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -17,6 +19,8 @@ use Illuminate\Validation\Rule;
 
 final class AccountSecurityController extends Controller
 {
+    private const NOT_FAILURES = ['success', 'cancelled', 'pending'];
+
     public function lookup(Request $request)
     {
         // Keep the address out of URLs and never reassign historical events to a new owner.
@@ -55,6 +59,9 @@ final class AccountSecurityController extends Controller
         $filters = $request->validate([
             'action' => ['nullable', Rule::in([...array_keys(AccountSecurityActivity::ACTIONS), 'recovery'])],
             'method' => ['nullable', Rule::in(array_keys(AccountSecurityActivity::METHODS))],
+            'outcome' => ['nullable', Rule::in([...array_keys(AccountSecurityActivity::OUTCOMES), 'failures'])],
+            'journal' => ['nullable', Rule::in(['technique'])],
+            'robot' => ['nullable', Rule::in(array_keys(AutomatedTraffic::LABELS))],
             'account' => ['nullable', 'integer', 'min:1'],
         ]);
         $now = now('UTC');
@@ -63,16 +70,22 @@ final class AccountSecurityController extends Controller
             ->orderBy('name')->orderBy('id')
             ->paginate(12, ['id', 'name', 'email', 'avatar', 'deleted_at'], 'presence_page')
             ->withQueryString()->fragment('presence-title');
-        $guestSessions = config('session.driver') === 'database'
-            ? DB::connection(config('session.connection'))->table(config('session.table'))->whereNull('user_id')
-                ->where('last_activity', '>', $now->copy()->subMinutes(5)->timestamp)->count()
-            : null;
+        $guestSessions = null;
+        if (config('session.driver') === 'database') {
+            $guestSessions = DB::connection(config('session.connection'))->table(config('session.table'))
+                ->whereNull('user_id')->where('last_activity', '>', $now->copy()->subMinutes(5)->timestamp)
+                ->select('user_agent')->selectRaw('COUNT(*) AS qty')->groupBy('user_agent')
+                ->cursor()->sum(fn ($row) => AutomatedTraffic::identify($row->user_agent) ? 0 : (int) $row->qty);
+        }
+        $alerts = SecurityAlerts::recent($now, $request->integer('account') ?: null);
 
         if ($request->expectsJson()) {
             $request->attributes->set(BackgroundSignal::ATTRIBUTE, true);
 
             return response()->json([
                 'online' => $onlineProfiles->total(), 'guestSessions' => $guestSessions,
+                'alertsHtml' => view('admin.security.alerts', compact('alerts'))->render(),
+                'alertCount' => count($alerts),
                 'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
                 'checkedAt' => $now->copy()->timezone('Indian/Mayotte')->format('H:i:s'),
             ])->header('Cache-Control', 'private, no-store');
@@ -86,6 +99,17 @@ final class AccountSecurityController extends Controller
             $window->where('user_id', $account->id);
         }
 
+        $technical = ($filters['journal'] ?? null) === 'technique';
+        $automated = (clone $window)->whereNotNull('agent_key');
+        $byAgent = (clone $automated)->select('agent_key')->selectRaw('SUM(hit_count) as hits')
+            ->groupBy('agent_key')->orderByDesc('hits')->pluck('hits', 'agent_key');
+        $technicalEvents = $technical ? $automated
+            ->when($filters['robot'] ?? null, fn ($query, $agent) => $query->where('agent_key', $agent))
+            ->orderByDesc('occurred_at')->orderByDesc('id')
+            ->paginate(25, ['agent_key', 'action', 'method', 'outcome', 'occurred_at', 'hit_count'], 'technical_page')
+            ->withQueryString()->fragment('journal-title') : null;
+
+        $window->whereNull('agent_key');
         $logins = (clone $window)->where('action', 'login');
         $successful = (clone $logins)->where('outcome', 'success');
         $latestByMember = (clone $successful)->whereNotNull('user_id')
@@ -101,7 +125,11 @@ final class AccountSecurityController extends Controller
         $summary = [
             'logins' => $successful->count(),
             'members' => $loginProfiles->total(),
-            'attempts' => $logins->where('outcome', '!=', 'success')->count(),
+            'attempts' => (clone $logins)->whereNotIn('outcome', self::NOT_FAILURES)->count(),
+            'cancelled' => (clone $logins)->where('outcome', 'cancelled')->count(),
+            'pending' => (clone $logins)->where('outcome', 'pending')->count(),
+            'robots' => $byAgent->except('direct')->sum(),
+            'direct' => (int) $byAgent->get('direct', 0),
         ];
         $recoveries = $this->recoveriesByAccount(clone $window);
         $window
@@ -109,10 +137,14 @@ final class AccountSecurityController extends Controller
                 ? $query->whereIn('action', AccountSecurityActivity::RECOVERY_ACTIONS)
                 : $query->where('action', $action))
             ->when($filters['method'] ?? null, fn ($query, $method) => $query->where('method', $method))
+            ->when($filters['outcome'] ?? null, fn ($query, $outcome) => $outcome === 'failures'
+                ? $query->where('action', 'login')->whereNotIn('outcome', self::NOT_FAILURES)
+                : $query->where('outcome', $outcome))
             ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id');
-        [$events, $eventCount] = $this->journalByPerson($window);
+        [$events, $eventCount] = $technical ? [null, 0] : $this->journalByPerson($window);
 
-        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now'))
+        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
+            'technical', 'technicalEvents', 'byAgent', 'alerts'))
             ->header('Cache-Control', 'private, no-store');
     }
 

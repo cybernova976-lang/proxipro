@@ -174,6 +174,90 @@
     color: #77410b;
 }
 .security-outcome.is-ok { background: #def2eb; color: #205841; }
+.security-summary, .security-journals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .8rem;
+}
+.security-summary a, .security-journals a, .security-agents a {
+    color: #354c66;
+    background: white;
+    border: 1px solid #d5dfe9;
+    border-radius: .85rem;
+    padding: .85rem 1rem;
+    font-weight: 600;
+    text-decoration: none;
+    line-height: 1.35;
+    min-width: 0;
+}
+.security-summary a {
+    display: grid;
+    align-items: center;
+    column-gap: .85rem;
+    grid-template-columns: auto 1fr;
+    font-size: .9rem;
+}
+.security-summary b { font-size: 1.55rem; color: #10263e; }
+.security-summary i {
+    display: grid;
+    place-items: center;
+    grid-row: span 2;
+    width: 42px;
+    height: 42px;
+    font-size: 1.15rem;
+    background: #e6effc;
+    color: #24599e;
+    border-radius: 12px;
+}
+.security-summary-logins i { color: #087454; background: #e3f7ef; }
+.security-summary-attempts i { color: #9c5000; background: #fff2dd; }
+.security-window-note, .security-tech p { color: #546477; font-size: .87rem; margin: .55rem 0 1rem; }
+.security-summary a:hover, .security-agents a:hover, .security-journals a:hover { border-color: #638cc2; color: #0c407d; }
+.security-monitor a:focus-visible { outline: 3px solid #3167bf; outline-offset: 3px; }
+.security-journals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .3rem;
+    padding: .3rem;
+    background: #edf2f9;
+    border-radius: .85rem;
+    margin-bottom: 1.15rem;
+}
+.security-journals a { text-align: center; padding: .65rem .5rem; border-color: transparent; background: transparent; border-radius: .65rem; }
+.security-journals a[aria-current] { background: white; color: #1654a3; box-shadow: 0 2px 6px #26366514; }
+.security-journals i { margin-right: .25rem; }
+.security-journals span { display: inline-block; font-size: .8rem; background: #dce8f8; padding: .12rem .45rem; border-radius: 1rem; }
+.security-alerts { background: #fff8eb; border: 1px solid #f1d399; border-radius: 1rem; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.security-alerts h2, .security-tech h3 { font-weight: 700; font-size: 1.12rem; margin: 0; }
+.security-alerts h2 { color: #814008; }
+.security-alerts p { color: #70512b; font-size: .85rem; margin: .65rem 0 0; }
+.security-alert-line { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .75rem; }
+.security-alert-line a { color: #114f95; font-weight: 600; font-size: .9rem; }
+.security-reason { margin-top: .3rem; font-size: .85rem; }
+.security-agents { display: flex; gap: .5rem; flex-wrap: wrap; }
+.security-agents a { padding: .6rem .8rem; font-size: .88rem; display: inline-flex; gap: .7rem; align-items: center; min-height: 44px; }
+.security-agents a[aria-current] { color: white; background: #1b579e; border-color: #1b579e; }
+.security-traces { list-style: none; padding: 0; margin: 0; }
+.security-traces li { display: grid; align-items: center; grid-template-columns: 10rem minmax(0, 1fr) minmax(10rem, auto); gap: .3rem 1rem; border-top: 1px solid #dbe3eb; padding: .95rem 0; overflow-wrap: anywhere; }
+.security-traces time { font-size: .86rem; color: #546477; }
+.security-traces b { font-size: .9rem; color: #205841; }
+#journal-title { scroll-margin-block-start: 5.5rem; }
+@media (max-width: 840px) {
+    .security-summary a { display: flex; flex-wrap: wrap; padding: .7rem; gap: .25rem .5rem; }
+    .security-summary span { flex-basis: 100%; }
+    .security-summary i { width: 30px; height: 30px; border-radius: 9px; font-size: .95rem; }
+    .security-traces li { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 575px) {
+    .security-summary { gap: .4rem; }
+    .security-summary a { font-size: .78rem; padding: .6rem .45rem; flex-direction: column; align-items: start; overflow-wrap: anywhere; }
+    .security-summary span { flex-basis: auto; }
+    .security-summary b { font-size: 1.3rem; }
+    .security-journals { font-size: .86rem; }
+    .security-journals a { padding: .55rem .25rem; }
+    .security-journals i { display: none; }
+    .security-outcome { max-width: 8rem; }
+    .security-alert-line a { display: inline-flex; min-height: 44px; align-items: center; }
+}
 @media (max-width: 1100px) {
     .security-event-row { grid-template-columns: 1fr auto; }
     .security-event-user { grid-column: 1 / -1; }

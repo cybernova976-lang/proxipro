@@ -30,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\PreserveFlashMessages::class,
             \App\Http\Middleware\RedirectToCanonicalHost::class,
             \App\Http\Middleware\DetectDevice::class,
+            \App\Http\Middleware\RecordAutomatedVisits::class,
             // Retient la campagne de publicité d'arrivée (marques « utm_… »), sans donnée personnelle.
             \App\Http\Middleware\CaptureCampaign::class,
             \App\Http\Middleware\SecurityHeaders::class,

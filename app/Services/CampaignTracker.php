@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CampaignDailyMetric;
 use App\Models\User;
+use App\Support\AutomatedTraffic;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -78,7 +79,8 @@ class CampaignTracker
         }
 
         $origin = $request->session()->get(self::SESSION_KEY);
-        if (! is_array($origin) || ($origin['source'] ?? '') === '' || UsageAnalytics::isInternal($request)) {
+        if (! is_array($origin) || ($origin['source'] ?? '') === '' || UsageAnalytics::isInternal($request)
+            || AutomatedTraffic::forRequest($request)) {
             return;
         }
 
@@ -186,8 +188,6 @@ class CampaignTracker
 
     private function isRobot(Request $request): bool
     {
-        $userAgent = (string) $request->userAgent();
-
-        return $userAgent === '' || preg_match(ProfileViewCounter::BOT_PATTERN, $userAgent) === 1;
+        return ! $request->userAgent() || AutomatedTraffic::forRequest($request) !== null;
     }
 }

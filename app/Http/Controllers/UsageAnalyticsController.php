@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Services\UsageAnalytics;
+use App\Support\AutomatedTraffic;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Rule;
-use Jenssegers\Agent\Agent;
 use Symfony\Component\HttpFoundation\Response;
 
 class UsageAnalyticsController extends Controller
@@ -28,10 +28,7 @@ class UsageAnalyticsController extends Controller
             return response()->noContent();
         }
 
-        $agent = new Agent;
-        $agent->setUserAgent($request->userAgent() ?? '');
-
-        if ($agent->isRobot()) {
+        if (AutomatedTraffic::forRequest($request)) {
             return response()->noContent();
         }
 

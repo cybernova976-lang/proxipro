@@ -7,6 +7,7 @@ use App\Http\Controllers\TermsAcceptanceController;
 use App\Models\BlockedEmail;
 use App\Models\User;
 use App\Support\AccountSecurityActivity;
+use App\Support\AutomatedTraffic;
 use App\Support\UserLoginHistory;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -40,10 +41,34 @@ class SocialAuthController extends Controller
      */
     public function callback($provider)
     {
+        $request = request();
+        $expectedState = $request->session()->get('state');
         try {
             // Valider le provider
             if (! in_array($provider, ['google'], true)) {
                 return redirect()->route('login')->with('error', 'Fournisseur non supporté.');
+            }
+
+            // Opening the callback URL in another tab must not consume
+            // the state of an authorization that is still in progress.
+            if ($expectedState !== null && ! $request->hasAny(['state', 'code', 'error'])) {
+                throw new \Laravel\Socialite\Two\InvalidStateException;
+            }
+
+            // Error responses do not carry a code to exchange. Consume the
+            // single-use state before attributing a cancellation to Google.
+            // All successful authorizations still go through Socialite.
+            if ($request->has('error')) {
+                $request->session()->forget('state');
+                if (! is_string($expectedState) || $expectedState === '' || $request->input('state') !== $expectedState) {
+                    throw new \Laravel\Socialite\Two\InvalidStateException;
+                }
+                $cancelled = $request->input('error') === 'access_denied';
+                AccountSecurityActivity::record('login', 'google', $cancelled ? 'cancelled' : 'provider_error');
+
+                return redirect()->route('login')->with('error', $cancelled
+                    ? 'Connexion Google annulée ou refusée. Vous pouvez réessayer ou utiliser votre adresse e-mail.'
+                    : 'Google n’a pas pu terminer la connexion. Réessayez ou utilisez votre adresse e-mail.');
             }
 
             $socialUser = Socialite::driver($provider)->user();
@@ -51,7 +76,7 @@ class SocialAuthController extends Controller
             $socialProviderId = $socialUser->getId();
 
             if (! $socialEmail) {
-                AccountSecurityActivity::record('login', 'google', 'failed');
+                AccountSecurityActivity::record('login', 'google', 'missing_email');
                 return redirect()->route('login')->with('error', 'Impossible de récupérer votre adresse e-mail depuis '.ucfirst($provider).'. Veuillez vérifier les autorisations de votre compte.');
             }
 
@@ -159,18 +184,23 @@ class SocialAuthController extends Controller
             return $this->continueAfterLogin($user, 'Bienvenue ! Votre compte a été créé via '.ucfirst($provider).'.', true);
 
         } catch (\Laravel\Socialite\Two\InvalidStateException $e) {
-            AccountSecurityActivity::record('login', 'google', 'expired');
-            \Log::warning('Social auth invalid state (user may have used back button): '.$e->getMessage());
+            if (! $request->hasAny(['state', 'code', 'error'])) {
+                AccountSecurityActivity::visit('google_return', AutomatedTraffic::forRequest($request) ?? 'direct');
 
-            return redirect()->route('login')->with('error', 'La session a expiré. Veuillez réessayer la connexion avec '.ucfirst($provider).'.');
+                return redirect()->route('login');
+            }
+            $outcome = filled($expectedState) ? 'state_mismatch' : 'expired';
+            AccountSecurityActivity::record('login', 'google', $outcome);
+
+            return redirect()->route('login')->with('error', $outcome === 'expired'
+                ? 'Votre session a expiré ou a déjà été utilisée. Relancez la connexion Google.'
+                : 'Ce retour de Google n’a pas pu être validé. Relancez la connexion depuis cet onglet.');
         } catch (\Exception $e) {
             if (! Auth::check()) {
                 AccountSecurityActivity::record('login', 'google', 'failed', isset($user) ? $user?->id : null);
             }
-            \Log::error('Social auth error: '.$e->getMessage(), [
-                'provider' => $provider,
-                'trace' => $e->getTraceAsString(),
-            ]);
+            // Exception messages from the provider can contain credentials.
+            \Log::error('Social auth error', ['provider' => $provider, 'exception' => $e::class]);
 
             return redirect()->route('login')->with('error', 'Erreur de connexion avec '.ucfirst($provider).'. Veuillez réessayer.');
         }

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ProfileView;
 use App\Models\User;
+use App\Support\AutomatedTraffic;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -23,14 +24,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ProfileViewCounter
 {
-    /**
-     * Robots les plus courants. La liste n'a pas besoin d'etre exhaustive :
-     * elle sert a eviter que l'indexation gonfle les compteurs.
-     */
     /** Origine « QR code » : le lien imprimé sur le QR code du prestataire porte « via=qr ». */
     public const SOURCE_QR = 'qr';
-
-    public const BOT_PATTERN = '/bot|crawl|spider|slurp|facebookexternalhit|preview|monitor|curl|wget|python-requests|headless|lighthouse|pingdom|semrush|ahrefs/i';
 
     /**
      * Enregistre une vue si elle est legitime et nouvelle pour la journee.
@@ -50,8 +45,7 @@ class ProfileViewCounter
         }
 
         // 3. Les robots ne comptent pas.
-        $userAgent = (string) $request->userAgent();
-        if ($userAgent === '' || preg_match(self::BOT_PATTERN, $userAgent) === 1) {
+        if (! $request->userAgent() || AutomatedTraffic::forRequest($request)) {
             return false;
         }
 

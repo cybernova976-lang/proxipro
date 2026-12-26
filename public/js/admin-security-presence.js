@@ -15,6 +15,16 @@
             });
             if (!response.ok) return;
             const data = await response.json();
+            const alerts = document.querySelector('[data-security-alerts]');
+            if (alerts && typeof data.alertsHtml === 'string' && !alerts.contains(document.activeElement)
+                && alerts.innerHTML !== data.alertsHtml) {
+                alerts.innerHTML = data.alertsHtml;
+            }
+            const badge = document.querySelector('[data-security-badge]');
+            if (badge && Number.isInteger(data.alertCount) && !new URL(panel.dataset.presenceUrl).searchParams.has('account')) {
+                badge.textContent = data.alertCount;
+                badge.hidden = data.alertCount === 0;
+            }
             const count = panel.querySelector('[data-online-count]');
             count.textContent = data.online;
             count.hidden = data.online === 0;

@@ -320,7 +320,7 @@ class DemandController extends Controller
     /** Compteur agrégé, sans donnée personnelle ; une panne de mesure ne bloque jamais la publication. */
     private function recordUsage(Request $request, string $event): void
     {
-        if (UsageAnalytics::isInternal($request)) {
+        if (UsageAnalytics::isInternal($request) || \App\Support\AutomatedTraffic::forRequest($request)) {
             return;
         }
 
