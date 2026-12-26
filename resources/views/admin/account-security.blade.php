@@ -29,6 +29,10 @@
         <p class="security-window-note">48 dernières heures · Les robots détectés sont exclus des tentatives de connexion.</p>
     @endif
     @if($delivery)
+        <section class="security-panel mb-3">
+            @include('principal.toggle', ['enabled' => \App\Services\PrincipalFactor::enabled(auth()->user())])
+            <a class="btn btn-outline-primary" href="{{ route('principal.devices') }}">Gérer mes appareils et sessions</a>
+        </section>
         @include('admin.security.notifications')
     @endif
     <section class="security-panel security-visibility mb-4" aria-label="Visibilité de mon profil administrateur">

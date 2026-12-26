@@ -10,7 +10,7 @@
         'sending' => 'en cours', 'quota' => 'plafond atteint', 'cancelled' => 'annulé', 'standby' => 'en secours'];
 @endphp
 <details class="security-panel security-delivery mb-4" id="security-notifications"
-         @if($delivery['challenge'] || $result || $problem) open @endif>
+         @if($delivery['challenge'] || $result || $problem || $errors->has('factor')) open @endif>
     <summary>
         <i class="fas fa-bell" aria-hidden="true"></i>
         <span>Alertes hors connexion
@@ -43,6 +43,7 @@
                         @endforeach
                     </select>
                 </div>
+                @include('principal.field')
                 @if($delivery['challenge'])
                     <button name="action" value="verify" class="btn btn-primary">Confirmer et activer</button>
                     <button name="action" value="cancel" class="btn btn-link" formnovalidate>Annuler</button>

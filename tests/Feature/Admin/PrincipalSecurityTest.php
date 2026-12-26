@@ -1,0 +1,462 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Mail\PrincipalNoticeMail;
+use App\Models\User;
+use App\Services\PrincipalDevices;
+use App\Services\PrincipalFactor;
+use App\Services\PrincipalNotices;
+use App\Services\SecurityAlertContacts;
+use App\Services\SecurityAlertDelivery;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
+use Laravel\Socialite\Facades\Socialite;
+use OTPHP\TOTP;
+use Tests\TestCase;
+
+final class PrincipalSecurityTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->freezeTime();
+        config(['admin.principal_admin.email' => 'owner@example.test',
+            'services.sms.driver' => 'brevo', 'services.sms.brevo_key' => 'dummy', 'mail.default' => 'array']);
+        $this->owner = User::factory()->principalAdmin()->create([
+            'phone' => '0639000000', 'country' => 'France', 'is_active' => true,
+        ]);
+        Http::preventStrayRequests();
+        Http::fake(['api.brevo.com/*' => Http::response([], 201)]);
+    }
+
+    private function both(): void
+    {
+        SecurityAlertContacts::update($this->owner, 'request', null, null);
+        preg_match('/\b[0-9]{6}\b/', Http::recorded()->last()[0]->data()['content'], $match);
+        SecurityAlertContacts::update($this->owner, 'verify', 'both', $match[0]);
+    }
+
+    private function enrolled(): void
+    {
+        PrincipalFactor::state($this->owner);
+        DB::table('principal_factors')->update(['secret' => Crypt::encryptString(TOTP::generate(secretSize: 20)->getSecret())]);
+    }
+
+    private function code(): string
+    {
+        return PrincipalFactor::authenticator(PrincipalFactor::state($this->owner)->secret)->at(now()->timestamp);
+    }
+
+    private function begin(): void
+    {
+        $this->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('principal.challenge'));
+        $this->assertGuest();
+    }
+
+    private function enter(bool $trust = false)
+    {
+        $this->begin();
+
+        $response = $this->post(route('principal.verify'), ['factor' => $this->code(), 'trust' => $trust])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+
+        return $response;
+    }
+
+    private function startEnrollment(): void
+    {
+        $response = $this->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->assertAuthenticatedAs($this->owner);
+        $this->get(route('admin.security-activity'))->assertOk()->assertSee('Activer la double authentification')
+            ->assertSee('action="'.route('principal.manage').'" class="mt-2" data-session-logout', false);
+        $this->post(route('principal.manage'), ['action' => 'enable', 'security_password' => 'password'])
+            ->assertRedirect(route('principal.challenge'));
+        $this->assertGuest();
+    }
+
+    public function test_private_ownership_proof_then_local_setup_and_single_use_recovery(): void
+    {
+        $this->startEnrollment();
+        $this->get(route('principal.challenge'))->assertOk()->assertViewIs('principal.security')
+            ->assertViewHas('mode', 'proof')->assertDontSee('owner@example.test')->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+        $this->post(route('principal.verify'), ['action' => 'send'])->assertSessionHas('status');
+        $mail = Mail::mailer()->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        preg_match('/\b[0-9]{6}\b/', $mail->getTextBody(), $match);
+        $this->post(route('principal.verify'), ['proof' => 'invalid'])->assertSessionHasErrors('factor');
+        $this->assertGuest();
+        $this->post(route('principal.verify'), ['proof' => $match[0]])->assertRedirect(route('principal.challenge'));
+        $this->assertNull(PrincipalFactor::state($this->owner)->secret);
+        $page = $this->get(route('principal.challenge'))->assertOk()->assertViewHas('mode', 'setup')
+            ->assertSee('QR code')->assertDontSee('<script', false);
+        $this->assertStringContainsString('no-store', $page->headers->get('Cache-Control'));
+        $otp = TOTP::createFromSecret($page->viewData('key'));
+        $response = $this->post(route('principal.verify'), ['factor' => $otp->at(now()->timestamp)])
+            ->assertOk()->assertViewHas('mode', 'codes');
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->assertAuthenticatedAs($this->owner);
+        $this->assertCount(10, $codes = $response->viewData('codes'));
+        $this->assertNotSame($otp->getSecret(), PrincipalFactor::state($this->owner)->secret);
+        $this->assertStringNotContainsString($codes[0], PrincipalFactor::state($this->owner)->recovery);
+        $this->get(route('principal.devices'))->assertOk()->assertDontSee($codes[0])->assertSee('Session actuelle');
+        $this->post('/logout');
+        $this->begin();
+        $recovered = $this->post(route('principal.verify'), ['factor' => $codes[0], 'trust' => true])->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(PrincipalDevices::COOKIE, $recovered->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->assertSame(9, count(json_decode(PrincipalFactor::state($this->owner)->recovery)));
+        $this->assertDatabaseMissing('principal_devices', ['trusted_until' => now('UTC')->addDays(30)]);
+        $this->post('/logout');
+        $this->begin();
+        $this->post(route('principal.verify'), ['factor' => $codes[0]])->assertSessionHasErrors('factor');
+        $this->assertGuest();
+    }
+
+    public function test_expired_or_revoked_challenge_and_old_sessions_do_not_authorize_admin(): void
+    {
+        $this->be($this->owner)->get(route('admin.dashboard'))->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->enrolled();
+        $this->begin();
+        $this->travel(16)->minutes();
+        $this->post(route('principal.verify'), ['factor' => $this->code()])->assertRedirect(route('login'));
+        $this->begin();
+        PrincipalDevices::revokeAll($this->owner);
+        $this->get(route('principal.challenge'))->assertRedirect(route('login'));
+        $this->assertGuest();
+        $other = User::factory()->delegatedAdmin('view_statistics')->create();
+        $this->actingAs($other)->get(route('principal.devices'))->assertForbidden();
+    }
+
+    public function test_unknown_login_alerts_both_channels_offline_and_signed_report_needs_confirmation(): void
+    {
+        Mail::fake();
+        $this->both();
+        $this->enrolled();
+        $this->enter();
+        $this->assertDatabaseHas('principal_notices', ['event' => 'login', 'sms_status' => 'pending']);
+        $this->post('/logout');
+        $this->assertGuest();
+        SecurityAlertDelivery::run();
+        SecurityAlertDelivery::run();
+        Mail::assertSent(PrincipalNoticeMail::class, 1);
+        Http::assertSentCount(2);
+        $letter = Mail::sent(PrincipalNoticeMail::class)->first();
+        $this->assertTrue($letter->hasTo($this->owner->email));
+        $this->assertStringContainsString('Appareil non reconnu', $letter->render());
+        $url = $letter->reportUrl;
+        $this->assertDatabaseHas('principal_notices', ['mail_status' => 'sent', 'sms_status' => 'sent', 'payload' => null]);
+        $this->get($url.'x')->assertForbidden();
+        $this->get($url)->assertOk()->assertSee('Ce n’est pas moi');
+        $this->assertFalse((bool) PrincipalFactor::state($this->owner)->reset_required);
+        $this->travel(1)->minute();
+        $this->enter();
+        $this->post($url)->assertOk()->assertSee('Toutes les sessions sont fermées');
+        $this->assertGuest();
+        $this->assertDatabaseCount('principal_sessions', 0);
+        $this->post($url)->assertStatus(410);
+        $this->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('password.request'));
+        $this->assertGuest();
+    }
+
+    public function test_known_device_still_requires_new_code_and_reports_a_changed_browser_or_network(): void
+    {
+        $this->enrolled();
+        $response = $this->enter(true);
+        $cookie = $response->getCookie(PrincipalDevices::COOKIE);
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->withCookie(PrincipalDevices::COOKIE, $cookie->getValue());
+        $this->post('/logout');
+        $this->begin();
+        $this->post(route('principal.verify'), ['factor' => $this->code()])->assertSessionHasErrors('factor');
+        $this->assertGuest();
+        $this->travel(1)->minute();
+        $response = $this->post(route('principal.verify'), ['factor' => $this->code()])->assertRedirect(route('admin.dashboard'));
+        $this->assertSame(1, DB::table('principal_notices')->where('event', 'login')->count());
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->post('/logout');
+        $this->travel(1)->minute();
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.2'])->withHeader('User-Agent', 'Firefox Windows');
+        $this->enter();
+        $this->assertDatabaseCount('principal_devices', 1);
+        $data = Crypt::decryptString(DB::table('principal_notices')->where('event', 'login')->latest('created_at')->value('payload'));
+        $this->assertStringContainsString('Navigateur', $data);
+        $this->assertStringContainsString('Adresse IP', $data);
+        $this->assertStringNotContainsString('192.0.2.2', $data);
+        $this->assertNull(DB::table('principal_devices')->value('trusted_until'));
+    }
+
+    public function test_bad_code_attempts_are_limited_coalesced_and_never_flashed(): void
+    {
+        $this->enrolled();
+        $this->begin();
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('principal.verify'), ['factor' => 'invalid'])->assertSessionHasErrors('factor')
+                ->assertSessionMissing('_old_input.factor');
+        }
+        $this->post(route('principal.verify'), ['factor' => $this->code()])->assertSessionHasErrors('factor');
+        $this->assertDatabaseCount('principal_notices', 1);
+        $this->assertGuest();
+        $this->travel(11)->minutes();
+        $this->post(route('principal.verify'), ['factor' => $this->code()])->assertRedirect(route('admin.dashboard'));
+    }
+
+    public function test_verified_google_only_continues_to_mfa_without_linking_or_authenticating(): void
+    {
+        $driver = \Mockery::mock();
+        Socialite::shouldReceive('driver')->with('google')->andReturn($driver);
+        $social = (new \Laravel\Socialite\Two\User)->map(['id' => 'example', 'email' => $this->owner->email]);
+        $driver->shouldReceive('user')->andReturn($social);
+        $url = route('social.callback', 'google');
+        $social->setRaw(['email_verified' => false]);
+        $this->get($url)->assertRedirect(route('login'));
+        $this->enrolled();
+        $social->setRaw(['email_verified' => false]);
+        $this->get($url)->assertRedirect(route('login'));
+        $social->setRaw(['email_verified' => true]);
+        $this->get($url)->assertRedirect(route('principal.challenge'));
+        $this->assertGuest();
+        $this->assertNull($this->owner->fresh()->provider_id);
+        $this->post(route('principal.verify'), ['factor' => $this->code()])->assertRedirect(route('admin.dashboard'));
+        $this->assertDatabaseHas('principal_sessions', ['method' => 'google']);
+    }
+
+    public function test_alert_settings_require_fresh_factor_and_the_old_recipient_is_notified(): void
+    {
+        Mail::fake();
+        $this->both();
+        $this->enrolled();
+        $this->enter();
+        $url = route('admin.security-activity.notifications');
+        $data = ['action' => 'save', 'mode' => 'mail'];
+        $this->post($url, $data)->assertSessionHasErrors('factor');
+        $this->assertSame('both', SecurityAlertContacts::panel($this->owner)['mode']);
+        $this->travel(1)->minute();
+        $this->post($url, $data + ['factor' => $this->code()])->assertSessionHas('security_delivery_result.ok', true);
+        $this->assertSame('mail', SecurityAlertContacts::panel($this->owner)['mode']);
+        SecurityAlertDelivery::run();
+        $this->assertDatabaseHas('principal_notices', ['event' => 'alert_change', 'sms_status' => 'sent', 'mail_status' => 'sent']);
+        Http::assertSent(fn ($request) => $request['recipient'] === '262639000000' && str_contains($request['content'], 'modification des alertes'));
+    }
+
+    public function test_contact_password_and_password_reset_cannot_skip_the_second_factor(): void
+    {
+        $this->enrolled();
+        $this->enter();
+        $this->put(route('profile.update'), ['phone' => '0639000001'])->assertSessionHasErrors('factor');
+        $this->assertSame('0639000000', $this->owner->fresh()->phone);
+        $data = ['current_password' => 'password', 'password' => 'DifferentP2026!', 'password_confirmation' => 'DifferentP2026!'];
+        $this->post(route('settings.password'), $data)->assertSessionHasErrors('factor');
+        $this->travel(1)->minute();
+        $this->post(route('settings.password'), $data + ['factor' => $this->code()])->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->assertDatabaseCount('principal_devices', 0);
+        $this->assertTrue(Hash::check($data['password'], $this->owner->fresh()->password));
+        $reset = ['token' => Password::createToken($this->owner->fresh()), 'email' => $this->owner->email,
+            'password' => 'OtherPassword2026!', 'password_confirmation' => 'OtherPassword2026!'];
+        $this->post(route('password.update'), $reset)->assertSessionHasErrors('factor');
+        $this->assertTrue(Hash::check($data['password'], $this->owner->fresh()->password));
+        $this->travel(1)->minute();
+        $this->post(route('password.update'), $reset + ['factor' => $this->code()])->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->assertTrue(Hash::check($reset['password'], $this->owner->fresh()->password));
+    }
+
+    public function test_sessions_and_device_controls_are_bound_to_this_owner(): void
+    {
+        $this->enrolled();
+        $this->enter();
+        $first = session(PrincipalDevices::SESSION.'.id');
+        Auth::logoutCurrentDevice();
+        session()->invalidate();
+        $this->withCookie(PrincipalDevices::COOKIE, 'different-browser');
+        $this->travel(1)->minute();
+        $this->enter();
+        $id = DB::table('principal_sessions')->where('id', '!=', $first)->value('device_id');
+        $this->get(route('principal.devices'))->assertOk()->assertViewHas('sessions', fn ($list) => count($list) === 2);
+        foreach (['trust' => $id, 'close' => $first, 'revoke' => $id] as $action => $reference) {
+            $this->travel(1)->minute();
+            $this->post(route('principal.manage'), ['action' => $action, 'id' => $reference, 'factor' => $this->code()])->assertRedirect();
+            if ($action === 'trust') {
+                $this->assertNotNull(DB::table('principal_devices')->where('id', $id)->value('trusted_until'));
+            } elseif ($action === 'close') {
+                $this->assertNotNull(DB::table('principal_sessions')->where('id', $first)->value('closed_at'));
+            }
+        }
+        $this->assertGuest();
+        $this->assertDatabaseMissing('principal_devices', ['id' => $id]);
+        $this->travel(1)->minute();
+        $this->enter();
+        $this->travel(1)->minute();
+        $this->post(route('principal.manage'), ['action' => 'all', 'factor' => $this->code()])->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->assertDatabaseCount('principal_devices', 0);
+    }
+
+    public function test_replacing_factor_and_regenerating_codes_invalidate_the_old_ones(): void
+    {
+        $this->enrolled();
+        $this->enter();
+        $old = PrincipalFactor::state($this->owner)->secret;
+        $this->travel(1)->minute();
+        $codes = $this->post(route('principal.manage'), ['action' => 'codes', 'factor' => $this->code()])
+            ->assertOk()->viewData('codes');
+        $this->travel(1)->minute();
+        $this->post(route('principal.manage'), ['action' => 'replace', 'factor' => $codes[0]])->assertRedirect(route('principal.challenge'));
+        $this->assertGuest();
+        $this->assertSame($old, PrincipalFactor::state($this->owner)->secret);
+        $page = $this->get(route('principal.challenge'))->assertViewHas('mode', 'setup');
+        $otp = TOTP::createFromSecret($page->viewData('key'));
+        $response = $this->post(route('principal.verify'), ['factor' => $otp->at(now()->timestamp)])->assertOk()->assertViewHas('mode', 'codes');
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->assertNotSame($old, PrincipalFactor::state($this->owner)->secret);
+        $this->post('/logout');
+        $this->begin();
+        $this->post(route('principal.verify'), ['factor' => $codes[1]])->assertSessionHasErrors('factor');
+        $this->assertGuest();
+    }
+
+    public function test_expired_confirmation_and_a_code_for_a_different_session_cannot_enroll_a_device(): void
+    {
+        $this->startEnrollment();
+        $this->post(route('principal.verify'), ['action' => 'send'])->assertSessionHas('status');
+        $mail = Mail::mailer()->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        preg_match('/\b[0-9]{6}\b/', $mail->getTextBody(), $match);
+        $this->post(route('principal.verify'), ['action' => 'send'])->assertSessionHasErrors('factor');
+        $this->post(route('principal.verify'), ['action' => 'cancel'])->assertRedirect(route('login'));
+        $this->startEnrollment();
+        $this->post(route('principal.verify'), ['proof' => $match[0]])->assertSessionHasErrors('factor');
+        $this->travel(2)->minutes();
+        $this->post(route('principal.verify'), ['action' => 'send'])->assertSessionHas('status');
+        $next = Mail::mailer()->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        preg_match('/\b[0-9]{6}\b/', $next->getTextBody(), $match);
+        $this->travel(11)->minutes();
+        $this->post(route('principal.verify'), ['proof' => $match[0]])->assertSessionHasErrors('factor');
+        $this->assertNull(PrincipalFactor::state($this->owner)->secret);
+        $this->assertGuest();
+    }
+
+    public function test_expired_trust_and_change_of_country_trigger_notices_without_recording_the_full_address(): void
+    {
+        $this->enrolled();
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8']);
+        $response = $this->enter(true);
+        $this->assertDatabaseHas('principal_devices', ['country' => 'US', 'network' => '8.8.8.0/24']);
+        $this->post('/logout');
+        DB::table('principal_devices')->update(['country' => 'FR']);
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->travel(1)->minute();
+        $response = $this->enter(true);
+        $payload = Crypt::decryptString(DB::table('principal_notices')->latest('created_at')->value('payload'));
+        $this->assertStringContainsString('Changement de pays', $payload);
+        $this->assertStringNotContainsString('8.8.8.8', $payload);
+        $this->post('/logout');
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->travel(31)->days();
+        $this->enter();
+        $this->assertDatabaseCount('principal_notices', 3);
+    }
+
+    public function test_sms_budget_is_shared_and_an_expired_emergency_link_cannot_lock_the_account(): void
+    {
+        $this->both();
+        Mail::fake();
+        for ($i = 0; $i < 6; $i++) {
+            PrincipalNotices::record($this->owner, 'login');
+        }
+        SecurityAlertDelivery::run();
+        $this->assertSame(5, SecurityAlertDelivery::smsUsed($this->owner->id));
+        Http::assertSentCount(6); // One verification message plus five alerts.
+        Mail::assertSent(PrincipalNoticeMail::class, 6);
+        $this->assertDatabaseHas('principal_notices', ['sms_status' => 'quota', 'mail_status' => 'sent']);
+        $url = Mail::sent(PrincipalNoticeMail::class)->first()->reportUrl;
+        $this->travel(25)->hours();
+        $this->post($url)->assertForbidden();
+        $this->assertSame(0, SecurityAlertDelivery::smsUsed($this->owner->id));
+    }
+
+    public function test_unavailable_email_retries_without_duplicating_sms_then_erases_recipient_data(): void
+    {
+        $this->both();
+        PrincipalNotices::record($this->owner, 'login');
+        Mail::shouldReceive('to')->times(3)->andThrow(new \RuntimeException('simulated outage'));
+        SecurityAlertDelivery::run();
+        $this->assertDatabaseHas('principal_notices', ['mail_status' => 'pending', 'sms_status' => 'sent', 'attempts' => 1]);
+        $this->travel(2)->minutes();
+        SecurityAlertDelivery::run();
+        $this->travel(10)->minutes();
+        SecurityAlertDelivery::run();
+        $this->assertDatabaseHas('principal_notices', ['mail_status' => 'failed', 'sms_status' => 'sent', 'payload' => null, 'attempts' => 3]);
+        Http::assertSentCount(2);
+    }
+
+    public function test_active_session_also_requires_its_rotating_browser_cookie(): void
+    {
+        $this->enrolled();
+        $this->enter(true);
+        $this->get(route('principal.devices'))->assertOk();
+        $this->withCookie(PrincipalDevices::COOKIE, 'other-device')->getJson(route('principal.devices'))->assertUnauthorized();
+        $this->assertGuest();
+        $this->assertDatabaseHas('principal_notices', ['event' => 'session']);
+        $this->assertSame(0, DB::table('principal_sessions')->whereNull('closed_at')->count());
+    }
+
+    public function test_switch_in_admin_needs_password_and_fresh_second_factor_then_revokes_everything(): void
+    {
+        $this->both();
+        $this->enrolled();
+        PrincipalFactor::newCodes($this->owner);
+        $this->enter(true);
+        $this->get(route('admin.security-activity'))->assertOk()->assertSee('Désactiver la double authentification');
+        $manage = route('principal.manage');
+        $this->travel(1)->minute();
+        $this->post($manage, ['action' => 'disable', 'security_password' => 'incorrect', 'factor' => $this->code()])
+            ->assertSessionHasErrors('factor')->assertSessionMissing('_old_input.security_password');
+        $this->assertDatabaseHas('principal_notices', ['event' => 'disable_request']);
+        $this->post($manage, ['action' => 'disable', 'security_password' => 'password'])->assertSessionHasErrors('factor');
+        $this->assertTrue(PrincipalFactor::enabled($this->owner));
+        $this->post($manage, ['action' => 'disable', 'security_password' => 'password', 'factor' => $this->code()])
+            ->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->assertDatabaseCount('principal_devices', 0);
+        $this->assertDatabaseCount('principal_sessions', 0);
+        $this->assertDatabaseHas('principal_factors', ['secret' => null, 'recovery' => null, 'enrolled_at' => null]);
+        $this->assertDatabaseHas('principal_notices', ['event' => 'disabled', 'sms_status' => 'pending', 'mail_status' => 'pending']);
+        $this->assertSame('both', SecurityAlertContacts::panel($this->owner)['mode']);
+        $this->startEnrollment();
+    }
+
+    public function test_password_only_mode_still_alerts_and_does_not_allow_an_unconfirmed_settings_change(): void
+    {
+        $this->both();
+        $response = $this->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->get(route('principal.devices'))->assertOk()->assertSee('Désactivée')->assertDontSee('Renouveler les codes');
+        $this->assertDatabaseHas('principal_notices', ['event' => 'login', 'sms_status' => 'pending', 'mail_status' => 'pending']);
+        $this->post(route('principal.manage'), ['action' => 'enable'])->assertSessionHasErrors('factor');
+        $this->post(route('principal.manage'), ['action' => 'replace'])->assertStatus(409);
+        $data = ['action' => 'save', 'mode' => 'mail'];
+        $this->post(route('admin.security-activity.notifications'), $data)->assertSessionHasErrors('factor');
+        $this->assertSame('both', SecurityAlertContacts::panel($this->owner)['mode']);
+        $this->post(route('admin.security-activity.notifications'), $data + ['security_password' => 'password'])
+            ->assertSessionHas('security_delivery_result.ok', true);
+        $this->assertSame('mail', SecurityAlertContacts::panel($this->owner)['mode']);
+    }
+}

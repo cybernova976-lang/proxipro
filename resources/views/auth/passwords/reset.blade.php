@@ -22,6 +22,13 @@
                         @csrf
 
                         <input type="hidden" name="token" value="{{ $token }}">
+                        <details @if($errors->has('factor')) open @endif>
+                            <summary>J’utilise la double authentification</summary>
+                            <label class="mt-2">Code de l’application ou code de secours
+                                <input name="factor" class="form-control" autocomplete="one-time-code" maxlength="32">
+                            </label>
+                            @error('factor')<div role="alert" class="text-danger">{{ $message }}</div>@enderror
+                        </details>
 
                         <div>
                             <label for="email" class="form-label fw-semibold text-dark">Adresse e-mail</label>

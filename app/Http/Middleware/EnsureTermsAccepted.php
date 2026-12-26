@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureTermsAccepted
 {
     /** Pages toujours accessibles : accepter, lire les textes, se déconnecter, écrire au support. */
-    private const OPEN_ROUTES = ['terms.accept.*', 'logout', 'legal.*', 'contact.*'];
+    private const OPEN_ROUTES = ['terms.accept.*', 'logout', 'legal.*', 'contact.*', 'principal.*'];
 
     public function handle(Request $request, Closure $next): Response
     {

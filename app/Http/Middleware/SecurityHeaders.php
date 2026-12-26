@@ -32,6 +32,11 @@ class SecurityHeaders
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
         }
 
+        if ($request->routeIs('principal.*', 'password.reset', 'password.update')) {
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+            $response->headers->set('X-Frame-Options', 'DENY');
+            $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+        }
         if ($request->isSecure() && app()->environment('production')) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }

@@ -1,0 +1,251 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Services\PrincipalDevices;
+use App\Services\PrincipalFactor;
+use App\Services\PrincipalNotices;
+use App\Services\ProfileShareKit;
+use App\Services\SecurityAlertContacts;
+use App\Services\SessionInactivity;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+final class PrincipalSecurityController extends Controller
+{
+    private function expired()
+    {
+        return redirect()->route('login')->with('error', 'La vérification a expiré. Reconnectez-vous.');
+    }
+
+    public function challenge(Request $request)
+    {
+        if (! ($challenge = PrincipalFactor::pending($request))) {
+            return $this->expired();
+        }
+        [$user, $state, $pending] = $challenge;
+        $mode = isset($pending['setup']) ? 'setup' : ($state->secret ? 'challenge' : 'proof');
+        $data = ['mode' => $mode, 'mail' => SecurityAlertContacts::panel($user)['email']];
+        if ($mode === 'setup') {
+            $otp = PrincipalFactor::authenticator($pending['setup']);
+            $data['key'] = $otp->getSecret();
+            $data['qr'] = str_replace('QR code du profil', 'QR code pour votre application d’authentification',
+                app(ProfileShareKit::class)->svg($otp->getProvisioningUri()));
+        }
+
+        return view('principal.security', $data);
+    }
+
+    public function verify(Request $request)
+    {
+        if ($request->input('action') === 'cancel') {
+            $request->session()->invalidate();
+
+            return redirect()->route('login');
+        }
+        if (! ($challenge = PrincipalFactor::pending($request))) {
+            return $this->expired();
+        }
+        [$user, $state, $pending] = $challenge;
+        $setup = $pending['setup'] ?? null;
+        if (! $state->secret && ! $setup) {
+            if ($request->input('action') === 'send') {
+                PrincipalFactor::sendProof($user, $pending);
+
+                return redirect()->route('principal.challenge')->with('status', 'Code envoyé. Vérifiez aussi vos courriers indésirables.');
+            }
+            PrincipalFactor::prove($request, $user, $pending);
+
+            return redirect()->route('principal.challenge');
+        }
+        $codes = null;
+        PrincipalFactor::confirm($user, $request->input('factor'), true, $setup,
+            function (string $factor, int $generation) use ($user, $request, $setup, $pending, &$codes) {
+                if ($setup) {
+                    DB::table('principal_devices')->where('user_id', $user->id)->delete();
+                    $codes = PrincipalFactor::newCodes($user);
+                }
+                $recovery = $factor === 'recovery';
+                PrincipalDevices::open($user, $request, $recovery ? 'recovery' : $pending['method'],
+                    ! $recovery && $request->boolean('trust'), $generation, (bool) $setup);
+            });
+        PrincipalFactor::finish($request, $user, $pending['method']);
+        if ($codes) {
+            return view('principal.security', ['mode' => 'codes', 'codes' => $codes]);
+        }
+
+        return redirect()->route('admin.dashboard');
+    }
+
+    private function owner(Request $request): User
+    {
+        abort_unless(SecurityAlertContacts::eligible($request->user()), 403);
+
+        return $request->user();
+    }
+
+    public function devices(Request $request)
+    {
+        $owner = $this->owner($request);
+        $factor = PrincipalFactor::state($owner);
+        $current = $request->session()->get(PrincipalDevices::SESSION.'.id');
+        $sessions = DB::table('principal_sessions')->where('user_id', $owner->id)->whereNull('closed_at')
+            ->where('last_seen_at', '>', now('UTC')->subSeconds(SessionInactivity::TIMEOUT_SECONDS))
+            ->orderByDesc('last_seen_at')->get();
+        $currentDevice = $sessions->firstWhere('id', $current)?->device_id;
+        $devices = DB::table('principal_devices')->where('user_id', $owner->id)
+            ->where(function ($query) use ($currentDevice) {
+                $query->where('trusted_until', '>', now('UTC'))->orWhere('id', $currentDevice);
+            })->orderByDesc('updated_at')->get();
+        $history = DB::table('principal_notices')->where('user_id', $owner->id)->latest('created_at')
+            ->limit(8)->get(['created_at', 'event', 'mail_status', 'sms_status']);
+
+        return view('principal.security', [
+            'mode' => 'devices', 'current' => $current, 'currentDevice' => $currentDevice,
+            'sessions' => $sessions, 'devices' => $devices, 'history' => $history,
+            'enabled' => $factor->secret !== null,
+            'remaining' => count(json_decode($factor->recovery ?? '[]', true)),
+        ]);
+    }
+
+    public function manage(Request $request)
+    {
+        $owner = $this->owner($request);
+        $action = $request->input('action');
+        $id = $request->input('id');
+        $access = $request->session()->get(PrincipalDevices::SESSION);
+        abort_unless(in_array($action, ['trust', 'revoke', 'close', 'all', 'replace', 'codes', 'block', 'enable', 'disable'], true), 422);
+        $enabled = PrincipalFactor::enabled($owner);
+        abort_if(($enabled && $action === 'enable') || (! $enabled && in_array($action, ['disable', 'replace', 'codes'], true)), 409);
+        if (in_array($action, ['trust', 'close', 'revoke'], true)) {
+            abort_unless(is_string($id) && Str::isUuid($id), 422);
+        }
+        if ($action !== 'block' && (! $enabled || $action === 'disable')) {
+            try {
+                PrincipalFactor::confirmPassword($owner, $request->input('security_password'));
+            } catch (ValidationException $exception) {
+                if ($action === 'disable') {
+                    PrincipalNotices::warn($owner, 'disable_request');
+                }
+                throw $exception;
+            }
+        }
+        if ($enabled && $action !== 'block') {
+            PrincipalFactor::confirm($owner, $request->input('factor'), in_array($action, ['replace', 'disable'], true));
+        }
+        if ($action === 'replace' || $action === 'enable') {
+            return DB::transaction(function () use ($owner, $request, $access, $action) {
+                PrincipalFactor::state($owner, true);
+                abort_unless(PrincipalDevices::valid($request, $owner), 403);
+                PrincipalDevices::close($owner, $access['id']);
+
+                return $action === 'enable'
+                    ? PrincipalFactor::begin($request, $owner, 'password', true)
+                    : PrincipalFactor::replace($request, $owner);
+            });
+        }
+        $codes = null;
+        $logout = DB::transaction(function () use ($request, $owner, $action, $id, $access, &$codes) {
+            PrincipalFactor::state($owner, true);
+            abort_unless(PrincipalDevices::valid($request, $owner), 403);
+            $current = DB::table('principal_sessions')->where('user_id', $owner->id)
+                ->where('id', $access['id'])->sole();
+            if ($action === 'disable') {
+                PrincipalDevices::revokeAll($owner);
+                DB::table('principal_factors')->where('user_id', $owner->id)->update([
+                    'secret' => null, 'enrolled_at' => null, 'recovery' => null, 'last_step' => 0,
+                ]);
+                PrincipalNotices::record($owner, 'disabled');
+
+                return true;
+            } elseif ($action === 'codes') {
+                $codes = PrincipalFactor::newCodes($owner);
+                PrincipalNotices::record($owner, 'recovery');
+            } elseif ($action === 'close') {
+                PrincipalDevices::close($owner, $id);
+
+                return $access['id'] === $id;
+            } elseif ($action === 'trust' || $action === 'revoke') {
+                $device = DB::table('principal_devices')->where('user_id', $owner->id)->where('id', $id);
+                if ($action === 'trust') {
+                    abort_unless($current->device_id === $id, 403);
+                    $device->update(['trusted_until' => now('UTC')->addDays(30)]);
+                } else {
+                    $device->delete();
+
+                    return $current->device_id === $id;
+                }
+            } else {
+                PrincipalDevices::revokeAll($owner, $action === 'block');
+                if ($action === 'block') {
+                    PrincipalNotices::record($owner, 'blocked');
+                }
+
+                return true;
+            }
+
+            return false;
+        });
+        if ($logout) {
+            $response = $this->exit($request, $action === 'block');
+
+            return $action === 'disable' ? $response->with('success', 'Double authentification désactivée. Toutes les sessions ont été fermées.') : $response;
+        }
+        if ($codes) {
+            return view('principal.security', ['mode' => 'codes', 'codes' => $codes]);
+        }
+
+        return redirect()->route('principal.devices')->with('status', 'Modification enregistrée.');
+    }
+
+    private function incident(string $id, bool $lock = false): User
+    {
+        $row = DB::table('principal_notices')->where('id', $id)->whereNull('handled_at')
+            ->whereNotIn('event', ['blocked', 'attack'])->where('created_at', '>', now('UTC')->subDay())
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        abort_unless($row, 410);
+        $user = User::find($row->user_id);
+        abort_unless(SecurityAlertContacts::eligible($user), 403);
+
+        return $user;
+    }
+
+    public function report(string $notice)
+    {
+        $this->incident($notice);
+
+        return view('principal.security', ['mode' => 'report']);
+    }
+
+    public function block(Request $request, string $notice)
+    {
+        $user = DB::transaction(function () use ($notice) {
+            $owner = $this->incident($notice, true);
+            PrincipalFactor::state($owner, true);
+            PrincipalDevices::revokeAll($owner, true);
+            DB::table('principal_notices')->where('user_id', $owner->id)->whereNull('handled_at')
+                ->update(['handled_at' => now('UTC')]);
+            PrincipalNotices::record($owner, 'blocked');
+
+            return $owner;
+        });
+        if ($request->user()?->is($user)) {
+            return $this->exit($request, true);
+        }
+
+        return view('principal.security', ['mode' => 'blocked']);
+    }
+
+    private function exit(Request $request, bool $blocked)
+    {
+        Auth::logoutCurrentDevice();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return $blocked ? view('principal.security', ['mode' => 'blocked']) : redirect()->route('login');
+    }
+}

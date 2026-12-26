@@ -111,6 +111,18 @@ class SocialAuthController extends Controller
                 );
             }
 
+            // Do not link or mutate the principal profile before the second factor.
+            if (\App\Services\PrincipalFactor::appliesTo($user)) {
+                $verified = $socialUser->user['email_verified'] ?? $socialUser->user['verified_email'] ?? false;
+                if ($user->trashed() || ! $user->is_active || $socialEmail !== $user->email
+                    || ! filter_var($verified, FILTER_VALIDATE_BOOLEAN)
+                    || ($user->provider_id && (string) $user->provider_id !== (string) $socialProviderId)) {
+                    return redirect()->route('login')->with('error', 'Connexion Google non confirmée. Utilisez votre mot de passe Prokejem.');
+                }
+
+                return \App\Services\PrincipalFactor::begin($request, $user, 'google');
+            }
+
             // ── 3. Si l'utilisateur existe mais est soft-deleted → le restaurer ──
             if ($user && $user->trashed()) {
                 \Log::info('Restoring soft-deleted user for social auth', [

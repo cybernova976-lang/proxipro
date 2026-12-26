@@ -127,6 +127,15 @@ Route::get('login', function () {
 })->name('login');
 Route::post('login', [App\Http\Controllers\Auth\LoginController::class, 'login'])->name('login.attempt');
 Route::post('logout', [App\Http\Controllers\Auth\LoginController::class, 'logout'])->name('logout');
+
+Route::controller(\App\Http\Controllers\PrincipalSecurityController::class)->prefix('securite')->name('principal.')->group(function () {
+    Route::get('/verification', 'challenge')->name('challenge');
+    Route::post('/verification', 'verify')->middleware('throttle:15,1,principal-check:')->name('verify');
+    Route::get('/proteger/{notice}', 'report')->whereUuid('notice')->middleware('signed:relative')->name('report');
+    Route::post('/proteger/{notice}', 'block')->whereUuid('notice')->middleware(['signed:relative', 'throttle:6,1,principal-block:'])->name('block');
+    Route::get('/appareils', 'devices')->middleware('auth')->name('devices');
+    Route::post('/appareils', 'manage')->middleware(['auth', 'throttle:15,1,principal-device:'])->name('manage');
+});
 Route::match(['get', 'post'], '/auth/session-activity', \App\Http\Controllers\SessionActivityController::class)
     ->middleware([\App\Http\Middleware\BackgroundSignal::class, 'auth', 'throttle:30,1,auth.session-activity:'])->name('auth.session-activity');
 

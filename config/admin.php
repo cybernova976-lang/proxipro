@@ -8,6 +8,7 @@
  */
 
 return [
+    'railway_edge' => (bool) env('RAILWAY_SERVICE_ID'),
     /*
     |--------------------------------------------------------------------------
     | Administrateur Principal

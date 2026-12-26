@@ -23,12 +23,42 @@ class ResetPasswordController extends Controller
     */
 
     use ResetsPasswords {
+        resetPassword as protected normalReset;
         sendResetResponse as protected brokerSuccessResponse;
         sendResetFailedResponse as protected brokerFailureResponse;
     }
 
+    protected function resetPassword($user, $password)
+    {
+        if (! \App\Services\PrincipalFactor::appliesTo($user)) {
+            $this->normalReset($user, $password);
+            return;
+        }
+        if (\App\Services\PrincipalFactor::state($user)->secret) {
+            \App\Services\PrincipalFactor::confirm($user, request()->input('factor'), true);
+        }
+        request()->attributes->set('principal.confirmed', $user->id);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $password) {
+            \App\Services\PrincipalFactor::state($user, true);
+            $this->setUserPassword($user, $password);
+            $user->setRememberToken(\Illuminate\Support\Str::random(60));
+            $user->save();
+            \App\Services\PrincipalNotices::record($user, 'password');
+            \App\Services\PrincipalDevices::revokeAll($user);
+        });
+        request()->attributes->set('principal.reset', $user->id);
+        event(new \Illuminate\Auth\Events\PasswordReset($user));
+    }
+
     protected function sendResetResponse(Request $request, $response)
     {
+        if ($id = $request->attributes->get('principal.reset')) {
+            AccountSecurityActivity::record('reset', AccountSecurityActivity::resetMethod($request, true), 'success', $id);
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->with('success', 'Mot de passe réinitialisé. Reconnectez-vous avec votre nouveau mot de passe.');
+        }
         $user = $this->guard()->user();
         $method = AccountSecurityActivity::resetMethod($request, true);
         AccountSecurityActivity::record('reset', $method, 'success', $user->id);

@@ -4,7 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build",
+        "build": "node scripts/prepare-admin-geo.mjs && vite build",
         "dev": "vite"
     },
     "devDependencies": {
@@ -19,6 +19,7 @@
         "vite": "^7.0.7"
     },
     "dependencies": {
+        "@ip-location-db/geo-whois-asn-country-mmdb": "2.3.2026061719",
         "@silurus/ooxml": "0.91.2",
         "@silurus/ooxml-legacy-office": "0.91.2",
         "@tesseract.js-data/eng": "1.0.0",

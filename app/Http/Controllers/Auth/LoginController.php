@@ -30,7 +30,9 @@ class LoginController extends Controller
     |
     */
 
-    use AuthenticatesUsers;
+    use AuthenticatesUsers {
+        sendLoginResponse as protected memberLoginResponse;
+    }
 
     /**
      * Where to redirect users after login.
@@ -84,8 +86,50 @@ class LoginController extends Controller
 
     protected function attemptLogin(Request $request)
     {
+        foreach ($this->pressureKeys($request) as $key => $limit) {
+            if (RateLimiter::tooManyAttempts($key, $limit)) {
+                AccountSecurityActivity::record('login', 'password', 'limited', email: $request->input('email'));
+                throw ValidationException::withMessages([
+                    'email' => ['Trop de tentatives de connexion. Réessayez dans '.RateLimiter::availableIn($key).' secondes.'],
+                ])->status(429);
+            }
+        }
+        // Validate the principal without creating a session or raising a Login event prematurely.
+        if (strcasecmp(trim($request->input('email')), (string) config('admin.principal_admin.email')) === 0) {
+            $guard = $this->guard();
+            if (! $guard->validate($this->credentials($request))) {
+                return false;
+            }
+            if (\App\Services\PrincipalFactor::appliesTo($guard->getLastAttempted())) {
+                $request->attributes->set('principal.candidate', $guard->getLastAttempted());
+
+                return true;
+            }
+        }
         // Persistent login must not undo the inactivity policy (SessionInactivity::TIMEOUT_SECONDS).
         return $this->guard()->attempt($this->credentials($request), false);
+    }
+
+    protected function sendLoginResponse(Request $request)
+    {
+        if ($owner = $request->attributes->get('principal.candidate')) {
+            $this->clearLoginAttempts($request);
+
+            return \App\Services\PrincipalFactor::begin($request, $owner, 'password');
+        }
+
+        return $this->memberLoginResponse($request);
+    }
+
+    private function pressureKeys(Request $request): array
+    {
+        $email = mb_strtolower(trim($request->input('email')));
+        $ip = \App\Services\PrincipalDevices::ip($request);
+
+        return [
+            'auth:account:'.hash_hmac('sha256', $email, config('app.key')) => 12,
+            'auth:source:'.hash_hmac('sha256', $ip, config('app.key')) => 24,
+        ];
     }
 
     /**
@@ -109,6 +153,9 @@ class LoginController extends Controller
      */
     protected function sendFailedLoginResponse(Request $request)
     {
+        foreach (array_keys($this->pressureKeys($request)) as $key) {
+            RateLimiter::hit($key, 120);
+        }
         AccountSecurityActivity::record('login', 'password', 'invalid', email: $request->input('email'));
         throw ValidationException::withMessages([
             $this->username() => ['Identifiants incorrects. Vérifiez votre e-mail et votre mot de passe.'],
@@ -241,6 +288,9 @@ class LoginController extends Controller
         }
 
         if ($this->guard()->check()) {
+            if (\App\Services\PrincipalFactor::appliesTo($user)) {
+                return \App\Services\PrincipalFactor::begin($request, $user, 'password');
+            }
             UserLoginHistory::record($user, 'password');
         }
 

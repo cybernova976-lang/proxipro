@@ -65,8 +65,9 @@
                 @if($user->isOAuthUser())
                     <p>Vous vous connectez avec votre compte {{ ucfirst($user->provider ?? 'externe') }}. Le mot de passe se gère auprès de ce service.</p>
                 @else
-                    <form action="{{ route('settings.password') }}" method="POST">
+                    <form action="{{ route('settings.password') }}" method="POST" @if(\App\Services\PrincipalFactor::appliesTo(auth()->user())) data-session-logout @endif>
                         @csrf
+                        @include('principal.field', ['passwordForm' => true])
                         <div class="mb-3"><label for="current_password" class="form-label">Mot de passe actuel</label><input type="password" class="form-control" id="current_password" name="current_password" autocomplete="current-password" required></div>
                         <div class="mb-3"><label for="password" class="form-label">Nouveau mot de passe</label><input type="password" class="form-control" id="password" name="password" autocomplete="new-password" minlength="8" aria-describedby="password-help" required><small id="password-help">Au moins 8 caractères.</small></div>
                         <div class="mb-3"><label for="password_confirmation" class="form-label">Confirmer le nouveau mot de passe</label><input type="password" class="form-control" id="password_confirmation" name="password_confirmation" autocomplete="new-password" required></div>

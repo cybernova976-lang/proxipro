@@ -88,6 +88,7 @@
                                 @enderror
                             </div>
                             
+                            @include('principal.field', ['optional' => true])
                             <!-- Téléphone -->
                             <div class="col-md-6">
                                 <label for="phone" class="form-label">Téléphone <span class="text-danger">*</span></label>

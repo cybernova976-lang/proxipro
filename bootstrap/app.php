@@ -12,6 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(\App\Http\Middleware\TrafficGuard::class);
+        $middleware->trimStrings(except: ['security_password']);
         $middleware->trustProxies(at: '*');
 
         // Stripe signe lui-meme ses webhooks. Ils ne peuvent pas fournir de
@@ -35,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\CaptureCampaign::class,
             \App\Http\Middleware\SecurityHeaders::class,
             \App\Http\Middleware\EnforceSessionInactivity::class,
+            \App\Http\Middleware\ProtectPrincipal::class,
             // Après la session : fait accepter la dernière version des conditions.
             \App\Http\Middleware\EnsureTermsAccepted::class,
         ]);
@@ -45,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['security_password', 'factor', 'proof', 'recovery_code', 'code']);
         $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, \Throwable $e) {
             if ($response->getStatusCode() === 419 && request()->isMethod('post')) {
                 $email = (string) request()->input('email', '');

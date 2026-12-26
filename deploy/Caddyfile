@@ -1,8 +1,8 @@
 # Serveur web de production (FrankenPHP), lancé par la commande de démarrage
 # de railway.toml.
 #
-# Copie du Caddyfile que Railpack génère pour Laravel (root /app/public), à une
-# seule différence près : le journal est au niveau INFO. Au niveau DEBUG, celui
+# Base Railpack pour Laravel (root /app/public), avec des limites en amont
+# de PHP et un journal au niveau INFO. Au niveau DEBUG, celui
 # de Railpack, chaque requête écrivait dans les journaux Railway l'adresse IP,
 # le navigateur et le jeton CSRF du visiteur. Au niveau INFO, seuls le démarrage,
 # les avertissements et les erreurs du serveur sont journalisés.
@@ -12,6 +12,15 @@
 	admin off
 	persist_config off
 	auto_https off
+
+	# Limiter les en-têtes sans réduire la durée des envois de PDF et photos.
+	servers {
+		timeouts {
+			read_header 10s
+			idle 90s
+		}
+		max_header_size 64KB
+	}
 
 	{$CADDY_GLOBAL_OPTIONS}
 
@@ -32,6 +41,10 @@
 	root * /app/public
 
 	encode zstd br gzip
+
+	# Ces ressources ne font pas partie de Prokejem. Éviter de démarrer Laravel.
+	@noise path /.env /.env.* /.git /.git/* /wp-admin /wp-admin/* /wp-login.php /xmlrpc.php /phpmyadmin /phpmyadmin/*
+	respond @noise 404
 
 	file_server {
 		hide .git

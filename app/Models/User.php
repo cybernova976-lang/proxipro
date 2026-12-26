@@ -23,7 +23,12 @@ class User extends Authenticatable
     protected static function booted(): void
     {
         static::updating(function (User $user) {
-            if ($user->isDirty('email') && $user->isPrincipalAdmin()) {
+            if ($user->isDirty(['phone', 'country', 'password']) && \App\Services\PrincipalFactor::appliesTo($user)
+                && request()->attributes->get('principal.http') && request()->attributes->get('principal.confirmed') !== $user->id) {
+                throw ValidationException::withMessages(['factor' => 'Confirmez cette modification depuis les réglages de votre compte.']);
+            }
+            if ($user->isDirty('email') && ($user->isPrincipalAdmin()
+                || ($user->getRawOriginal('role') === 'admin' && $user->getRawOriginal('email') === config('admin.principal_admin.email')))) {
                 throw ValidationException::withMessages(['email' => 'Cette adresse est réservée au compte principal.']);
             }
         });

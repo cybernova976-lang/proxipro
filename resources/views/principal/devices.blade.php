@@ -1,0 +1,69 @@
+@php
+    $time = fn ($value) => \Illuminate\Support\Carbon::parse($value, 'UTC')->timezone('Indian/Mayotte')->format('d/m/Y à H:i');
+    $states = ['pending' => 'en attente', 'sent' => 'transmis', 'uncertain' => 'non confirmé', 'off' => 'désactivé', 'failed' => 'échec', 'quota' => 'plafond atteint', 'sending' => 'en cours'];
+@endphp
+<small>Administration · Sécurité</small>
+<h1>Mes appareils et sessions</h1>
+<p>Heure de Mayotte. Le réseau est masqué et le pays estimé. @if($enabled)Pour chaque changement, utilisez un nouveau code de l’application.@endif</p>
+<div class="columns">
+    <div>
+        <section>
+            <h2>Sessions ouvertes <b>{{ $sessions->count() }}</b></h2>
+            @foreach($sessions as $session)
+                <article>
+                    @if($session->id === $current)<small>Session actuelle</small>@endif
+                    <strong>{{ $session->browser }}</strong>
+                    <p>{{ $session->network }} · {{ $session->country ?? 'Pays inconnu' }}<br>
+                    Connexion le {{ $time($session->started_at) }} par {{ ['password' => 'mot de passe', 'recovery' => 'code de secours', 'google' => 'Google'][$session->method] ?? 'authentification' }}<br>
+                    Dernière activité le {{ $time($session->last_seen_at) }}</p>
+                    @include('principal.action', ['action'=>'close', 'label'=>'Fermer cette session', 'reference'=>$session->id, 'help'=>'Cet accès sera interrompu dès la prochaine requête.'])
+                </article>
+            @endforeach
+            @include('principal.action', ['action'=>'all', 'label'=>'Fermer toutes les sessions', 'help'=>'Vous serez aussi déconnecté et tous les appareils reconnus seront retirés.'])
+        </section>
+        <section>
+            <h2>Appareils</h2>
+            <p>Reconnaître un appareil évite l’alerte de nouvel appareil pendant 30 jours. @if($enabled)La vérification en deux étapes reste obligatoire.@endif</p>
+            @foreach($devices as $device)
+                <article>
+                    @if($device->id === $currentDevice)<small>Cet appareil</small>@endif
+                    <strong>{{ $device->browser }}</strong>
+                    <p>{{ $device->network }} · {{ $device->country ?? 'Pays inconnu' }}</p>
+                    @if($device->trusted_until && now('UTC')->lt($device->trusted_until))
+                        <p>Reconnu jusqu’au {{ $time($device->trusted_until) }}</p>
+                        @include('principal.action', ['action'=>'revoke', 'label'=>'Retirer cet appareil', 'reference'=>$device->id, 'help'=>'Toutes les sessions de cet appareil seront fermées.'])
+                    @else
+                        @include('principal.action', ['action'=>'trust', 'label'=>'Reconnaître cet appareil', 'reference'=>$device->id, 'help'=>'À réserver à un appareil personnel.'])
+                    @endif
+                </article>
+            @endforeach
+        </section>
+    </div>
+    <div>
+        <section>
+            @include('principal.toggle')
+            @if($enabled)
+            <p>{{ $remaining }} {{ $remaining === 1 ? 'code de secours disponible' : 'codes de secours disponibles' }}</p>
+            @include('principal.action', ['action'=>'codes', 'label'=>'Renouveler les codes', 'help'=>'Les anciens codes seront invalidés immédiatement.'])
+            @include('principal.action', ['action'=>'replace', 'label'=>'Changer d’application', 'help'=>'Associez un nouvel appareil. Gardez l’ancienne application ou un autre code de secours jusqu’à la fin.'])
+            @endif
+        </section>
+        <section class="risk">
+            <h2>Activité suspecte ?</h2>
+            @include('principal.action', ['action'=>'block', 'label'=>'Protéger mon compte', 'help'=>'Ferme toutes les sessions, retire les appareils et impose une réinitialisation du mot de passe.'])
+        </section>
+        <section>
+            <h2>Alertes du compte</h2>
+            <a href="{{ route('admin.security-activity') }}#security-notifications">Gérer les e-mails et SMS</a>
+            <p>Sur les dernières 48 heures. « Transmis » indique la remise au service d’envoi.</p>
+            @forelse($history as $item)
+                <article>
+                    <strong>{{ \App\Services\PrincipalNotices::MESSAGES[$item->event][0] ?? 'Activité du compte' }}</strong>
+                    <p>{{ $time($item->created_at) }}<br>E-mail {{ $states[$item->mail_status] }} · SMS {{ $states[$item->sms_status] }}</p>
+                </article>
+            @empty
+                <p>Aucune alerte récente.</p>
+            @endforelse
+        </section>
+    </div>
+</div>

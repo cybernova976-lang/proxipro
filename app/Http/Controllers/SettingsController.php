@@ -45,9 +45,23 @@ class SettingsController extends Controller
             return back()->withErrors(['current_password' => 'Le mot de passe actuel est incorrect.']);
         }
 
-        $user->update([
-            'password' => Hash::make($request->password),
-        ]);
+        if (\App\Services\PrincipalFactor::appliesTo($user)) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($request, $user) {
+                \App\Services\PrincipalFactor::state($user, true);
+                abort_unless(\App\Services\PrincipalDevices::valid($request, $user), 403);
+                $user->update(['password' => Hash::make($request->password)]);
+                \App\Services\PrincipalNotices::record($user, 'password');
+                \App\Services\PrincipalDevices::revokeAll($user);
+            });
+            AccountSecurityActivity::record('change', 'password', 'success', $user->id);
+            Auth::logoutCurrentDevice();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->with('success', 'Mot de passe modifié. Reconnectez-vous sur vos appareils.');
+        }
+
+        $user->update(['password' => Hash::make($request->password)]);
         AccountSecurityActivity::record('change', 'password', 'success', $user->id);
 
         return back()->with('success', 'Mot de passe mis à jour avec succès !');

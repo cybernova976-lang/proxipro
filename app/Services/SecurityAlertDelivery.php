@@ -19,7 +19,9 @@ final class SecurityAlertDelivery
     {
         return DB::table('security_alert_deliveries')->where('user_id', $userId)
             ->where('created_at', '>', now('UTC')->subDay())
-            ->whereIn('sms_status', ['sending', 'sent', 'failed', 'uncertain'])->count();
+            ->whereIn('sms_status', ['sending', 'sent', 'failed', 'uncertain'])->count()
+            + DB::table('principal_notices')->where('user_id', $userId)->where('created_at', '>', now('UTC')->subDay())
+                ->whereIn('sms_status', ['sending', 'sent', 'failed', 'uncertain'])->count();
     }
 
     public static function run(): void
@@ -33,12 +35,19 @@ final class SecurityAlertDelivery
             if (! SecurityAlertContacts::eligible($actor)) {
                 return;
             }
+            $peak = \App\Http\Middleware\TrafficGuard::marker();
+            clearstatcache(true, $peak);
+            if (is_file($peak) && @filemtime($peak) > $now->timestamp - 180
+                && Cache::store('database')->add('security-alerts:traffic-peak', true, 1800)) {
+                PrincipalNotices::record($actor, 'attack');
+            }
             self::collect($actor, $now);
             $items = DB::table('security_alert_deliveries')->where('user_id', $actor->id)
                 ->where('due_at', '<=', $now)->orderBy('due_at')->limit(4)->get();
             foreach ($items as $item) {
                 self::deliver($item);
             }
+            PrincipalNotices::drain($actor);
         });
     }
 

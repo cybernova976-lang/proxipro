@@ -20,6 +20,7 @@
 </div>
 
 <form method="POST" action="{{ route('pro.profile.update') }}" enctype="multipart/form-data">
+    @include('principal.field', ['optional' => true])
     @csrf @method('PUT')
 
     <div class="row g-4">
