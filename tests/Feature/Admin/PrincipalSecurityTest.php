@@ -442,6 +442,212 @@ final class PrincipalSecurityTest extends TestCase
         $this->startEnrollment();
     }
 
+    private function smartLogin(): void
+    {
+        $this->enrolled();
+        DB::table('principal_factors')->where('user_id', $this->owner->id)->update(['smart' => true]);
+        $this->enter(true);
+        $this->post('/logout');
+        $this->travel(1)->minute();
+    }
+
+    public function test_smart_access_requires_opt_in_and_does_not_extend_or_reuse_a_device_token(): void
+    {
+        $this->enrolled();
+        $this->enter(true);
+        $this->travel(1)->minute();
+        $mode = ['action' => 'mode', 'protection' => 'smart', 'trust' => '1', 'security_password' => 'password'];
+        $this->post(route('principal.manage'), $mode)->assertSessionHasErrors('factor');
+        $this->assertFalse((bool) PrincipalFactor::state($this->owner)->smart);
+        $this->post(route('principal.manage'), $mode + ['factor' => $this->code()])->assertRedirect(route('principal.devices'));
+        $this->assertDatabaseHas('principal_notices', ['event' => 'smart_on']);
+        $before = DB::table('principal_devices')->sole();
+        $this->post('/logout');
+        $this->travel(1)->day();
+        $response = $this->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertAuthenticatedAs($this->owner);
+        $after = DB::table('principal_devices')->sole();
+        $this->assertNotSame($before->fingerprint, $after->fingerprint);
+        $this->assertSame($before->trusted_until, $after->trusted_until);
+        $this->post('/logout');
+        $this->begin(); // Still sending the old browser token.
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->travel(30)->days();
+        $this->begin();
+    }
+
+    public function test_network_browser_country_or_recent_failures_reinstate_the_challenge(): void
+    {
+        $this->smartLogin();
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.57']);
+        $this->begin();
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->withHeader('User-Agent', 'Firefox Windows');
+        $this->begin();
+        $this->flushHeaders();
+        DB::table('principal_devices')->update(['country' => 'FR']);
+        $this->begin();
+        DB::table('principal_devices')->update(['country' => null]);
+        for ($i = 0; $i < 3; $i++) {
+            $this->post('/login', ['email' => $this->owner->email, 'password' => 'incorrect'])->assertSessionHasErrors('email');
+        }
+        $this->begin();
+        $this->get(route('principal.challenge'))->assertOk()->assertSee('connexion inhabituelle');
+        $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+    }
+
+    public function test_smart_mode_does_not_skip_sensitive_actions_and_can_be_switched_back_without_reenrollment(): void
+    {
+        $this->smartLogin();
+        $response = $this->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->get(route('principal.devices'))->assertOk()->assertSee('Empreinte et clés d’accès');
+        $this->post(route('principal.manage'), ['action' => 'codes'])->assertSessionHasErrors('factor');
+        $this->post(route('principal.manage'), [
+            'action' => 'mode', 'protection' => 'always', 'security_password' => 'password', 'factor' => $this->code(),
+        ])->assertRedirect(route('principal.devices'));
+        $this->assertFalse((bool) PrincipalFactor::state($this->owner)->smart);
+        $this->assertNull(DB::table('principal_devices')->value('trusted_until'));
+        $this->assertDatabaseHas('principal_notices', ['event' => 'smart_off']);
+        $this->post('/logout');
+        $this->begin();
+    }
+
+    public function test_verified_google_respects_the_same_browser_and_network_rules(): void
+    {
+        $this->smartLogin();
+        $driver = \Mockery::mock();
+        Socialite::shouldReceive('driver')->with('google')->andReturn($driver);
+        $social = (new \Laravel\Socialite\Two\User)->map(['id' => 'example', 'email' => $this->owner->email]);
+        $social->setRaw(['email_verified' => true]);
+        $driver->shouldReceive('user')->andReturn($social);
+        $url = route('social.callback', 'google');
+        $response = $this->get($url)->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->post('/logout');
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.31'])->get($url)->assertRedirect(route('principal.challenge'));
+        $this->assertGuest();
+        $this->assertNull($this->owner->fresh()->provider_id);
+    }
+
+    private function keyClient(): void
+    {
+        config(['app.url' => 'http://localhost']);
+        $this->withCredentials()->withHeader('Origin', 'http://localhost');
+    }
+
+    public function test_passkey_requests_are_same_origin_fresh_single_use_and_hide_member_information(): void
+    {
+        $this->keyClient();
+        $options = 'http://localhost/securite/cle/options';
+        $verify = 'http://localhost/securite/cle/verification';
+        $this->postJson($options, ['purpose' => 'login'], ['Origin' => 'https://other.example'])->assertForbidden();
+        $this->postJson($options, ['purpose' => 'register'])->assertForbidden();
+        $this->postJson($options, ['purpose' => 'second'])->assertForbidden();
+        $first = $this->postJson($options, ['purpose' => 'login'])->assertOk()
+            ->assertJsonPath('userVerification', 'required')->assertJsonPath('rpId', 'localhost')
+            ->assertDontSee('owner@example.test')->assertJsonMissingPath('user')->json('challenge');
+        $this->assertNotEmpty($first);
+        $input = ['purpose' => 'login', 'credential' => ['id' => 'unknown']];
+        $this->postJson($verify, $input)->assertUnprocessable()->assertSessionMissing('principal_key_request');
+        $this->postJson($verify, $input)->assertUnprocessable();
+        $this->assertNotSame($first, $this->postJson($options, ['purpose' => 'login'])->assertOk()->json('challenge'));
+        $this->travel(3)->minutes();
+        $this->postJson($verify, $input)->assertUnprocessable();
+        $this->assertGuest();
+        $this->assertDatabaseCount('principal_passkeys', 0);
+    }
+
+    public function test_registration_requires_a_fresh_code_and_password_and_rejects_an_invalid_credential(): void
+    {
+        $this->enrolled();
+        $this->enter();
+        $this->keyClient();
+        $options = 'http://localhost/securite/cle/options';
+        $input = ['purpose' => 'register', 'label' => 'Mon téléphone'];
+        $this->postJson($options, $input)->assertUnprocessable();
+        $input['security_password'] = 'password';
+        $this->postJson($options, $input + ['factor' => $this->code()])->assertUnprocessable();
+        $this->travel(1)->minute();
+        $this->postJson($options, $input + ['factor' => $this->code()])->assertOk()
+            ->assertJsonPath('authenticatorSelection.residentKey', 'required')
+            ->assertJsonPath('authenticatorSelection.userVerification', 'required')->assertJsonPath('rp.id', 'localhost');
+        $this->postJson('http://localhost/securite/cle/verification', [
+            'purpose' => 'register', 'credential' => ['id' => 'invalid'],
+        ])->assertUnprocessable();
+        $this->assertDatabaseCount('principal_passkeys', 0);
+    }
+
+    public function test_revoking_a_key_requires_confirmation_and_closes_the_owners_sessions(): void
+    {
+        $this->enrolled();
+        $this->enter(true);
+        $id = (string) \Illuminate\Support\Str::uuid();
+        DB::table('principal_passkeys')->insert([
+            'id' => $id, 'user_id' => $this->owner->id, 'credential_hash' => hash('sha256', $id),
+            'credential' => 'dummy', 'label' => 'Mon téléphone',
+        ]);
+        $this->get(route('principal.devices'))->assertOk()->assertSee('Mon téléphone');
+        $input = ['action' => 'remove_key', 'id' => $id, 'security_password' => 'password'];
+        $this->post(route('principal.manage'), $input)->assertSessionHasErrors('factor');
+        $this->assertDatabaseCount('principal_passkeys', 1);
+        $this->travel(1)->minute();
+        $this->post(route('principal.manage'), $input + ['factor' => $this->code()])->assertRedirect(route('login'));
+        $this->assertDatabaseCount('principal_passkeys', 0);
+        $this->assertDatabaseCount('principal_devices', 0);
+        $this->assertDatabaseHas('principal_notices', ['event' => 'key_removed']);
+        $this->assertGuest();
+    }
+
+    public function test_virtual_authenticator_signs_in_on_a_familiar_browser_and_cannot_supply_both_factors(): void
+    {
+        // Chrome CTAP2 virtual authenticator, localhost only. Public responses, no private key.
+        // Replace only the unpredictable test challenge in this session to replay the recorded responses.
+        $sample = json_decode(file_get_contents(base_path('tests/fixtures/principal-virtual-passkey.json')), true, flags: JSON_THROW_ON_ERROR);
+        $this->enrolled();
+        $origin = 'http://localhost:19090';
+        config(['app.url' => $origin, 'app.key' => 'local-virtual-credential-only']);
+        DB::table('principal_factors')->where('user_id', $this->owner->id)->update(['smart' => true]);
+        $this->enter(true);
+        $this->travel(1)->minute();
+        $this->withCredentials()->withHeader('Origin', $origin);
+        $options = $origin.'/securite/cle/options';
+        $verify = $origin.'/securite/cle/verification';
+        $this->postJson($options, [
+            'purpose' => 'register', 'label' => 'Chrome virtuel', 'security_password' => 'password', 'factor' => $this->code(),
+        ])->assertOk();
+        $transcript = function (string $letter) {
+            $this->withSession(['principal_key_request.challenge' => str_repeat($letter, 48)]);
+            $this->withCookie(config('session.cookie'), session()->getId());
+            session()->save();
+        };
+        $transcript('a');
+        $this->postJson($verify, ['purpose' => 'register', 'credential' => $sample['registration']])->assertOk();
+        $this->assertDatabaseHas('principal_notices', ['event' => 'key_added']);
+        $this->post('/logout');
+        $this->postJson($options, ['purpose' => 'login'])->assertOk();
+        $input = ['purpose' => 'login', 'credential' => $sample['first']];
+        $this->postJson($verify, $input)->assertUnprocessable(); // Different challenge.
+        $this->assertGuest();
+        $this->postJson($options, ['purpose' => 'login'])->assertOk();
+        $transcript('b');
+        $response = $this->postJson($verify, $input)->assertOk();
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->withCookie(config('session.cookie'), session()->getId());
+        $this->assertAuthenticatedAs($this->owner);
+        $this->assertDatabaseHas('principal_sessions', ['method' => 'passkey', 'closed_at' => null]);
+        $this->post('/logout');
+        $this->withCookie(PrincipalDevices::COOKIE, 'new-browser');
+        $this->postJson($options, ['purpose' => 'login'])->assertOk();
+        $transcript('c');
+        $this->postJson($verify, ['purpose' => 'login', 'credential' => $sample['return']])->assertOk();
+        $this->withCookie(config('session.cookie'), session()->getId());
+        $this->assertGuest();
+        $this->get(route('principal.challenge'))->assertOk()->assertViewHas('offerKey', false);
+        $this->postJson($options, ['purpose' => 'second'])->assertForbidden();
+    }
+
     public function test_password_only_mode_still_alerts_and_does_not_allow_an_unconfirmed_settings_change(): void
     {
         $this->both();

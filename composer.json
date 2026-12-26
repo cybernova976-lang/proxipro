@@ -23,7 +23,8 @@
         "maxmind-db/reader": "^1.12",
         "spomky-labs/otphp": "^11.3",
         "symfony/brevo-mailer": "^7.4",
-        "symfony/http-client": "^7.4"
+        "symfony/http-client": "^7.4",
+        "web-auth/webauthn-lib": "^5.4"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

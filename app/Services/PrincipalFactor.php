@@ -55,10 +55,10 @@ final class PrincipalFactor
 
     private static function stamp(User $user, object $state): string
     {
-        return hash_hmac('sha256', $user->id.'|'.$user->password.'|'.$state->generation, config('app.key'));
+        return hash_hmac('sha256', $user->id.'|'.$user->password.'|'.$state->generation.'|'.(int) $state->smart, config('app.key'));
     }
 
-    public static function begin(Request $request, User $user, string $method, bool $enroll = false)
+    public static function begin(Request $request, User $user, string $method, bool $enroll = false, bool $smart = false)
     {
         if (Auth::check()) {
             Auth::logoutCurrentDevice();
@@ -70,24 +70,44 @@ final class PrincipalFactor
         if ($state->reset_required) {
             return redirect()->route('password.request')->with('status', 'Compte protégé. Réinitialisez votre mot de passe avant de vous reconnecter.');
         }
-        if ($state->secret === null && ! $enroll) {
-            DB::transaction(function () use ($request, $user, $state, $method) {
+        if (! $enroll && ($state->secret === null || $state->smart)) {
+            $accepted = DB::transaction(function () use ($request, $user, $state, $method) {
                 $current = self::state($user, true);
                 $fresh = $user->fresh();
-                abort_unless(SecurityAlertContacts::eligible($fresh) && ! $current->reset_required && $current->secret === null
+                abort_unless(SecurityAlertContacts::eligible($fresh) && ! $current->reset_required
                     && hash_equals(self::stamp($user, $state), self::stamp($fresh, $current)), 403);
+                abort_if($method === 'passkey' && ! $current->secret, 403);
+                if ($current->secret && (! $current->smart || ! PrincipalDevices::familiar($fresh, $request)
+                    || self::recentFailures($fresh))) {
+                    return false;
+                }
                 PrincipalDevices::open($user, $request, $method, false, $current->generation);
-            });
-            self::finish($request, $user, $method);
 
-            return redirect()->route('admin.dashboard');
+                return true;
+            });
+            if ($accepted) {
+                self::finish($request, $user, $method);
+
+                return redirect()->route('admin.dashboard');
+            }
         }
         $request->session()->put(self::PENDING, [
             'id' => $user->id, 'method' => $method, 'stamp' => self::stamp($user, $state),
             'until' => now()->addMinutes(15)->timestamp, 'nonce' => Str::random(48),
+            'smart' => $enroll ? $smart : (bool) $state->smart,
         ]);
 
         return redirect()->route('principal.challenge');
+    }
+
+    private static function recentFailures(User $user): bool
+    {
+        $account = hash_hmac('sha256', mb_strtolower(trim($user->email)), config('app.key'));
+        $shared = new RateLimiter(Cache::store('database'));
+
+        return app(RateLimiter::class)->attempts('auth:account:'.$account) >= 3
+            || $shared->attempts('principal:factor:'.$user->id) > 0
+            || $shared->attempts('principal:reauth:'.$user->id) > 0;
     }
 
     public static function finish(Request $request, User $user, string $method): void
@@ -259,7 +279,7 @@ final class PrincipalFactor
 
     public static function replace(Request $request, User $user)
     {
-        $next = self::begin($request, $user, 'password', true);
+        $next = self::begin($request, $user, 'password', true, (bool) self::state($user)->smart);
         abort_unless($request->session()->has(self::PENDING), 403);
         $request->session()->put(self::PENDING.'.setup', Crypt::encryptString(TOTP::generate(secretSize: 20)->getSecret()));
 

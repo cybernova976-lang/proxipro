@@ -19,6 +19,10 @@
 
             <!-- Boutons sociaux -->
             <div class="space-y-2.5 mb-6">
+                @if(request()->boolean('cle') || (request()->cookie(\App\Services\PrincipalDevices::COOKIE) && \Illuminate\Support\Facades\DB::table('principal_passkeys')->exists()))
+                    @include('principal.key-button', ['purpose' => 'login'])
+                    <script defer src="{{ asset('js/principal-passkey.js') }}?v={{ filemtime(public_path('js/principal-passkey.js')) }}"></script>
+                @endif
                 <a href="{{ route('social.redirect', 'google') }}" class="flex items-center justify-center gap-3 w-full py-2.5 px-4 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition">
                     <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24">
                         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>

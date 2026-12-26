@@ -25,6 +25,7 @@ final class AccountSecurityActivity
     ];
 
     public const METHODS = [
+        'passkey' => 'Clé d’accès',
         'password' => 'E-mail et mot de passe', 'google' => 'Google',
         'email' => 'E-mail', 'sms' => 'SMS', 'link' => 'Lien de réinitialisation', 'session' => 'Session du membre',
         'reset_email' => 'Après réinitialisation par e-mail', 'reset_sms' => 'Après réinitialisation par SMS',

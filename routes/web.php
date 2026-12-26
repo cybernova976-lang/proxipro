@@ -129,6 +129,8 @@ Route::post('login', [App\Http\Controllers\Auth\LoginController::class, 'login']
 Route::post('logout', [App\Http\Controllers\Auth\LoginController::class, 'logout'])->name('logout');
 
 Route::controller(\App\Http\Controllers\PrincipalSecurityController::class)->prefix('securite')->name('principal.')->group(function () {
+    Route::post('/cle/options', [\App\Http\Controllers\PrincipalPasskeyController::class, 'options'])->middleware('throttle:10,1,principal-key-start:')->name('key.options');
+    Route::post('/cle/verification', [\App\Http\Controllers\PrincipalPasskeyController::class, 'verify'])->middleware('throttle:10,1,principal-key-end:')->name('key.verify');
     Route::get('/verification', 'challenge')->name('challenge');
     Route::post('/verification', 'verify')->middleware('throttle:15,1,principal-check:')->name('verify');
     Route::get('/proteger/{notice}', 'report')->whereUuid('notice')->middleware('signed:relative')->name('report');

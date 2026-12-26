@@ -30,7 +30,13 @@
     @endif
     @if($delivery)
         <section class="security-panel mb-3">
-            @include('principal.toggle', ['enabled' => \App\Services\PrincipalFactor::enabled(auth()->user())])
+            @php
+                $ownerFactor = \App\Services\PrincipalFactor::state(auth()->user());
+            @endphp
+            @include('principal.toggle', ['enabled' => $ownerFactor->secret !== null, 'smart' => (bool) $ownerFactor->smart])
+            @if($ownerFactor->secret)
+                <a class="btn btn-primary" href="{{ route('principal.devices') }}#cles">Empreinte et clés d’accès</a>
+            @endif
             <a class="btn btn-outline-primary" href="{{ route('principal.devices') }}">Gérer mes appareils et sessions</a>
         </section>
         @include('admin.security.notifications')

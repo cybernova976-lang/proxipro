@@ -4,7 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sécurité du compte · Prokejem</title>
-    <link rel="stylesheet" href="{{ asset('css/principal-security.css') }}">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="stylesheet" href="{{ asset('css/principal-security.css') }}?v={{ filemtime(public_path('css/principal-security.css')) }}">
+    @if($mode === 'devices' || ($offerKey ?? false))
+        <script defer src="{{ asset('js/principal-passkey.js') }}?v={{ filemtime(public_path('js/principal-passkey.js')) }}"></script>
+    @endif
 </head>
 <body>
 <main @class(['wide' => $mode === 'devices'])>
@@ -44,14 +48,25 @@
                 @else
                     <small>Connexion administrateur</small>
                     <h1>Vérifiez votre identité</h1>
-                    <p>Ouvrez votre application d’authentification et saisissez le code à six chiffres de Prokejem.</p>
+                    @if($smart)
+                        <p>Appareil non reconnu ou connexion inhabituelle. Confirmez votre identité pour continuer.</p>
+                    @endif
+                    @if($offerKey)
+                        <label class="check"><input type="checkbox" name="trust" value="1" form="principal-code">Reconnaître cet appareil personnel pendant 30 jours</label>
+                        @include('principal.key-button', ['purpose' => 'second'])
+                        <p class="note">Vous pouvez aussi utiliser le code de votre application.</p>
+                    @else
+                        <p>Ouvrez votre application d’authentification et saisissez le code à six chiffres de Prokejem.</p>
+                    @endif
                 @endif
-                <form method="post" action="{{ route('principal.verify') }}">@csrf
+                <form id="principal-code" method="post" action="{{ route('principal.verify') }}">@csrf
                     <label>Code de l’application
                         <input name="factor" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
                     </label>
-                    <label class="check"><input type="checkbox" name="trust" value="1">Reconnaître cet appareil personnel pendant 30 jours</label>
-                    <p class="note">Le code reste obligatoire à chaque connexion.</p>
+                    @unless($offerKey)
+                        <label class="check"><input type="checkbox" name="trust" value="1">Reconnaître cet appareil personnel pendant 30 jours</label>
+                    @endunless
+                    <p class="note">{{ $smart ? 'Protection intelligente. Cochez cette case uniquement sur un appareil personnel pour éviter un code à chaque connexion habituelle.' : 'Le code reste obligatoire à chaque connexion.' }}</p>
                     <button>{{ $mode === 'setup' ? 'Activer la double authentification' : 'Me connecter' }}</button>
                 </form>
                 @if($mode === 'challenge')
@@ -77,13 +92,14 @@
             <div class="codes">@foreach($codes as $code)<code>{{ $code }}</code>@endforeach</div>
             <p class="note">Ces codes remplacent tous les précédents. Ne les partagez jamais.</p>
             <a class="button" href="{{ route('admin.dashboard') }}">J’ai enregistré mes codes</a>
+            <a class="center" href="{{ route('principal.devices') }}#cles">Ajouter mon empreinte ou une clé d’accès</a>
             <a class="center" href="{{ route('principal.devices') }}">Gérer mes appareils</a>
         </section>
     @elseif($mode === 'report')
         <section>
             <small>Alerte de sécurité</small>
             <h1>Vous ne reconnaissez pas cette activité ?</h1>
-            <p>Confirmer ferme toutes les sessions d’administration de ce compte, retire ses appareils reconnus et impose un nouveau mot de passe. Si vous avez activé la double authentification, elle reste active.</p>
+                <p>Confirmer ferme toutes les sessions d’administration, retire les appareils reconnus et les clés d’accès, puis impose un nouveau mot de passe. Si vous avez activé la double authentification, elle reste active.</p>
             <p>Si c’était vous, fermez simplement cette page.</p>
             <form method="post" action="{{ request()->getRequestUri() }}">@csrf
                 <button class="red">Ce n’est pas moi, protéger mon compte</button>

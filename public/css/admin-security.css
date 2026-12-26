@@ -10,6 +10,13 @@
     gap: .75rem 1rem;
 }
 .security-heading { justify-content: space-between; margin-block: .5rem 1.25rem; }
+#double-authentification { scroll-margin-top:6rem; }
+#double-authentification summary { width:fit-content; cursor:pointer; padding-block:.6rem; }
+#double-authentification form { max-width:38rem; padding:1rem; border:1px solid #d5dfe9; background:#f6f9ff; border-radius:.9rem; }
+#double-authentification input:is([type=radio],[type=checkbox]) { accent-color:#4238be; width:1.15rem; height:1.15rem; vertical-align:middle; }
+#double-authentification fieldset label { cursor:pointer; padding:.55rem .7rem; border:1px solid #d5dfe9; border-radius:.65rem; background:white; }
+#double-authentification fieldset label:has(input:checked) { color:#37339a; border-color:#6a65d7; background:#eeedff; }
+#double-authentification + .btn { margin-block:.25rem; }
 .security-panel {
     background: #fff;
     border: 1px solid #d5dfe9;

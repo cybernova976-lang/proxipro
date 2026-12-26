@@ -8,7 +8,7 @@
 Une connexion mobile ou un VPN peut modifier le réseau et le pays estimé.
 @endif
 @if(isset($info['method']))
-Accès par {{ ['google' => 'Google', 'password' => 'mot de passe', 'recovery' => 'code de secours'][$info['method']] ?? 'vérification renforcée' }}.
+Accès par {{ ['google' => 'Google', 'password' => 'mot de passe', 'recovery' => 'code de secours', 'passkey' => 'clé d’accès'][$info['method']] ?? 'vérification renforcée' }}.
 @endif
 @if($reportUrl)
 

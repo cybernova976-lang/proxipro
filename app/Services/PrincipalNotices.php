@@ -17,6 +17,10 @@ use Throwable;
 final class PrincipalNotices
 {
     public const MESSAGES = [
+        'smart_on' => ['Protection intelligente activée', 'Protection intelligente activee'],
+        'smart_off' => ['Vérification à chaque connexion activée', 'Verification a chaque connexion activee'],
+        'key_added' => ['Nouvelle clé d’accès enregistrée', 'Nouvelle cle d acces ajoutee'],
+        'key_removed' => ['Clé d’accès retirée et sessions fermées', 'Cle d acces retiree et sessions fermees'],
         'login' => ['Connexion administrateur à vérifier', 'Connexion admin a verifier'],
         'attempt' => ['Tentative de connexion avec un second facteur refusé', 'Code de securite admin refuse'],
         'session' => ['Session fermée sur un navigateur non reconnu', 'Session admin interrompue'],

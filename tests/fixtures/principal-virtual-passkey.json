@@ -1,0 +1,36 @@
+{
+  "registration": {
+    "id": "WOnseOzmqtu3OCd0Xcob06Pod_6eOBjlFpTkLCm-q7Q",
+    "rawId": "WOnseOzmqtu3OCd0Xcob06Pod_6eOBjlFpTkLCm-q7Q",
+    "type": "public-key",
+    "response": {
+      "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVikSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAQECAwQFBgcIAQIDBAUGBwgAIFjp7Hjs5qrbtzgndF3KG9Oj6Hf-njgY5RaU5Cwpvqu0pQECAyYgASFYIEuZkRgmFj0PoLmF5wCGv3POYNCbqiebtNmIxWTTmFlxIlggQV_O0cMf4wuIe1dTBuD87WtI0Ibe49OFzXKW8jVsdhk",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiWVdGaFlXRmhZV0ZoWVdGaFlXRmhZV0ZoWVdGaFlXRmhZV0ZoWVdGaFlXRmhZV0ZoWVdGaFlXRmhZV0ZoWVdGaCIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6MTkwOTAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+      "transports": [
+        "internal"
+      ]
+    }
+  },
+  "first": {
+    "id": "WOnseOzmqtu3OCd0Xcob06Pod_6eOBjlFpTkLCm-q7Q",
+    "rawId": "WOnseOzmqtu3OCd0Xcob06Pod_6eOBjlFpTkLCm-q7Q",
+    "type": "public-key",
+    "response": {
+      "signature": "MEUCIQCiS9lh2pfsAzPRmNpl9B7aNSkQ0jzNNE4D718D9w6NlAIgd4QgCh-p35jztbsz0corFwvgxw6Wm4I71nK1kOyBfXw",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWW1KaVltSmlZbUppWW1KaVltSmlZbUppWW1KaVltSmlZbUppWW1KaVltSmlZbUppWW1KaVltSmlZbUppWW1KaSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6MTkwOTAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+      "userHandle": "znetJbMmCyhpizj1bKJhxrkd9z0tm0-15cEeKFZ51C4",
+      "authenticatorData": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAg"
+    }
+  },
+  "return": {
+    "id": "WOnseOzmqtu3OCd0Xcob06Pod_6eOBjlFpTkLCm-q7Q",
+    "rawId": "WOnseOzmqtu3OCd0Xcob06Pod_6eOBjlFpTkLCm-q7Q",
+    "type": "public-key",
+    "response": {
+      "signature": "MEUCIQCeWQuQ28hTZ6K7ACqFIdnkePRGYSm5CsK5FKEtxmutuAIgfqQk6JKgs8pfjMhg2etkNE3aQvPtlyHuz2MFnPKhUmI",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWTJOalkyTmpZMk5qWTJOalkyTmpZMk5qWTJOalkyTmpZMk5qWTJOalkyTmpZMk5qWTJOalkyTmpZMk5qWTJOaiIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6MTkwOTAiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+      "userHandle": "znetJbMmCyhpizj1bKJhxrkd9z0tm0-15cEeKFZ51C4",
+      "authenticatorData": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAw"
+    }
+  }
+}

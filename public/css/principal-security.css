@@ -44,6 +44,16 @@ article p,.columns p { font-size:.94rem; margin:.4rem 0 .7rem }
 .action form { margin-top:0; padding:12px; background:#f6f7fd; border-radius:10px }
 b { padding:3px 10px; font-size:.94rem; color:#37359f; background:#eef0ff; border-radius:10px }
 .risk { border-color:#f5c2c7 }
+fieldset { margin:0 0 16px; border:1px solid #dfe5f4; border-radius:12px; min-width:0 }
+fieldset label { font-size:.94rem; font-weight:500; margin:9px 0 }
+fieldset input { accent-color:#4942cf }
+#cles { scroll-margin-top:16px }
+#cles:target { border-color:#7972ef }
+#cles input[name=label] { font:inherit; letter-spacing:normal; text-align:left }
+[data-key] svg { width:22px; height:22px; margin-right:6px; vertical-align:middle }
+[data-key] button:disabled { opacity:.65; cursor:progress }
+.check + [data-key] { margin-top:1rem }
+[data-key] [hidden] { display:none }
 .risk summary { color:#a02138 }
 .red { background:#ac1d36 }
 @media(max-width:740px) { .columns { display:block } }

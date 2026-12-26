@@ -79,12 +79,37 @@ final class PrincipalDevices
         return $browser.' · '.$platform;
     }
 
+    private static function find(User $actor, Request $request): ?object
+    {
+        $token = (string) $request->cookie(self::COOKIE);
+
+        return $token ? DB::table('principal_devices')->where('user_id', $actor->id)
+            ->where('fingerprint', hash('sha256', $token))->lockForUpdate()->first() : null;
+    }
+
+    /** Called under the factor lock. A network or location alone never grants trust. */
+    public static function familiar(User $actor, Request $request): bool
+    {
+        $device = self::find($actor, $request);
+        if (! $device?->trusted_until || now('UTC')->gte($device->trusted_until)) {
+            return false;
+        }
+        $ip = self::ip($request);
+        if (! filter_var($ip, FILTER_VALIDATE_IP)
+            || (config('admin.railway_edge') && $request->header('X-Real-IP') !== $ip)) {
+            return false;
+        }
+        $info = self::context($request);
+
+        return $device->browser === $info['browser']
+            && $device->country === $info['country']
+            && hash_equals($device->ip_hash, hash_hmac('sha256', $ip, config('app.key')));
+    }
+
     public static function open(User $actor, Request $request, string $method, bool $trust, int $generation, bool $setup = false): void
     {
         $now = now('UTC');
-        $token = (string) $request->cookie(self::COOKIE);
-        $device = $token ? DB::table('principal_devices')->where('user_id', $actor->id)
-            ->where('fingerprint', hash('sha256', $token))->lockForUpdate()->first() : null;
+        $device = self::find($actor, $request);
         $info = self::context($request);
         $ipHash = hash_hmac('sha256', self::ip($request), config('app.key'));
         $reasons = [];
@@ -96,12 +121,17 @@ final class PrincipalDevices
             $reasons[] = 'Navigateur ou système différent';
             $trusted = false;
         }
-        if ($device && $device->country && $info['country'] && $device->country !== $info['country']) {
+        if ($device && $device->country !== $info['country']) {
             $reasons[] = 'Changement de pays';
             $trusted = false;
         }
         if ($device && ! hash_equals($device->ip_hash, $ipHash)) {
             $reasons[] = 'Adresse IP différente';
+            $trusted = false;
+        }
+        if ($method === 'recovery') {
+            $trusted = false;
+            $trust = false;
         }
         $deviceId = $device->id ?? (string) Str::uuid();
         $token = Str::random(64);
@@ -160,6 +190,9 @@ final class PrincipalDevices
 
     public static function revokeAll(User $actor, bool $reset = false): void
     {
+        if ($reset) {
+            DB::table('principal_passkeys')->where('user_id', $actor->id)->delete();
+        }
         DB::table('principal_factors')->where('user_id', $actor->id)
             ->increment('generation', 1, ['reset_required' => $reset]);
         DB::table('principal_devices')->where('user_id', $actor->id)->delete();

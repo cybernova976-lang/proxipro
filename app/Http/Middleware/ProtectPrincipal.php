@@ -59,7 +59,11 @@ final class ProtectPrincipal
         $response = $next($request);
         if ($request->routeIs('principal.*')) {
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
-            $response->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+            $policy = "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+            if ($request->routeIs('principal.devices', 'principal.challenge')) {
+                $policy .= "; script-src 'self'; connect-src 'self'";
+            }
+            $response->headers->set('Content-Security-Policy', $policy);
         }
 
         return $response;

@@ -44,6 +44,7 @@ class ResetPasswordController extends Controller
             $user->setRememberToken(\Illuminate\Support\Str::random(60));
             $user->save();
             \App\Services\PrincipalNotices::record($user, 'password');
+            \Illuminate\Support\Facades\DB::table('principal_passkeys')->where('user_id', $user->id)->delete();
             \App\Services\PrincipalDevices::revokeAll($user);
         });
         request()->attributes->set('principal.reset', $user->id);

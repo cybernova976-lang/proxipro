@@ -29,7 +29,12 @@ final class PrincipalSecurityController extends Controller
         }
         [$user, $state, $pending] = $challenge;
         $mode = isset($pending['setup']) ? 'setup' : ($state->secret ? 'challenge' : 'proof');
-        $data = ['mode' => $mode, 'mail' => SecurityAlertContacts::panel($user)['email']];
+        $data = [
+            'mode' => $mode, 'mail' => SecurityAlertContacts::panel($user)['email'],
+            'smart' => (bool) ($pending['smart'] ?? false),
+            'offerKey' => $mode === 'challenge' && $state->smart && $pending['method'] !== 'passkey'
+                && DB::table('principal_passkeys')->where('user_id', $user->id)->exists(),
+        ];
         if ($mode === 'setup') {
             $otp = PrincipalFactor::authenticator($pending['setup']);
             $data['key'] = $otp->getSecret();
@@ -67,6 +72,8 @@ final class PrincipalSecurityController extends Controller
             function (string $factor, int $generation) use ($user, $request, $setup, $pending, &$codes) {
                 if ($setup) {
                     DB::table('principal_devices')->where('user_id', $user->id)->delete();
+                    DB::table('principal_passkeys')->where('user_id', $user->id)->delete();
+                    DB::table('principal_factors')->where('user_id', $user->id)->update(['smart' => $pending['smart'] ?? false]);
                     $codes = PrincipalFactor::newCodes($user);
                 }
                 $recovery = $factor === 'recovery';
@@ -108,6 +115,9 @@ final class PrincipalSecurityController extends Controller
             'mode' => 'devices', 'current' => $current, 'currentDevice' => $currentDevice,
             'sessions' => $sessions, 'devices' => $devices, 'history' => $history,
             'enabled' => $factor->secret !== null,
+            'smart' => (bool) $factor->smart,
+            'keys' => DB::table('principal_passkeys')->where('user_id', $owner->id)->latest('created_at')
+                ->get(['id', 'label', 'created_at', 'last_used_at']),
             'remaining' => count(json_decode($factor->recovery ?? '[]', true)),
         ]);
     }
@@ -118,13 +128,16 @@ final class PrincipalSecurityController extends Controller
         $action = $request->input('action');
         $id = $request->input('id');
         $access = $request->session()->get(PrincipalDevices::SESSION);
-        abort_unless(in_array($action, ['trust', 'revoke', 'close', 'all', 'replace', 'codes', 'block', 'enable', 'disable'], true), 422);
+        abort_unless(in_array($action, ['trust', 'revoke', 'close', 'all', 'replace', 'codes', 'block', 'enable', 'disable', 'mode', 'remove_key'], true), 422);
         $enabled = PrincipalFactor::enabled($owner);
-        abort_if(($enabled && $action === 'enable') || (! $enabled && in_array($action, ['disable', 'replace', 'codes'], true)), 409);
-        if (in_array($action, ['trust', 'close', 'revoke'], true)) {
+        abort_if(($enabled && $action === 'enable') || (! $enabled && in_array($action, ['disable', 'replace', 'codes', 'mode', 'remove_key'], true)), 409);
+        if (in_array($action, ['trust', 'close', 'revoke', 'remove_key'], true)) {
             abort_unless(is_string($id) && Str::isUuid($id), 422);
         }
-        if ($action !== 'block' && (! $enabled || $action === 'disable')) {
+        if ($action === 'mode') {
+            $request->validate(['protection' => 'required|in:smart,always']);
+        }
+        if ($action !== 'block' && (! $enabled || in_array($action, ['disable', 'mode', 'remove_key'], true))) {
             try {
                 PrincipalFactor::confirmPassword($owner, $request->input('security_password'));
             } catch (ValidationException $exception) {
@@ -144,7 +157,7 @@ final class PrincipalSecurityController extends Controller
                 PrincipalDevices::close($owner, $access['id']);
 
                 return $action === 'enable'
-                    ? PrincipalFactor::begin($request, $owner, 'password', true)
+                    ? PrincipalFactor::begin($request, $owner, 'password', true, $request->input('protection') === 'smart')
                     : PrincipalFactor::replace($request, $owner);
             });
         }
@@ -154,10 +167,27 @@ final class PrincipalSecurityController extends Controller
             abort_unless(PrincipalDevices::valid($request, $owner), 403);
             $current = DB::table('principal_sessions')->where('user_id', $owner->id)
                 ->where('id', $access['id'])->sole();
-            if ($action === 'disable') {
+            if ($action === 'mode') {
+                $smart = $request->input('protection') === 'smart';
+                DB::table('principal_factors')->where('user_id', $owner->id)->update(['smart' => $smart]);
+                // Never promote historical alert-only devices into a second factor.
+                DB::table('principal_devices')->where('user_id', $owner->id)->update(['trusted_until' => null]);
+                if ($smart && $request->boolean('trust')) {
+                    DB::table('principal_devices')->where('id', $current->device_id)->where('user_id', $owner->id)
+                        ->update(['trusted_until' => now('UTC')->addDays(30)]);
+                }
+                PrincipalNotices::record($owner, $smart ? 'smart_on' : 'smart_off');
+            } elseif ($action === 'remove_key') {
+                abort_unless(DB::table('principal_passkeys')->where('user_id', $owner->id)->where('id', $id)->delete(), 404);
                 PrincipalDevices::revokeAll($owner);
+                PrincipalNotices::record($owner, 'key_removed');
+
+                return true;
+            } elseif ($action === 'disable') {
+                PrincipalDevices::revokeAll($owner);
+                DB::table('principal_passkeys')->where('user_id', $owner->id)->delete();
                 DB::table('principal_factors')->where('user_id', $owner->id)->update([
-                    'secret' => null, 'enrolled_at' => null, 'recovery' => null, 'last_step' => 0,
+                    'secret' => null, 'enrolled_at' => null, 'recovery' => null, 'last_step' => 0, 'smart' => false,
                 ]);
                 PrincipalNotices::record($owner, 'disabled');
 
@@ -192,6 +222,9 @@ final class PrincipalSecurityController extends Controller
         });
         if ($logout) {
             $response = $this->exit($request, $action === 'block');
+            if ($action === 'remove_key') {
+                return $response->with('success', 'Clé retirée. Reconnectez-vous pour continuer.');
+            }
 
             return $action === 'disable' ? $response->with('success', 'Double authentification désactivée. Toutes les sessions ont été fermées.') : $response;
         }

@@ -36,7 +36,7 @@ final class TrafficGuard
         }
         $bytes = filter_var($ip, FILTER_VALIDATE_IP) ? inet_pton($ip) : '';
         $key = hash_hmac('sha256', substr($bytes, 0, 8), config('app.key'));
-        $auth = ! $request->isMethodSafe() && $request->is('login', 'register', 'password/*', 'securite/verification', 'verification/*');
+        $auth = ! $request->isMethodSafe() && $request->is('login', 'register', 'password/*', 'securite/verification', 'securite/cle/*', 'verification/*');
         $now = now()->timestamp;
         if (! $this->allow($key, $auth, $now)) {
             $headers = ['Retry-After' => self::WINDOW - $now % self::WINDOW, 'Cache-Control' => 'no-store'];

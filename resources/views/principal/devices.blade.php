@@ -14,7 +14,7 @@
                     @if($session->id === $current)<small>Session actuelle</small>@endif
                     <strong>{{ $session->browser }}</strong>
                     <p>{{ $session->network }} · {{ $session->country ?? 'Pays inconnu' }}<br>
-                    Connexion le {{ $time($session->started_at) }} par {{ ['password' => 'mot de passe', 'recovery' => 'code de secours', 'google' => 'Google'][$session->method] ?? 'authentification' }}<br>
+                    Connexion le {{ $time($session->started_at) }} par {{ ['password' => 'mot de passe', 'recovery' => 'code de secours', 'google' => 'Google', 'passkey' => 'clé d’accès'][$session->method] ?? 'authentification' }}<br>
                     Dernière activité le {{ $time($session->last_seen_at) }}</p>
                     @include('principal.action', ['action'=>'close', 'label'=>'Fermer cette session', 'reference'=>$session->id, 'help'=>'Cet accès sera interrompu dès la prochaine requête.'])
                 </article>
@@ -23,7 +23,7 @@
         </section>
         <section>
             <h2>Appareils</h2>
-            <p>Reconnaître un appareil évite l’alerte de nouvel appareil pendant 30 jours. @if($enabled)La vérification en deux étapes reste obligatoire.@endif</p>
+            <p>La reconnaissance dure 30 jours sur ce navigateur. @if($enabled && $smart)Elle permet de se connecter sans code supplémentaire si la connexion reste habituelle.@elseif($enabled)Le code reste obligatoire à chaque connexion.@endif</p>
             @foreach($devices as $device)
                 <article>
                     @if($device->id === $currentDevice)<small>Cet appareil</small>@endif
@@ -45,12 +45,15 @@
             @if($enabled)
             <p>{{ $remaining }} {{ $remaining === 1 ? 'code de secours disponible' : 'codes de secours disponibles' }}</p>
             @include('principal.action', ['action'=>'codes', 'label'=>'Renouveler les codes', 'help'=>'Les anciens codes seront invalidés immédiatement.'])
-            @include('principal.action', ['action'=>'replace', 'label'=>'Changer d’application', 'help'=>'Associez un nouvel appareil. Gardez l’ancienne application ou un autre code de secours jusqu’à la fin.'])
+            @include('principal.action', ['action'=>'replace', 'label'=>'Changer d’application', 'help'=>'Gardez votre ancienne application jusqu’à la fin. Les clés d’accès seront à réenregistrer.'])
             @endif
         </section>
+        @if($enabled)
+            @include('principal.keys')
+        @endif
         <section class="risk">
             <h2>Activité suspecte ?</h2>
-            @include('principal.action', ['action'=>'block', 'label'=>'Protéger mon compte', 'help'=>'Ferme toutes les sessions, retire les appareils et impose une réinitialisation du mot de passe.'])
+            @include('principal.action', ['action'=>'block', 'label'=>'Protéger mon compte', 'help'=>'Ferme toutes les sessions, retire les appareils et clés d’accès et impose une réinitialisation du mot de passe.'])
         </section>
         <section>
             <h2>Alertes du compte</h2>
