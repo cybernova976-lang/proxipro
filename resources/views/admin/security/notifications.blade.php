@@ -85,7 +85,7 @@
         @endif
         <small>Dernier contrôle · {{ $checked ? $checked->timezone('Indian/Mayotte')->format('d/m à H:i').' (Mayotte)' : 'En attente du premier contrôle' }}</small>
         @if($last)
-            <small>Dernière alerte · {{ \Illuminate\Support\Carbon::parse($last->occurred_at, 'UTC')->timezone('Indian/Mayotte')->format('d/m à H:i') }}
+            <small>{{ json_decode($last->kinds, true) === [\App\Services\SecurityAlertSimulation::KIND] ? 'Test automatique' : 'Dernière alerte' }} · {{ \Illuminate\Support\Carbon::parse($last->occurred_at, 'UTC')->timezone('Indian/Mayotte')->format('d/m à H:i') }}
                 @if($last->mail_status !== 'off') · E-mail {{ $status[$last->mail_status] ?? 'indisponible' }} @endif
                 @if($last->sms_status !== 'off') · SMS {{ $status[$last->sms_status] ?? 'indisponible' }} @endif
             </small>

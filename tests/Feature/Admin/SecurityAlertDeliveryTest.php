@@ -6,7 +6,9 @@ use App\Mail\SecurityAlertMail;
 use App\Models\User;
 use App\Services\SecurityAlertContacts;
 use App\Services\SecurityAlertDelivery;
+use App\Services\SecurityAlertSimulation;
 use App\Support\AccountSecurityActivity;
+use App\Support\SecurityAlerts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +63,80 @@ class SecurityAlertDeliveryTest extends TestCase
             ->assertSessionHas('security_delivery_result.ok', true);
         $this->assertTrue(SecurityAlertContacts::panel($this->owner)['verified']);
         auth()->logout();
+    }
+
+    public function test_offline_simulation_uses_two_scheduler_ticks_and_never_masks_a_real_account_alert(): void
+    {
+        Http::fake(['api.brevo.com/*' => Http::response([], 201)]);
+        $this->activate('both');
+        $this->assertGuest();
+        config(['session.driver' => 'database']);
+        $member = User::factory()->create();
+        $this->artisan('security:simulate-login-alert')->assertFailed();
+        $this->artisan('security:simulate-login-alert --confirm')->assertSuccessful();
+        $this->artisan('security:simulate-login-alert --confirm')->assertFailed();
+        $this->travel(1)->minute();
+        $this->artisan('security:deliver-alerts')->assertSuccessful();
+        Mail::assertNothingSent();
+        Http::assertSentCount(1); // Only the opt-in code.
+        $this->assertDatabaseCount('security_alert_deliveries', 0);
+
+        $this->travel(1)->minute();
+        $this->artisan('security:deliver-alerts')->assertSuccessful();
+        $this->travel(1)->minute();
+        $this->artisan('security:deliver-alerts')->assertSuccessful();
+        $this->assertSame([], SecurityAlerts::recent(now('UTC')));
+        $this->assertDatabaseCount('account_security_events', 0);
+        $this->assertDatabaseCount('security_alert_deliveries', 1);
+        $this->assertSame(1, SecurityAlertDelivery::smsUsed($this->owner->id));
+        Mail::assertSentCount(1);
+        Mail::assertSent(SecurityAlertMail::class, function ($mail) {
+            $mail->assertSeeInText('TEST AUTOMATIQUE')->assertSeeInText('cinq refus')
+                ->assertDontSeeInText('une activité à vérifier');
+
+            return $mail->kinds === [SecurityAlertSimulation::KIND] && $mail->hasTo($this->owner->email);
+        });
+        Http::assertSentCount(2);
+        $body = Http::recorded()->last()[0]->data();
+        $this->assertSame('262639000000', $body['recipient']);
+        $this->assertStringContainsString('TEST AUTOMATIQUE', $body['content']);
+        $this->assertLessThanOrEqual(160, strlen($body['content']));
+
+        // A genuine event stream in the isolated test database has its own cooldown.
+        foreach (range(1, 5) as $count) {
+            AccountSecurityActivity::record('login', 'password', 'invalid', $member->id, $member->email);
+            $this->artisan('security:deliver-alerts')->assertSuccessful();
+            Mail::assertSentCount($count < 5 ? 1 : 2);
+            Http::assertSentCount($count < 5 ? 2 : 3);
+        }
+        Mail::assertSent(SecurityAlertMail::class, fn ($mail) => $mail->kinds === ['account']);
+        $this->assertStringNotContainsString('TEST', Http::recorded()->last()[0]->data()['content']);
+        $this->assertGuest();
+    }
+
+    public function test_no_simulation_if_email_only_online_reconnected_or_expired(): void
+    {
+        Http::fake(['api.brevo.com/*' => Http::response([], 201)]);
+        $command = 'security:simulate-login-alert --confirm';
+        $this->artisan($command)->assertFailed();
+        $this->activate('both');
+        config(['session.driver' => 'database']);
+        $this->artisan($command)->assertSuccessful();
+        SecurityAlertDelivery::run();
+        DB::table('sessions')->insert(['id' => 'owner-test', 'user_id' => $this->owner->id,
+            'last_activity' => now()->timestamp, 'payload' => '']);
+        $this->travel(1)->minute();
+        SecurityAlertDelivery::run();
+        DB::table('sessions')->where('id', 'owner-test')->delete();
+        SecurityAlertDelivery::run();
+        $this->travel(31)->minutes();
+        $this->artisan($command)->assertSuccessful();
+        $this->travel(6)->minutes();
+        SecurityAlertDelivery::run();
+        SecurityAlertDelivery::run();
+        Mail::assertNothingSent();
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('security_alert_deliveries', 0);
     }
 
     public function test_schedule_works_without_a_browser_batches_alerts_and_avoids_replays(): void

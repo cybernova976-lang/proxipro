@@ -11,6 +11,22 @@ Artisan::command('security:deliver-alerts', function () {
 })->purpose('Détecter et transmettre les alertes de sécurité au compte principal');
 Schedule::command('security:deliver-alerts')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
+Artisan::command('security:simulate-login-alert {--confirm : Autoriser un e-mail et un SMS réels au compte principal}', function () {
+    if (! $this->option('confirm')) {
+        $this->error('Ajoutez --confirm pour autoriser un e-mail et un SMS de test sur les crédits existants.');
+
+        return 1;
+    }
+    try {
+        \App\Services\SecurityAlertSimulation::request();
+    } catch (\DomainException $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $this->info('Test enregistré. Le planificateur contrôlera quatre refus simulés, puis un cinquième au passage suivant.');
+})->purpose('Tester les alertes hors connexion sur un compte fictif isolé');
+
 Artisan::command('einvoices:deliver-alerts', function () {
     \App\Services\EInvoicing\InvoiceAlerts::drain();
 })->purpose('Envoyer les alertes et rappels de validation en attente');

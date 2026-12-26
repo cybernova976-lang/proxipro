@@ -1,4 +1,10 @@
-@if($signals)
+@if($simulation)
+TEST AUTOMATIQUE · Aucun incident réel
+
+Prokejem a détecté cinq refus de connexion simulés sur un même compte de test le {{ $time }} (heure de Mayotte).
+Le contrôle automatique a déclenché ce message alors que le compte administrateur principal était déconnecté.
+Aucune action de votre part n’est nécessaire.
+@elseif($signals)
 Prokejem a détecté une activité à vérifier le {{ $time }} (heure de Mayotte).
 
 @foreach($signals as [$limit, $label])

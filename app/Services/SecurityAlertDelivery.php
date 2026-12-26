@@ -68,6 +68,9 @@ final class SecurityAlertDelivery
                     }
                 }
             }
+            if (! $alerts) {
+                $alerts = SecurityAlertSimulation::next($actor, $now, $since);
+            }
             if ($alerts) {
                 $sms = in_array($row->mode, ['both', 'sms'], true) && SecurityAlertContacts::verified($actor, $row);
                 DB::table('security_alert_deliveries')->insert([
@@ -141,6 +144,9 @@ final class SecurityAlertDelivery
 
     private static function sms(array $kinds, string $at): string
     {
+        if ($kinds === [SecurityAlertSimulation::KIND]) {
+            return 'Prokejem - TEST AUTOMATIQUE. 5 refus de connexion simules sur un compte de test. Aucun incident reel. Aucune action requise.';
+        }
         $reason = count($kinds) > 1 ? 'Plusieurs alertes de connexion' : match ($kinds[0]) {
             'account' => 'Refus repetes sur un compte',
             'refusals' => 'Nombre eleve de refus de connexion',

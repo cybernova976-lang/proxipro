@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Services\SecurityAlertSimulation;
 use App\Support\SecurityAlerts;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Carbon;
@@ -13,9 +14,15 @@ final class SecurityAlertMail extends Mailable
     public function build(): self
     {
         $signals = array_intersect_key(SecurityAlerts::LIMITS, array_flip($this->kinds));
+        $simulation = $this->kinds === [SecurityAlertSimulation::KIND];
         $time = Carbon::parse($this->occurredAt, 'UTC')->timezone('Indian/Mayotte')->format('d/m/Y à H:i');
 
-        return $this->subject($signals ? 'Prokejem · Alerte de sécurité' : 'Prokejem · Test des alertes de sécurité')
-            ->text('emails.security-alert', compact('signals', 'time'));
+        $subject = match (true) {
+            $simulation => 'Prokejem · Test automatique des alertes de sécurité',
+            (bool) $signals => 'Prokejem · Alerte de sécurité',
+            default => 'Prokejem · Test des alertes de sécurité',
+        };
+
+        return $this->subject($subject)->text('emails.security-alert', compact('signals', 'time', 'simulation'));
     }
 }

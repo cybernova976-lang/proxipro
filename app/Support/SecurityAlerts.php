@@ -31,6 +31,13 @@ final class SecurityAlerts
             ->whereIn('outcome', ['invalid', 'limited', 'state_mismatch', 'expired', 'failed', 'provider_error', 'missing_email'])
             ->select('occurred_at', 'action', 'method', 'outcome', 'user_id', 'agent_key')
             ->orderBy('occurred_at')->orderBy('id')->cursor();
+
+        return self::detect($rows, $accountId, $since);
+    }
+
+    /** Evaluate one chronological stream at a time so test events cannot affect real incidents. */
+    public static function detect(iterable $rows, ?int $accountId = null, ?CarbonInterface $since = null): array
+    {
         $windows = $alerts = [];
         foreach ($rows as $event) {
             $types = match (true) {
