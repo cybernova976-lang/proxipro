@@ -50,9 +50,6 @@ class SeoStructuredData
             if (isset($meta['kind'])) {
                 $page['applicationCategory'] = 'BusinessApplication';
                 $page['image'] = asset('images/outils/modele-'.$meta['model'].'.png');
-                $page['offers'] = [
-                    ['@type' => 'Offer', 'name' => 'Premier PDF', 'price' => '0.00', 'priceCurrency' => 'EUR'],
-                ];
             }
         }
 

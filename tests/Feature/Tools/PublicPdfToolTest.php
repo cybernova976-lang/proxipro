@@ -331,6 +331,8 @@ class PublicPdfToolTest extends TestCase
                 $this->assertSame('WebApplication', $content['@type']);
                 if ($commercial) {
                     $this->assertSame('BusinessApplication', $content['applicationCategory']);
+                    $this->assertArrayNotHasKey('offers', $content);
+                    $page->assertDontSee('Premier PDF')->assertDontSee('Première facture offerte')->assertDontSee('Premier devis offert');
                     $this->assertSame(asset('images/outils/modele-'.$meta['model'].'.png'), $content['image']);
                     $page->assertSee('<h1>'.$meta['name'].'</h1>', false)
                         ->assertSeeInOrder(['id="commercial-form"', $meta['group'] === 'business' ? 'id="biz-title"' : 'id="generator-help"'], false);
