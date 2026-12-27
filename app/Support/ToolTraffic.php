@@ -16,6 +16,9 @@ final class ToolTraffic
         'qr' => 'QR code', 'google' => 'Google', 'bing' => 'Bing',
         'duckduckgo' => 'DuckDuckGo', 'chatgpt' => 'ChatGPT', 'gemini' => 'Gemini',
         'perplexity' => 'Perplexity', 'claude' => 'Claude', 'copilot' => 'Copilot',
+        'pagesjaunes' => 'PagesJaunes', 'pepitestech' => 'Les Pépites Tech',
+        'jaimelesstartups' => 'J’aime les startups', 'maddyness' => 'Maddyness',
+        'outremers360' => 'Outremers360',
     ];
 
     private const SHARES = ['copie' => 'Lien copié', 'partage' => 'Partage depuis l’appareil'];
@@ -29,6 +32,9 @@ final class ToolTraffic
         'youtube' => ['youtube.com', 'youtu.be'], 'messenger' => ['messenger.com'],
         'telegram' => ['telegram.org', 't.me'], 'x' => ['x.com', 'twitter.com', 't.co'],
         'chatgpt' => ['chatgpt.com', 'chat.openai.com'], 'duckduckgo' => ['duckduckgo.com'],
+        'pagesjaunes' => ['pagesjaunes.fr'], 'pepitestech' => ['lespepitestech.com'],
+        'jaimelesstartups' => ['jaimelesstartups.fr'], 'maddyness' => ['maddyness.com'],
+        'outremers360' => ['outremers360.com'],
     ];
 
     /** Classify the public landing request before its URL or referrer can reach the beacon. */

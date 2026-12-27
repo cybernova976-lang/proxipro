@@ -37,9 +37,15 @@ class SearchVisibilityTest extends TestCase
 
     public function test_press_resources_and_sitemap_are_public_even_without_js(): void
     {
-        $this->get(route('press'))->assertOk()->assertSee('Présenter Prokejem')->assertSee('prokejem-qr.svg')
+        $page = $this->get(route('press'))->assertOk()->assertSee('Présenter Prokejem')->assertSee('prokejem-qr.svg')
             ->assertSee('utm_source=whatsapp')->assertSee('utm_source=linkedin')->assertSee('utm_source=facebook')
+            ->assertSee('prokejem-facebook.png')->assertSee('prokejem-services-couverture.png')
             ->assertSee(route('services.index'), false)->assertSee(route('tools.index'), false);
+        preg_match('~data:text/plain;charset=utf-8;base64,([^"]+)~', $page->getContent(), $matches);
+        $facts = base64_decode($matches[1], true);
+        $this->assertStringContainsString('octobre 2026', $facts);
+        $this->assertStringContainsString(config('site.support_email'), $facts);
+        $this->assertStringContainsString(route('press'), $facts);
         $this->get(route('services.index'))->assertOk()->assertSee('ItemList');
         $xml = $this->get('/sitemap.xml')->assertOk()->getContent();
         $this->assertNotFalse(simplexml_load_string($xml));
@@ -63,6 +69,43 @@ class SearchVisibilityTest extends TestCase
         $this->flushSession();
         $this->get(route('services.index', ['utm_source' => 'chatgpt.com']), ['User-Agent' => 'Mozilla/5.0'])->assertOk();
         $this->assertDatabaseHas('campaign_daily_metrics', ['source' => 'chatgpt', 'campaign' => 'services', 'medium' => 'ai']);
+    }
+
+    public function test_official_page_is_linked_from_the_site_and_the_identity_graph(): void
+    {
+        $facebook = 'https://www.facebook.com/profile.php?id=61597896760871';
+        config(['site.social' => ['facebook' => $facebook, 'linkedin' => 'https://linkedin.com.example.net/wrong']]);
+        foreach (['homepage', 'about', 'press', 'contact.index'] as $name) {
+            $this->get(route($name))->assertOk()->assertSee('href="'.$facebook.'"', false)
+                ->assertDontSee('linkedin.com.example.net');
+        }
+        $this->assertContains($facebook, SeoStructuredData::forPlatform()['@graph'][0]['sameAs']);
+    }
+
+    public function test_press_and_directory_arrivals_are_separate_from_social_and_ads(): void
+    {
+        $headers = ['User-Agent' => 'Mozilla/5.0'];
+        $this->get(route('press'), $headers + ['Referer' => 'https://maddyness.com.example.org/'])->assertOk();
+        $this->get(route('press', ['utm_source' => 'pagesjaunes', 'utm_medium' => 'paid']), $headers)->assertOk();
+        $this->assertDatabaseMissing('campaign_daily_metrics', ['event_name' => SearchVisibility::EVENT]);
+
+        foreach (['pagesjaunes' => 'pagesjaunes.fr', 'pepitestech' => 'lespepitestech.com',
+            'jaimelesstartups' => 'jaimelesstartups.fr', 'maddyness' => 'maddyness.com',
+            'outremers360' => 'outremers360.com'] as $source => $domain) {
+            $this->flushSession();
+            $this->get(route('homepage'), $headers + ['Referer' => "https://www.$domain/article?private=1"])->assertOk();
+            $this->get(route('press'), $headers + ['Referer' => "https://$domain/"])->assertOk();
+            $this->assertDatabaseHas('campaign_daily_metrics', ['event_name' => SearchVisibility::EVENT,
+                'source' => $source, 'medium' => 'editorial', 'term' => 'homepage', 'count' => 1]);
+        }
+        $this->flushSession();
+        $this->get(route('tools.index', ['utm_source' => 'maddyness', 'utm_medium' => 'press']), $headers)->assertOk();
+        $this->flushSession();
+        $this->get(route('services.index', ['utm_source' => 'facebook', 'utm_medium' => 'social', 'utm_campaign' => 'presentation']), $headers)->assertOk();
+        $report = SearchVisibility::report(today(), today(), today()->subWeek());
+        $this->assertSame(6, $report['channels']['editorial']['now']);
+        $this->assertSame(1, $report['channels']['social']['now']);
+        $this->assertSame(1, $report['sources']['maddyness']['values']['tools']);
     }
 
     public function test_direct_internal_marketing_robots_tests_and_admin_are_excluded(): void

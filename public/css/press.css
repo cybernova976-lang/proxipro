@@ -14,6 +14,11 @@
 .pk-press .pp-assets,.pk-press article { display:flex; flex-direction:column; align-items:flex-start; background:white; border:1px solid #d5e0f3; border-radius:16px; min-width:0; padding:clamp(16px,2.4vw,28px); }
 .pk-press .pp-assets { flex:0 0 34%; gap:10px; font-size:.94rem; }
 .pk-press .pp-assets img { width:100%; max-height:105px; object-fit:contain; margin-bottom:16px; }
+.pk-press .pp-social { display:block; width:fit-content; margin-top:14px; font-weight:650; }
+.pk-press .pp-story { display:grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap:clamp(20px,4vw,48px); align-items:start; margin-bottom:36px; }
+.pk-press .pp-story aside { border-left:4px solid #134eb6; background:#f3f7fd; padding:22px; border-radius:0 12px 12px 0; }
+.pk-press .pp-story p:last-child { margin-bottom:0; }
+@media(max-width:720px) { .pk-press .pp-story { grid-template-columns:1fr; } }
 .pk-press .pp-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .pk-press article a { margin:auto 0 18px; font-size:.94rem; max-width:100%; }
 .pk-press article small:not(:empty) { margin-top:10px; color:#076752; }

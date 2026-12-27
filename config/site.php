@@ -8,7 +8,7 @@ return [
     'contact_location' => env('CONTACT_LOCATION') ?: 'Mamoudzou, Mayotte',
     'response_time' => env('SUPPORT_RESPONSE_TIME', '24 à 48 heures ouvrées'),
     'social' => [
-        'facebook' => env('SOCIAL_FACEBOOK_URL'),
+        'facebook' => env('SOCIAL_FACEBOOK_URL') ?: 'https://www.facebook.com/profile.php?id=61597896760871',
         'instagram' => env('SOCIAL_INSTAGRAM_URL'),
         'linkedin' => env('SOCIAL_LINKEDIN_URL'),
         'youtube' => env('SOCIAL_YOUTUBE_URL'),

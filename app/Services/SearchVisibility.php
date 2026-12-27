@@ -20,7 +20,10 @@ final class SearchVisibility
         'tools' => 'Prokejem Outils',
     ];
 
-    public const CHANNELS = ['search' => 'Moteurs de recherche', 'ai' => 'Assistants IA', 'social' => 'Réseaux et partages'];
+    public const CHANNELS = [
+        'search' => 'Moteurs de recherche', 'ai' => 'Assistants IA',
+        'social' => 'Réseaux et partages', 'editorial' => 'Presse et annuaires',
+    ];
 
     /** Only allowlisted codes, never a search query, account, referrer URL or user input. */
     public static function referral(Request $request): ?array
@@ -37,7 +40,7 @@ final class SearchVisibility
             return null;
         }
         $medium = $request->query('utm_medium', '');
-        if (! is_string($medium) || ! in_array(strtolower(trim($medium)), ['', 'organic', 'social', 'referral', 'print', 'share'], true)) {
+        if (! is_string($medium) || ! in_array(strtolower(trim($medium)), ['', 'organic', 'social', 'referral', 'print', 'share', 'directory', 'press'], true)) {
             return null;
         }
 
@@ -51,6 +54,7 @@ final class SearchVisibility
             // A Google campaign or share label is not evidence of a search.
             'google', 'bing', 'duckduckgo' => str_starts_with($origin, 'ref_') ? 'search' : null,
             'chatgpt', 'claude', 'copilot', 'perplexity', 'gemini' => 'ai',
+            'pagesjaunes', 'pepitestech', 'jaimelesstartups', 'maddyness', 'outremers360' => 'editorial',
             default => 'social',
         };
 

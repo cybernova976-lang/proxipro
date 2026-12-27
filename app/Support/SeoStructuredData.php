@@ -26,6 +26,17 @@ class SeoStructuredData
 
     public const IDENTITY = 'Prokejem est une plateforme française qui met en relation les personnes qui cherchent un service et les prestataires, particuliers ou professionnels, qui le proposent.';
 
+    /** Keep the public links and the organization's sameAs references consistent. */
+    public static function socialProfiles(): array
+    {
+        return array_filter(config('site.social', []), static function ($link, $network) {
+            return is_string($link) && filter_var($link, FILTER_VALIDATE_URL)
+                && parse_url($link, PHP_URL_SCHEME) === 'https'
+                && in_array(parse_url($link, PHP_URL_HOST), [$network.'.com', 'www.'.$network.'.com'], true)
+                && trim((string) parse_url($link, PHP_URL_PATH), '/') !== '';
+        }, ARRAY_FILTER_USE_BOTH);
+    }
+
     public static function forPlatform(bool $about = false): array
     {
         $home = rtrim(route('homepage'), '/').'/';
@@ -48,14 +59,7 @@ class SeoStructuredData
             $entity['identifier'] = ['@type' => 'PropertyValue', 'propertyID' => 'SIREN', 'value' => $siren];
             $links[] = 'https://annuaire-entreprises.data.gouv.fr/entreprise/'.$siren;
         }
-        foreach (config('site.social', []) as $network => $link) {
-            if (is_string($link) && filter_var($link, FILTER_VALIDATE_URL)
-                && parse_url($link, PHP_URL_SCHEME) === 'https'
-                && in_array(parse_url($link, PHP_URL_HOST), [$network.'.com', 'www.'.$network.'.com'], true)
-                && trim((string) parse_url($link, PHP_URL_PATH), '/') !== '') {
-                $links[] = $link;
-            }
-        }
+        $links = array_merge($links, array_values(self::socialProfiles()));
         if ($links) {
             $entity['sameAs'] = $links;
         }

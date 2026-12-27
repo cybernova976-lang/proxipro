@@ -44,6 +44,7 @@
         @endif
         <details>
             <summary>Comment lire ces chiffres ?</summary>
+            <p>« Presse et annuaires » distingue les arrivées depuis PagesJaunes, Les Pépites Tech, J’aime les startups, Maddyness et Outremers360. Une arrivée depuis un lien marqué ne confirme pas à elle seule une publication.</p>
             <p>Mesure depuis le 27 décembre 2026, sans reprise de l’historique. La comparaison porte sur la période du {{ $previous->format('d/m/Y') }} au {{ $start->copy()->subDay()->format('d/m/Y') }}. Les jours antérieurs à la mise en service n’ont pas été mesurés.</p>
             <p>Le site reconnaît certains liens marqués et les sites d’origine transmis par le navigateur. Les robots détectés, les administrateurs, les tests signalés, les accès inconnus et les campagnes payantes identifiées sont exclus. Un lien partagé peut changer de canal. Une citation sans clic reste invisible ici.</p>
         </details>

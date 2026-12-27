@@ -269,26 +269,16 @@
                     </div>
                 </div>
                 
-                @if(collect(config('site.social', []))->filter()->isNotEmpty())
+                @if($publicProfiles = \App\Support\SeoStructuredData::socialProfiles())
                 <hr class="my-4">
                 <div class="text-center">
                     <p class="text-muted small mb-3">Suivez-nous sur les réseaux</p>
                     <div class="d-flex justify-content-center gap-3">
-                        @if(config('site.social.facebook'))
-                        <a href="{{ config('site.social.facebook') }}" rel="noopener noreferrer" target="_blank" aria-label="Facebook" class="btn btn-outline-secondary btn-sm rounded-circle" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
-                            <i class="fab fa-facebook-f"></i>
-                        </a>
-                        @endif
-                        @if(config('site.social.instagram'))
-                        <a href="{{ config('site.social.instagram') }}" rel="noopener noreferrer" target="_blank" aria-label="Instagram" class="btn btn-outline-secondary btn-sm rounded-circle" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
-                            <i class="fab fa-instagram"></i>
-                        </a>
-                        @endif
-                        @if(config('site.social.linkedin'))
-                        <a href="{{ config('site.social.linkedin') }}" rel="noopener noreferrer" target="_blank" aria-label="LinkedIn" class="btn btn-outline-secondary btn-sm rounded-circle" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
-                            <i class="fab fa-linkedin-in"></i>
-                        </a>
-                        @endif
+                        @foreach($publicProfiles as $network => $url)
+                            <a href="{{ $url }}" rel="me noopener noreferrer" target="_blank" aria-label="{{ $network === 'linkedin' ? 'LinkedIn' : ucfirst($network) }}" class="btn btn-outline-secondary btn-sm rounded-circle" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
+                                <i class="fab fa-{{ $network }}{{ $network === 'linkedin' ? '-in' : ($network === 'facebook' ? '-f' : '') }}" aria-hidden="true"></i>
+                            </a>
+                        @endforeach
                     </div>
                 </div>
                 @endif

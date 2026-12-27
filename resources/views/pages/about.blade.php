@@ -75,6 +75,7 @@
     <section class="pk-about__facts" aria-labelledby="about-company">
         <div>
             <h2 id="about-company">L’entreprise derrière Prokejem</h2>
+            <p>En octobre 2026, Hardali SAID a lancé Prokejem après avoir souvent aidé sa voisine à trouver un professionnel pour les travaux qu’il ne pouvait pas réaliser lui-même.</p>
             <p>{{ config('legal.entity_name') }} · {{ config('legal.entity_form') }}</p>
             <p>Siège social au {{ config('legal.address') }}</p>
             <p>SIREN {{ config('legal.registration_number') }}</p>
@@ -86,6 +87,9 @@
             <a href="{{ route('contact.index') }}">Contacter l’équipe</a>
             <a href="{{ route('legal.mentions') }}">Mentions légales</a>
             <a href="{{ route('press') }}">Espace presse et logos</a>
+            @foreach(\App\Support\SeoStructuredData::socialProfiles() as $network => $url)
+                <a href="{{ $url }}" rel="me noopener noreferrer" target="_blank">Prokejem sur {{ $network === 'linkedin' ? 'LinkedIn' : ucfirst($network) }} ↗</a>
+            @endforeach
         </div>
     </section>
 </div>

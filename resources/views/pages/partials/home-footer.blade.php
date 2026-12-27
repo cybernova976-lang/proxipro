@@ -8,12 +8,10 @@
                     <button type="button" class="ph-footer__share" data-site-share-trigger><i class="fas fa-share-nodes" aria-hidden="true"></i>Partager {{ config('app.name', 'Prokejem') }}</button>
                     <button type="button" class="ph-footer__share" data-pwa-install-trigger><i class="fas fa-download" aria-hidden="true"></i>Installer l'application</button>
                 </div>
-                @if(collect(config('site.social', []))->filter()->isNotEmpty())
+                @if($publicProfiles = \App\Support\SeoStructuredData::socialProfiles())
                 <div class="ph-footer__social">
-                    @foreach(config('site.social') as $network => $url)
-                        @if($url)
-                            <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ ucfirst($network) }}"><i class="fab fa-{{ $network }}{{ $network === 'linkedin' ? '-in' : ($network === 'facebook' ? '-f' : '') }}" aria-hidden="true"></i></a>
-                        @endif
+                    @foreach($publicProfiles as $network => $url)
+                        <a href="{{ $url }}" target="_blank" rel="me noopener noreferrer" aria-label="{{ $network === 'linkedin' ? 'LinkedIn' : ucfirst($network) }}"><i class="fab fa-{{ $network }}{{ $network === 'linkedin' ? '-in' : ($network === 'facebook' ? '-f' : '') }}" aria-hidden="true"></i></a>
                     @endforeach
                 </div>
                 @endif
