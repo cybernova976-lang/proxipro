@@ -40,7 +40,10 @@ class SearchVisibilityTest extends TestCase
         $page = $this->get(route('press'))->assertOk()->assertSee('Présenter Prokejem')->assertSee('prokejem-qr.svg')
             ->assertSee('utm_source=whatsapp')->assertSee('utm_source=linkedin')->assertSee('utm_source=facebook')
             ->assertSee('prokejem-facebook.png')->assertSee('prokejem-services-couverture.png')
+            ->assertSee('href="'.asset('images/brand/prokejem-linkedin.png').'" download', false)
             ->assertSee(route('services.index'), false)->assertSee(route('tools.index'), false);
+        $cover = getimagesize(public_path('images/brand/prokejem-linkedin.png'));
+        $this->assertSame([1512, 256, IMAGETYPE_PNG], array_slice($cover, 0, 3));
         preg_match('~data:text/plain;charset=utf-8;base64,([^"]+)~', $page->getContent(), $matches);
         $facts = base64_decode($matches[1], true);
         $this->assertStringContainsString('octobre 2026', $facts);

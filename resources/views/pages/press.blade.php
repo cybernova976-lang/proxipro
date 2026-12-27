@@ -50,6 +50,7 @@
             <a href="{{ asset('images/brand/prokejem-services-couverture.png') }}" download>Bannière des services (PNG)</a>
             <a href="{{ asset('images/brand/prokejem-facebook.png') }}" download>Couverture Facebook (PNG)</a>
             <small>Les deux illustrations de métiers ont été créées avec l’aide de l’IA.</small>
+            <a href="{{ asset('images/brand/prokejem-linkedin.png') }}" download>Couverture LinkedIn (1 512 × 256)</a>
         </div>
     </header>
     <div class="pp-story" id="histoire">
