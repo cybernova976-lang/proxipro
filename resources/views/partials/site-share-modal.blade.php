@@ -1,7 +1,7 @@
 @php
     $siteShareName = config('app.name', 'Prokejem');
     $siteShareUrl = url('/');
-    $siteShareTitle = \App\Support\SeoStructuredData::SITE_TITLE;
+    $siteShareTitle = $siteShareName.' — Services de proximité, devis et outils PDF';
     $siteShareDescription = \App\Support\SeoStructuredData::SITE_DESCRIPTION;
     $siteShareText = $siteShareDescription;
     $siteShareImage = asset('images/social-card.png');
