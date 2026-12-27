@@ -14,10 +14,14 @@ final class ToolTraffic
         'messenger' => 'Messenger', 'telegram' => 'Telegram', 'x' => 'X',
         'email' => 'E-mail', 'newsletter' => 'Newsletter', 'sms' => 'SMS',
         'qr' => 'QR code', 'google' => 'Google', 'bing' => 'Bing',
+        'duckduckgo' => 'DuckDuckGo', 'chatgpt' => 'ChatGPT', 'gemini' => 'Gemini',
+        'perplexity' => 'Perplexity', 'claude' => 'Claude', 'copilot' => 'Copilot',
     ];
 
     private const SHARES = ['copie' => 'Lien copié', 'partage' => 'Partage depuis l’appareil'];
     private const REFERRERS = [
+        'gemini' => ['gemini.google.com'], 'perplexity' => ['perplexity.ai'],
+        'claude' => ['claude.ai'], 'copilot' => ['copilot.microsoft.com'],
         'google' => ['google.com', 'google.fr', 'google.be', 'google.ch', 'google.ca', 'google.yt'],
         'bing' => ['bing.com'], 'whatsapp' => ['whatsapp.com', 'wa.me'],
         'facebook' => ['facebook.com', 'fb.com'], 'instagram' => ['instagram.com'],
@@ -40,7 +44,9 @@ final class ToolTraffic
         $utm = $request->query('utm_source');
         if (is_string($utm) && trim($utm) !== '') {
             $source = strtolower(trim($utm));
-            $source = ['fb' => 'facebook', 'ig' => 'instagram', 'wa' => 'whatsapp',
+            $source = ['chatgpt.com' => 'chatgpt', 'perplexity.ai' => 'perplexity',
+                'gemini.google.com' => 'gemini', 'claude.ai' => 'claude', 'copilot.microsoft.com' => 'copilot',
+                'fb' => 'facebook', 'ig' => 'instagram', 'wa' => 'whatsapp',
                 'mail' => 'email', 'twitter' => 'x', 'qr_code' => 'qr'][$source] ?? $source;
 
             return 'utm_'.(isset(self::CHANNELS[$source]) ? $source : 'other');
@@ -85,7 +91,7 @@ final class ToolTraffic
             $sources['utm_'.$code] = [$name, 'Lien marqué'];
         }
         foreach (self::REFERRERS as $code => $_) {
-            $label = self::CHANNELS[$code] ?? ($code === 'chatgpt' ? 'ChatGPT' : 'DuckDuckGo');
+            $label = self::CHANNELS[$code];
             $sources['ref_'.$code] = [$label, 'Site d’origine'];
             $sources['shared_'.$code] = [$label, 'Lien partagé · Origine détectée'];
         }

@@ -20,6 +20,64 @@ class SeoStructuredData
 {
     private const SERVICE_DOMAINS = ['service', 'services'];
 
+    public const SITE_TITLE = 'Prokejem – Trouver un prestataire ou proposer ses services';
+
+    public const SITE_DESCRIPTION = 'Trouvez un prestataire près de chez vous ou proposez vos services partout en France. Avec Prokejem Outils, créez un devis, une facture ou modifiez un PDF.';
+
+    public const IDENTITY = 'Prokejem est une plateforme française qui met en relation les personnes qui cherchent un service et les prestataires, particuliers ou professionnels, qui le proposent.';
+
+    public static function forPlatform(bool $about = false): array
+    {
+        $home = rtrim(route('homepage'), '/').'/';
+        $organization = ['@id' => $home.'#organisation'];
+        $website = ['@id' => $home.'#site'];
+        $siren = preg_replace('/\D/', '', (string) config('legal.registration_number'));
+        $entity = $organization + [
+            '@type' => 'Organization',
+            'name' => 'Prokejem',
+            'legalName' => config('legal.entity_name'),
+            'description' => self::IDENTITY,
+            'url' => $home,
+            'logo' => asset('images/brand/prokejem-symbol-1024.png'),
+            'areaServed' => ['@type' => 'Country', 'name' => 'France'],
+            'contactPoint' => ['@type' => 'ContactPoint', 'contactType' => 'service client',
+                'url' => route('contact.index'), 'availableLanguage' => 'fr'],
+        ];
+        $links = [];
+        if (strlen($siren) === 9) {
+            $entity['identifier'] = ['@type' => 'PropertyValue', 'propertyID' => 'SIREN', 'value' => $siren];
+            $links[] = 'https://annuaire-entreprises.data.gouv.fr/entreprise/'.$siren;
+        }
+        foreach (config('site.social', []) as $network => $link) {
+            if (is_string($link) && filter_var($link, FILTER_VALIDATE_URL)
+                && parse_url($link, PHP_URL_SCHEME) === 'https'
+                && in_array(parse_url($link, PHP_URL_HOST), [$network.'.com', 'www.'.$network.'.com'], true)
+                && trim((string) parse_url($link, PHP_URL_PATH), '/') !== '') {
+                $links[] = $link;
+            }
+        }
+        if ($links) {
+            $entity['sameAs'] = $links;
+        }
+        $site = $website + [
+            '@type' => 'WebSite', 'name' => 'Prokejem', 'url' => $home, 'inLanguage' => 'fr',
+            'publisher' => $organization, 'description' => self::SITE_DESCRIPTION,
+        ];
+        $page = [
+            '@type' => $about ? 'AboutPage' : 'WebPage',
+            '@id' => ($about ? route('about') : $home).'#page',
+            'url' => $about ? route('about') : $home,
+            'name' => $about ? 'Qui sommes-nous ? – Prokejem' : self::SITE_TITLE,
+            'inLanguage' => 'fr', 'isPartOf' => $website, 'about' => $organization,
+            'publisher' => $organization,
+        ];
+        if ($about) {
+            $page['mainEntity'] = $organization;
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => [$entity, $site, $page]];
+    }
+
     public static function forTool(string $tool, array $meta, array $items): array
     {
         $url = route('tools.'.$tool);
@@ -27,14 +85,15 @@ class SeoStructuredData
         if ($tool !== 'index') {
             $steps[] = [$meta['name'], $url];
         }
-        $page = ['name' => $meta['name'], 'url' => $url, 'description' => $meta['description'], 'inLanguage' => 'fr'];
+        $page = ['name' => $meta['name'], 'url' => $url, 'description' => $meta['description'], 'inLanguage' => 'fr',
+            'publisher' => ['@type' => 'Organization', '@id' => rtrim(route('homepage'), '/').'/#organisation', 'name' => 'Prokejem', 'url' => route('homepage')]];
         if (isset($meta['updated'])) {
             $page['dateModified'] = $meta['updated'];
         }
         if (in_array($tool, ['e-invoicing', 'mayotte-invoicing'], true)) {
             $page += [
                 '@type' => 'Article', 'headline' => $meta['name'],
-                'author' => ['@type' => 'Organization', 'name' => 'Prokejem', 'url' => route('homepage')],
+                'author' => $page['publisher'],
                 'mainEntityOfPage' => $url, 'isAccessibleForFree' => true,
             ];
         } elseif (in_array($tool, ['index', 'convert'], true)) {
@@ -54,6 +113,24 @@ class SeoStructuredData
         }
 
         return ['@context' => 'https://schema.org', '@graph' => [self::breadcrumb($steps), $page]];
+    }
+
+    /** Seuls les liens visibles qui mènent à des pages proposées aux moteurs. */
+    public static function forServices(array $categories): array
+    {
+        $url = route('services.index');
+        $list = [];
+        foreach ($categories as $category) {
+            $list[] = ['@type' => 'ListItem', 'position' => count($list) + 1,
+                'name' => $category['name'], 'url' => route('services.category', $category['slug'])];
+        }
+
+        return ['@context' => 'https://schema.org', '@graph' => [
+            self::breadcrumb([['Accueil', route('homepage')], ['Services', $url]]),
+            ['@type' => 'CollectionPage', 'url' => $url, 'name' => 'Tous les services', 'inLanguage' => 'fr',
+                'isPartOf' => ['@id' => rtrim(route('homepage'), '/').'/#site'],
+                'mainEntity' => ['@type' => 'ItemList', 'itemListElement' => $list]],
+        ]];
     }
 
     /**

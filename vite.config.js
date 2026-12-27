@@ -19,6 +19,7 @@ export default defineConfig({
                 'resources/js/pdf-form/hub.js',
                 'resources/js/purchase-reader.js',
                 'resources/js/partner-statement.js',
+                'resources/js/search-visibility.js',
                 'resources/js/file-tools.js',
                 'resources/js/word-image.js',
             ],

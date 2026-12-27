@@ -17,7 +17,7 @@
                 <span class="ads-pagination__label">Précédent</span>
             </span>
         @else
-            <a class="ads-pagination__link" href="{{ $paginator->previousPageUrl() }}" rel="prev">
+            <a class="ads-pagination__link" href="{{ $paginator->previousPageUrl() }}" rel="prev nofollow">
                 <i class="fas fa-chevron-left" aria-hidden="true"></i>
                 <span class="ads-pagination__label">Précédent</span>
             </a>
@@ -27,7 +27,7 @@
 
         <span class="ads-pagination__pages" aria-label="Pages disponibles">
             @if($windowStart > 1)
-                <a class="ads-pagination__link" href="{{ $paginator->url(1) }}" aria-label="Page 1">1</a>
+                <a class="ads-pagination__link" href="{{ $paginator->url(1) }}" rel="nofollow" aria-label="Page 1">1</a>
                 @if($windowStart > 2)
                     <span class="ads-pagination__ellipsis" aria-hidden="true">…</span>
                 @endif
@@ -37,7 +37,7 @@
                 @if($page === $currentPage)
                     <span class="ads-pagination__current" aria-current="page">{{ $page }}</span>
                 @else
-                    <a class="ads-pagination__link" href="{{ $paginator->url($page) }}" aria-label="Page {{ $page }}">{{ $page }}</a>
+                    <a class="ads-pagination__link" href="{{ $paginator->url($page) }}" rel="nofollow" aria-label="Page {{ $page }}">{{ $page }}</a>
                 @endif
             @endforeach
 
@@ -45,12 +45,12 @@
                 @if($windowEnd < $lastPage - 1)
                     <span class="ads-pagination__ellipsis" aria-hidden="true">…</span>
                 @endif
-                <a class="ads-pagination__link" href="{{ $paginator->url($lastPage) }}" aria-label="Page {{ $lastPage }}">{{ $lastPage }}</a>
+                <a class="ads-pagination__link" href="{{ $paginator->url($lastPage) }}" rel="nofollow" aria-label="Page {{ $lastPage }}">{{ $lastPage }}</a>
             @endif
         </span>
 
         @if($paginator->hasMorePages())
-            <a class="ads-pagination__link" href="{{ $paginator->nextPageUrl() }}" rel="next">
+            <a class="ads-pagination__link" href="{{ $paginator->nextPageUrl() }}" rel="next nofollow">
                 <span class="ads-pagination__label">Suivant</span>
                 <i class="fas fa-chevron-right" aria-hidden="true"></i>
             </a>

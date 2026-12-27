@@ -16,7 +16,7 @@
         <div class="ph-hero__col">
             <p class="ph-chip"><i></i>Services du quotidien<span class="ph-chip__more">· Particuliers et professionnels</span></p>
             <h1 class="ph-hero__title">Décrivez votre besoin, <span>recevez des propositions.</span></h1>
-            <p class="ph-lead">Quelques réponses suffisent. Prokejem prépare votre demande pour les prestataires près de chez vous.</p>
+            <p class="ph-lead">Avec Prokejem, trouvez un prestataire près de chez vous ou à distance, partout en France.</p>
 
             <section class="ph-picker" id="home-search" aria-labelledby="home-picker-title">
                 <h2 id="home-picker-title">De quoi avez-vous besoin ?</h2>

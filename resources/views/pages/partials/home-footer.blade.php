@@ -3,7 +3,7 @@
         <div class="ph-footer__grid">
             <div class="ph-footer__brand">
                 <x-brand-mark variant="wordmark" :size="36" :decorative="false" />
-                <p>La plateforme pour décrire un besoin, comparer des propositions et travailler avec un prestataire de confiance.</p>
+                <p>{{ \App\Support\SeoStructuredData::IDENTITY }}</p>
                 <div class="ph-footer__actions">
                     <button type="button" class="ph-footer__share" data-site-share-trigger><i class="fas fa-share-nodes" aria-hidden="true"></i>Partager {{ config('app.name', 'Prokejem') }}</button>
                     <button type="button" class="ph-footer__share" data-pwa-install-trigger><i class="fas fa-download" aria-hidden="true"></i>Installer l'application</button>
@@ -23,6 +23,7 @@
                 <ul>
                     <li><a href="{{ url('/ads') }}">Annonces des membres</a></li>
                     <li><a href="{{ route('providers.index') }}">Consulter l’annuaire</a></li>
+                    <li><a href="{{ route('services.index') }}">Services par métier</a></li>
                     <li><a href="{{ route('tools.index') }}">Prokejem Outils</a></li>
                     <li><a href="{{ route('tools.create-invoice') }}">Créer une facture</a></li>
                     <li><a href="{{ route('tools.create-quote') }}">Créer un devis</a></li>
@@ -41,6 +42,7 @@
                 <h3>Informations</h3>
                 <ul>
                     <li><a href="{{ route('about') }}">Qui sommes-nous ?</a></li>
+                    <li><a href="{{ route('press') }}">Presse et partage</a></li>
                     <li><a href="{{ route('legal.terms') }}">Conditions d’utilisation</a></li>
                     <li><a href="{{ route('legal.privacy') }}">Confidentialité</a></li>
                     <li><a href="{{ route('legal.cookies') }}">Cookies</a></li>

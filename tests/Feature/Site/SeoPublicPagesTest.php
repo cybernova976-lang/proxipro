@@ -79,12 +79,15 @@ class SeoPublicPagesTest extends TestCase
                 ->assertSee('<link rel="canonical" href="'.route('ads.index').'">', false);
         }
 
-        // Les liens de catégorie, de tri et « Urgentes » ne sont pas des invitations à explorer.
+        // Les filtres fonctionnent sans script et ne multiplient plus les liens explorables.
         preg_match_all('/<a\b[^>]*href="[^"]*[?;&](?:category|sort|urgent)=[^"]*"[^>]*>/', $main->getContent(), $links);
-        $this->assertGreaterThanOrEqual(4, count($links[0]), 'Liens de filtre introuvables dans la page.');
-        foreach ($links[0] as $link) {
-            $this->assertStringContainsString('rel="nofollow"', $link, "Lien de filtre sans nofollow : {$link}");
-        }
+        $this->assertSame([], $links[0]);
+        $main->assertSee('type="submit" name="category"', false)
+            ->assertSee('name="sort" value="price_low"', false);
+        $this->get(route('ads.index', ['category' => 'Bricolage & Travaux', 'page' => 3, 'sort' => 'price_low']))
+            ->assertOk()->assertSee('type="hidden" name="category" value="Bricolage &amp; Travaux"', false)
+            ->assertSee('type="hidden" name="sort" value="price_low"', false)
+            ->assertDontSee('type="hidden" name="page"', false);
 
         // Et le fichier robots.txt interdit de les explorer, sans fermer /ads ni les fiches.
         $rules = array_map('trim', file(public_path('robots.txt')));

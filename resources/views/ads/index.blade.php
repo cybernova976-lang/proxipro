@@ -6,7 +6,7 @@
 {{-- Une variante de la liste (filtre, tri, page, recherche) reprend le contenu de /ads : --}}
 {{-- elle ne doit pas être indexée. Seule la liste sans paramètre l'est. --}}
 @push('meta')
-    @if(request()->getQueryString())
+    @if(request()->hasAny(['category','sort','page','q','user','location','type','service_type','lat','lng','radius','min_price','max_price','urgent']))
         <meta name="robots" content="noindex,follow">
     @endif
 @endpush
@@ -298,15 +298,13 @@
         <div class="row">
             <!-- Filters Sidebar -->
             <div class="col-12 mb-4 d-none d-lg-block">
-                 <div class="d-flex flex-wrap gap-2 justify-content-center">
-                    <a href="{{ request()->fullUrlWithQuery(['category' => null]) }}" class="category-chip {{ !request('category') ? 'active' : '' }}">Tout</a>
-                    @php
-                        $filterCategories = array_keys(\App\Support\MarketplaceCategoryRegistry::enabledAll());
-                    @endphp
-                    @foreach($filterCategories as $cat)
-                        <a href="{{ request()->fullUrlWithQuery(['category' => $cat]) }}" rel="nofollow" class="category-chip {{ request('category') == $cat ? 'active' : '' }}">{{ $cat }}</a>
+                 <form method="get" action="{{ route('ads.index') }}" class="d-flex flex-wrap gap-2 justify-content-center" aria-label="Filtrer par catégorie">
+                    @include('ads.partials.active-filters', ['except' => 'category'])
+                    <button type="submit" class="category-chip {{ !request('category') ? 'active' : '' }}" aria-pressed="{{ !request('category') ? 'true' : 'false' }}">Tout</button>
+                    @foreach(array_keys(\App\Support\MarketplaceCategoryRegistry::enabledAll()) as $cat)
+                        <button type="submit" name="category" value="{{ $cat }}" class="category-chip {{ request('category') === $cat ? 'active' : '' }}" aria-pressed="{{ request('category') === $cat ? 'true' : 'false' }}">{{ $cat }}</button>
                     @endforeach
-                 </div>
+                 </form>
             </div>
 
             <div class="col-lg-12">
@@ -330,21 +328,25 @@
                             près de <strong>{{ request('location') }}</strong>
                         @endif
                         @if($newPromotionRules && ! $isMyAds)
-                            <a href="{{ request()->fullUrlWithQuery(['urgent' => $urgentOnly ? null : 1, 'page' => null]) }}" rel="nofollow"
-                               class="category-chip {{ $urgentOnly ? 'active' : '' }}" style="margin-left:.5rem;"
-                               aria-pressed="{{ $urgentOnly ? 'true' : 'false' }}"><i class="fas fa-fire me-1" aria-hidden="true"></i>Urgentes</a>
+                            <form method="get" action="{{ route('ads.index') }}" class="d-inline">
+                                @include('ads.partials.active-filters', ['except' => 'urgent'])
+                                <button type="submit" @unless($urgentOnly) name="urgent" value="1" @endunless
+                                    class="category-chip {{ $urgentOnly ? 'active' : '' }} ms-2"
+                                    aria-pressed="{{ $urgentOnly ? 'true' : 'false' }}"><i class="fas fa-fire me-1" aria-hidden="true"></i>Urgentes</button>
+                            </form>
                         @endif
                     </div>
-                    <div class="dropdown">
-                        <button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+                    <form method="get" action="{{ route('ads.index') }}" class="dropdown" aria-label="Trier les annonces">
+                        @include('ads.partials.active-filters', ['except' => 'sort'])
+                        <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown">
                             <i class="fas fa-sort me-1"></i>Trier
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><a class="dropdown-item" rel="nofollow" href="{{ request()->fullUrlWithQuery(['sort' => 'newest']) }}">Plus récentes</a></li>
-                            <li><a class="dropdown-item" rel="nofollow" href="{{ request()->fullUrlWithQuery(['sort' => 'price_low']) }}">Prix croissant</a></li>
-                            <li><a class="dropdown-item" rel="nofollow" href="{{ request()->fullUrlWithQuery(['sort' => 'price_high']) }}">Prix décroissant</a></li>
+                            <li><button type="submit" class="dropdown-item" name="sort" value="newest">Plus récentes</button></li>
+                            <li><button type="submit" class="dropdown-item" name="sort" value="price_low">Prix croissant</button></li>
+                            <li><button type="submit" class="dropdown-item" name="sort" value="price_high">Prix décroissant</button></li>
                         </ul>
-                    </div>
+                    </form>
                 </div>
                 
                 @if($sponsoredFirst && $ads->isNotEmpty())

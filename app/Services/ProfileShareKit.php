@@ -67,7 +67,7 @@ class ProfileShareKit
     }
 
     /** Dessine le QR code d'un texte : fond blanc, modules sombres, marge comprise. */
-    public function svg(string $data): string
+    public function svg(string $data, string $label = 'QR code du profil'): string
     {
         $qrCode = new QRCode(new QROptions([
             'eccLevel' => EccLevel::M,
@@ -98,7 +98,7 @@ class ProfileShareKit
             }
         }
 
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '.$size.' '.$size.'" width="'.$size.'" height="'.$size.'" shape-rendering="crispEdges" role="img" aria-label="QR code du profil">'
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '.$size.' '.$size.'" width="'.$size.'" height="'.$size.'" shape-rendering="crispEdges" role="img" aria-label="'.e($label).'">'
             .'<rect width="'.$size.'" height="'.$size.'" fill="#ffffff"/>'
             .'<path d="'.$path.'" fill="#0f172a"/>'
             .'</svg>';

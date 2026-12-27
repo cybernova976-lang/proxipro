@@ -119,6 +119,7 @@
         <section class="more-tools">
             <div><h2>Outils professionnels</h2><a href="{{ route('quote-tool.landing') }}">Découvrir l’espace pro →</a></div>
             <div><h2>Travaux et services</h2><a href="{{ route('demand.create') }}">Déposer une demande de service →</a></div>
+            <div><h2>Annuaire des prestataires</h2><a href="{{ route('services.index') }}">Trouver un service par métier →</a></div>
         </section>
     @endif
 @endsection

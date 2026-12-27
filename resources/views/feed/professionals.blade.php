@@ -1,6 +1,11 @@
 @extends('layouts.app')
 @section('title', 'Annuaire des prestataires — Prokejem')
 @section('meta_description', 'Trouvez des prestataires par métier et par ville. Consultez leurs profils, leurs tarifs publics et leurs réalisations sur Prokejem.')
+@push('meta')
+    @if(request()->routeIs('providers.index') && request()->hasAny(['category','subcategory','q','city','country','page']))
+        <meta name="robots" content="noindex,follow">
+    @endif
+@endpush
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/provider-directory.css') }}?v={{ @filemtime(public_path('css/provider-directory.css')) ?: 1 }}">
 @endpush
@@ -12,6 +17,8 @@
         <h1>Annuaire des prestataires</h1>
         @guest
             <p>Consultez les profils sans compte. Connectez-vous pour échanger.</p>
+            <p>Recherchez un métier et une ville, puis comparez les réalisations et la zone d’intervention.
+                Si vous hésitez sur le métier à choisir, <a href="{{ route('services.index') }}">parcourez les services par catégorie</a>.</p>
         @else
             <p>Comparez les services, les réalisations et les avis. Puis échangez avec le prestataire de votre choix.</p>
         @endguest

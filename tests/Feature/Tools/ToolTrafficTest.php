@@ -124,7 +124,9 @@ class ToolTrafficTest extends TestCase
         $this->viewTool('index', 'link_whatsapp');
         $this->flushSession();
         $this->get(route('tools.index', ['utm_source' => 'instagram']))->assertOk();
-        $this->assertSame(1, (int) DB::table('campaign_daily_metrics')->sum('count'));
+        $this->assertDatabaseHas('campaign_daily_metrics', ['event_name' => 'visit', 'source' => 'instagram', 'count' => 1]);
+        $this->assertDatabaseHas('campaign_daily_metrics', ['event_name' => 'visibility_entry', 'source' => 'instagram', 'count' => 1]);
+        $this->assertDatabaseCount('campaign_daily_metrics', 2);
         $this->postJson(route('usage.store'), ['event_name' => 'page_view', 'app_mode' => 'browser', 'route_name' => 'tools.index'])->assertNoContent();
         $this->viewTool('index', 'link_whatsapp');
         $this->viewTool('index', 'direct');

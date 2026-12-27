@@ -70,7 +70,7 @@ class UsageAnalytics
                 foreach ($counts as $bucket => $amount) {
                     if (str_starts_with($bucket, 'campaign:')) {
                         CampaignDailyMetric::query()->whereKey((int) substr($bucket, 9))
-                            ->where('event_name', CampaignTracker::VISIT)->where('count', '>=', $amount)
+                            ->whereIn('event_name', [CampaignTracker::VISIT, SearchVisibility::EVENT])->where('count', '>=', $amount)
                             ->decrement('count', $amount);
                         continue;
                     }

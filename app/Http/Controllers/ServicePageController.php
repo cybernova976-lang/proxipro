@@ -22,13 +22,12 @@ class ServicePageController extends Controller
 
     public function index()
     {
+        $categories = ServicePageCatalog::categories();
+
         return view('services.index', [
-            'categories' => ServicePageCatalog::categories(),
+            'categories' => $categories,
             'steps' => config('service_pages.steps', []),
-            'structuredData' => SeoStructuredData::forBreadcrumb([
-                ['Accueil', route('homepage')],
-                ['Services', route('services.index')],
-            ]),
+            'structuredData' => SeoStructuredData::forServices($categories),
         ]);
     }
 

@@ -47,6 +47,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomePageController::class, 'index'])->name('homepage');
 Route::get('/prestataires', [FeedController::class, 'publicDirectory'])->name('providers.index');
 Route::view('/qui-sommes-nous', 'pages.about')->name('about');
+Route::view('/presse', 'pages.press')->name('press');
 Route::get('/offres-prestataires', [\App\Http\Controllers\PublicProviderOffersController::class, 'index'])->name('public.provider-offers');
 Route::match(['get', 'post'], '/communications/offres/{user}', [\App\Http\Controllers\NewsletterPreferenceController::class, 'offers'])
     ->middleware(['signed', 'throttle:30,1,offers.unsubscribe:'])->name('offers.unsubscribe');
@@ -999,6 +1000,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::post('/outils/reinitialiser', [\App\Http\Controllers\Admin\ToolUsageReportController::class, 'reset'])
         ->middleware('throttle:6,1,admin-tools-reset:')->name('admin.tools.reset');
     Route::get('/campagnes', \App\Http\Controllers\Admin\CampaignReportController::class)->name('admin.campaigns');
+    Route::get('/visibilite', \App\Http\Controllers\Admin\VisibilityReportController::class)->name('admin.visibility');
 
     // Paramètres
     Route::get('/settings', [AdminController::class, 'settings'])->name('admin.settings');

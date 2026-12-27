@@ -1,0 +1,23 @@
+.pk-press { max-width:1100px; margin:auto; padding:24px clamp(16px,3vw,40px) 56px; color:#142844; line-height:1.55; overflow-wrap:anywhere; }
+.pk-press nav,.pk-press footer { font-size:.9rem; margin-block:12px 24px; }
+.pk-press header,.pk-press section { display:flex; align-items:center; gap:clamp(20px,4vw,48px); background:#eef4ff; padding:clamp(18px,4vw,44px); border-radius:22px; margin-block:24px 36px; }
+.pk-press header div>span { font-size:.8rem; font-weight:750; letter-spacing:.09em; text-transform:uppercase; color:#174fba; }
+.pk-press h1,.pk-press h2,.pk-press h3 { font-weight:780; letter-spacing:-.03em; line-height:1.12; margin:0 0 12px; }
+.pk-press h1 { font-size:clamp(2rem,4.2vw,3rem); margin-block:12px 18px; }
+.pk-press h2 { font-size:clamp(1.45rem,3vw,1.9rem); }
+.pk-press h3 { font-size:1.22rem; }
+.pk-press p { margin:0 0 16px; }
+.pk-press a { color:#13499a; text-underline-offset:3px; text-decoration:underline; }
+.pk-press .pp-action { background:#134eb6; color:white; border:0; border-radius:10px; padding:11px 16px; font-size:.95rem; font-weight:650; text-decoration:none; display:inline-block; cursor:pointer; }
+.pk-press .pp-action[hidden] { display:none; }
+.pk-press .pp-action:hover { background:#113777; }
+.pk-press .pp-assets,.pk-press article { display:flex; flex-direction:column; align-items:flex-start; background:white; border:1px solid #d5e0f3; border-radius:16px; min-width:0; padding:clamp(16px,2.4vw,28px); }
+.pk-press .pp-assets { flex:0 0 34%; gap:10px; font-size:.94rem; }
+.pk-press .pp-assets img { width:100%; max-height:105px; object-fit:contain; margin-bottom:16px; }
+.pk-press .pp-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.pk-press article a { margin:auto 0 18px; font-size:.94rem; max-width:100%; }
+.pk-press article small:not(:empty) { margin-top:10px; color:#076752; }
+.pk-press textarea { width:100%; margin-top:10px; }
+.pk-press section { background:#e9f8f6; }
+.pk-press section svg { width:144px; height:auto; flex:none; }
+@media(max-width:720px) { .pk-press header,.pk-press section { flex-direction:column; align-items:flex-start; } .pk-press .pp-grid { grid-template-columns:1fr; } .pk-press .pp-assets { width:100%; } }

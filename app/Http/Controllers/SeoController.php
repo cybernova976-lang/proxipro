@@ -15,10 +15,11 @@ class SeoController extends Controller
     public function sitemap(): Response
     {
         $urls = collect([
-            ['loc' => route('homepage'), 'lastmod' => null, 'priority' => '1.0'],
-            ['loc' => route('providers.index'), 'lastmod' => null, 'priority' => '0.8'],
-            ['loc' => route('about'), 'lastmod' => null, 'priority' => '0.5'],
-            ['loc' => route('ads.index'), 'lastmod' => null, 'priority' => '0.9'],
+            ['loc' => route('homepage'), 'lastmod' => '2026-12-27', 'priority' => '1.0'],
+            ['loc' => route('providers.index'), 'lastmod' => '2026-12-27', 'priority' => '0.8'],
+            ['loc' => route('about'), 'lastmod' => '2026-12-27', 'priority' => '0.8'],
+            ['loc' => route('press'), 'lastmod' => '2026-12-27', 'priority' => '0.5'],
+            ['loc' => route('ads.index'), 'lastmod' => '2026-12-27', 'priority' => '0.9'],
             ['loc' => route('demand.create'), 'lastmod' => null, 'priority' => '0.8'],
             ['loc' => route('contact.index'), 'lastmod' => null, 'priority' => '0.5'],
             ['loc' => route('guides.index'), 'lastmod' => null, 'priority' => '0.7'],
@@ -40,10 +41,10 @@ class SeoController extends Controller
 
         // Pages « Services » : l'accueil et les catégories toujours ; un métier ou
         // une ville seulement si un prestataire ou une offre y figure.
-        $urls->push(['loc' => route('services.index'), 'lastmod' => null, 'priority' => '0.8']);
+        $urls->push(['loc' => route('services.index'), 'lastmod' => '2026-12-27', 'priority' => '0.8']);
         $serviceCategories = ServicePageCatalog::categories();
         foreach ($serviceCategories as $category) {
-            $urls->push(['loc' => route('services.category', $category['slug']), 'lastmod' => null, 'priority' => '0.7']);
+            $urls->push(['loc' => route('services.category', $category['slug']), 'lastmod' => '2026-12-27', 'priority' => '0.7']);
         }
 
         // Les comptes internes ou de test (config feed.hidden_author_ids) ne sont
@@ -96,13 +97,17 @@ class SeoController extends Controller
                 ]));
         } catch (\Throwable $exception) {
             report($exception);
+
+            // Une panne temporaire ne doit pas faire disparaître les profils et les offres du plan.
+            return response('Plan du site temporairement indisponible.', 503,
+                ['Retry-After' => '600', 'Cache-Control' => 'no-store']);
         }
 
         $escape = static fn (string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
         $body .= "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
 
-        foreach ($urls as $url) {
+        foreach ($urls->keyBy('loc') as $url) {
             $body .= "  <url><loc>{$escape($url['loc'])}</loc>";
             if ($url['lastmod']) {
                 $body .= "<lastmod>{$escape($url['lastmod'])}</lastmod>";

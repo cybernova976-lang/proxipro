@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     @include('partials.pwa-head')
-    <title>{{ config('app.name', 'Prokejem') }} — Décrivez votre besoin, recevez des propositions</title>
-    <meta name="description" content="Bricolage, ménage, cours, informatique… Décrivez votre besoin gratuitement sur {{ config('app.name', 'Prokejem') }} et choisissez parmi les prestataires qui vous répondent. Vous proposez vos services ? Créez votre profil.">
+    <title>{{ \App\Support\SeoStructuredData::SITE_TITLE }}</title>
+    <meta name="description" content="{{ \App\Support\SeoStructuredData::SITE_DESCRIPTION }}">
     <link rel="canonical" href="{{ url('/') }}">
 
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website">
-    <meta property="og:title" content="{{ config('app.name', 'Prokejem') }} — Décrivez votre besoin, recevez des propositions">
-    <meta property="og:description" content="Trouvez un prestataire et comparez ses propositions. Professionnels, présentez vos services, créez vos devis et suivez vos factures avec Prokejem.">
+    <meta property="og:title" content="{{ \App\Support\SeoStructuredData::SITE_TITLE }}">
+    <meta property="og:description" content="{{ \App\Support\SeoStructuredData::SITE_DESCRIPTION }}">
     <meta property="og:url" content="{{ url('/') }}">
     <meta property="og:image" content="{{ asset('images/social-card.png') }}">
     <meta property="og:image:type" content="image/png">
@@ -22,22 +22,11 @@
     <meta property="og:site_name" content="{{ config('app.name', 'Prokejem') }}">
     <meta property="og:locale" content="fr_FR">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{{ config('app.name', 'Prokejem') }} — Services de proximité">
-    <meta name="twitter:description" content="Trouvez un prestataire ou proposez vos services. Créez vos devis et suivez vos factures dans votre espace Pro.">
+    <meta name="twitter:title" content="{{ \App\Support\SeoStructuredData::SITE_TITLE }}">
+    <meta name="twitter:description" content="{{ \App\Support\SeoStructuredData::SITE_DESCRIPTION }}">
     <meta name="twitter:image" content="{{ asset('images/social-card.png') }}">
     <script type="application/ld+json">
-        {!! json_encode([
-            '@'.'context' => 'https://schema.org',
-            '@type' => 'WebSite',
-            'name' => config('app.name', 'Prokejem'),
-            'url' => url('/'),
-            'logo' => asset('images/brand/prokejem-logo.png'),
-            'potentialAction' => [
-                '@type' => 'SearchAction',
-                'target' => url('/ads') . '?q={search_term_string}',
-                'query-input' => 'required name=search_term_string',
-            ],
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
+        {!! \Illuminate\Support\Js::encode(\App\Support\SeoStructuredData::forPlatform(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">

@@ -84,6 +84,27 @@ class CampaignTracker
             return;
         }
 
+        $this->increment($request, $origin, $event, $date);
+    }
+
+    /**
+     * The same aggregate counters support a separate, bounded referral report.
+     * Never replace the marketing attribution of a visitor with a referral.
+     */
+    public function captureReferral(Request $request): void
+    {
+        if (! $request->isMethod('GET') || ! $request->hasSession() || $request->session()->has('visibility_counted')
+            || $request->ajax() || $request->prefetch() || UsageAnalytics::isInternal($request)) {
+            return;
+        }
+        $dimensions = SearchVisibility::referral($request);
+        if ($dimensions && ! $this->isRobot($request) && $this->increment($request, $dimensions, SearchVisibility::EVENT)) {
+            $request->session()->put('visibility_counted', true);
+        }
+    }
+
+    private function increment(Request $request, array $origin, string $event, ?CarbonInterface $date = null): bool
+    {
         try {
             $now = now();
             $dimensions = [
@@ -98,12 +119,16 @@ class CampaignTracker
             CampaignDailyMetric::query()->insertOrIgnore([...$dimensions, 'count' => 0, 'created_at' => $now, 'updated_at' => $now]);
             $counter = CampaignDailyMetric::query()->where($dimensions);
             $recorded = (clone $counter)->increment('count', 1, ['updated_at' => $now]);
-            if ($recorded && $event === self::VISIT && ! $request->user()) {
+            if ($recorded && in_array($event, [self::VISIT, SearchVisibility::EVENT], true) && ! $request->user()) {
                 // Only the aggregate bucket number, never a click or account ID.
                 UsageAnalytics::rememberGuestIncrement($request, 'campaign:'.$counter->value('id'));
             }
+
+            return (bool) $recorded;
         } catch (Throwable $exception) {
             report($exception);
+
+            return false;
         }
     }
 
@@ -115,6 +140,7 @@ class CampaignTracker
     public function report(CarbonInterface $start, CarbonInterface $end): Collection
     {
         return CampaignDailyMetric::query()
+            ->whereIn('event_name', self::EVENTS)
             ->where('count', '>', 0)
             ->whereDate('metric_date', '>=', $start->toDateString())
             ->whereDate('metric_date', '<=', $end->toDateString())

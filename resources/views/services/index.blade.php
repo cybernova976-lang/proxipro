@@ -19,7 +19,7 @@
         <header class="pk-svc-hero">
             <div class="pk-svc-hero__text">
                 <h1>Tous les services</h1>
-                <p>Choisissez une catégorie, puis un métier. Vous y trouverez les prestataires inscrits et leurs offres, et vous pourrez décrire votre besoin.</p>
+                <p>Choisissez une catégorie, puis un métier. Vous avez déjà un nom ou une ville en tête ? Consultez <a href="{{ route('providers.index') }}">l’annuaire des prestataires</a>.</p>
             </div>
             <div class="pk-svc-hero__actions">
                 <a class="pk-svc-btn" href="{{ route('demand.create') }}">Décrire mon besoin</a>
@@ -43,6 +43,11 @@
             </div>
         </section>
 
+        <section class="pk-svc-section" aria-labelledby="svc-advice">
+            <h2 class="pk-svc-title" id="svc-advice">Comment comparer deux propositions ?</h2>
+            <p>Pour repeindre une pièce, indiquez la surface des murs, leur état et la date souhaitée. Demandez ensuite si la préparation, la peinture et le déplacement sont compris dans le prix.</p>
+            <p>Vous réalisez des travaux pour un client ? <a href="{{ route('tools.work-quote') }}">Préparez un devis de travaux</a> en séparant fournitures et main-d’œuvre.</p>
+        </section>
         @include('services.partials.steps')
     </div>
 </main>

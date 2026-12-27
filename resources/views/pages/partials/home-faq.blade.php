@@ -7,6 +7,12 @@
             </div>
         </div>
         <div class="ph-faq">
+            <details><summary>À quoi sert Prokejem ?</summary><p>{{ \App\Support\SeoStructuredData::IDENTITY }}
+                Par exemple, si vous cherchez un jardinier, décrivez la surface à entretenir et votre commune. Vous pouvez aussi consulter les profils dans <a href="{{ route('providers.index') }}">l’annuaire</a>.
+                <a href="{{ route('about') }}">Découvrir Prokejem</a>.</p></details>
+            <details><summary>Puis-je créer un devis ou modifier un PDF sans déposer d’annonce ?</summary><p>Oui. Ouvrez <a href="{{ route('tools.index') }}">Prokejem Outils</a> pour
+                <a href="{{ route('tools.create-quote') }}">préparer un devis</a>, <a href="{{ route('tools.create-invoice') }}">créer une facture</a>
+                ou <a href="{{ route('tools.pdf-editor') }}">corriger un PDF scanné</a> depuis votre téléphone ou votre ordinateur.</p></details>
             <details><summary>Est-ce gratuit de publier un besoin ?</summary><p>L’inscription et la publication d’une demande sont gratuites. Le prix de la prestation est convenu avec le prestataire ; les options payantes sont présentées avant achat.</p></details>
             <details><summary>Faut-il un compte pour chercher un prestataire ?</summary><p>Les annonces et les profils publics sont consultables sans compte. Vous pouvez aussi préparer une demande. L’inscription est nécessaire pour publier et échanger dans la messagerie.</p></details>
             <details id="home-provider-pricing"><summary>Combien coûte un profil prestataire ?</summary><p>L’inscription et l’activation sont gratuites. Complétez votre profil, précisez votre statut et choisissez vos services. La vérification d’identité est facultative. Vous pouvez demander gratuitement le badge « Profil vérifié » pour rassurer vos clients. Les options de visibilité et les éventuels abonnements sont présentés avec leurs tarifs avant tout paiement. <a href="{{ route('public.provider-offers') }}">Voir les offres prestataires</a>.</p></details>

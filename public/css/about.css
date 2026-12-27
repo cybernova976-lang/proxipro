@@ -22,7 +22,19 @@
 .pk-about__facts h2 { font-size: 21px; margin-bottom: 10px; }
 .pk-about__facts p { margin: 4px 0; }
 .pk-about__facts a { display: inline-block; margin: 10px 16px 0 0; }
+.pk-about__tools { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; align-items: center; padding: clamp(20px,3vw,36px); border-radius: 22px; background: #e9f5f4; }
+.pk-about__tools h2 { margin: 0; }
+.pk-about__tools a { color: #085e60; }
+.pk-about__tools nav { display: grid; padding: 6px 18px; border-radius: 16px; background: #fff; }
+.pk-about__tools nav a { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 46px; padding: 9px 0; text-decoration: none; }
+.pk-about__tools nav a::after { content: '→'; }
+.pk-about__tools nav a:hover { text-decoration: underline; }
+.pk-about__tools nav a + a { border-top: 1px solid #e6eeee; }
+.pk-about__questions details { padding: 0 6px; border-bottom: 1px solid #d5deeb; }
+.pk-about__questions summary { padding: 16px 0; font-weight: 650; cursor: pointer; }
+.pk-about__questions details p { margin: 0 0 20px; max-width: 78ch; }
 @media (max-width: 800px) {
+    .pk-about__tools { grid-template-columns: minmax(0,1fr); }
     .pk-about header, .pk-about__grid, .pk-about__facts { grid-template-columns: minmax(0,1fr); }
     .pk-about header img { height: auto; aspect-ratio: 2 / 1; }
     .pk-about { margin-top: 6px; }

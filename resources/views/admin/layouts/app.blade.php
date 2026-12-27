@@ -450,6 +450,13 @@
                 </a>
             </li>
             @endif
+            @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.visibility'))
+            <li>
+                <a href="{{ route('admin.visibility') }}" class="{{ request()->routeIs('admin.visibility') ? 'active' : '' }}">
+                    <i class="fas fa-magnifying-glass-chart me-2"></i> Visibilité Google et IA
+                </a>
+            </li>
+            @endif
             @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.campaigns'))
             <li>
                 <a href="{{ route('admin.campaigns') }}" class="{{ request()->routeIs('admin.campaigns') ? 'active' : '' }}">

@@ -55,6 +55,10 @@
         @include('services.partials.listings')
         @include('services.partials.checks')
         @include('services.partials.steps')
+        <nav class="pk-svc-section" aria-label="Autres recherches">
+            <a href="{{ route('providers.index') }}">Chercher un prestataire par ville</a> ·
+            <a href="{{ route('guides.index') }}">Conseils pour préparer une demande</a>
+        </nav>
     </div>
 </main>
 @endsection

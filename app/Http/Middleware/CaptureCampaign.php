@@ -30,6 +30,15 @@ class CaptureCampaign
             report($exception);
         }
 
-        return $next($request);
+        $response = $next($request);
+        if ($response->isOk() && str_starts_with((string) $response->headers->get('Content-Type'), 'text/html')) {
+            try {
+                $this->campaigns->captureReferral($request);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $response;
     }
 }
