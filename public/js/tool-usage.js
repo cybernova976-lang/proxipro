@@ -1,6 +1,6 @@
 (() => {
     'use strict';
-    const {endpoint, token, page, countView} = document.currentScript.dataset;
+    const {endpoint, token, page, countView, origin} = document.currentScript.dataset;
     const mode = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'pwa' : 'browser';
     function enabled() {
         try {
@@ -13,7 +13,8 @@
         // Never send form values, URLs, filenames, errors or file contents.
         fetch(endpoint, {method: 'POST', credentials: 'same-origin', referrerPolicy: 'no-referrer',
             headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.getElementById('tool-access')?.dataset.token || token},
-            body: JSON.stringify({page, event, mode}), keepalive: true}).catch(() => {});
+            body: JSON.stringify({page, event, mode, origin: event === 'view' ? origin : undefined}),
+            keepalive: true}).catch(() => {});
     }
     if (!enabled()) return;
     if (countView === '1') send('view');

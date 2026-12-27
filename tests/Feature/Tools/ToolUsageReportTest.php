@@ -162,18 +162,18 @@ class ToolUsageReportTest extends TestCase
         $cookie = \App\Services\PrincipalDevices::COOKIE;
         $this->withCookie($cookie, $login->getCookie($cookie)->getValue());
         $this->get(route('legal.cookies'))->assertOk()->assertSee('const excluded = true', false);
-        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_login_start', 'count' => 1]);
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_login_start', 'count' => 0]);
         $this->assertDatabaseMissing('usage_daily_metrics', ['event_name' => 'tool_login']);
         $this->post(route('logout'))->assertRedirect()->assertCookie(UsageAnalytics::EXCLUSION_COOKIE, '1');
         $this->assertGuest();
         $this->withCredentials()->withCookie(UsageAnalytics::EXCLUSION_COOKIE, '1');
         $this->get(route('tools.index'))->assertOk()->assertDontSee('js/tool-usage.js');
         $this->event('index');
-        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_view', 'count' => 1]);
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_view', 'count' => 0]);
 
         $this->actingAs(User::factory()->create())->get(route('tools.index'))->assertOk()->assertSee('js/tool-usage.js');
         $this->event('index');
-        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_view', 'count' => 2]);
+        $this->assertDatabaseHas('usage_daily_metrics', ['event_name' => 'tool_view', 'count' => 1]);
     }
 
     public function test_regular_member_logout_does_not_exclude_guest_visits(): void
@@ -182,7 +182,7 @@ class ToolUsageReportTest extends TestCase
             ->assertRedirect()->assertCookieMissing(UsageAnalytics::EXCLUSION_COOKIE);
     }
 
-    public function test_admin_timeout_also_pauses_anonymous_measurement_for_three_hours(): void
+    public function test_admin_timeout_also_pauses_anonymous_measurement_for_180_days(): void
     {
         $this->freezeTime();
         $this->actingAs(User::factory()->principalAdmin()->create())->getJson(route('auth.session-activity'))->assertOk();
@@ -191,7 +191,7 @@ class ToolUsageReportTest extends TestCase
         $response = $this->getJson(route('auth.session-activity'))->assertUnauthorized()
             ->assertCookie(UsageAnalytics::EXCLUSION_COOKIE, '1');
         $this->assertGuest();
-        $this->assertSame(now()->addHours(3)->timestamp, $response->getCookie(UsageAnalytics::EXCLUSION_COOKIE)->getExpiresTime());
+        $this->assertSame(now()->addDays(180)->timestamp, $response->getCookie(UsageAnalytics::EXCLUSION_COOKIE)->getExpiresTime());
     }
 
     public function test_new_report_and_export_do_not_mix_in_legacy_counts_even_on_the_day_of_the_change(): void

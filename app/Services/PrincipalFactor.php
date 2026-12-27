@@ -61,6 +61,11 @@ final class PrincipalFactor
     public static function begin(Request $request, User $user, string $method, bool $enroll = false, bool $smart = false)
     {
         $tool = $enroll ? null : \App\Support\DemandPublicationContinuation::toolResume($request);
+        // The verified first factor identifies the principal. The guest
+        // session is destroyed before the normal login event can see it.
+        if (! $enroll && self::appliesTo($user)) {
+            UsageAnalytics::resolveGuestCounts($request, true);
+        }
         if (Auth::check()) {
             Auth::logoutCurrentDevice();
         }

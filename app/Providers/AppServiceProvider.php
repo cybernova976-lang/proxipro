@@ -100,6 +100,15 @@ class AppServiceProvider extends ServiceProvider
                 AccountSecurityActivity::recordStoppedRequest($event->request, 'incomplete');
             }
         });
+        Event::listen(\Illuminate\Auth\Events\Login::class, function ($event) {
+            if ($event->guard === 'web' && request()->hasSession()) {
+                $admin = $event->user->isAdmin();
+                UsageAnalytics::resolveGuestCounts(request(), $admin);
+                if ($admin) {
+                    UsageAnalytics::pauseGuestMeasurement(request());
+                }
+            }
+        });
         Event::listen([\Illuminate\Auth\Events\Logout::class, \Illuminate\Auth\Events\CurrentDeviceLogout::class], function ($event) {
             if ($event->user && request()->routeIs('logout')) {
                 AccountSecurityActivity::record('logout', 'session', 'success', $event->user->id);

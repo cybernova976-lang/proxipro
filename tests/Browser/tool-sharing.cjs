@@ -153,16 +153,16 @@ async function check(browser, width, path, mode) {
     assert.equal(await dialog.locator('p[data-message]').textContent(), text);
     assert.doesNotMatch(await dialog.innerText(), /private-test|#trace|Client confidentiel/);
     const channel = async name => new URL(await dialog.locator(`[data-channel="${name}"]`).getAttribute('href'));
-    assert.equal((await channel('whatsapp')).searchParams.get('text'), message + '?apercu=' + version);
-    assert.equal((await channel('email')).searchParams.get('body'), message);
-    assert.equal((await channel('facebook')).searchParams.get('u'), url);
-    assert.equal((await channel('linkedin')).searchParams.get('url'), url);
+    assert.equal((await channel('whatsapp')).searchParams.get('text'), message + '?via=whatsapp&apercu=' + version);
+    assert.equal((await channel('email')).searchParams.get('body'), message + '?via=email');
+    assert.equal((await channel('facebook')).searchParams.get('u'), url + '?via=facebook');
+    assert.equal((await channel('linkedin')).searchParams.get('url'), url + '?via=linkedin');
     const imageName = isForm ? 'pdf-form.jpg' : 'index.jpg';
     if (mode === 'mobile' && (path === '/outils' || isForm)) {
         await shareImage.click();
         await dialog.waitFor({state: 'hidden'});
         const shared = await page.evaluate(() => window.sharedImage);
-        assert.equal(shared.text, message);
+        assert.equal(shared.text, message + '?via=partage');
         assert.equal(shared.count, 1);
         assert.equal(shared.name, 'prokejem-' + imageName);
         assert.equal(shared.type, 'image/jpeg');
@@ -175,15 +175,15 @@ async function check(browser, width, path, mode) {
     }
     await dialog.locator('[data-copy=message]').click();
     if (mode === 'blocked') {
-        assert.equal(await dialog.locator('textarea').inputValue(), message);
+        assert.equal(await dialog.locator('textarea').inputValue(), message + '?via=copie');
         await shareImage.click();
         assert.ok(await dialog.isVisible() && await download.isVisible());
         await dialog.locator('[data-native]').click();
         assert.equal(await dialog.locator('[role=status]').innerText(), '');
     } else {
-        assert.equal(await page.evaluate(() => window.copied), message);
+        assert.equal(await page.evaluate(() => window.copied), message + '?via=copie');
         await dialog.locator('[data-copy=link]').click();
-        assert.equal(await page.evaluate(() => window.copied), url);
+        assert.equal(await page.evaluate(() => window.copied), url + '?via=copie');
     }
 
     const other = new URL(path === '/outils' ? '/outils/pdf-en-word' : '/outils', base).href;
@@ -195,14 +195,14 @@ async function check(browser, width, path, mode) {
     assert.equal(await dialog.locator('textarea').isVisible(), false);
     const otherCover = new URL(await picker.locator('option:checked').getAttribute('data-image'));
     assert.equal(await download.getAttribute('href'), otherCover.href);
-    assert.ok((await channel('whatsapp')).searchParams.get('text').endsWith('\n\n' + other + '?apercu=' + otherCover.searchParams.get('v')));
+    assert.ok((await channel('whatsapp')).searchParams.get('text').endsWith('\n\n' + other + '?via=whatsapp&apercu=' + otherCover.searchParams.get('v')));
     await page.keyboard.press('Escape');
     await trigger.click();
     assert.equal(await picker.inputValue(), url);
     if (mode === 'mobile') {
         await dialog.locator('[data-native]').click();
         const payload = await page.evaluate(() => window.shared);
-        assert.deepEqual(payload, {title: payload.title, text, url});
+        assert.deepEqual(payload, {title: payload.title, text, url: url + '?via=partage'});
     } else {
         await dialog.locator('[data-close]').click();
     }

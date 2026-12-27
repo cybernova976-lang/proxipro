@@ -88,7 +88,7 @@
                 <details>
                     <summary>Que comptent les sessions et les vues ?</summary>
                     <p>Une personne qui recharge deux fois la même page dans la même session compte pour 1 session et 3 vues. Si elle change de navigateur, une nouvelle session commence.</p>
-                    <p>Une mise à jour du site ne crée aucune vue. Un test en navigation privée peut compter. Les robots reconnus et les navigateurs qui signalent un test automatisé sont écartés.</p>
+                    <p>Une mise à jour du site ne crée aucune vue. Les robots reconnus et les tests signalés sont exclus. Un navigateur privé sans identification peut encore compter.</p>
                 </details>
             </div>
             @if($hasLegacy && !$sinceReset)
@@ -151,6 +151,7 @@
         </section>
         <section>
             <h2>Appareils</h2>
+            <p>Nombre de pages vues par type d’appareil</p>
             @foreach(['mobile'=>'Téléphone', 'desktop'=>'Ordinateur', 'tablet'=>'Tablette'] as $key => $label)
                 <div class="ot-device">
                     <div><span>{{ $label }}</span><strong>{{ $num($devices[$key]) }}</strong></div>
@@ -159,6 +160,7 @@
             @endforeach
         </section>
     </div>
+    @include('admin.tool-traffic')
     <section class="ot-pages">
         <h2>Résultats par page</h2>
         <p>Sélectionnez une page pour examiner son activité.</p>
@@ -170,17 +172,11 @@
                     @php
                         $c = $totals[$key];
                         $commercial = isset($catalog[$key]['kind']);
-                        $starts = match (true) {
-                            $commercial, $key === 'pdf-form' => $c['start'],
-                            $key === 'vat-calculator' => $c['calculate'],
-                            $key === 'compress', in_array($catalog[$key]['group'] ?? '', ['edit', 'convert', 'compress'], true) => $c['file'],
-                            default => null,
-                        };
                     @endphp
                     <tr @if($scope === $key) class="ot-active" @endif>
                         <td><a href="{{ route('admin.tools', ['outil' => $key] + $filter) }}">{{ $name }}</a></td>
                         <td>{{ $num($c['visitor']) }}</td><td>{{ $num($c['view']) }}</td>
-                        <td>{{ $starts === null ? '—' : $num($starts) }}</td>
+                        <td>{{ $starts[$key] === null ? '—' : $num($starts[$key]) }}</td>
                         <td>{{ $commercial ? $num($c['free']) : '—' }}</td>
                         <td>{{ $num($c['register']) }}</td><td>{{ $num($c['login']) }}</td>
                         <td>{{ $num($c['trial']) }}</td><td>{{ $num($c['paid']) }}</td>
@@ -203,7 +199,8 @@
     <div class="ot-note">
         <strong>Comment lire ces résultats</strong>
         <p>Une session compte une fois sur la période, même si elle visite plusieurs outils. Une personne peut ouvrir plusieurs sessions. Les vues incluent les rechargements et excluent les aperçus privés.</p>
-        <p>Le filtre ignore les administrateurs connectés et les visites anonymes sur le même navigateur pendant 3 h après leur déconnexion. Pour tester avant de vous connecter, vous pouvez aussi <a href="{{ route('legal.cookies') }}#audienceMeasurementChoice">désactiver la mesure sur ce navigateur</a>.</p>
+        <p>Les administrateurs sont exclus, y compris les premières vues de la session où ils s’identifient. Une fois déconnectés, leurs visites sur ce navigateur sont ignorées pendant 180 jours si le cookie est conservé. Un autre membre connecté reste compté.</p>
+        <p>Pour tester sur un autre navigateur sans vous connecter, vous pouvez <a href="{{ route('legal.cookies') }}#audienceMeasurementChoice">désactiver la mesure sur ce navigateur</a>.</p>
         <p>Un début correspond à la première saisie d’un formulaire, à un calcul de TVA ou, pour les autres outils de fichiers, à une sélection de fichier. Un aperçu verrouillé ne compte pas comme un PDF créé.</p>
         <p>La mesure commence à la mise en service et respecte la désactivation de l’audience. Un abonnement correspond au premier paiement confirmé après le démarrage d’un essai attribué à cette page. Les renouvellements et les accès offerts sont exclus. Le CSV détaille les compteurs quotidiens non nuls par page.</p>
     </div>

@@ -24,7 +24,7 @@ class UsageAnalyticsController extends Controller
             'step' => ['nullable', 'integer', 'between:1,9'],
         ]);
 
-        if (UsageAnalytics::isInternal($request) || $request->header('DNT') === '1') {
+        if (UsageAnalytics::isInternal($request)) {
             return response()->noContent();
         }
 
@@ -64,12 +64,12 @@ class UsageAnalyticsController extends Controller
         $deviceType = (string) $request->attributes->get('device_type', 'desktop');
         $appMode = (string) $validated['app_mode'];
 
-        $analytics->record($validated['event_name'], $routeName, $deviceType, $appMode);
+        $analytics->record($validated['event_name'], $routeName, $deviceType, $appMode, request: $request);
 
         if ($validated['event_name'] === 'page_view') {
             $today = today()->toDateString();
             if ($request->session()->get('usage_analytics.last_session_day') !== $today) {
-                $analytics->record('session_start', null, $deviceType, $appMode);
+                $analytics->record('session_start', null, $deviceType, $appMode, request: $request);
                 $request->session()->put('usage_analytics.last_session_day', $today);
             }
         }

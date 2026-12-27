@@ -22,7 +22,7 @@ final class PrincipalDevices
         return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : (string) $request->ip();
     }
 
-    private static function country(string $ip): ?string
+    public static function country(string $ip): ?string
     {
         if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
             return null;

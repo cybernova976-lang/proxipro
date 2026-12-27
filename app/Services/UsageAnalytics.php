@@ -2,30 +2,87 @@
 
 namespace App\Services;
 
+use App\Models\CampaignDailyMetric;
 use App\Models\UsageDailyMetric;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
 class UsageAnalytics
 {
     public const EXCLUSION_COOKIE = 'pk_skip_audience';
+    private const GUEST_COUNTS = 'audience_guest_counts';
 
     /** A signed-in member takes precedence on a shared browser. */
     public static function isInternal(Request $request): bool
     {
+        // These signals can only opt out of statistics. They never confer
+        // permissions or bypass security, account or download controls.
+        if ($request->header('DNT') === '1' || $request->header('Sec-GPC') === '1'
+            || $request->header('X-Prokejem-Test') === '1'
+            || preg_match('~\b(?:Codex|OpenAI-Codex|Puppeteer|Selenium|Cypress|WebDriver|Playwright|HeadlessChrome|Prokejem-Deployment)\b~i', (string) $request->userAgent())) {
+            return true;
+        }
         $user = $request->user();
 
         return $user ? $user->isAdmin() : $request->cookie(self::EXCLUSION_COOKIE) === '1';
     }
 
-    /** Short opt-out for anonymous testing after logout. No account or device ID. */
+    /** A single opt-out flag, with no account or device ID. */
     public static function pauseGuestMeasurement(Request $request): void
     {
-        Cookie::queue(self::EXCLUSION_COOKIE, '1', 180, '/', null, $request->isSecure(), true, false, 'lax');
+        Cookie::queue(self::EXCLUSION_COOKIE, '1', 180 * 24 * 60, '/', null, $request->isSecure(), true, false, 'lax');
+    }
+
+    /** Bounded subtotals in the existing guest session, with no visitor ID. */
+    public static function rememberGuestIncrement(Request $request, string $bucket): void
+    {
+        if (! $request->hasSession() || $request->user()) {
+            return;
+        }
+        $counts = $request->session()->get(self::GUEST_COUNTS, []);
+        if (isset($counts[$bucket]) || count($counts) < 128) {
+            $counts[$bucket] = ($counts[$bucket] ?? 0) + 1;
+            $request->session()->put(self::GUEST_COUNTS, $counts);
+        }
+    }
+
+    /**
+     * Undo only this session's guest increments when an administrator
+     * identifies themselves. Never infer ownership from a shared network.
+     */
+    public static function resolveGuestCounts(Request $request, bool $admin): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+        $counts = $request->session()->pull(self::GUEST_COUNTS, []);
+        if (! $admin || ! $counts) {
+            return;
+        }
+        try {
+            ksort($counts);
+            DB::transaction(static function () use ($counts) {
+                foreach ($counts as $bucket => $amount) {
+                    if (str_starts_with($bucket, 'campaign:')) {
+                        CampaignDailyMetric::query()->whereKey((int) substr($bucket, 9))
+                            ->where('event_name', CampaignTracker::VISIT)->where('count', '>=', $amount)
+                            ->decrement('count', $amount);
+                        continue;
+                    }
+                    $dimensions = array_combine(['metric_date', 'event_name', 'route_name', 'device_type', 'app_mode'], explode('|', $bucket));
+                    UsageDailyMetric::query()->where($dimensions)->where('count', '>=', $amount)
+                        ->decrement('count', $amount);
+                }
+            });
+        } catch (Throwable $exception) {
+            // A reporting failure must never affect sign-in.
+            report($exception);
+        }
     }
 
     public const EVENTS = [
@@ -75,7 +132,8 @@ class UsageAnalytics
         ?string $routeName = null,
         string $deviceType = 'desktop',
         string $appMode = 'browser',
-        ?CarbonInterface $date = null
+        ?CarbonInterface $date = null,
+        ?Request $request = null
     ): void {
         if (! in_array($eventName, self::EVENTS, true) && ! ToolUsage::allowed($eventName)) {
             return;
@@ -104,9 +162,12 @@ class UsageAnalytics
             'updated_at' => $now,
         ]);
 
-        UsageDailyMetric::query()
+        $recorded = UsageDailyMetric::query()
             ->where($dimensions)
             ->increment('count', 1, ['updated_at' => $now]);
+        if ($recorded && $request) {
+            self::rememberGuestIncrement($request, implode('|', $dimensions));
+        }
     }
 
     public function pruneBefore(CarbonInterface $cutoff): int

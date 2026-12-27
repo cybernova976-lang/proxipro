@@ -96,7 +96,12 @@ class CampaignTracker
             ];
 
             CampaignDailyMetric::query()->insertOrIgnore([...$dimensions, 'count' => 0, 'created_at' => $now, 'updated_at' => $now]);
-            CampaignDailyMetric::query()->where($dimensions)->increment('count', 1, ['updated_at' => $now]);
+            $counter = CampaignDailyMetric::query()->where($dimensions);
+            $recorded = (clone $counter)->increment('count', 1, ['updated_at' => $now]);
+            if ($recorded && $event === self::VISIT && ! $request->user()) {
+                // Only the aggregate bucket number, never a click or account ID.
+                UsageAnalytics::rememberGuestIncrement($request, 'campaign:'.$counter->value('id'));
+            }
         } catch (Throwable $exception) {
             report($exception);
         }
@@ -110,6 +115,7 @@ class CampaignTracker
     public function report(CarbonInterface $start, CarbonInterface $end): Collection
     {
         return CampaignDailyMetric::query()
+            ->where('count', '>', 0)
             ->whereDate('metric_date', '>=', $start->toDateString())
             ->whereDate('metric_date', '<=', $end->toDateString())
             ->get()

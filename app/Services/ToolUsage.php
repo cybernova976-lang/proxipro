@@ -23,6 +23,7 @@ final class ToolUsage
     private const WINDOWS = 'tool_usage.audience.windows';
     private const SOURCE = 'tool_usage.audience.auth';
     private const MODE = 'tool_usage.audience.mode';
+    private const ARRIVAL = 'tool_usage.audience.arrival';
 
     public const BROWSER = [
         'view' => 'Pages vues',
@@ -108,14 +109,13 @@ final class ToolUsage
 
     private static function eligible(Request $request): bool
     {
-        if (! $request->hasSession() || UsageAnalytics::isInternal($request)
-            || $request->header('DNT') === '1' || $request->header('Sec-GPC') === '1') {
+        if (! $request->hasSession() || UsageAnalytics::isInternal($request)) {
             return false;
         }
         return AutomatedTraffic::forRequest($request) === null;
     }
 
-    public static function browser(Request $request, string $page, string $event, string $mode): void
+    public static function browser(Request $request, string $page, string $event, string $mode, ?string $origin = null): void
     {
         if (! isset(self::pages()[$page], self::BROWSER[$event]) || ! self::eligible($request)) {
             return;
@@ -127,6 +127,15 @@ final class ToolUsage
             } catch (Throwable $e) {
                 report($e);
                 return;
+            }
+            // First touch across all tools. Internal links and refreshes must
+            // not reattribute a session. A reporting reset starts a new window.
+            if ($origin !== null && $session->get(self::ARRIVAL.'.window') !== $reset) {
+                $session->put(self::ARRIVAL, [
+                    'window' => $reset,
+                    'origin' => $origin,
+                    'country' => PrincipalDevices::country(PrincipalDevices::ip($request)) ?? 'ZZ',
+                ]);
             }
             $today = today();
             foreach ([$page, 'all'] as $scope) {
@@ -155,6 +164,7 @@ final class ToolUsage
     public static function forget(Request $request): void
     {
         $request->session()->forget('tool_usage');
+        UsageAnalytics::resolveGuestCounts($request, false);
         if ($request->user()) {
             DB::table('document_trials')->where('user_id', $request->user()->id)->update(['source' => null]);
         }
@@ -193,8 +203,15 @@ final class ToolUsage
         try {
             $reset = self::lastReset($request);
             $prefix = self::METRIC_PREFIX.($reset ? 'r'.$reset.'.' : '');
+            $arrival = $request->session()->get(self::ARRIVAL);
+            if (($arrival['window'] ?? null) === $reset) {
+                $key .= '.via.'.$arrival['origin'];
+                if ($event === 'visitor') {
+                    $key .= '.'.$arrival['country'];
+                }
+            }
             app(UsageAnalytics::class)->record('tool_'.$event, $prefix.$key,
-                (string) $request->attributes->get('device_type', 'desktop'), $mode);
+                (string) $request->attributes->get('device_type', 'desktop'), $mode, request: $request);
         } catch (Throwable $e) {
             // Business actions must still succeed if counters are unavailable.
             report($e);

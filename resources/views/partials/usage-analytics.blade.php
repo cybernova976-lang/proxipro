@@ -32,6 +32,7 @@
     const disabled = () => {
         try {
             return navigator.webdriver === true
+                || navigator.globalPrivacyControl === true
                 || navigator.doNotTrack === '1'
                 || window.doNotTrack === '1'
                 || localStorage.getItem(optOutKey) === '1';
