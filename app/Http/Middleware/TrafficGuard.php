@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\TrafficIncidentJournal;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,43 +43,61 @@ final class TrafficGuard
             default => 'all',
         };
         $now = now()->timestamp;
-        if (! $this->allow($key, $type, $now)) {
-            $headers = ['Retry-After' => self::WINDOW - $now % self::WINDOW, 'Cache-Control' => 'no-store'];
-            $message = 'Trop de requêtes. Patientez quelques secondes avant de réessayer.';
+        $retry = self::WINDOW - $now % self::WINDOW;
+        $denial = $this->denial($key, $type, $now, $retry);
+        if ($denial !== null) {
+            $headers = ['Retry-After' => $retry, 'Cache-Control' => 'no-store'];
+            $message = 'Trop de requêtes. Réessayez dans '.$retry.' s.';
 
-            return $request->expectsJson()
+            $response = $request->expectsJson()
                 ? response()->json(['message' => $message], 429, $headers)
                 : response($message, 429, $headers);
-        }
-        if ($type === 'probe') {
-            return response('', 404);
+        } else {
+            $response = $type === 'probe' ? response('', 404) : $next($request);
         }
 
-        return $next($request);
+        try {
+            TrafficIncidentJournal::observe($request, $response, $key, $type, $denial);
+        } catch (\Throwable) {
+            // A local monitoring failure must never change the response or disable a limit.
+        }
+
+        return $response;
     }
 
-    private function allow(string $key, string $type, int $now): bool
+    private function denial(string $key, string $type, int $now, int &$retry): ?string
     {
         $path = storage_path('framework/cache/traffic-'.substr($key, 0, 2));
         $handle = @fopen($path, 'c+');
         if (! $handle) {
             // The shared account and route limits still apply when local storage is unavailable.
-            return true;
+            return null;
         }
         try {
             if (! flock($handle, LOCK_EX)) {
-                return true;
+                return null;
             }
             $window = intdiv($now, self::WINDOW);
-            $data = json_decode(stream_get_contents($handle, 32768), true);
+            $data = json_decode(stream_get_contents($handle, 65536), true);
             $counts = ($data[0] ?? null) === $window ? $data[1] : [];
+            // Only repeatedly requested, nonexistent technical paths can incur
+            // an extended limit. Never extend it to login, payments or ordinary pages.
+            $strikes = $data[2] ?? [];
+            if (($data[0] ?? null) !== $window) {
+                $strikes = array_filter($strikes, static fn ($v) => $v[0] > $now - 1800);
+            }
+            if ($type === 'probe' && ($strikes[$key][2] ?? 0) > $now) {
+                $retry = $strikes[$key][2] - $now;
+
+                return 'extended';
+            }
             if (! isset($counts[$key]) && count($counts) >= 256) {
-                return false;
+                return 'all';
             }
             $values = array_pad($counts[$key] ?? [], count(self::LIMITS), 0);
             $index = array_search($type, array_keys(self::LIMITS), true);
             if ($values[0] >= self::LIMITS['all'] * 2 || $values[$index] >= self::LIMITS[$type] * 2) {
-                return false;
+                return $values[0] >= self::LIMITS['all'] * 2 ? 'all' : $type;
             }
             // Only a fixed set of aggregate markers. No database or outbound calls under load.
             foreach (array_unique([0, $index]) as $slot) {
@@ -92,13 +111,19 @@ final class TrafficGuard
                     @touch(self::marker(), $now);
                 }
             }
+            if ($type === 'probe' && $values[$index] === self::LIMITS['probe'] + 1
+                && (isset($strikes[$key]) || count($strikes) < 256)) {
+                $level = min(3, ($strikes[$key][1] ?? 0) + 1);
+                $retry = [1 => $retry, 2 => 120, 3 => 600][$level];
+                $strikes[$key] = [$now, $level, $level > 1 ? $now + $retry : 0];
+            }
             $counts[$key] = $values;
             rewind($handle);
             ftruncate($handle, 0);
-            fwrite($handle, json_encode([$window, $counts]));
+            fwrite($handle, json_encode([$window, $counts, $strikes]));
             fflush($handle);
 
-            return $values[0] <= self::LIMITS['all'] && $values[$index] <= self::LIMITS[$type];
+            return $values[0] > self::LIMITS['all'] ? 'all' : ($values[$index] > self::LIMITS[$type] ? $type : null);
         } finally {
             fclose($handle);
         }

@@ -10,7 +10,7 @@ final class AdminAccess
     // Unlisted operations (including diagnostics, exports and payments) are principal-only.
     private const ROUTES = [
         'view_stats' => ['admin.stats', 'admin.usage', 'admin.tools', 'admin.campaigns', 'admin.visibility'],
-        'view_security_activity' => ['admin.security-activity', 'admin.security-activity.lookup'],
+        'view_security_activity' => ['admin.security-activity', 'admin.security-activity.lookup', 'admin.security-activity.incidents'],
         'manage_users' => [
             'admin.users', 'admin.users.show', 'admin.users.update', 'admin.users.delete',
             'admin.verifications', 'admin.verifications.show', 'admin.verifications.approve',

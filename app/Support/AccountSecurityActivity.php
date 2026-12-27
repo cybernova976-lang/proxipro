@@ -88,6 +88,9 @@ final class AccountSecurityActivity
     public static function record(string $action, string $method, string $outcome, ?int $userId = null, mixed $email = null): void
     {
         try {
+            if ($action === 'login') {
+                request()->attributes->set(\App\Services\TrafficIncidentJournal::LOGIN, $outcome);
+            }
             $validEmail = is_string($email) && strlen($email) <= 254
                 && Validator::make(['email' => $email], ['email' => 'required|email'])->passes();
             if ($userId === null && $validEmail) {

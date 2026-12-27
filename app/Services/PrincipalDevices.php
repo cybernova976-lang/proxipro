@@ -149,6 +149,9 @@ final class PrincipalDevices
             'id' => $session, 'device_id' => $deviceId, 'method' => $method, 'user_id' => $actor->id,
             'started_at' => $now, 'last_seen_at' => $now,
         ]);
+        if (! $device) {
+            $request->attributes->set(TrafficIncidentJournal::DEVICE, true);
+        }
         $request->session()->put(self::SESSION, ['id' => $session, 'generation' => $generation]);
         if ($reasons || $method === 'recovery') {
             PrincipalNotices::record($actor, $setup ? 'factor' : 'login', $info + ['method' => $method, 'reasons' => $reasons]);

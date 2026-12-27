@@ -36,6 +36,11 @@ Artisan::command('security:check-site', function () {
 Schedule::command('security:check-site')->everyMinute()->when(fn () => \App\Support\SiteCheck::due())
     ->runInBackground();
 
+Artisan::command('security:collect-incidents', function () {
+    \App\Services\TrafficIncidentJournal::collect();
+})->purpose('Consolider les incidents et le bilan glissant des sept derniers jours');
+Schedule::command('security:collect-incidents')->everyMinute()->withoutOverlapping(5)->runInBackground();
+
 Artisan::command('security:deliver-alerts', function () {
     \App\Services\SecurityAlertDelivery::run();
 })->purpose('Détecter et transmettre les alertes de sécurité au compte principal');

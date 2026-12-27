@@ -22,6 +22,11 @@
             </a>
         @endforeach
     </nav>
+    @if(!$account && !$selected && in_array($activity, [null, 'review'], true))
+        <a class="btn btn-outline-primary d-inline-flex align-items-center gap-2 my-3" href="{{ route('admin.security-activity.incidents') }}">
+            <i class="fas fa-shield-halved" aria-hidden="true"></i> Incidents par source et bilan sur 7 jours
+        </a>
+    @endif
     @if($distribution)
         <section class="bot-share" aria-labelledby="bot-share-title" data-robot-chart>
             <header>
