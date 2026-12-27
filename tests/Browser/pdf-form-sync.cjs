@@ -128,13 +128,26 @@ async function run(browser) {
             assert.equal(pdf.getForm().getTextField(field).getText(),value);
         }
         await desktop.click('#pf-pause');
-        for (const count of [2,1]) {
-            await desktop.waitForFunction(n=>document.querySelectorAll('#pf-online-list .primary').length===n,count);
-            await desktop.click('#pf-online-list button:last-child');
-            await desktop.click('#pf-storage-confirm');
-            await desktop.waitForFunction(n=>document.querySelectorAll('#pf-online-list .primary').length===n,count-1);
-        }
-        await mobile.reload();
+        await desktop.waitForFunction(()=>document.querySelectorAll('#pf-online-list .primary').length===2);
+        await mobile.goto(origin+'/outils');
+        const remove=mobile.locator('#work-list li').filter({hasText:'Page 3'}).locator('.work-delete');
+        await remove.tap();
+        assert.match(await mobile.innerText('#work-scope'),/tous vos appareils/);
+        await mobile.tap('#work-cancel');
+        assert.equal(await mobile.locator('.work-card').count(),2);
+        await remove.tap();
+        await mobile.tap('#work-confirm');
+        await mobile.waitForSelector('#work-status:not(:empty)');
+        assert.equal(mobile.url(),origin+'/outils');
+        assert.equal(await mobile.locator('.work-card').count(),1);
+        assert.match(await mobile.innerText('.work-card'),/Page 2/);
+        await desktop.reload();
+        await desktop.waitForSelector('#pf-online-list .primary');
+        assert.equal(await desktop.locator('#pf-online-list .primary').count(),1);
+        await desktop.click('#pf-online-list button:last-child');
+        await desktop.click('#pf-storage-confirm');
+        await desktop.waitForFunction(()=>!document.querySelector('#pf-online-list .primary'));
+        await mobile.goto(url);
         await mobile.waitForFunction(()=>document.querySelector('#pf-account-info').textContent.includes('Choisissez'));
         assert.equal(await mobile.locator('#pf-online-list .primary').count(),0);
         assert.deepEqual(errors,[]);

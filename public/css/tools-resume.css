@@ -7,9 +7,10 @@
 #work-more { margin:8px auto 0; }
 #work-toggle:hover,#work-more:hover { color:var(--dark); text-decoration:underline; }
 #work-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; list-style:none; margin:0; padding:0; }
+#work-list li { position:relative; min-width:0; container-type:inline-size; }
 .work-card {
     --tag:#4338ca; --paper:#e9eaff; --light:#f2f4ff;
-    display:flex; align-items:stretch; gap:15px; width:100%; min-height:150px; padding:12px;
+    display:flex; align-items:stretch; gap:15px; width:100%; height:100%; min-height:150px; padding:12px;
     border:1px solid var(--edge); border-radius:18px; background:white;
     text-align:left; color:var(--text); box-shadow:0 6px 18px #36416b09;
 }
@@ -22,7 +23,7 @@
 }
 .work-paper img { display:block; width:auto; height:auto; max-width:100%; max-height:110px; box-shadow:0 2px 6px #23336026; border-radius:2px; }
 .work-details { display:flex; flex:1; min-width:0; flex-direction:column; align-items:flex-start; padding:3px 4px 1px 0; }
-.work-kind { font-size:12px; font-weight:700; color:var(--tag); }
+.work-kind { font-size:12px; font-weight:700; color:var(--tag); padding-right:98px; min-height:22px; }
 .work-details strong { width:100%; font-size:17px; margin:3px 0; text-align:left; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
 .work-position,.work-where { color:var(--muted); font-weight:450; font-size:13px; }
 .work-actions { width:100%; display:flex; align-items:center; flex-wrap:wrap; gap:5px 10px; margin-top:auto; padding-top:12px; justify-content:space-between; }
@@ -30,12 +31,46 @@
 .work-where.is-synced { color:var(--green); }
 .work-open { color:var(--dark); font-size:14px; font-weight:700; white-space:nowrap; }
 .work-open span { font-size:17px; }
+.work-delete {
+    display:inline-flex; align-items:center; justify-content:center; gap:5px;
+    position:absolute; top:4px; right:6px; min-height:42px; min-width:42px;
+    padding:0 10px; font-size:12px; font-weight:600; color:#aa263e; border-radius:11px;
+}
+.work-delete:hover,.work-delete:focus-visible { background:#fff0f2; color:#991b30; }
+@container (max-width:345px) {
+    .work-delete span { display:none; }
+    .work-kind { padding-right:38px; }
+}
+body:has(#work-dialog[open]) { overflow:hidden; }
+#work-dialog {
+    width:min(440px,100% - 28px); padding:clamp(18px,4vw,26px); max-height:92dvh;
+    border-radius:20px; color:var(--text); box-shadow:0 18px 80px #11193540;
+}
+#work-dialog::backdrop { background:#11193591; backdrop-filter:blur(3px); }
+#work-dialog h2 { font-size:21px; line-height:1.25; color:var(--ink); letter-spacing:-.03em; }
+.work-summary { background:#f3f5fc; border-radius:12px; padding:13px 15px; margin:17px 0; }
+#work-filename { display:block; overflow-wrap:anywhere; color:var(--ink); }
+#work-detail { display:block; color:var(--muted); margin-top:3px; }
+#work-scope { font-size:15px; font-weight:600; color:var(--ink); }
+#work-original { margin-top:7px; color:var(--muted); font-size:14px; }
+#work-error { color:#a51b35; margin-top:12px; font-size:14px; }
+.work-buttons { display:flex; flex-wrap:wrap; gap:10px; margin-top:21px; }
+.work-buttons button { flex:1; min-height:46px; font-size:15px; border-radius:12px; }
+#work-confirm { color:white; background:#b8203a; padding:9px 14px; }
+#work-confirm:hover:not(:disabled) { background:#9a1a31; }
+#work-status:not(:empty) {
+    position:fixed; bottom:calc(22px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+    z-index:20; padding:12px 20px; width:max-content; max-width:90vw; background:var(--green);
+    color:white; font-size:15px; font-weight:600; border-radius:12px; box-shadow:0 4px 16px #23336026;
+    pointer-events:none; text-align:center;
+}
 @media(max-width:1099px) { #work-list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:739px) {
     #work-list { grid-template-columns:minmax(0,1fr); gap:10px; }
     .work-resume { margin-top:16px; }
     .work-heading { margin-bottom:7px; }
     .work-card { gap:11px; min-height:133px; padding:10px; }
+    .work-delete { top:2px; right:3px; }
     .work-paper img { max-height:100px; }
     .work-details strong { font-size:16px; }
     .work-actions { padding-top:6px; }

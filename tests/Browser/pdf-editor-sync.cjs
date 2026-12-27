@@ -41,7 +41,25 @@ async function run(browser) {
     const waitSave=page=>page.waitForFunction(()=>document.querySelector('#editor:not([hidden]) #pf-save-status[data-state=saved]')?.textContent.includes('Synchronisé'));
     try {
         await desktop.goto(url);
-        await desktop.setInputFiles('#document-file',await sample());
+        const scan=await sample();
+        await desktop.setInputFiles('#document-file',scan);
+        await desktop.waitForSelector(saved);
+        await desktop.goto(origin+'/outils');
+        const remove=desktop.locator('.work-card.is-editor + .work-delete');
+        await remove.click();
+        assert.equal(await desktop.innerText('#work-filename'),scan.name);
+        assert.match(await desktop.innerText('#work-scope'),/ce navigateur/);
+        assert(await desktop.locator('#work-cancel').evaluate(el=>el===document.activeElement));
+        await desktop.keyboard.press('Escape');
+        await remove.click();
+        await desktop.click('#work-confirm');
+        await desktop.waitForSelector('#work-status:not(:empty)');
+        assert.equal(desktop.url(),origin+'/outils');
+        assert(await desktop.isHidden('#work-resume'));
+        await desktop.goto(url);
+        await desktop.waitForSelector('#browse:enabled',{state:'attached'});
+        assert.equal(await desktop.locator('#pf-draft-list .primary').count(),0);
+        await desktop.setInputFiles('#document-file',scan);
         await desktop.click('#add');
         await desktop.locator('#sheet').click({position:{x:80,y:140}});
         await desktop.fill(active,'Sur la première page');

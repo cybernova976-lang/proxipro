@@ -49,6 +49,9 @@ final class PdfFormDraftTest extends TestCase
         $this->get(route('tools.index'))->assertOk()
             ->assertSee('id="work-resume" aria-labelledby="work-title" hidden', false)
             ->assertSee('Reprendre mon travail')
+            ->assertSee('class="work-delete" aria-haspopup="dialog"', false)
+            ->assertSee('Supprimer ce brouillon ?')
+            ->assertSee('id="work-cancel" autofocus', false)
             ->assertSee('data-form-url="'.route('tools.pdf-form').'"', false)
             ->assertSee('data-editor-url="'.route('tools.pdf-editor').'"', false);
         $this->get(route('tools.convert'))->assertOk()->assertDontSee('id="work-resume"', false);

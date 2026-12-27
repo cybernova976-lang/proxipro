@@ -35,6 +35,27 @@
                     </span>
                 </span>
             </button>
+            <button type="button" class="work-delete" aria-haspopup="dialog">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+                </svg>
+                <span>Supprimer</span>
+            </button>
         </li>
     </template>
 </section>
+<dialog id="work-dialog" aria-labelledby="work-question" aria-describedby="work-filename work-detail work-scope work-original">
+    <h2 id="work-question">Supprimer ce brouillon ?</h2>
+    <div class="work-summary">
+        <strong id="work-filename" dir="auto"></strong>
+        <small id="work-detail"></small>
+    </div>
+    <p id="work-scope"></p>
+    <p id="work-original">Le fichier d’origine et les copies déjà téléchargées resteront intacts.</p>
+    <p id="work-error" role="alert" hidden></p>
+    <div class="work-buttons">
+        <button type="button" class="secondary" id="work-cancel" autofocus>Annuler</button>
+        <button type="button" id="work-confirm">Supprimer</button>
+    </div>
+</dialog>
+<div id="work-status" role="status"></div>
