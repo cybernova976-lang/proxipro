@@ -7,7 +7,7 @@
         <h3>Activité automatisée du site</h3>
         <details>
             <summary>Comment lire ce journal ?</summary>
-            <p>Chaque fiche regroupe les passages d’un même service sur 48 heures. Le plus récent apparaît en premier. Dépliez l’historique pour voir les autres pages consultées.</p>
+            <p>Chaque ligne regroupe les passages d’un même service sur 48 heures. Le plus récent apparaît en premier. Dépliez l’historique pour voir les autres pages consultées.</p>
             <p>Un passage correspond à une requête détectée. Les passages identiques d’une même minute sont comptés ensemble. Afficher la page de connexion ne donne accès à aucun compte.</p>
             <p>Une origine vérifiée correspond au réseau publié par le service. Un nom seul peut être imité. En cas d’écart, vérifiez l’activité avant de conclure à un abus.</p>
             <p>Les vérifications de Prokejem portent un justificatif à usage unique. Les autres contrôles techniques sont indiqués séparément. La rubrique « À vérifier » regroupe aussi les incidents déjà comptés dans les autres catégories.</p>
@@ -45,17 +45,6 @@
                 $unit = $incident ? 'incident' : 'passage';
             @endphp
             <li class="trace-group {{ $group->flagged ? 'has-review' : '' }}" id="service-{{ $group->agent_key }}">
-                <header class="trace-heading">
-                    <i aria-hidden="true" class="fas fa-{{ $latest['symbol'] }}"></i>
-                    <h4>{{ $latest['name'] }}</h4>
-                    <span class="trace-totals">
-                        <strong>{{ $group->hits }} {{ $unit }}{{ $group->hits > 1 ? 's' : '' }}</strong>
-                        @if($group->flagged && $activity !== 'review')
-                            <a href="{{ route('admin.security-activity', $base + ['robot' => $group->agent_key, 'activity' => 'review']) }}#service-{{ $group->agent_key }}"
-                               aria-label="Voir les passages à vérifier pour {{ $latest['name'] }}">{{ $group->flagged }} à vérifier</a>
-                        @endif
-                    </span>
-                </header>
                 @include('admin.security.trace', ['trace' => $group->latest, 'item' => $latest, 'isLatest' => true])
                 @if($earlier > 0)
                     <details class="security-history" id="history-{{ $group->agent_key }}"
