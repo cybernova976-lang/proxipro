@@ -24,13 +24,13 @@
             ] as [$key, $label, $icon, $query])
                 <a class="security-summary-{{ $key }}" href="{{ route('admin.security-activity', $query) }}#journal-title">
                     <i class="fas {{ $icon }}" aria-hidden="true"></i>
-                    <b>{{ $summary[$key] }}</b><span>{{ $label }}</span>
+                    <b @if($key === 'robots') data-robot-count="robots" @endif>{{ $summary[$key] }}</b><span>{{ $label }}</span>
                 </a>
             @endforeach
         </nav>
         <p class="security-window-note">48 dernières heures · Les connexions réussies du compte principal sont exclues du bilan. Les refus restent surveillés.
             <a href="{{ route('admin.security-activity', ['journal' => 'technique', 'activity' => 'checks']) }}#journal-title">
-                {{ $summary['checks'] }} {{ $summary['checks'] > 1 ? 'vérifications techniques' : 'vérification technique' }}
+                <span data-robot-count="checks">{{ $summary['checks'] }}</span> <span data-check-label>{{ $summary['checks'] > 1 ? 'vérifications techniques' : 'vérification technique' }}</span>
             </a>
         </p>
     @endif
@@ -129,7 +129,7 @@
                 <i class="fas fa-user" aria-hidden="true"></i> Comptes et connexions
             </a>
             <a href="{{ route('admin.security-activity', $scope + ['journal' => 'technique']) }}#journal-title" @if($technical) aria-current="page" @endif>
-                <i class="fas fa-robot" aria-hidden="true"></i> Journal technique <span>{{ $byAgent->sum() }}</span>
+                <i class="fas fa-robot" aria-hidden="true"></i> Journal technique <span data-robot-count="all">{{ $byAgent->sum() }}</span>
             </a>
         </nav>
         @if($technical)

@@ -44,6 +44,9 @@ final class RobotJournalTest extends TestCase
             'CompanyDirectoryBot' => 'directory', 'ShapBot' => 'shap', 'LinkupBot' => 'linkup',
             'ChatGPT-User' => 'chatgpt', 'OAI-SearchBot' => 'oai_search', 'GPTBot' => 'gpt',
             'Meta-ExternalAgent' => 'meta_agent', 'Google-InspectionTool' => 'google_inspect',
+            'meta-webindexer' => 'meta_indexer', 'Prokejem-Deployment-CheckBot' => 'monitor',
+            'HaloBot' => 'halobot', 'KrakoBot' => 'krakobot', 'tphotobot' => 'tphotobot',
+            'LinkedInBot' => 'linkedin', 'TelegramBot' => 'telegram', 'Twitterbot' => 'twitter',
             'Prokejem-Monitor' => 'monitor', 'curl' => 'monitor', 'UnknownCrawler' => 'other',
         ] as $name => $id) {
             $this->assertSame($id, AutomatedTraffic::identify("Mozilla/5.0 (compatible; $name/1.0)"));
@@ -58,6 +61,16 @@ final class RobotJournalTest extends TestCase
             $this->assertSame('GET', $request->method());
             $this->assertFalse($request->hasHeader('X-Real-IP'));
 
+            if ($request->url() === RobotOrigins::SOURCES['meta_indexer']) {
+                return Http::response(['data' => [
+                    'resource' => '32934', 'query_endtime' => '2026-12-27T00:00:00',
+                    'prefixes' => [
+                        ['prefix' => '66.249.66.10/32', 'timelines' => [['endtime' => '2026-12-27T00:00:00']]],
+                        ['prefix' => '2001:4860:4801:10::/64', 'timelines' => [['endtime' => '2026-12-26T00:00:00']]],
+                    ],
+                ]]);
+            }
+
             return str_ends_with($request->url(), '.txt') ? Http::response("66.249.66.10/32\n")
                 : Http::response(['prefixes' => [
                     ['ipv6Prefix' => '2001:4860:4801:10::/64'], ['ipv4Prefix' => '66.249.66.10'],
@@ -68,7 +81,9 @@ final class RobotJournalTest extends TestCase
         foreach (array_keys(RobotOrigins::SOURCES) as $key) {
             $this->assertSame('verified', RobotOrigins::check($key, $request), $key);
         }
+        $this->assertSame('verified', RobotOrigins::check('meta_agent', $request));
         $request->headers->set('X-Real-IP', '2001:4860:4801:10::42');
+        $this->assertSame('declared', RobotOrigins::check('meta_indexer', $request));
         $this->assertSame('verified', RobotOrigins::check('google', $request));
         $this->assertSame('mismatch', RobotOrigins::check('linkup', $request));
         foreach (['2001:db8:40::42', '192.0.2.10', '::1', '10.0.0.1', '100.64.0.1', 'not-an-ip'] as $specialIp) {
@@ -134,6 +149,68 @@ final class RobotJournalTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_shares_count_every_hit_once_across_the_window_and_keep_disputed_origins_separate(): void
+    {
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        foreach ([
+            ['meta_indexer', 12, 'verified'], ['meta', 2, 'declared'], ['whatsapp', 1, 'declared'],
+            ['google', 2, 'verified'], ['google', 1, 'mismatch'], ['other', 2, null],
+            ['monitor', 13, 'declared'], ['internal', 17, 'internal'], ['direct', 4, null],
+            ['traffic', 1, null], [null, 8, null],
+        ] as [$agent, $hits, $state]) {
+            DB::table('account_security_events')->insert([
+                'method' => 'tools', 'action' => $agent === 'traffic' ? 'traffic_limit' : 'exploration',
+                'outcome' => 'visit', 'agent_key' => $agent, 'hit_count' => $hits,
+                'origin_state' => $state, 'occurred_at' => now('UTC')->subHours(48),
+            ]);
+        }
+        $response = $this->get($this->journal())->assertOk()->assertSee('Répartition des robots')
+            ->assertSee('75 %')->assertSee('Meta-WebIndexer')->assertSee('60 %')
+            ->assertViewHas('activityCounts', fn ($c) => $c === ['robots' => 20, 'checks' => 30, 'review' => 2]);
+        $stats = $response->viewData('distribution');
+        $this->assertSame(20, $stats['total']);
+        $this->assertSame(20, array_sum(array_column($stats['robots'], 'hits')));
+        $this->assertSame(20, array_sum(array_column($stats['owners'], 'hits')));
+        $owners = collect($stats['owners'])->keyBy('label');
+        $this->assertSame(15, $owners['Meta']['hits']);
+        $this->assertSame(2, $owners['Google']['hits']);
+        $this->assertSame(1, $owners['Origine non concordante']['hits']);
+        $this->assertSame(2, $owners['Non identifiés']['hits']);
+        $this->assertSame(100.0, array_sum(array_column($stats['owners'], 'size')));
+        $this->get($this->journal(['activity' => 'robots']))->assertViewHas('distribution', $stats);
+        foreach ([['activity' => 'review'], ['activity' => 'checks'], ['robot' => 'meta']] as $filter) {
+            $this->get($this->journal($filter))->assertOk()->assertDontSee('data-robot-chart');
+        }
+        $this->travel(1)->second();
+        $this->getJson($this->journal())->assertOk()->assertJsonPath('robotUpdate.counts.robots', 0)
+            ->assertJsonPath('robotUpdate.html', fn ($html) => str_contains($html, 'Aucun passage de robot'));
+    }
+
+    public function test_chart_reuses_the_private_presence_refresh_and_changes_only_when_traffic_changes(): void
+    {
+        $url = $this->journal();
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs(User::factory()->delegatedAdmin('view_stats')->create())->getJson($url)->assertForbidden();
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        $empty = $this->get($url)->assertOk()->assertSee('Aucun passage de robot')->viewData('distribution');
+        $this->assertSame([], $empty['owners']);
+        $this->withHeader('X-Robot-Version', $empty['version'])->getJson($url)
+            ->assertOk()->assertJsonPath('robotUpdate', [])->assertHeader('Cache-Control', 'no-store, private');
+        $row = ['agent_key' => 'oai_search', 'action' => 'exploration', 'method' => 'tools',
+            'outcome' => 'visit', 'occurred_at' => now('UTC'), 'hit_count' => 42];
+        DB::table('account_security_events')->insert($row);
+        $this->getJson($url)->assertOk()->assertJsonPath('robotUpdate.counts.robots', 42)
+            ->assertJsonPath('robotUpdate.html', fn ($html) => str_contains($html, '100 %') && str_contains($html, 'OpenAI'));
+        $this->getJson(route('admin.security-activity'))->assertJsonPath('robotUpdate', []);
+        $current = $this->get($url)->viewData('distribution');
+        DB::table('account_security_events')->update(['agent_key' => 'bing']);
+        $this->withHeader('X-Robot-Version', $current['version'])->getJson($url)
+            ->assertOk()->assertJsonPath('robotUpdate.html', fn ($html) => str_contains($html, 'Microsoft') && ! str_contains($html, 'OpenAI'));
+        $this->getJson($this->journal(['account' => User::factory()->create()->id]))->assertOk()
+            ->assertJsonPath('robotUpdate.counts.robots', 0)->assertDontSee('Microsoft');
+        Http::assertNothingSent();
+    }
+
     public function test_one_card_per_agent_keeps_the_latest_hit_and_flags_older_incidents_across_pages(): void
     {
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
@@ -185,6 +262,7 @@ final class RobotJournalTest extends TestCase
         $this->get($this->journal())->assertOk()->assertViewHas('technicalEvents', fn ($groups) =>
             $groups->total() === 13 && $groups->count() === 12 && $groups->sum('hits') === 24);
         $this->get($this->journal(['technical_page' => 2]))->assertOk()
+            ->assertViewHas('distribution', fn ($stats) => $stats['total'] === 26 && count($stats['robots']) === 13)
             ->assertViewHas('technicalEvents', fn ($groups) => $groups->count() === 1 && $groups->first()->agent_key === $agents[12]
                 && $groups->first()->history->count() === 1);
         $this->get($this->journal(['account' => $user->id, 'robot' => $agents[12]]))->assertOk()

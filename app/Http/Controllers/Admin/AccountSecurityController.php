@@ -11,6 +11,7 @@ use App\Services\SecurityPushSender;
 use App\Support\AccountSecurityActivity;
 use App\Support\AdminAccess;
 use App\Support\AutomatedTraffic;
+use App\Support\RobotDistribution;
 use App\Support\SecurityAlerts;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
@@ -119,6 +120,22 @@ final class AccountSecurityController extends Controller
                 ->cursor()->sum(fn ($row) => AutomatedTraffic::identify($row->user_agent) ? 0 : (int) $row->qty);
         }
         $alerts = SecurityAlerts::recent($now, $request->integer('account') ?: null);
+        $technical = ($filters['journal'] ?? null) === 'technique';
+        $window = DB::table('account_security_events')->whereBetween('occurred_at', [$now->copy()->subHours(48), $now]);
+        $account = null;
+        if (! empty($filters['account'])) {
+            $account = User::withTrashed()->findOrFail($filters['account'], ['id', 'name', 'email', 'deleted_at']);
+            $window->where('user_id', $account->id);
+        }
+        $activity = $filters['activity'] ?? null;
+        $showDistribution = $technical && empty($filters['robot']) && in_array($activity, [null, 'robots'], true);
+        $automated = (clone $window)->whereNotNull('agent_key');
+        $distribution = null;
+        if (! $request->expectsJson() || $showDistribution) {
+            [$byAgent, $activityCounts, $distribution] = $this->robotStats(
+                clone $automated, $showDistribution, $request->expectsJson() ? $request->header('X-Robot-Version') : null
+            );
+        }
 
         if ($request->expectsJson()) {
             $request->attributes->set(BackgroundSignal::ATTRIBUTE, true);
@@ -128,35 +145,22 @@ final class AccountSecurityController extends Controller
                 'alertsHtml' => view('admin.security.alerts', compact('alerts'))->render(),
                 'alertCount' => count($alerts),
                 'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
+                'robotUpdate' => $distribution ? [
+                    'counts' => $activityCounts + ['all' => $byAgent->sum()],
+                    'html' => view('admin.security.robot-distribution', [
+                        'distribution' => $distribution,
+                        'base' => ($account ? ['account' => $account->id] : []) + ['journal' => 'technique'],
+                    ])->render(),
+                ] : [],
                 'checkedAt' => $now->copy()->timezone('Indian/Mayotte')->format('H:i:s'),
             ])->header('Cache-Control', 'private, no-store');
         }
 
-        $window = DB::table('account_security_events')->where('occurred_at', '>=', $now->copy()->subHours(48))
-            ->where('occurred_at', '<=', $now);
-        $account = null;
-        if (! empty($filters['account'])) {
-            $account = User::withTrashed()->findOrFail($filters['account'], ['id', 'name', 'email', 'deleted_at']);
-            $window->where('user_id', $account->id);
-        }
-
-        $technical = ($filters['journal'] ?? null) === 'technique';
-        $automated = (clone $window)->whereNotNull('agent_key');
-        $byAgent = (clone $automated)->select('agent_key')->selectRaw('SUM(hit_count) as hits')
-            ->groupBy('agent_key')->orderByDesc('hits')->pluck('hits', 'agent_key');
-        $checkKeys = ['internal', 'monitor'];
-        $nonRobots = [...$checkKeys, 'direct', 'traffic'];
-        $activityCounts = [
-            'robots' => $byAgent->except($nonRobots)->sum(),
-            'checks' => $byAgent->only($checkKeys)->sum(),
-            'review' => $technical ? (clone $automated)->whereRaw('('.self::REVIEW_SQL.')')->sum('hit_count') : 0,
-        ];
-        $activity = $filters['activity'] ?? null;
         $technicalEvents = null;
         if ($technical) {
             $automated->when($filters['robot'] ?? null, fn ($query, $agent) => $query->where('agent_key', $agent))
-                ->when($activity === 'robots', fn ($query) => $query->whereNotIn('agent_key', $nonRobots))
-                ->when($activity === 'checks', fn ($query) => $query->whereIn('agent_key', $checkKeys))
+                ->when($activity === 'robots', fn ($query) => $query->whereNotIn('agent_key', RobotDistribution::EXCLUDED))
+                ->when($activity === 'checks', fn ($query) => $query->whereIn('agent_key', RobotDistribution::CHECKS))
                 ->when($activity === 'review', fn ($query) => $query->whereRaw('('.self::REVIEW_SQL.')'));
             $technicalEvents = $this->technicalByService($automated, $filters['history'] ?? null);
         }
@@ -215,8 +219,29 @@ final class AccountSecurityController extends Controller
         }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
-            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'alerts', 'delivery', 'loginBreakdown'))
+            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'alerts', 'delivery', 'loginBreakdown'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    /** One aggregate query for the counters and both views, independent of the history page. */
+    private function robotStats(Builder $events, bool $showDistribution, ?string $previousVersion): array
+    {
+        $totals = $events->select('agent_key')->selectRaw('SUM(hit_count) as hits')
+            ->selectRaw("SUM(CASE WHEN origin_state = 'mismatch' THEN hit_count ELSE 0 END) AS disputed")
+            ->selectRaw('SUM(CASE WHEN '.self::REVIEW_SQL.' THEN hit_count ELSE 0 END) AS flagged')
+            ->groupBy('agent_key')->orderByDesc('hits')->orderBy('agent_key')->get();
+        $byAgent = $totals->pluck('hits', 'agent_key');
+        $counts = [
+            'robots' => $byAgent->except(RobotDistribution::EXCLUDED)->sum(),
+            'checks' => $byAgent->only(RobotDistribution::CHECKS)->sum(),
+            'review' => $totals->sum('flagged'),
+        ];
+        $version = hash('xxh3', $totals->toJson());
+        $distribution = $showDistribution && $version !== $previousVersion
+            ? RobotDistribution::make($byAgent, $totals->pluck('disputed', 'agent_key')) + ['version' => $version]
+            : null;
+
+        return [$byAgent, $counts, $distribution];
     }
 
     /** Page services first. Limit the detail rows per service even during heavy traffic. */

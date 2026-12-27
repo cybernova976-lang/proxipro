@@ -23,7 +23,9 @@ final class RobotReport
             'google_other' => ['globe', 'Exploration par un service de Google.'],
             'amazon_search', 'bing', 'google', 'qwant', 'apple', 'duckduckgo', 'linkup', 'oai_search'
                 => ['magnifying-glass', 'Exploration pour un moteur de recherche. L’indexation reste à confirmer.'],
-            'preview', 'whatsapp', 'meta' => ['share-nodes', 'Préparation possible d’un aperçu de lien avec titre, image et description.'],
+            'meta_indexer' => ['magnifying-glass', 'Exploration des pages publiques pour la recherche dans Meta AI.'],
+            'preview', 'whatsapp', 'meta', 'twitter', 'linkedin', 'slack', 'telegram', 'discord'
+                => ['share-nodes', 'Préparation possible d’un aperçu de lien avec titre, image et description.'],
             'chatgpt', 'linkup_user' => ['comment', 'Consultation probable à la demande d’un utilisateur.'],
             'gpt' => ['robot', 'Collecte possible de contenu public pour les modèles d’OpenAI.'],
             'directory', 'shap' => ['address-book', 'Recherche possible d’informations publiques sur l’entreprise.'],
@@ -46,7 +48,7 @@ final class RobotReport
         $level = match ($risk) {
             'high' => $blocked ? 'Trafic limité' : 'Accès refusé',
             'review' => 'À vérifier',
-            default => $agent === 'other' ? 'Risque indéterminé' : 'Risque faible',
+            default => in_array($agent, ['other', 'tphotobot', 'halobot', 'krakobot'], true) ? 'Risque indéterminé' : 'Risque faible',
         };
         $public = $event === 'exploration' && in_array($row->method, ['public_page', 'tools'], true);
         $result = $public ? 'Exclu des statistiques de visiteurs' : 'Page consultée sans accès à un compte';

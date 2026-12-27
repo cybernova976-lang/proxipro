@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
 use Throwable;
 
 /**
- * Compare locally with publisher lists, never look up a visitor on a third-party service.
+ * Compare locally with published networks, never look up a visitor on a third-party service.
  * These results are for reporting only. No robot is exempt from access checks or limits.
  */
 final class RobotOrigins
@@ -29,6 +29,7 @@ final class RobotOrigins
         'apple' => 'https://search.developer.apple.com/applebot.json',
         'duckduckgo' => 'https://duckduckgo.com/duckduckbot.json',
         'qwant' => 'https://help.qwant.com/hc/article_attachments/51147492481937',
+        'meta_indexer' => 'https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS32934',
     ];
 
     private const MAX_BYTES = 524288;
@@ -38,6 +39,7 @@ final class RobotOrigins
         $provider = match ($agent) {
             'google_inspect', 'google_other' => 'google',
             'google_lens' => 'read_aloud',
+            'meta', 'meta_agent' => 'meta_indexer',
             default => $agent,
         };
         if (! isset(self::SOURCES[$provider])) {
@@ -58,7 +60,12 @@ final class RobotOrigins
                 return 'unavailable';
             }
 
-            return IpUtils::checkIp($ip, $ranges) ? 'verified' : 'mismatch';
+            if (IpUtils::checkIp($ip, $ranges)) {
+                return 'verified';
+            }
+
+            // Meta may also use intermediaries. Routes for AS32934 are positive evidence only.
+            return $provider === 'meta_indexer' ? 'declared' : 'mismatch';
         } catch (Throwable) {
             return 'unavailable';
         }
@@ -77,10 +84,12 @@ final class RobotOrigins
         if (! $response->ok() || strlen($response->body()) > self::MAX_BYTES) {
             throw new \UnexpectedValueException('Liste indisponible.');
         }
-        $items = str_ends_with($url, '.txt')
-            ? array_map(static fn ($ip) => [str_contains($ip, ':') ? 'ipv6Prefix' : 'ipv4Prefix' => $ip],
-                preg_split('/\s+/', trim($response->body())))
-            : $response->json('prefixes');
+        $items = match (true) {
+            $provider === 'meta_indexer' => self::metaNetworks($response->json('data')),
+            str_ends_with($url, '.txt') => array_map(static fn ($ip) => [str_contains($ip, ':') ? 'ipv6Prefix' : 'ipv4Prefix' => $ip],
+                preg_split('/\s+/', trim($response->body()))),
+            default => $response->json('prefixes'),
+        };
         if (! is_array($items) || ! array_is_list($items) || ! $items || count($items) > 5000) {
             throw new \UnexpectedValueException('Liste invalide.');
         }
@@ -103,5 +112,24 @@ final class RobotOrigins
         }
 
         return count($ranges);
+    }
+
+    private static function metaNetworks(?array $data): array
+    {
+        // RIPEstat also includes routes that were withdrawn during the reporting period.
+        $end = $data['query_endtime'] ?? null;
+        if ((string) ($data['resource'] ?? '') !== '32934' || ! is_string($end) || ! $end
+            || ! is_array($data['prefixes'] ?? null)) {
+            throw new \UnexpectedValueException('Réseau Meta indisponible.');
+        }
+        $items = [];
+        foreach ($data['prefixes'] as $entry) {
+            if (in_array($end, array_column($entry['timelines'], 'endtime'), true)) {
+                $prefix = $entry['prefix'];
+                $items[] = [str_contains($prefix, ':') ? 'ipv6Prefix' : 'ipv4Prefix' => $prefix];
+            }
+        }
+
+        return $items;
     }
 }
