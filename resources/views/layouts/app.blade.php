@@ -103,6 +103,73 @@
         justify-self: end;
     }
 
+    .header-tools {
+        display: inline-flex;
+        align-items: center;
+        flex: none;
+        gap: 8px;
+        min-height: 44px;
+        padding: 5px 13px 5px 6px;
+        border: 1px solid #c7d2fe;
+        border-radius: 13px;
+        background: #f5f5ff;
+        color: #3730a3;
+        font-size: .875rem;
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .header-tools svg {
+        width: 32px;
+        height: 32px;
+        padding: 6px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #4f46e5, #6d28d9);
+        color: white;
+    }
+
+    .header-tools:hover {
+        background: #e0e7ff;
+        color: #312e81;
+        text-decoration: none;
+    }
+
+    .header-tools:focus-visible {
+        outline: 3px solid #4f46e5;
+        outline-offset: 3px;
+    }
+
+    .user-menu-btn .user-avatar-placeholder { flex-shrink: 0; }
+
+    @media (min-width: 992px) {
+        .header-shell--member {
+            grid-template-columns: minmax(max-content, 1fr) max-content minmax(0, 1fr);
+        }
+        /* Centrer le raccourci dans l'espace libre entre le logo et Accueil. */
+        .header-shell--member .header-brand-area {
+            justify-self: stretch;
+            gap: inherit !important;
+        }
+        .header-tools { margin-inline: auto; }
+        /* Le nom du compte peut se raccourcir, même avec deux cloches. */
+        .header-shell--member .header-actions-area,
+        .header-shell--member .user-menu-btn {
+            max-width: 100%;
+        }
+        .header-shell--member .header-actions-area > .dropdown,
+        .header-shell--member .user-menu-btn > .flex-column {
+            min-width: 0;
+        }
+        .header-shell--member .user-name-text,
+        .header-shell--member .user-type-badge {
+            max-width: 100%;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+    }
+
     .header-nav-btn {
         display: flex;
         align-items: center;
@@ -6773,26 +6840,30 @@
     <div id="app">
         <header class="header-modern sticky-top">
             <div class="container-fluid px-4">
-                <div class="header-shell">
+                <div @class(['header-shell', 'header-shell--member' => Auth::check()])>
                     <!-- GAUCHE : Logo -->
                     <div class="header-brand-area d-flex align-items-center gap-2 mobile-brand-group" style="min-width:0;">
-                        <a class="navbar-brand-modern" href="{{ Auth::check() ? route('feed') : url('/') }}">
+                        <a class="navbar-brand-modern" href="{{ Auth::check() ? route('feed') : url('/') }}" aria-label="{{ config('app.name', 'Prokejem') }}">
                             <div class="brand-logo prokejem-logo-shell">
                                 <x-brand-mark :size="38" />
                             </div>
                             <span class="brand-text {{ Auth::check() ? 'd-none d-sm-inline' : 'brand-text--guest' }}">{{ config('app.name', 'Prokejem') }}</span>
                         </a>
                         @auth
-                        <a href="{{ route('feed') }}" class="header-home-link d-lg-none">
-                            <i class="fas fa-home"></i>
-                            <span>Accueil</span>
-                        </a>
-                        @else
-                        <a href="{{ route('feed') }}" class="header-home-link d-lg-none">
-                            <i class="fas fa-home"></i>
-                            <span>Accueil</span>
+                        <a href="{{ route('tools.index') }}" class="header-tools" aria-label="Prokejem Outils" data-header-tools>
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <rect x="2" y="2" width="8.5" height="8.5" rx="2.25"/>
+                                <rect x="2" y="13.5" width="8.5" height="8.5" rx="2.25"/>
+                                <rect x="13.5" y="13.5" width="8.5" height="8.5" rx="2.25"/>
+                                <path d="M17.75 2.5V10M14 6.25h7.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+                            </svg>
+                            <span><span class="d-none d-lg-inline">Prokejem </span>Outils</span>
                         </a>
                         @endauth
+                        <a href="{{ route('feed') }}" class="header-home-link d-lg-none">
+                            <i class="fas fa-home"></i>
+                            <span>Accueil</span>
+                        </a>
                     </div>
                     @auth
                     @php
@@ -10149,6 +10220,10 @@
                 display: none !important;
             }
 
+            .header-shell--member .header-actions-area {
+                grid-column: -2;
+            }
+
             .header-modern .navbar-brand-modern .brand-logo {
                 width: 40px !important;
                 height: 40px !important;
@@ -10373,39 +10448,38 @@
                 height: 40px !important;
                 font-size: 1rem !important;
             }
-            /* Répartition (demande du fondateur, 23/11/2026 : « mauvaise répartition »).
-               - La rangée occupe toute la place à droite du logo ; l'enveloppe des icônes
-                 s'efface (display: contents) pour placer chaque élément.
-               - Groupe de droite fixe : « Espace Pro / Devenir pro », cloche, photo, avec
-                 28 px entre les carrés. Il ne bouge pas quand on change de parcours.
-               - « Tableau de bord » se centre dans la place restante, à égale distance
-                 du logo et du nom suivant.
-               - Le logo s'aligne sur la ligne des icônes (même centre vertical). */
-            body:has(.pk-tabbar) .header-modern .header-actions-area {
-                grid-column: 2 / -1;
-                justify-self: stretch;
-                justify-content: flex-end;
-                gap: 0 !important;
-                margin-left: -10px;
-                padding-left: 0;
+            /* Le raccourci reste à côté du logo. Les actions partagent la largeur
+               disponible, avec ou sans le tableau de bord du particulier. */
+            .header-shell--member {
+                display: flex !important;
+                justify-content: space-between;
+                align-items: flex-start;
+                padding-top: 9px;
+                gap: 0;
             }
-            body:has(.pk-tabbar) .header-modern .header-actions-area > .d-flex {
+            .header-shell--member .header-brand-area,
+            .header-shell--member .header-actions-area,
+            .header-shell--member .header-actions-area > .d-flex {
                 display: contents !important;
             }
-            body:has(.pk-tabbar) .header-modern .mobile-header-item--dashboard {
-                margin-inline: auto;
+            .header-shell--member .navbar-brand-modern {
+                margin-top: -2px;
             }
-            /* Le nom dépasse de 7 px de chaque côté de son carré : 21 + 7 = 28 px entre carrés. */
-            body:has(.pk-tabbar) .header-modern [data-header-pro-mobile] {
-                margin-right: 21px;
+            .header-tools {
+                flex-direction: column;
+                gap: 2px;
+                min-width: 44px;
+                padding: 0;
+                border: 0;
+                background: transparent;
+                font-size: .625rem;
+                line-height: 1.1;
             }
-            body:has(.pk-tabbar) .header-modern .mobile-boost-alert,
-            body:has(.pk-tabbar) .header-modern #notificationDropdown {
-                margin-right: 28px;
-            }
-            body:has(.pk-tabbar) .header-modern .header-brand-area {
-                align-self: start;
-                margin-top: 7px;
+            .header-tools svg {
+                width: 40px;
+                height: 36px;
+                padding: 8px;
+                border-radius: 12px;
             }
             /* Menu du compte : un peu plus large, l'adresse sur une ligne (coupée par « … »). */
             .header-modern .user-menu-btn + .dropdown-menu {
@@ -10539,10 +10613,21 @@
     @include('feed.partials.mobile-tabbar')
     <style>
         .header-nav-center .header-nav-btn { white-space: nowrap; }
-        @media (min-width: 992px) and (max-width: 1199.98px) {
-            /* Avec le lien « Espace Pro », les libellés seuls tiennent sans chevaucher les actions. */
-            .header-nav-center .header-nav-btn { padding: 8px 10px; }
+        @media (max-width: 359.98px) {
+            .header-modern:has(.header-shell--member) .container-fluid { padding-inline: 5px !important; }
+        }
+        @media (min-width: 992px) and (max-width: 1359.98px) {
+            .header-modern:has(.header-shell--member) .container-fluid { padding-inline: 16px !important; }
+            .header-shell--member { gap: 10px; }
+            .header-nav-center .header-nav-btn { padding: 8px; }
             .header-nav-center .header-nav-btn:not(.header-nav-btn-primary) i { display: none; }
+            .header-shell--member .header-actions-area { gap: 8px !important; }
+        }
+        @media (min-width: 992px) and (max-width: 1199.98px) {
+            .header-shell--member .brand-text,
+            .header-shell--member .header-separator { display: none !important; }
+            .header-shell--member .header-nav-btn { padding-inline: 6px; }
+            .header-shell--member .user-menu-btn { padding-right: 8px; gap: 5px !important; }
         }
     </style>
 </body>

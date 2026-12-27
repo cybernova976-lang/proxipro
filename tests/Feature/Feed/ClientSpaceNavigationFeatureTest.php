@@ -69,6 +69,26 @@ class ClientSpaceNavigationFeatureTest extends TestCase
         }
     }
 
+    public function test_both_feeds_link_directly_to_tools_between_the_brand_and_home(): void
+    {
+        foreach (['client', 'provider'] as $mode) {
+            $member = User::factory()->create([
+                'user_type' => $mode === 'provider' ? 'professionnel' : 'particulier',
+                'is_service_provider' => $mode === 'provider',
+            ]);
+            $feed = route('feed', ['mode' => $mode]);
+            $this->actingAs($member)->get(route('tools.index'))->assertOk()->assertSee($feed, false);
+            $xpath = $this->xpath($this->get($feed)->assertOk()->getContent());
+            $links = $xpath->query('//header//a[contains(@class,"navbar-brand-modern")]/following-sibling::*[1][@data-header-tools]');
+            $this->assertSame(1, $links->length, $mode);
+            $link = $links->item(0);
+            $this->assertSame(route('tools.index'), $link->getAttribute('href'));
+            $this->assertSame('Prokejem Outils', $link->getAttribute('aria-label'));
+            $this->assertSame('Prokejem Outils', trim($link->textContent));
+            $this->assertSame('Accueil', trim($xpath->query('following::nav[1]/a[1]', $link)->item(0)->textContent));
+        }
+    }
+
     /**
      * Demandes du fondateur du 23/11/2026 : sur téléphone, l'en-tête écrit « Tableau de bord »
      * et « Devenir pro » sous leur icône. Le statut du membre n'est pas dans l'en-tête (sur deux
