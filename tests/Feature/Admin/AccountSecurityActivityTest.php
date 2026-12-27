@@ -158,6 +158,45 @@ class AccountSecurityActivityTest extends TestCase
             ->assertOk()->assertViewHas('events', fn ($rows) => $rows->total() === 1 && $rows->first()->sole()->outcome === 'invalid');
     }
 
+    public function test_principal_sign_ins_stay_auditable_but_never_inflate_the_general_statistics(): void
+    {
+        $this->freezeTime();
+        $owner = User::factory()->principalAdmin()->create(['is_active' => true, 'admin_profile_visible' => true]);
+        $reader = User::factory()->delegatedAdmin('view_security_activity')->create();
+        $member = User::factory()->create(['is_active' => true]);
+        $url = route('admin.security-activity');
+        $personal = route('admin.security-activity', ['account' => $owner->id]);
+        foreach (range(1, 18) as $n) {
+            AccountSecurityActivity::record('login', $n % 2 ? 'passkey' : 'password', 'success', $owner->id);
+        }
+        $this->actingAs($owner)->get($url)->assertOk()
+            ->assertViewHas('summary', fn ($s) => $s['logins'] === 0 && $s['members'] === 0)
+            ->assertViewHas('loginProfiles', fn ($rows) => $rows->total() === 0)
+            ->assertViewHas('eventCount', 18)->assertSee($personal.'#logins-title', false);
+        $this->get($personal)->assertOk()->assertSee('18 connexions')->assertSee('17 connexions précédentes');
+
+        foreach ([$owner, $member] as $user) {
+            app(UserPresence::class)->heartbeat($user, 'desktop-'.$user->id, 'tab', 1, true);
+        }
+        AccountSecurityActivity::record('login', 'google', 'success', $member->id);
+        AccountSecurityActivity::record('login', 'password', 'success', $reader->id);
+        foreach (range(1, 5) as $n) {
+            AccountSecurityActivity::record('login', 'password', 'invalid', $owner->id);
+        }
+        foreach ([$owner, $reader] as $viewer) {
+            $this->actingAs($viewer)->get($url)->assertOk()
+                ->assertViewHas('summary', fn ($s) => $s['logins'] === 2 && $s['members'] === 2 && $s['attempts'] === 5)
+                ->assertViewHas('loginHistory', fn ($rows) => ! $rows->has($owner->id))
+                ->assertViewHas('onlineProfiles', fn ($rows) => $rows->total() === 1 && $rows->first()->id === $member->id)
+                ->assertViewHas('alerts', fn ($alerts) => $alerts['account']['account'] === $owner->id)
+                ->assertViewHas('eventCount', 25);
+            $this->getJson($url)->assertOk()->assertJsonPath('online', 1)->assertJsonPath('alertCount', 1);
+            $this->get($url.'?action=login&outcome=success')->assertOk()->assertViewHas('eventCount', 2)
+                ->assertViewHas('events', fn ($rows) => ! $rows->getCollection()->flatten()->pluck('user_id')->contains($owner->id));
+        }
+        $this->assertDatabaseCount('account_security_events', 25);
+    }
+
     public function test_journal_paginates_people_and_keeps_unidentified_attempts_separate_from_accounts(): void
     {
         $this->freezeTime();

@@ -28,7 +28,7 @@
                 </a>
             @endforeach
         </nav>
-        <p class="security-window-note">48 dernières heures · Les robots sont comptés à part. Les refus répétés restent surveillés.
+        <p class="security-window-note">48 dernières heures · Les connexions réussies du compte principal sont exclues du bilan. Les refus restent surveillés.
             <a href="{{ route('admin.security-activity', ['journal' => 'technique', 'activity' => 'checks']) }}#journal-title">
                 {{ $summary['checks'] }} {{ $summary['checks'] > 1 ? 'vérifications techniques' : 'vérification technique' }}
             </a>
@@ -196,7 +196,11 @@
             </div>
             <button type="submit" class="btn btn-primary">Filtrer</button>
         </form>
-        <p class="text-muted small">{{ $eventCount }} {{ $eventCount > 1 ? 'événements' : 'événement' }} · dernier événement par personne · heure de Mayotte</p>
+        <p class="text-muted small">{{ $eventCount }} {{ $eventCount > 1 ? 'événements' : 'événement' }} · dernier événement par personne · heure de Mayotte
+            @if(!$account)
+                · {{ $loginBreakdown ? 'Hors compte principal' : 'Journal de sécurité, compte principal inclus' }}
+            @endif
+        </p>
         <ol class="security-events">
             @forelse($events as $group)
                 <li>

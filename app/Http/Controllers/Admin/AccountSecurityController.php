@@ -23,6 +23,8 @@ use Illuminate\Validation\Rule;
 final class AccountSecurityController extends Controller
 {
     private const NOT_FAILURES = ['success', 'cancelled', 'pending'];
+    private const REVIEW_SQL = "origin_state = 'mismatch' OR action IN ('login', 'traffic_limit')";
+    private const HISTORY_SIZE = 10;
 
     public function notifications(Request $request)
     {
@@ -94,12 +96,18 @@ final class AccountSecurityController extends Controller
             'outcome' => ['nullable', Rule::in([...array_keys(AccountSecurityActivity::OUTCOMES), 'failures'])],
             'journal' => ['nullable', Rule::in(['technique'])],
             'robot' => ['nullable', Rule::in(array_keys(AutomatedTraffic::LABELS))],
+            'history' => ['nullable', Rule::in(array_keys(AutomatedTraffic::LABELS))],
             'activity' => ['nullable', Rule::in(['robots', 'checks', 'review'])],
             'account' => ['nullable', 'integer', 'min:1'],
         ]);
         $now = now('UTC');
-        $onlineProfiles = User::withoutInvisibleAdmins()->where('is_active', true)->whereIn('id', DB::table('user_presence_leases')
-            ->select('user_id')->where('expires_at', '>', $now))
+        // Use the same principal for every reader, including delegated administrators.
+        $principalId = $request->user()->isPrincipalAdmin() ? $request->user()->id
+            : User::where('role', 'admin')->where('email', config('admin.principal_admin.email'))->value('id');
+        $onlineProfiles = User::withoutInvisibleAdmins()->where('is_active', true)
+            ->when($principalId, fn ($query) => $query->whereKeyNot($principalId))
+            ->whereIn('id', DB::table('user_presence_leases')
+                ->select('user_id')->where('expires_at', '>', $now))
             ->orderBy('name')->orderBy('id')
             ->paginate(12, ['id', 'name', 'email', 'avatar', 'deleted_at'], 'presence_page')
             ->withQueryString()->fragment('presence-title');
@@ -138,26 +146,29 @@ final class AccountSecurityController extends Controller
             ->groupBy('agent_key')->orderByDesc('hits')->pluck('hits', 'agent_key');
         $checkKeys = ['internal', 'monitor'];
         $nonRobots = [...$checkKeys, 'direct', 'traffic'];
-        $review = static fn ($query) => $query->where('origin_state', 'mismatch')
-            ->orWhereIn('action', ['login', 'traffic_limit']);
         $activityCounts = [
             'robots' => $byAgent->except($nonRobots)->sum(),
             'checks' => $byAgent->only($checkKeys)->sum(),
-            'review' => $technical ? (clone $automated)->where($review)->sum('hit_count') : 0,
+            'review' => $technical ? (clone $automated)->whereRaw('('.self::REVIEW_SQL.')')->sum('hit_count') : 0,
         ];
-        $activity = empty($filters['robot']) ? ($filters['activity'] ?? null) : null;
-        $technicalEvents = $technical ? $automated
-            ->when($filters['robot'] ?? null, fn ($query, $agent) => $query->where('agent_key', $agent))
-            ->when($activity === 'robots', fn ($query) => $query->whereNotIn('agent_key', $nonRobots))
-            ->when($activity === 'checks', fn ($query) => $query->whereIn('agent_key', $checkKeys))
-            ->when($activity === 'review', fn ($query) => $query->where($review))
-            ->orderByDesc('occurred_at')->orderByDesc('id')
-            ->paginate(25, ['agent_key', 'action', 'method', 'outcome', 'occurred_at', 'hit_count', 'origin_state', 'public_path'], 'technical_page')
-            ->withQueryString()->fragment('journal-title') : null;
+        $activity = $filters['activity'] ?? null;
+        $technicalEvents = null;
+        if ($technical) {
+            $automated->when($filters['robot'] ?? null, fn ($query, $agent) => $query->where('agent_key', $agent))
+                ->when($activity === 'robots', fn ($query) => $query->whereNotIn('agent_key', $nonRobots))
+                ->when($activity === 'checks', fn ($query) => $query->whereIn('agent_key', $checkKeys))
+                ->when($activity === 'review', fn ($query) => $query->whereRaw('('.self::REVIEW_SQL.')'));
+            $technicalEvents = $this->technicalByService($automated, $filters['history'] ?? null);
+        }
 
         $window->whereNull('agent_key');
         $logins = (clone $window)->where('action', 'login');
         $successful = (clone $logins)->where('outcome', 'success');
+        // Exclude only the principal's successful sign-ins from the general report.
+        // Keep the audit trail, failed attempts, alerts and explicit account history intact.
+        if (! $account && $principalId) {
+            $successful->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '<>', $principalId));
+        }
         $latestByMember = (clone $successful)->whereNotNull('user_id')
             ->select('user_id')->selectRaw('MAX(occurred_at) AS latest_at')->groupBy('user_id');
         $loginProfiles = DB::query()->fromSub($latestByMember, 'recent')
@@ -179,6 +190,10 @@ final class AccountSecurityController extends Controller
             'direct' => (int) $byAgent->get('direct', 0),
         ];
         $recoveries = $this->recoveriesByAccount(clone $window);
+        $loginBreakdown = ($filters['action'] ?? null) === 'login' && ($filters['outcome'] ?? null) === 'success';
+        if ($loginBreakdown) {
+            $window = clone $successful;
+        }
         $window
             ->when($filters['action'] ?? null, fn ($query, $action) => $action === 'recovery'
                 ? $query->whereIn('action', AccountSecurityActivity::RECOVERY_ACTIONS)
@@ -200,8 +215,44 @@ final class AccountSecurityController extends Controller
         }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
-            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'alerts', 'delivery'))
+            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'alerts', 'delivery', 'loginBreakdown'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    /** Page services first. Limit the detail rows per service even during heavy traffic. */
+    private function technicalByService(Builder $events, ?string $expanded): LengthAwarePaginator
+    {
+        $groups = (clone $events)->select('agent_key')
+            ->selectRaw('MAX(occurred_at) AS latest_at, COUNT(*) AS entries, SUM(hit_count) AS hits')
+            ->selectRaw('SUM(CASE WHEN '.self::REVIEW_SQL.' THEN hit_count ELSE 0 END) AS flagged')
+            ->groupBy('agent_key')->orderByDesc('latest_at')->orderBy('agent_key')
+            ->paginate(12, ['*'], 'technical_page')
+            ->appends(request()->except(['history', 'history_page']))->fragment('journal-title');
+        if ($groups->isEmpty()) {
+            return $groups;
+        }
+
+        $events->select('agent_key', 'action', 'method', 'outcome', 'occurred_at', 'hit_count', 'origin_state', 'public_path')
+            ->orderByDesc('occurred_at')->orderByDesc('id');
+        $recent = (clone $events)->whereIn('agent_key', $groups->pluck('agent_key'))
+            ->groupLimit(self::HISTORY_SIZE + 1, 'agent_key')->get()->groupBy('agent_key');
+        foreach ($groups as $group) {
+            $agent = $group->agent_key;
+            $rows = $recent->get($agent, collect());
+            $group->latest = $rows->first();
+            $total = $group->entries - 1;
+            $page = $agent === $expanded ? LengthAwarePaginator::resolveCurrentPage('history_page') : 1;
+            $page = min($page, max(1, (int) ceil($total / self::HISTORY_SIZE)));
+            // Only the service whose history was paged needs an additional query.
+            $previous = $page === 1 ? $rows->skip(1)
+                : (clone $events)->where('agent_key', $agent)->offset(1 + ($page - 1) * self::HISTORY_SIZE)
+                    ->limit(self::HISTORY_SIZE)->get();
+            $group->history = (new LengthAwarePaginator($previous, $total, self::HISTORY_SIZE, $page, [
+                'path' => LengthAwarePaginator::resolveCurrentPath(), 'pageName' => 'history_page',
+            ]))->withQueryString()->appends(['history' => $agent])->fragment('history-'.$agent);
+        }
+
+        return $groups;
     }
 
     /** Paginate people, not individual events. Only load full rows for the current page. */

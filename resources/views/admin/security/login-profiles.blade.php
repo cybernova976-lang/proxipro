@@ -1,6 +1,15 @@
 <section class="security-panel mb-4" aria-labelledby="logins-title">
     <h2 class="h5 fw-bold" id="logins-title">Connexions par profil</h2>
-    <p class="text-muted small">Connexions réussies des 48 dernières heures · heure de Mayotte @if($account) · {{ $account->name }} @endif</p>
+    <p class="text-muted small">Connexions réussies des 48 dernières heures · heure de Mayotte
+        @if($account)
+            · {{ $account->name }} · <a href="{{ route('admin.security-activity') }}#logins-title">Retour au bilan</a>
+        @else
+            · Hors compte principal
+            @if(auth()->user()->isPrincipalAdmin())
+                · <a href="{{ route('admin.security-activity', ['account' => auth()->id()]) }}#logins-title">Voir mes connexions</a>
+            @endif
+        @endif
+    </p>
     @if($loginProfiles->isNotEmpty())
         <div class="security-login-grid">
             @foreach($loginProfiles as $profile)

@@ -107,13 +107,15 @@ class AdminVisibilityTest extends TestCase
         $this->actingAs($admin)->post(route('settings.admin-visibility'), ['visible' => 1])->assertRedirect();
         $presence->heartbeat($admin->fresh(), 'session1', 'tab-a', 1, true);
         $presence->heartbeat($admin->fresh(), 'session2', 'tab-b', 1, true);
-        $this->getJson($url)->assertJsonPath('online', 1);
+        // A visible principal remains online in conversations, outside the audience count.
+        $conversation = (object) ['id' => 1, 'user1_id' => $viewer->id, 'user2_id' => $admin->id, 'is_blocked' => false];
+        $this->assertSame('online', $presence->forConversations(collect([$conversation]), $viewer->id)[1]['state']);
+        $this->getJson($url)->assertJsonPath('online', 0);
         AccountSecurityActivity::record('login', 'password', 'success', $admin->id);
         $this->post(route('settings.admin-visibility'), ['visible' => 0])->assertRedirect();
         $presence->heartbeat($admin->fresh(), 'session1', 'tab-a', 2, true);
         $this->assertDatabaseMissing('user_presence_leases', ['user_id' => $admin->id]);
         $this->getJson($url)->assertJsonPath('online', 0)->assertDontSee($admin->email);
-        $conversation = (object) ['id' => 1, 'user1_id' => $viewer->id, 'user2_id' => $admin->id, 'is_blocked' => false];
         $this->assertSame('hidden', $presence->forConversations(collect([$conversation]), $viewer->id)[1]['state']);
         $this->get($url)->assertViewHas('eventCount', 1)->assertViewHas('events', fn ($list) => $list->first()->sole()->user_id === $admin->id);
     }

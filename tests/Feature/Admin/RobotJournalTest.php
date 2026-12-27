@@ -134,6 +134,64 @@ final class RobotJournalTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_one_card_per_agent_keeps_the_latest_hit_and_flags_older_incidents_across_pages(): void
+    {
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        $base = ['method' => 'public_page', 'action' => 'exploration', 'outcome' => 'visit'];
+        foreach (range(0, 27) as $index) {
+            DB::table('account_security_events')->insert($base + [
+                'agent_key' => 'oai_search', 'occurred_at' => now('UTC')->subMinutes($index),
+                'origin_state' => $index === 26 ? 'mismatch' : 'verified',
+                'hit_count' => match ($index) { 0 => 3, 26 => 2, default => 1 },
+                'public_path' => '/ads/'.(500 + $index),
+            ]);
+        }
+        DB::table('account_security_events')->insert($base + [
+            'agent_key' => 'gpt', 'occurred_at' => now('UTC')->subSecond(), 'public_path' => '/contact',
+        ]);
+        DB::table('account_security_events')->insert($base + [
+            'agent_key' => 'oai_search', 'occurred_at' => now('UTC')->subHours(49), 'public_path' => '/login',
+        ]);
+
+        $this->get($this->journal())->assertOk()->assertViewHas('technicalEvents', function ($groups) {
+            $first = $groups->first();
+
+            return $groups->total() === 2 && $first->agent_key === 'oai_search' && $first->latest->public_path === '/ads/500'
+                && (int) $first->hits === 31 && (int) $first->flagged === 2
+                && $first->history->count() === 10 && $first->history->total() === 27;
+        })->assertSee('31 passages')->assertSee('28 passages précédents')->assertSee('2 à vérifier')
+            ->assertSeeInOrder(['/ads/500', '/ads/501', '/ads/510', 'OpenAI · GPTBot'])->assertDontSee('/ads/511');
+        $this->get($this->journal(['history' => 'oai_search', 'history_page' => 3]))->assertOk()
+            ->assertSeeInOrder(['/ads/500', '/ads/521', '/ads/526', 'Origine non concordante', '/ads/527'])
+            ->assertDontSee('/ads/510')->assertSee('28 passages précédents');
+        $this->get($this->journal(['robot' => 'oai_search', 'activity' => 'review']))->assertOk()
+            ->assertViewHas('technicalEvents', fn ($groups) => $groups->total() === 1 && (int) $groups->first()->hits === 2)
+            ->assertSee('/ads/526')->assertDontSee('/ads/500')->assertDontSee('Origine vérifiée');
+    }
+
+    public function test_service_pages_never_split_an_agent_and_scoped_history_keeps_only_the_selected_account(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        $agents = array_slice(array_keys(AutomatedTraffic::LABELS), 0, 13);
+        foreach ($agents as $i => $key) {
+            foreach ([null, $user->id] as $userId) {
+                DB::table('account_security_events')->insert([
+                    'agent_key' => $key, 'method' => 'password', 'action' => 'login', 'outcome' => 'invalid',
+                    'user_id' => $userId, 'occurred_at' => now('UTC')->subMinutes($i),
+                ]);
+            }
+        }
+        $this->get($this->journal())->assertOk()->assertViewHas('technicalEvents', fn ($groups) =>
+            $groups->total() === 13 && $groups->count() === 12 && $groups->sum('hits') === 24);
+        $this->get($this->journal(['technical_page' => 2]))->assertOk()
+            ->assertViewHas('technicalEvents', fn ($groups) => $groups->count() === 1 && $groups->first()->agent_key === $agents[12]
+                && $groups->first()->history->count() === 1);
+        $this->get($this->journal(['account' => $user->id, 'robot' => $agents[12]]))->assertOk()
+            ->assertViewHas('technicalEvents', fn ($groups) => $groups->total() === 1 && $groups->first()->history->isEmpty())
+            ->assertSee('1 passage')->assertDontSee('1 passage précédent');
+    }
+
     public function test_an_anonymous_internal_check_can_only_be_proved_once_and_is_not_a_visitor(): void
     {
         Http::fake(function ($request) {
