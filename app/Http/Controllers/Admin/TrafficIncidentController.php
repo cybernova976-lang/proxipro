@@ -27,9 +27,10 @@ final class TrafficIncidentController extends Controller
                 SUM(omitted) AS omitted, SUM(CASE WHEN partial THEN 1 ELSE 0 END) AS partial_minutes')
             ->first();
         // Threshold alerts have no source identifier. Never assign them to a new source.
-        $report->earlier = DB::table('account_security_events')->where('action', 'traffic_limit')
+        $earlier = DB::table('account_security_events')->where('action', 'traffic_limit')
             ->where('occurred_at', '>=', now('UTC')->subHours(48))
-            ->where('occurred_at', '<', Carbon::createFromTimestamp(($report->first_minute ?? $now) * 60, 'UTC'))->count();
+            ->where('occurred_at', '<', Carbon::createFromTimestamp(($report->first_minute ?? $now) * 60, 'UTC'));
+        $report->earlier = $earlier->count();
         $windows = DB::table('security_incident_windows')->whereBetween('minute', [$week, $now - 1]);
         $report->sources = (clone $windows)->distinct()->count('source');
         $report->pending = (clone $windows)->whereNull('reviewed_at')->distinct()->count('source');
@@ -74,6 +75,10 @@ final class TrafficIncidentController extends Controller
         }
         $incidents = $query->orderByDesc('priority')->orderByDesc('last_seen')->orderBy('origin')->orderByDesc('ticket')
             ->paginate(12)->withQueryString()->fragment('sources');
+        // Historical threshold notices have neither a review state nor an exact request count.
+        $report->alerts = $report->earlier && $origin !== 'cloudflare' && ! $filter && $incidents->onFirstPage()
+            ? $earlier->orderByDesc('occurred_at')->orderByDesc('id')->limit(5)->get(['occurred_at', 'method'])
+            : collect();
         $recent = DB::table('security_incident_windows')
             ->whereIn('source', $incidents->pluck('source'))->whereBetween('minute', [$week, $now - 1])
             ->select('source', 'first_seen', 'last_seen', 'requests', 'paths', 'blocked', 'severity', 'reviewed_at')

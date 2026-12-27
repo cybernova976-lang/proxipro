@@ -116,6 +116,28 @@ final class CloudflareIncidentJournalTest extends TestCase
         $this->get($this->url.'?etat=ouverts')->assertDontSee('Trafic bloqué')->assertSee('Erreurs serveur répétées');
     }
 
+    public function test_only_earlier_threshold_alerts_appear_in_prokejem_history_without_inventing_sources_or_review_states(): void
+    {
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        DB::table('security_traffic_minutes')->insert(['minute' => intdiv(now()->timestamp, 60) - 60]);
+        foreach ([61 => 'all', 65 => 'probe', 60 => 'login_read', 3000 => 'auth_write'] as $minutes => $method) {
+            DB::table('account_security_events')->insert([
+                'agent_key' => 'traffic', 'action' => 'traffic_limit', 'method' => $method,
+                'outcome' => 'limited', 'occurred_at' => now('UTC')->subMinutes($minutes),
+            ]);
+        }
+        foreach (['', '?origine=prokejem'] as $suffix) {
+            $this->get($this->url.$suffix)->assertOk()->assertSee('2 alertes antérieures')
+                ->assertSeeInOrder(['Historique', '27/12 à 10:59:00', 'Ensemble du site', '27/12 à 10:55:00', 'Adresses techniques protégées'])
+                ->assertDontSee('Pages de connexion et d’inscription')->assertDontSee('Formulaires de sécurité')
+                ->assertDontSee('Marquer comme examiné')->assertDontSee('Aucun incident pour cette sélection');
+        }
+        foreach (['origine=cloudflare', 'etat=ouverts', 'etat=examines', 'page=2'] as $filter) {
+            $this->get($this->url.'?'.$filter)->assertOk()->assertDontSee('Limitations de trafic avant le suivi détaillé');
+        }
+        $this->assertDatabaseCount('security_incident_windows', 0);
+    }
+
     public function test_missing_credentials_partial_data_and_api_failures_never_erase_history_or_report_a_false_zero(): void
     {
         $service = new CloudflareIncidentJournal;

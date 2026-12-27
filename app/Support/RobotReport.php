@@ -4,6 +4,17 @@ namespace App\Support;
 
 final class RobotReport
 {
+    public static function trafficArea(?string $method): string
+    {
+        return match ($method) {
+            'probe' => 'Adresses techniques protégées',
+            'login_read' => 'Pages de connexion et d’inscription',
+            'auth_write' => 'Formulaires de sécurité',
+            'all' => 'Ensemble du site',
+            default => 'Zone non précisée',
+        };
+    }
+
     /** Describe the likely purpose separately from what the server actually observed. */
     public static function describe(object $row): array
     {
@@ -67,12 +78,7 @@ final class RobotReport
         if ($blocked) {
             $symbol = 'shield-halved';
             $source = 'Mesure de protection';
-            $page = match ($row->method) {
-                'probe' => 'Adresses techniques protégées',
-                'login_read' => 'Pages de connexion et d’inscription',
-                'auth_write' => 'Formulaires de sécurité',
-                default => 'Ensemble du site',
-            };
+            $page = self::trafficArea($row->method);
             $limit = \App\Http\Middleware\TrafficGuard::LIMITS[$row->method] ?? null;
             $activity = $limit ? 'Plus de '.$limit.' requêtes en 30 secondes depuis la même source. Les requêtes en excès ont été refusées.'
                 : 'Prokejem a limité temporairement les requêtes répétées.';

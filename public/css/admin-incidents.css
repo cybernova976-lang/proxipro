@@ -65,7 +65,8 @@
 .inc-details div { display: flex; align-items: baseline; gap: 1rem; justify-content: space-between; padding: .45rem 0; border-bottom: 1px solid #e6ecf3; }
 .inc-card footer { border-top: 1px solid #dfe7ef; padding-top: .9rem; margin-top: .45rem; }
 .incidents .btn { min-height: 44px; }
-.incidents #sources { scroll-margin-top: 6rem; }
+.inc-archive-link { display: inline-flex; gap: .5rem; align-items: center; min-height: 44px; }
+.incidents #sources, .incidents #inc-archive { scroll-margin-top: 6rem; }
 @media (max-width: 760px) {
     .inc-origins { grid-template-columns: minmax(0,1fr); gap: .75rem; }
     .inc-origin { padding: .85rem; }

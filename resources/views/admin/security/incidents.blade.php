@@ -43,6 +43,12 @@
             @if($report->coverage && ($report->coverage < 10080 || $report->omitted || $report->partial_minutes))
                 <p class="inc-time">Bilan partiel · {{ $number($report->coverage) }} {{ $report->coverage == 1 ? 'minute relevée' : 'minutes relevées' }} sur 10 080.</p>
             @endif
+            @if($report->earlier)
+                <a class="inc-archive-link" href="{{ $report->alerts->isEmpty() ? route('admin.security-activity.incidents', ['origine' => 'prokejem']) : '' }}#inc-archive">
+                    {{ $report->earlier }} {{ $report->earlier === 1 ? 'alerte antérieure' : 'alertes antérieures' }} à la collecte
+                    <i class="fas fa-arrow-down" aria-hidden="true"></i>
+                </a>
+            @endif
         </section>
         @include('admin.security.cloudflare-report')
     </div>
@@ -62,11 +68,6 @@
                     @if($report->omitted || $report->partial_minutes) Capacité atteinte sur certaines minutes. Des données peuvent manquer. @endif
                 </p>
             @endif
-        @endif
-        @if($report->earlier)
-            <p><a href="{{ route('admin.security-activity', ['journal' => 'technique', 'activity' => 'review']) }}#service-traffic">
-                {{ $report->earlier }} {{ $report->earlier === 1 ? 'alerte antérieure' : 'alertes antérieures' }} à la collecte
-            </a> · Les anciens relevés ne permettent pas d’identifier les sources.</p>
         @endif
         <dl class="inc-metrics">
             @foreach(['sources' => 'Sources signalées', 'blocked' => 'Refus de trafic (429)', 'probes' => 'Accès techniques tentés',
@@ -174,10 +175,31 @@
                 @include('admin.security.incident-review')
             </article>
         @empty
-            <p class="inc-card">{{ $origin === 'cloudflare' && !$sync?->succeeded_at && !$edge->total
-                ? 'Aucun relevé Cloudflare disponible. Consultez l’état de la collecte ci-dessus.'
-                : 'Aucun incident pour cette sélection dans les relevés disponibles.' }}</p>
+            @if($report->alerts->isEmpty())
+                <p class="inc-card">{{ $origin === 'cloudflare' && !$sync?->succeeded_at && !$edge->total
+                    ? 'Aucun relevé Cloudflare disponible. Consultez l’état de la collecte ci-dessus.'
+                    : 'Aucun incident pour cette sélection dans les relevés disponibles.' }}</p>
+            @endif
         @endforelse
+        @if($report->alerts->isNotEmpty())
+            <article id="inc-archive" class="inc-card inc-local">
+                <header class="inc-top">
+                    <span class="inc-tag"><i class="fas fa-server" aria-hidden="true"></i> Prokejem</span>
+                    <span class="inc-level inc-level-1">Historique</span>
+                </header>
+                <h3>Limitations de trafic avant le suivi détaillé</h3>
+                <p>Ces alertes indiquent un dépassement de seuil. La source et le nombre exact de requêtes refusées sont inconnus.</p>
+                @if($report->earlier > $report->alerts->count())
+                    <p class="inc-time">5 dernières alertes sur {{ $report->earlier }}</p>
+                @endif
+                <ol class="inc-history">
+                    @foreach($report->alerts as $alert)
+                        <li><strong>{{ $format($alert->occurred_at) }}</strong> · {{ \App\Support\RobotReport::trafficArea($alert->method) }}</li>
+                    @endforeach
+                </ol>
+                <a href="{{ route('admin.security-activity', ['journal' => 'technique', 'activity' => 'review']) }}#service-traffic">Consulter le journal technique des 48 dernières heures</a>
+            </article>
+        @endif
         {{ $incidents->links() }}
     </section>
 </div>
