@@ -21,7 +21,26 @@
     border-radius: 1rem;
     box-shadow: 0 4px 14px #1839600c;
 }
-.inc-report { margin-bottom: 1.6rem; }
+.inc-report { padding-block: 0; margin-bottom: 1.4rem; }
+.inc-period { margin-top: 1.4rem; }
+.inc-origins { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; align-items: start; }
+.inc-local { --accent: #214e9d; --tint: #eaf2ff; }
+.inc-edge { --accent: #964208; --tint: #fff1de; }
+.inc-origin {
+    background: white; border: 1px solid #cbd9e8; border-top: 4px solid var(--accent);
+    box-shadow: 0 4px 14px #1839600c; border-radius: 1rem; padding: 1rem 1.1rem; min-width: 0;
+}
+.inc-origin h2,.inc-tag { display: flex; align-items: center; gap: .55rem; margin: 0; color: var(--accent); }
+.inc-tag { background: var(--tint); padding: .3rem .65rem; font-weight: 750; font-size: .88rem; border-radius: .6rem; }
+.inc-origin .inc-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); margin: .65rem 0; }
+.inc-origin .inc-metrics div { background: var(--tint); color: var(--accent); }
+.inc-origin form { border-top: 1px solid #dfe7ef; padding: .65rem 0; }
+.inc-origin input { margin-top: .5rem; }
+.inc-origin summary { padding: .3rem 0; }
+.incidents .inc-time { font-size: .85rem; margin-block: .4rem; }
+.inc-card:is(.inc-edge,.inc-local) { border-left: 4px solid var(--accent); }
+.inc-filters { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; }
+.inc-states a { padding-inline: .75rem; }
 .inc-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .6rem; margin: 1rem 0 .45rem; }
 .inc-metrics div { display: flex; flex-direction: column-reverse; justify-content: flex-end; background: #f0f5fb; border-radius: .65rem; padding: .75rem; }
 .incidents dt { font-weight: 500; font-size: .86rem; color: #415975; }
@@ -42,11 +61,17 @@
 .inc-history { padding: 0; list-style: none; }
 .inc-history li { padding: .6rem .8rem; margin-bottom: .35rem; background: #f0f5fb; border-radius: .55rem; font-size: .88rem; }
 .inc-history span { display: block; color: #415975; }
+.inc-edge .inc-history li { background: var(--tint); }
 .inc-details div { display: flex; align-items: baseline; gap: 1rem; justify-content: space-between; padding: .45rem 0; border-bottom: 1px solid #e6ecf3; }
 .inc-card footer { border-top: 1px solid #dfe7ef; padding-top: .9rem; margin-top: .45rem; }
 .incidents .btn { min-height: 44px; }
 .incidents #sources { scroll-margin-top: 6rem; }
 @media (max-width: 760px) {
+    .inc-origins { grid-template-columns: minmax(0,1fr); gap: .75rem; }
+    .inc-origin { padding: .85rem; }
+    .inc-filters .inc-tabs { width: 100%; gap: .27rem; }
+    .inc-filters .inc-tabs a { padding-inline: .32rem; font-size: clamp(.78rem, 3.65vw, .9rem); }
+    .inc-origin .inc-metrics div { padding: .45rem .55rem; }
     .inc-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); gap: .45rem; }
     .inc-metrics div { padding: .6rem; }
     .inc-tabs a { font-size: .87rem; padding: .4rem .55rem; flex-grow: 1; }

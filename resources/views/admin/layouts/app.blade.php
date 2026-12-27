@@ -435,6 +435,11 @@
                     <span class="badge rounded-pill bg-danger ms-1" data-security-badge @if(!$securityBadge) hidden @endif aria-label="Alertes de sécurité">{{ $securityBadge }}</span>
                 </a>
             </li>
+            <li>
+                <a href="{{ route('admin.security-activity.incidents') }}" class="{{ request()->routeIs('admin.security-activity.incidents') ? 'active' : '' }}">
+                    <i class="fas fa-shield-halved me-2" aria-hidden="true"></i> Incidents de sécurité
+                </a>
+            </li>
             @endif
             @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.usage'))
             <li>

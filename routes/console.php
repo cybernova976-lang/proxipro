@@ -41,6 +41,14 @@ Artisan::command('security:collect-incidents', function () {
 })->purpose('Consolider les incidents et le bilan glissant des sept derniers jours');
 Schedule::command('security:collect-incidents')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
+Artisan::command('security:sync-cloudflare', function (\App\Services\CloudflareIncidentJournal $journal) {
+    $result = $journal->sync();
+    $this->line('Cloudflare · '.$result);
+
+    return in_array($result, ['ok', 'partial', 'unconfigured'], true) ? 0 : 1;
+})->purpose('Collecter les événements de sécurité Cloudflare et purger les relevés de plus de sept jours');
+Schedule::command('security:sync-cloudflare')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
+
 Artisan::command('security:deliver-alerts', function () {
     \App\Services\SecurityAlertDelivery::run();
 })->purpose('Détecter et transmettre les alertes de sécurité au compte principal');

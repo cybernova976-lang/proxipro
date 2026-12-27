@@ -10,6 +10,9 @@
 @php
     $levels = [1 => 'Information', 2 => 'Vigilance', 3 => 'Élevé', 4 => 'Critique'];
     $number = static fn ($value) => $report->coverage ? number_format((int) $value, 0, ',', ' ') : '—';
+    $cfNumber = static fn ($value) => $edge->total || ($connected && $sync?->succeeded_at && !$delayed && !$sync->error)
+        ? number_format((int) $value, 0, ',', ' ') : '—';
+    $filters = array_filter(['origine' => $origin, 'etat' => $filter]);
 @endphp
 <div class="incidents">
     <a class="inc-back" href="{{ route('admin.security-activity', ['journal' => 'technique', 'activity' => 'review']) }}#journal-title">
@@ -22,17 +25,40 @@
     @if(session('review_message'))
         <p role="status" class="alert alert-success">{{ session('review_message') }}</p>
     @endif
-    <section class="inc-report" aria-labelledby="inc-week">
-        <h2 id="inc-week">Bilan des 7 derniers jours</h2>
+    <h2 class="inc-period">Bilan des 7 derniers jours</h2>
+    <div class="inc-origins">
+        <section class="inc-origin inc-local" aria-labelledby="inc-local-title">
+            <h2 id="inc-local-title"><i class="fas fa-server" aria-hidden="true"></i> Prokejem</h2>
+            <p>Requêtes traitées par l’application</p>
+            <dl class="inc-metrics">
+                <div><dt>Sources signalées</dt><dd>{{ $number($report->sources) }}</dd></div>
+                <div><dt>Refus de trafic</dt><dd>{{ $number($report->blocked) }}</dd></div>
+            </dl>
+            @if($report->latest)<p class="inc-time">Dernier relevé le {{ $format($report->latest + 1) }}</p>@endif
+            @if(!$report->coverage)
+                <p role="status">En attente du premier relevé automatique.</p>
+            @elseif($report->latest < $now - 3)
+                <p class="inc-warning">Collecte en retard. Vérifiez le planificateur Railway.</p>
+            @endif
+            @if($report->coverage && ($report->coverage < 10080 || $report->omitted || $report->partial_minutes))
+                <p class="inc-time">Bilan partiel · {{ $number($report->coverage) }} {{ $report->coverage == 1 ? 'minute relevée' : 'minutes relevées' }} sur 10 080.</p>
+            @endif
+        </section>
+        @include('admin.security.cloudflare-report')
+    </div>
+    <p class="inc-time">Heure de Mayotte · Chaque protection compte ses propres événements. Les deux bilans ne s’additionnent pas.</p>
+    @if($report->urgent)
+        <p class="inc-critical">Prokejem · {{ $report->urgent }} {{ $report->urgent == 1 ? 'source critique' : 'sources critiques' }} à examiner immédiatement.</p>
+    @endif
+    @error('export')<p role="alert" class="inc-critical">{{ $message }}</p>@enderror
+    <details class="inc-report">
+        <summary>Bilan détaillé de Prokejem</summary>
         @if(!$report->coverage)
             <p role="status">En attente du premier relevé automatique.</p>
         @else
             <p>Du {{ $format($report->first_minute) }} au {{ $format($report->latest + 1) }} · Heure de Mayotte</p>
-            @if($report->latest < $now - 3)
-                <p class="inc-warning">Collecte en retard. Vérifiez le planificateur Railway.</p>
-            @endif
             @if($report->coverage < 10080 || $report->omitted || $report->partial_minutes)
-                <p class="inc-warning">Bilan partiel · {{ $number($report->coverage) }} minutes relevées sur 10 080.
+                <p class="inc-warning">Bilan partiel · {{ $number($report->coverage) }} {{ $report->coverage == 1 ? 'minute relevée' : 'minutes relevées' }} sur 10 080.
                     @if($report->omitted || $report->partial_minutes) Capacité atteinte sur certaines minutes. Des données peuvent manquer. @endif
                 </p>
             @endif
@@ -49,9 +75,6 @@
                 <div><dt>{{ $label }}</dt><dd>{{ $number($report->$metric) }}</dd></div>
             @endforeach
         </dl>
-        @if($report->urgent)
-            <p class="inc-critical">Priorité immédiate · {{ $report->urgent }} {{ $report->urgent == 1 ? 'source critique' : 'sources critiques' }} à examiner. Vérifiez les réponses et la disponibilité du site.</p>
-        @endif
         <details>
             <summary>Comment interpréter ces chiffres ?</summary>
             <p>Le bilan se met à jour chaque minute. Il couvre les requêtes traitées par l’application, hors contrôle de santé. Les refus en amont par Cloudflare ou le serveur web n’y figurent pas. Le journal de 48 h conserve ses propres alertes groupées par seuil.</p>
@@ -59,16 +82,29 @@
             <p>Une connexion refusée correspond à des identifiants refusés ou à une tentative limitée par le service de connexion. Un nouvel appareil correspond à un nouveau navigateur enregistré pour l’administrateur principal.</p>
             <p>Le journal conserve les totaux sur 7 jours et jusqu’à 32 fiches par minute. La collecte est limitée à 65 536 réponses par minute.</p>
         </details>
-    </section>
+    </details>
     <section id="sources" aria-labelledby="inc-heading">
-        <h2 id="inc-heading">Incidents par source</h2>
-        <nav class="inc-tabs" aria-label="État des incidents">
+        <h2 id="inc-heading">Journal des incidents</h2>
+        <div class="inc-filters">
+        <nav class="inc-tabs" aria-label="Origine des incidents">
+            @foreach(['' => 'Ensemble', 'prokejem' => 'Prokejem', 'cloudflare' => 'Cloudflare'] as $key => $label)
+                <a href="{{ route('admin.security-activity.incidents', array_filter(['origine' => $key, 'etat' => $filter])) }}#sources"
+                   @if(($origin ?? '') === $key) aria-current="page" @endif>{{ $label }}</a>
+            @endforeach
+        </nav>
+        <nav class="inc-tabs inc-states" aria-label="État des incidents">
             @foreach(['' => 'Tous', 'ouverts' => 'À examiner', 'examines' => 'Examinés'] as $state => $label)
-                <a href="{{ route('admin.security-activity.incidents', $state ? ['etat' => $state] : []) }}#sources"
+                <a href="{{ route('admin.security-activity.incidents', array_filter(['origine' => $origin, 'etat' => $state])) }}#sources"
                    @if(($filter ?? '') === $state) aria-current="page" @endif>{{ $label }}</a>
             @endforeach
         </nav>
+        </div>
+        <p class="inc-time">Les groupes à examiner sont classés par priorité, puis du plus récent au plus ancien.</p>
         @forelse($incidents as $item)
+            @if($item->origin === 'cloudflare')
+                @include('admin.security.cloudflare-event')
+                @continue
+            @endif
             @php
                 $level = $item->severity;
                 $reason = match (true) {
@@ -81,12 +117,13 @@
                     default => 'Erreur serveur',
                 };
             @endphp
-            <article class="inc-card">
+            <article class="inc-card inc-local">
                 <header class="inc-top">
-                    <span class="inc-id">Source {{ strtoupper(substr($item->source, 0, 10)) }}</span>
+                    <span class="inc-tag"><i class="fas fa-server" aria-hidden="true"></i> Prokejem</span>
                     <span class="inc-level inc-level-{{ $level }}">Pic · {{ $levels[$level] }}</span>
                 </header>
                 <h3>{{ $reason }}</h3>
+                <span class="inc-id">Source {{ strtoupper(substr($item->source, 0, 10)) }}</span>
                 <p>Du {{ $format($item->first_seen) }} au {{ $format($item->last_seen) }}</p>
                 <dl class="inc-metrics">
                     @foreach(['requests' => 'Requêtes', 'peak' => 'Pic par seconde', 'blocked' => 'Refus 429', 'missing' => 'Pages absentes (404)'] as $metric => $label)
@@ -134,22 +171,12 @@
                     @endif
                     <a href="{{ route('admin.security-activity', ['action' => 'login']) }}#journal-title">Vérifier les connexions des dernières 48 h</a>
                 </details>
-                <footer class="inc-top">
-                    @if($item->pending)
-                        <strong>{{ $item->pending == $item->windows ? 'À examiner' : 'Nouvelle activité à examiner' }}</strong>
-                        @if(auth()->user()->isPrincipalAdmin())
-                            <form method="post" action="{{ route('admin.security-activity.review', $item->ticket) }}">
-                                @csrf
-                                <button class="btn btn-primary" type="submit">Marquer comme examiné</button>
-                            </form>
-                        @endif
-                    @else
-                        <strong>Examiné le {{ $format($item->reviewed_at) }}</strong>
-                    @endif
-                </footer>
+                @include('admin.security.incident-review')
             </article>
         @empty
-            <p class="inc-card">{{ $report->coverage ? 'Aucun incident pour cette sélection sur la période observée.' : 'La collecte débute à la mise en service. Les alertes antérieures restent dans le journal technique.' }}</p>
+            <p class="inc-card">{{ $origin === 'cloudflare' && !$sync?->succeeded_at && !$edge->total
+                ? 'Aucun relevé Cloudflare disponible. Consultez l’état de la collecte ci-dessus.'
+                : 'Aucun incident pour cette sélection dans les relevés disponibles.' }}</p>
         @endforelse
         {{ $incidents->links() }}
     </section>

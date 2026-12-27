@@ -921,6 +921,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/activite-securite', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity');
     Route::get('/activite-securite/incidents', [\App\Http\Controllers\Admin\TrafficIncidentController::class, 'index'])
         ->name('admin.security-activity.incidents');
+    Route::post('/activite-securite/incidents/cloudflare/importer', [\App\Http\Controllers\Admin\TrafficIncidentController::class, 'import'])
+        ->middleware('throttle:5,1,admin.cloudflare.import:')->name('admin.security-activity.cloudflare.import');
+    Route::post('/activite-securite/incidents/cloudflare/{event}/examiner', [\App\Http\Controllers\Admin\TrafficIncidentController::class, 'reviewCloudflare'])
+        ->whereNumber('event')->middleware('throttle:30,1,admin.cloudflare.review:')->name('admin.security-activity.cloudflare.review');
     Route::post('/activite-securite/incidents/{window}/examiner', [\App\Http\Controllers\Admin\TrafficIncidentController::class, 'review'])
         ->whereNumber('window')->middleware('throttle:30,1,admin.incident.review:')->name('admin.security-activity.review');
     Route::post('/activite-securite/alertes', [\App\Http\Controllers\Admin\AccountSecurityController::class, 'notifications'])
