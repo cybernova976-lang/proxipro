@@ -4,7 +4,7 @@ const base=document.getElementById('pf-account')?.dataset.api;
 const partSize=1024*1024;
 const mediaIds=new WeakMap();
 
-async function call(account,row,path='',method='GET',body=null,binary=false) {
+async function call(account,row,path='',method='GET',body=null,binary=false,api=account?.api || base) {
     const headers={Accept:'application/json'};
     if (account) {
         headers['X-Form-Owner']=account.owner;
@@ -15,7 +15,7 @@ async function call(account,row,path='',method='GET',body=null,binary=false) {
         headers['Content-Type']='application/json';
         body=JSON.stringify(body);
     }
-    const response=await fetch(base+(row ? '/'+row.id : '')+path,{
+    const response=await fetch(api+(row ? '/'+row.id : '')+path,{
         method,headers,body,credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',
         signal:AbortSignal.timeout(60000),
     });
@@ -26,7 +26,18 @@ async function call(account,row,path='',method='GET',body=null,binary=false) {
     }
     return binary ? response.blob() : response.json();
 }
-export const accountList=()=>call();
+export async function accountList(api=base) {
+    const account=await call(null,null,'','GET',null,false,api);
+    return {...account,api};
+}
+export async function onlineThumbnail(account,row) {
+    const {thumbnail,size}=await call(account,row,'/apercu');
+    if (thumbnail) return thumbnail;
+    // Older drafts had no thumbnail. Don't fetch large scans on a mobile home page.
+    if (size>0 && size<=2*partSize && !navigator.connection?.saveData) {
+        return call(account,row,'/pieces/source','GET',null,true);
+    }
+}
 export const removeOnline=(account,row)=>call(account,row,'','DELETE');
 export function syncMessage(err) {
     switch (err.status) {
@@ -51,7 +62,7 @@ async function upload(account,row,asset,blob) {
     }
 }
 
-export async function saveOnline(session,{position,state}) {
+export async function saveOnline(session,{position,state,thumbnail}) {
     const {account,file,row}=session;
     const assets={source:file.size}, marks=[];
     for (const mark of state.marks) {
@@ -65,16 +76,16 @@ export async function saveOnline(session,{position,state}) {
     }
     const payload=JSON.stringify({version:1,position,assets,marks,values:[...state.values],
         colors:[...state.colors],formats:[...state.formats]});
-    const result=await call(account,row,'','POST',{payload});
-    Object.assign(session,{row:result,assets,position:JSON.stringify(position)});
+    const result=await call(account,row,'','POST',{payload,thumbnail});
+    Object.assign(session,{row:{...result,thumbnail},assets,position:JSON.stringify(position)});
 }
 
-export async function createOnline(account,{file,count,state,position}) {
+export async function createOnline(account,{file,count,state,position,thumbnail}) {
     const row=await call(account,null,'','POST',{name:file.name,pages:count});
     const session={row,file,account,assets:{}};
     try {
         await upload(account,row,'source',file);
-        await saveOnline(session,{position,state});
+        await saveOnline(session,{position,state,thumbnail});
         return session;
     } catch (error) {
         // Revision zero cannot delete a committed draft, even if its response was lost.

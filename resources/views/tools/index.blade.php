@@ -1,4 +1,10 @@
 @extends('tools.layout')
+@if($tool === 'index')
+    @push('head')
+        <link rel="stylesheet" href="{{ asset('css/tools-resume.css') }}?v={{ filemtime(public_path('css/tools-resume.css')) }}">
+        @vite('resources/js/pdf-form/hub.js')
+    @endpush
+@endif
 @section('content')
     @php($converting = $tool === 'convert')
     <div class="hub-hero">
@@ -29,6 +35,7 @@
                 </a>
             @endforeach
         </nav>
+        @include('tools.resume-work')
     @endunless
     <section aria-labelledby="catalog-title">
         <div class="catalog-head">

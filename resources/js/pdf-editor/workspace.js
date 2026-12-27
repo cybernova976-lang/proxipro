@@ -17,9 +17,9 @@ export function pdfWorkspace({navigate, display, locked, canActivate, leaveSelec
         }
     },true);
 
-    function paintCopy(index, canvas, base, view) {
+    function paintCopy(index, canvas, base, view, items=edits) {
         canvas.getContext('2d').drawImage(base,0,0,canvas.width,canvas.height);
-        renderEdits(canvas,view,edits.filter(edit=>!edit.unfinished),index);
+        renderEdits(canvas,view,items.filter(edit=>!edit.unfinished),index);
     }
 
     const pages=continuousPages(scroll,stack,{
@@ -79,6 +79,7 @@ export function pdfWorkspace({navigate, display, locked, canActivate, leaveSelec
     };
 
     return {
+        thumbnail:navigation.thumbnail,
         position() {
             const {x,y}=pages.position();
             return {x:Math.max(0,Math.min(1,x || 0)),y:Math.max(-100,Math.min(100,y || 0)),

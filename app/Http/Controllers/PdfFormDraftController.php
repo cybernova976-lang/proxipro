@@ -145,6 +145,13 @@ final class PdfFormDraftController extends Controller
             'formats' => 'present|array|list|max:5000', 'marks' => 'present|array|list|max:1500',
             'assets' => 'required|array|max:120',
         ])->validate();
+        // Keep the optional, bounded preview in the same encrypted revision.
+        // An invalid preview must not prevent saving the user's work.
+        unset($data['thumbnail']);
+        $thumbnail = $this->validThumbnail($request->input('thumbnail'));
+        if ($thumbnail !== null) {
+            $data['thumbnail'] = $thumbnail;
+        }
         $editor = $this->tool($request) === 'pdf-editor';
         $types = $editor ? ['edit', 'fallback'] : ['text', 'tick', 'cross', 'photo', 'sign'];
         $references = ['source'];
@@ -191,12 +198,42 @@ final class PdfFormDraftController extends Controller
         return response()->json($this->info($item), 200, self::HEADERS);
     }
 
+    private function validThumbnail(mixed $value): ?string
+    {
+        $prefix = 'data:image/jpeg;base64,';
+        if (! is_string($value) || strlen($value) > 65536 || ! str_starts_with($value, $prefix)) {
+            return null;
+        }
+        $bytes = base64_decode(substr($value, strlen($prefix)), true);
+        $image = $bytes ? @getimagesizefromstring($bytes) : false;
+        if (! $image || $image[2] !== IMAGETYPE_JPEG || max($image[0], $image[1]) > 260) {
+            return null;
+        }
+
+        return $prefix.base64_encode($bytes);
+    }
+
+    public function thumbnail(Request $request, string $draft): JsonResponse
+    {
+        $item = $this->owned($request, $draft);
+        abort_unless($item->revision, 404);
+        $data = $item->answers;
+
+        return response()->json([
+            'thumbnail' => $this->validThumbnail($data['thumbnail'] ?? null),
+            'size' => $data['assets']['source'],
+        ], 200, self::HEADERS);
+    }
+
     public function show(Request $request, string $draft): JsonResponse
     {
         $item = $this->owned($request, $draft);
         abort_unless($item->revision, 404);
 
-        return response()->json($this->info($item) + ['payload' => $item->answers], 200, self::HEADERS);
+        $data = $item->answers;
+        unset($data['thumbnail']);
+
+        return response()->json($this->info($item) + ['payload' => $data], 200, self::HEADERS);
     }
 
     public function download(Request $request, string $draft, string $asset): StreamedResponse

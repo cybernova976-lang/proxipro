@@ -154,13 +154,25 @@ export class Reader {
     }
 
     async thumbnail(i) {
+        if (this.#photo) {
+            const {naturalWidth:w,naturalHeight:h}=this.#photo;
+            const scale=Math.min(1,260/Math.max(w,h));
+            const canvas=document.createElement('canvas');
+            canvas.width=Math.max(1,Math.round(w*scale));
+            canvas.height=Math.max(1,Math.round(h*scale));
+            const ctx=canvas.getContext('2d');
+            ctx.fillStyle='#fff';
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+            ctx.drawImage(this.#photo,0,0,canvas.width,canvas.height);
+            return {canvas,view:{width:w,height:h}};
+        }
         const page=await this.#pdf.getPage(i+1);
         this.signal.throwIfAborted();
         const view=page.getViewport({scale:1});
         const viewport=page.getViewport({scale:260/Math.max(view.width,view.height)});
         const canvas=document.createElement('canvas');
-        canvas.width=Math.ceil(viewport.width);
-        canvas.height=Math.ceil(viewport.height);
+        canvas.width=Math.min(260,Math.ceil(viewport.width));
+        canvas.height=Math.min(260,Math.ceil(viewport.height));
         await page.render({canvasContext:canvas.getContext('2d'),viewport,annotationMode:1}).promise;
         page.cleanup();
         return {canvas,view};

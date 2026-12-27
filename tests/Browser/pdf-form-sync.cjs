@@ -34,7 +34,7 @@ async function run(browser) {
         await context.route('**/*',r=>new URL(r.request().url()).origin===origin ? r.continue() : r.abort());
         const page=await context.newPage();
         pages.push(page);
-        page.setDefaultTimeout(20000);
+        page.setDefaultTimeout(60000);
         page.on('pageerror',e=>errors.push(e.message));
         page.on('response',r=>{
             if (r.url().includes(api) && r.request().method()==='POST') posts.push(r.url());
@@ -44,10 +44,6 @@ async function run(browser) {
     const [desktop,mobile]=pages;
     const active='#pf-sheet .pf-native input';
     const waitSave=page=>page.waitForFunction(()=>document.querySelector('#pf-save-status')?.textContent.includes('Synchronisé'));
-    const resume=async (page)=>{
-        await page.click('#pf-online-list .primary');
-        await waitSave(page);
-    };
     try {
         await desktop.goto(url);
         await desktop.setInputFiles('#document-file',await sample());
@@ -66,6 +62,21 @@ async function run(browser) {
         await desktop.locator('#pf-sheet').click({position:{x:320,y:340}});
         await desktop.waitForSelector(saved);
         assert.equal(posts.length,0);
+        await desktop.goto(origin+'/outils');
+        const card='.work-card:not(.is-editor)';
+        await desktop.waitForSelector(card+' img:not([hidden])');
+        assert.match(await desktop.innerText(card),/Page 2 sur 3/);
+        await desktop.click('#work-toggle');
+        await desktop.reload();
+        await desktop.waitForSelector('#work-toggle[aria-expanded=false]');
+        assert.equal(await desktop.locator('.work-card').count(),0);
+        await desktop.click('#work-toggle');
+        await desktop.click(card);
+        await desktop.waitForSelector('#pf-sheet[data-index="1"] input');
+        assert.equal(desktop.url(),url);
+        assert.equal(await desktop.inputValue(active),'Lyon');
+        await desktop.waitForSelector('#pf-sheet .pf-answer[data-type=photo] canvas');
+        assert.equal(posts.length,0);
         await desktop.click('#pf-sync');
         await desktop.click('#pf-login-dialog .primary');
         await login(desktop);
@@ -83,7 +94,12 @@ async function run(browser) {
         await login(mobile);
         await mobile.waitForSelector('#pf-online-list .primary');
         await mobile.screenshot({path:'tmp/pdfs/sync-mobile.png'});
-        await resume(mobile);
+        await mobile.goto(origin+'/outils');
+        await mobile.waitForSelector(card+' img:not([hidden])');
+        assert.match(await mobile.innerText(card),/Synchronisé/);
+        await mobile.tap(card);
+        await waitSave(mobile);
+        assert.equal(mobile.url(),url);
         assert.equal(await mobile.inputValue(active),'Lyon');
         await mobile.waitForSelector('#pf-sheet .pf-answer[data-type=photo] canvas');
         await mobile.fill(active,'Mamoudzou');

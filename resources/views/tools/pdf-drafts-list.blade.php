@@ -1,4 +1,4 @@
-<section id="pf-account" class="card" data-tool="{{ $editing ? 'pdf-editor' : 'pdf-form' }}" data-api="{{ route($editing ? 'editor-drafts.index' : 'form-drafts.index', [], false) }}" data-member="{{ auth()->check() ? '1' : '0' }}">
+<section id="pf-account" class="card" data-tool="{{ $editing ? 'pdf-editor' : 'pdf-form' }}" data-api="{{ route($editing ? 'editor-drafts.index' : 'form-drafts.index', [], false) }}" data-member="{{ auth()->check() ? '1' : '0' }}" data-owner="{{ auth()->id() }}">
     <div class="pf-account-head">
         <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="15" height="12" rx="2"/><path d="M6 20h6m-3-4v4"/><rect x="14" y="9" width="8" height="12" rx="1.5" fill="white"/><path d="M18 18h.1"/></svg>
         <div><h2>{{ $editing ? 'Mes PDF synchronisés' : 'Mes formulaires synchronisés' }}</h2>

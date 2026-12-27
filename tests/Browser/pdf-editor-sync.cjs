@@ -39,10 +39,6 @@ async function run(browser) {
     const [desktop,mobile]=pages;
     const active='#inline-text';
     const waitSave=page=>page.waitForFunction(()=>document.querySelector('#editor:not([hidden]) #pf-save-status[data-state=saved]')?.textContent.includes('Synchronisé'));
-    const resume=async (page)=>{
-        await page.click('#pf-online-list .primary');
-        await waitSave(page);
-    };
     try {
         await desktop.goto(url);
         await desktop.setInputFiles('#document-file',await sample());
@@ -74,6 +70,16 @@ async function run(browser) {
         assert.match(await desktop.innerText('#fit'),/125/);
         assert.match(await desktop.innerText('#history'),/Correction en cours/);
         assert.equal(posts.length,0);
+        await desktop.goto(origin+'/outils');
+        const card='.work-card.is-editor';
+        await desktop.waitForSelector(card+' img:not([hidden])');
+        assert.match(await desktop.innerText(card),/Page 2 sur 2/);
+        await desktop.click(card);
+        await desktop.waitForSelector('#pf-sheet[data-index="1"] #patches button canvas');
+        assert.equal(desktop.url(),url);
+        assert.match(await desktop.innerText('#fit'),/125/);
+        assert.match(await desktop.innerText('#history'),/Correction en cours/);
+        assert.equal(posts.length,0);
         await desktop.click('#pf-sync');
         await desktop.click('#pf-login-dialog .primary');
         await login(desktop);
@@ -89,7 +95,12 @@ async function run(browser) {
         await mobile.tap('#pf-login-dialog .primary');
         await login(mobile);
         await mobile.waitForSelector('#pf-online-list .primary');
-        await resume(mobile);
+        await mobile.goto(origin+'/outils');
+        await mobile.waitForSelector(card+' img:not([hidden])');
+        assert.match(await mobile.innerText(card),/Synchronisé/);
+        await mobile.tap(card);
+        await waitSave(mobile);
+        assert.equal(mobile.url(),url);
         assert.equal(await mobile.locator('#patches button canvas').count(),2);
         await mobile.locator('#history button').filter({hasText:'Correction en cours'}).tap();
         assert.equal(await mobile.inputValue(active),'Correction en cours');

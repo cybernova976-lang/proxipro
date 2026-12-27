@@ -43,6 +43,55 @@ final class PdfFormDraftTest extends TestCase
         ])];
     }
 
+    public function test_tools_home_has_a_hidden_resume_section_without_embedding_document_data(): void
+    {
+        $this->withoutVite();
+        $this->get(route('tools.index'))->assertOk()
+            ->assertSee('id="work-resume" aria-labelledby="work-title" hidden', false)
+            ->assertSee('Reprendre mon travail')
+            ->assertSee('data-form-url="'.route('tools.pdf-form').'"', false)
+            ->assertSee('data-editor-url="'.route('tools.pdf-editor').'"', false);
+        $this->get(route('tools.convert'))->assertOk()->assertDontSee('id="work-resume"', false);
+
+        $this->account(User::factory()->create());
+        $url = self::API.'/'.$this->postJson(self::API, self::META)->json('id');
+        $this->upload($url)->assertOk();
+        $this->postJson($url, $this->payload())->assertOk();
+        $this->get(route('tools.index'))->assertOk()
+            ->assertSee('id="work-resume"', false)
+            ->assertDontSee(self::META['name'])->assertDontSee('Nom confidentiel');
+    }
+
+    public function test_preview_is_private_bound_to_the_saved_revision_and_optional(): void
+    {
+        $jpeg = 'data:image/jpeg;base64,'.base64_encode(UploadedFile::fake()->image('page.jpg', 180, 260)->get());
+        $owner = User::factory()->create();
+        $this->getJson(self::API.'/'.fake()->uuid().'/apercu')->assertUnauthorized();
+        $this->account($owner);
+        $id = $this->postJson(self::API, self::META)->assertCreated()->json('id');
+        $url = self::API.'/'.$id;
+        $this->getJson($url.'/apercu')->assertNotFound();
+        $this->upload($url)->assertOk();
+        $this->postJson($url, $this->payload() + ['thumbnail' => $jpeg])->assertOk();
+        $this->getJson($url.'/apercu')->assertConflict();
+        $this->assertStringNotContainsString($jpeg, DB::table('pdf_form_drafts')->value('answers'));
+        $this->account(User::factory()->create(), 1);
+        $this->getJson($url.'/apercu')->assertNotFound();
+        $this->account($owner, 1);
+        $this->getJson(route('editor-drafts.index').'/'.$id.'/apercu')->assertNotFound();
+        $this->getJson(self::API)->assertOk()->assertJsonMissingPath('items.0.thumbnail');
+        $this->getJson($url)->assertOk()->assertJsonMissingPath('payload.thumbnail');
+        $this->getJson($url.'/apercu')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertExactJson(['thumbnail' => $jpeg, 'size' => strlen(self::PDF)]);
+
+        $this->postJson($url, $this->payload(4) + ['thumbnail' => 'data:image/jpeg;base64,bad'])->assertOk();
+        $this->account($owner, 2);
+        $this->getJson($url.'/apercu')->assertOk()->assertJsonPath('thumbnail', null);
+        $this->getJson($url)->assertOk()->assertJsonPath('page', 4);
+        $this->deleteJson($url)->assertOk();
+        $this->getJson($url.'/apercu')->assertNotFound();
+    }
+
     public function test_private_encrypted_sync_with_stale_version_and_other_account_isolation(): void
     {
         $this->getJson(self::API)->assertUnauthorized();
@@ -103,6 +152,7 @@ final class PdfFormDraftTest extends TestCase
         $this->flushSession();
         $this->account($owner, 1);
         $this->getJson($url)->assertNotFound();
+        $this->getJson($url.'/apercu')->assertNotFound();
         $this->getJson(self::API)->assertJsonCount(0, 'items');
         PdfFormDraft::pruneExpired();
         $this->assertDatabaseCount('pdf_form_parts', 0);
@@ -128,6 +178,7 @@ final class PdfFormDraftTest extends TestCase
         $this->assertStringNotContainsString('Texte personnel', DB::table('pdf_form_drafts')->where('id', $id)->value('answers'));
         $this->account($owner, 1);
         $this->getJson($api)->assertJsonCount(1, 'items');
+        $this->getJson($url.'/apercu')->assertOk()->assertExactJson(['thumbnail' => null, 'size' => strlen(self::PDF)]);
         $this->getJson(self::API)->assertJsonCount(0, 'items');
         $this->getJson(self::API.'/'.$id.'/pieces/source')->assertNotFound();
         $this->deleteJson(self::API.'/'.$id)->assertNotFound();

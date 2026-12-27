@@ -459,6 +459,7 @@ foreach (['form-drafts.' => 'outils/formulaires/brouillons', 'editor-drafts.' =>
             Route::get('/', 'index')->name('index');
             Route::post('/', 'create')->name('create');
             Route::get('/{draft}', 'show')->name('show');
+            Route::get('/{draft}/apercu', 'thumbnail')->name('thumbnail');
             Route::post('/{draft}/pieces', 'upload')->name('upload');
             Route::get('/{draft}/pieces/{asset}', 'download')->name('download');
             Route::post('/{draft}', 'save')->name('save');

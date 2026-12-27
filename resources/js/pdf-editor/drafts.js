@@ -32,15 +32,23 @@ export function restoreEdits({marks},views) {
     return edits;
 }
 
-export function editorDrafts({documentInfo,resume,pause,notify}) {
+export function editorDrafts({documentInfo,resume,pause,notify,thumbnail}) {
     const ui=key=>document.getElementById(key==='work'?'editor':key==='scroll'?'scroll':'pf-'+key);
-    let state,committed,pending=null;
+    let state,committed,previewEdits,pending=null,selected=null;
     const drafts=formDrafts(ui,{
-        snapshot:()=>state && {...documentInfo(),state},resume,pause,notify,
+        snapshot() {
+            if (!state) return;
+            const info=documentInfo();
+            info.position.selected=selected;
+            return {...info,state};
+        },
+        resume,pause,notify,
+        thumbnail:()=>thumbnail(previewEdits),
     });
     return {
         start(edits,draft) {
-            committed=edits;
+            committed=previewEdits=edits;
+            selected=draft?.row.selected ?? null;
             state=draft?.state || encode(edits);
             drafts.start(draft);
         },
@@ -49,17 +57,22 @@ export function editorDrafts({documentInfo,resume,pause,notify}) {
             // Do not turn a mere OCR suggestion into a correction. Persist real
             // input even if the user has not left the field or clicked Apply.
             const next=selection?.touched ? selection.draft || selection.edit : null;
+            // An unfinished correction is not painted onto the page yet.
+            // Restore its input, even when the work panel was closed.
+            const current=next || selection?.previous;
+            selected=current?.unfinished ? (selection.previous ? edits.indexOf(selection.previous) : edits.length) : null;
             if (committed===edits && pending===next) return;
             committed=edits;
             pending=next;
             const list=!next ? edits : selection.previous
                 ? edits.map(edit=>edit===selection.previous ? next : edit)
                 : [...edits,next];
+            previewEdits=list;
             state=encode(list);
             drafts.changed();
         },
         stop() {
-            state=committed=pending=null;
+            state=committed=pending=previewEdits=selected=null;
             drafts.stop();
         },
         moved:drafts.moved,

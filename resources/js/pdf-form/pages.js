@@ -5,6 +5,28 @@ export function pageNavigation(ui,showPage,paint,resize,markLabel='Avec réponse
     const scroll=ui('scroll'), toggle=ui('toggle-pages');
     let active=0, source, frame, refreshTimer, lastState;
     const previews=[];
+    let lastBase;
+    // Single pages and photos have no page strip. Scale the current page once
+    // and reuse that small background as the user types.
+    function thumbnail(index,canvas,view,items) {
+        let base=previews[index]?.base;
+        if (!base) {
+            if (lastBase?.index!==index) {
+                const scale=Math.min(1,260/Math.max(canvas.width,canvas.height));
+                base=document.createElement('canvas');
+                base.width=Math.max(1,Math.round(canvas.width*scale));
+                base.height=Math.max(1,Math.round(canvas.height*scale));
+                const ctx=base.getContext('2d');
+                ctx.fillStyle='#fff';
+                ctx.fillRect(0,0,base.width,base.height);
+                ctx.drawImage(canvas,0,0,base.width,base.height);
+                lastBase={index,base};
+            } else base=lastBase.base;
+        }
+        const target=base.cloneNode();
+        paint(index,target,base,view,items);
+        return target.toDataURL('image/jpeg',.78);
+    }
     function open(index) {
         if (dialog.open) dialog.close();
         showPage(index);
@@ -78,6 +100,7 @@ export function pageNavigation(ui,showPage,paint,resize,markLabel='Avec réponse
         source=reader;
         clearTimeout(refreshTimer);
         previews.length=0;
+        lastBase=null;
         lastState=null;
         active=0;
         numbers.scrollTop=numbers.scrollLeft=0;
@@ -133,5 +156,5 @@ export function pageNavigation(ui,showPage,paint,resize,markLabel='Avec réponse
         dialog.showModal();
         grid.children[active]?.focus();
     };
-    return {reset,update,expand};
+    return {reset,update,expand,thumbnail};
 }

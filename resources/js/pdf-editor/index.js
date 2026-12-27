@@ -1025,8 +1025,13 @@ const projects = studio ? attachProjects({
 }) : null;
 
 const pdfDrafts = pdfDesk && editorDrafts({
+    thumbnail:items=>pdfDesk.thumbnail(index,page.canvas,page.viewport,items),
     documentInfo:()=>({file,count,position:{page:index,zoom,serial:0,...pdfDesk.position()}}),
-    resume:draft=>openFile(draft.file,draft.row.page,false,draft),
+    async resume(draft) {
+        if (!await openFile(draft.file,draft.row.page,false,draft)) return;
+        const active=Number.isInteger(draft.row.selected) && edits[draft.row.selected];
+        if (active?.unfinished && active.page===index) await navigate(index,active);
+    },
     pause:pauseFile,
     notify(text) {
         if (file) return message(text,true);

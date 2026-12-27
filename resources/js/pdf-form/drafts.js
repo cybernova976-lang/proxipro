@@ -1,61 +1,11 @@
 import {accountList,createOnline,readOnline,removeOnline,saveOnline,syncMessage} from './sync.js';
+import {localDrafts} from './local-drafts.js';
+import {consumeResume} from './resume.js';
 
 // Local drafts live in this browser profile. File bytes are copied once, so a
 // draft is independent of the file picker and of the file's original path.
 const editor=document.getElementById('pf-account')?.dataset.tool==='pdf-editor';
 const namespace=editor ? 'prokejem.editeur-pdf.' : 'prokejem.formulaire.';
-const lifetime=7*24*60*60*1000;
-const stores=['list','files','answers'];
-let connection;
-function database() {
-    if (!connection) connection=new Promise((resolve,reject)=>{
-        const request=indexedDB.open(editor ? 'prokejem-editeur-pdf' : 'prokejem-formulaires',1);
-        request.onupgradeneeded=()=>stores.forEach(name=>request.result.createObjectStore(name));
-        request.onerror=request.onblocked=()=>reject(new Error('storage'));
-        request.onsuccess=()=>{
-            const db=request.result;
-            db.onversionchange=()=>{db.close();connection=null;};
-            resolve(db);
-        };
-    });
-    return connection;
-}
-async function transaction(mode,work) {
-    const db=await database();
-    return new Promise((resolve,reject)=>{
-        const tx=db.transaction(stores,mode);
-        const store=name=>tx.objectStore(name);
-        tx.oncomplete=()=>resolve();
-        tx.onabort=()=>reject(tx.error || new Error('conflict'));
-        try {work(store,tx);} catch (err) {tx.abort();reject(err);}
-    });
-}
-function erase(store,id) {
-    for (const name of stores) store(name).delete(id);
-}
-async function list() {
-    let rows=[];
-    await transaction('readwrite',store=>{
-        const request=store('list').getAll();
-        request.onsuccess=()=>{
-            for (const row of request.result) {
-                if (Date.now()-row.time>=lifetime) erase(store,row.id);
-                else rows.push(row);
-            }
-        };
-    });
-    return rows.sort((a,b)=>b.time-a.time);
-}
-// Avoid overwriting a newer draft or resurrecting one deleted in another tab.
-async function update(row,write) {
-    await transaction('readwrite',(store,tx)=>{
-        const request=store('list').get(row.id);
-        request.onsuccess=()=>{
-            if ((request.result?.revision ?? 0)!==row.revision) return tx.abort();
-            write(store);
-        };
-    });
-}
 const images=new WeakMap();
 async function serialize(state) {
     const marks=await Promise.all(state.marks.filter(m=>m.value).map(async m=>{
@@ -66,17 +16,6 @@ async function serialize(state) {
         return {...m,value:await images.get(image)};
     }));
     return {...state,marks};
-}
-async function read(id) {
-    const data={};
-    await transaction('readonly',store=>{
-        for (const name of stores) {
-            const request=store(name).get(id);
-            request.onsuccess=()=>{data[name]=request.result;};
-        }
-    });
-    if (!data.list || !data.files || !data.answers || Date.now()-data.list.time>=lifetime) throw new Error('missing');
-    return {row:data.list,file:data.files,state:data.answers};
 }
 async function restoreImages(state) {
     for (const mark of state.marks) {
@@ -92,11 +31,13 @@ async function restoreImages(state) {
     }
 }
 
-export function formDrafts(ui,{snapshot,resume,pause,notify}) {
+export function formDrafts(ui,{snapshot,resume,pause,notify,thumbnail}) {
     const auto=ui('auto'), status=ui('save-status'), dialog=ui('storage-dialog');
     const preference=namespace+'sauvegarde';
     let session, timer, present=false, switching=false;
     const accountBox=ui('account'), accountInfo=ui('account-info');
+    const {tool,owner}=accountBox.dataset;
+    const {list,read,update,erase}=localDrafts(tool,owner);
     let member=accountBox.dataset.member==='1';
     const returnKey=namespace+'retour';
     try {auto.checked=localStorage.getItem(preference)!=='off';} catch {}
@@ -108,6 +49,16 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
         if (status.dataset.state===code && status.textContent===text) return;
         status.dataset.state=code;
         status.textContent=text;
+    }
+    // Saving the document always takes precedence over its optional preview.
+    function preview(data) {
+        if (session?.saved===data.state && session.row.page===data.position.page && session.row.thumbnail) {
+            return session.row.thumbnail;
+        }
+        try {
+            const image=thumbnail();
+            return image?.length<=65536 && image.startsWith('data:image/jpeg;base64,') ? image : null;
+        } catch {return null;}
     }
     function controls() {
         ui('pause').hidden=!session;
@@ -128,6 +79,47 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
         dialog.showModal();
     }
     ui('storage-cancel').onclick=()=>dialog.close();
+    const welcome=ui('welcome') || document.getElementById('intro-editor');
+    const progress=document.createElement('p');
+    progress.setAttribute('role','status');
+    progress.className='card pf-resuming';
+    progress.hidden=true;
+    welcome.before(progress);
+    async function openDraft(row,account=null) {
+        if (present || switching) return;
+        switching=true;
+        welcome.inert=true;
+        welcome.setAttribute('aria-busy','true');
+        progress.hidden=false;
+        progress.textContent='Ouverture de votre brouillon…';
+        try {
+            // A hub hand-off contains only the ID. Use the latest accessible
+            // revision. Local reads already check the owner and expiry.
+            if (row.online && !account) {
+                const id=row.id;
+                account=await refreshOnline();
+                if (!account) {
+                    if (!member) notify('Reconnectez-vous au compte qui a synchronisé ce document.');
+                    return;
+                }
+                row=account.items.find(item=>item.id===id);
+                if (!row) {
+                    notify('Ce brouillon a été supprimé ou a expiré. Les autres brouillons restent disponibles.');
+                    return;
+                }
+            }
+            const draft=account ? await readOnline(account,row) : await read(row.id);
+            await restoreImages(draft.state);
+            if (!present) await resume(draft);
+        } catch (e) {
+            notify(account ? syncMessage(e) : 'Brouillon expiré ou illisible. Votre fichier d’origine reste intact.');
+        } finally {
+            welcome.inert=switching=false;
+            welcome.removeAttribute('aria-busy');
+            progress.hidden=true;
+            if (!present) refresh();
+        }
+    }
     function renderRows(container,rows,account=null) {
         container.replaceChildren();
         for (const row of rows) {
@@ -142,19 +134,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
                 open.className='primary';
                 open.textContent='Reprendre';
                 remove.textContent='Supprimer';
-                open.onclick=async()=>{
-                    if (present || switching) return;
-                    switching=true;
-                    open.disabled=true;
-                    try {
-                        const draft=account ? await readOnline(account,row) : await read(row.id);
-                        await restoreImages(draft.state);
-                        if (!present) await resume(draft);
-                    } catch (e) {
-                        notify(account ? syncMessage(e) : 'Brouillon expiré ou illisible. Votre fichier d’origine reste intact.');
-                        refresh();
-                    } finally {open.disabled=switching=false;}
-                };
+                open.onclick=()=>openDraft(row,account);
                 remove.onclick=()=>confirm('Supprimer ce brouillon ?',row.name+' et son contenu seront effacés '+(account ? 'du compte sur tous vos appareils.' : 'de ce navigateur.')+' Le fichier d’origine restera intact.','Supprimer',async()=>{
                     if (account) {
                         try {await removeOnline(account,row);} catch (err) {notify(syncMessage(err));}
@@ -176,6 +156,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
             if (id!==refreshId) return;
             accountInfo.textContent=account.name+' · '+(account.items.length ? 'Reprenez la dernière version enregistrée sur votre compte.' : 'Choisissez « Synchroniser » dans votre document pour le retrouver ici.');
             renderRows(container,account.items,account);
+            return account;
         } catch (err) {
             if (id!==refreshId) return;
             if (err.status===401) {
@@ -186,6 +167,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
         }
     }
     async function refresh() {
+        if (switching) return;
         refreshOnline();
         try {
             const rows=await list();
@@ -229,7 +211,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
             await save();
             const data=snapshot();
             report('busy','Envoi au compte en cours…');
-            const remote=await createOnline(account,{...data,state:await serialize(data.state)});
+            const remote=await createOnline(account,{...data,thumbnail:preview(data),state:await serialize(data.state)});
             if (old && !old.account && !old.conflict) {
                 try {await discard();}
                 catch {notify('Copie synchronisée. Le brouillon local a changé et reste disponible dans ce navigateur.');}
@@ -279,27 +261,33 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
         // commits. A position change alone never rewrites the PDF or the images.
         try {
             while (s.pending && !s.stopped) {
-                const {state,position}=s.pending;
+                const {state,position,thumbnail}=s.pending;
                 s.pending=null;
                 if (s.account) {
                     if (s.saved!==state || s.position!==JSON.stringify(position)) {
-                        await saveOnline(s,{position,state:await serialize(state)});
+                        await saveOnline(s,{position,thumbnail,state:await serialize(state)});
                         s.saved=state;
                     }
                     s.failed=false;
                     continue;
                 }
-                const row={...s.row,...position,time:Date.now(),revision:s.row.revision+1};
+                const row={...s.row,...position,thumbnail,time:Date.now(),revision:s.row.revision+1};
                 if (!s.row.revision && !s.original) {
                     s.original=new File([await s.file.arrayBuffer()],s.file.name,{type:s.file.type});
                 }
                 const answers=s.saved===state ? null : await serialize(state);
                 if (s.stopped) break;
-                await update(s.row,store=>{
+                const write=store=>{
                     if (s.original) store('files').add(s.original,row.id);
                     if (answers) store('answers').put(answers,row.id);
                     store('list').put(row,row.id);
-                });
+                };
+                try {await update(s.row,write);}
+                catch (err) {
+                    if (err.name!=='QuotaExceededError' || !row.thumbnail) throw err;
+                    row.thumbnail=null;
+                    await update(s.row,write);
+                }
                 s.row=row;
                 s.original=null;
                 s.saved=state;
@@ -325,7 +313,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
         if (!s || s.stopped || s.conflict || (switching && s.account)) return;
         const data=snapshot();
         if (!data) return;
-        s.pending=data;
+        s.pending={...data,thumbnail:preview(data)};
         if (!s.writing) {
             report('busy',s.account ? 'Synchronisation…' : 'Enregistrement…');
             // Even a no-op save must release the queue after assigning the promise.
@@ -338,6 +326,21 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
         if (session && !session.conflict) timer=setTimeout(save,session.account ? 650 : 180);
     }
     ui('scroll').addEventListener('scroll',moved,{passive:true});
+    // Flush even a just-typed answer or a pending scroll position before
+    // navigating back to the feed or to the tools home page in this tab.
+    for (const link of document.querySelectorAll('.tool-feed, a[href$="/outils"]')) {
+        link.addEventListener('click',async event=>{
+            const s=session;
+            if (!s || link.target || event.defaultPrevented || event.button!==0 ||
+                event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (switching) return;
+            await save();
+            if (s===session && !s.failed && !s.stopped && !s.pending && s.saved===snapshot()?.state) {
+                location.assign(link.href);
+            }
+        });
+    }
     document.addEventListener('visibilitychange',()=>{
         if (document.hidden) {
             if (!session?.account || !session.failed) save();
@@ -345,7 +348,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
     });
     window.addEventListener('pagehide',()=>{if (!session?.account) save();});
     window.addEventListener('online',()=>{if (session?.account && session.failed) save();});
-    window.addEventListener('pageshow',()=>{if (!present) refresh();});
+    window.addEventListener('pageshow',event=>{if (event.persisted && !present) refresh();});
     function start(draft) {
         present=true;
         const {file,count}=snapshot();
@@ -353,7 +356,7 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
             session={file,row:draft.row,saved:draft.state,account:draft.account,assets:draft.assets,position:JSON.stringify(snapshot().position)};
             synced(session);
         } else if (draft || auto.checked) {
-            session={file,row:draft?.row || {id:crypto.randomUUID(),revision:0,name:file.name,count},saved:draft?.state};
+            session={file,row:draft?.row || {id:crypto.randomUUID(),revision:0,name:file.name,count,owner},saved:draft?.state};
             save();
         }
         controls();
@@ -420,12 +423,16 @@ export function formDrafts(ui,{snapshot,resume,pause,notify}) {
     }
     function changed() {
         if (!session?.account) return save();
-        if (session.writing && !session.conflict) session.pending=snapshot();
+        if (session.writing && !session.conflict) {
+            const data=snapshot();
+            session.pending={...data,thumbnail:preview(data)};
+        }
         if (!session.failed) report('busy','Synchronisation…');
         moved();
     }
-    refresh();
-    afterLogin();
+    const intent=consumeResume(tool);
+    if (intent) openDraft(intent);
+    else {refresh();afterLogin();}
     return {start,save,changed,moved,stop,discard,active:()=>!!session,online:()=>!!session?.account,
         saved:state=>!!session && session.saved===state && !session.failed && !session.pending};
 }

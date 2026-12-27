@@ -37,6 +37,7 @@ let replacement, textPages=[], scanWords=[];
 let transferFile, transferChannel, transferTimer;
 let placement, signature, pending, lastAnswer, defaultSize = 11, ink = '#172443';
 const drafts=formDrafts(ui,{
+    thumbnail:()=>navigation.thumbnail(page,canvas,views[page]),
     snapshot:()=>file && sheet && ({
         state,file,count,
         position:{page,zoom,serial,ink,defaultSize,selected,sideHidden:ui('side').hidden,
