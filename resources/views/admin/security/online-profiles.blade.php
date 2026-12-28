@@ -11,8 +11,8 @@
             <li>
                 @include('admin.security.profile', ['profile' => $profile])
                 <div class="member-section">
-                    <i class="fas fa-window-maximize" aria-hidden="true"></i>
-                    <span><span class="visually-hidden">Rubrique actuelle </span>{{ $sections[$profile->page_key] ?? 'Rubrique non communiquée' }}</span>
+                    <i class="fas {{ $profile->page_key ? 'fa-window-maximize' : 'fa-eye-slash' }}" aria-hidden="true"></i>
+                    <span><span class="visually-hidden">Rubrique actuelle </span>{{ $sections[$profile->page_key] ?? \App\Support\MemberPage::STATES[$profile->page_state ?? ''] ?? 'En attente de la rubrique' }}</span>
                 </div>
                 @if($since)
                     <div class="member-since">

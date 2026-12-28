@@ -123,14 +123,18 @@ test('only the current section accompanies a visible tab and a periodic update d
 test('privacy controls suppress the section immediately without disabling online status', async () => {
   const h = harness({disabled: true}); await h.settle();
   assert.equal(h.requests[0].data.page, null);
+  assert.equal(h.requests[0].data.page_state, 'hidden');
   assert.equal(h.requests[0].data.active, true);
   h.optOut(false); h.event('pk:audience-choice'); await h.settle();
   assert.equal(h.requests[1].data.page, 'feed');
+  assert.equal(h.requests[1].data.page_state, null);
   h.optOut(true); h.event('storage', {key: 'prokejem_usage_disabled'}); await h.settle();
   assert.equal(h.requests[2].data.page, null);
   h.optOut(false); h.navigator.globalPrivacyControl = true;
   h.event('focus'); await h.settle();
   assert.equal(h.requests[3].data.page, null);
+  assert.equal(h.requests[3].data.page_state, 'browser');
   const unknown = harness({memberPage: ''}); await unknown.settle();
   assert.equal(unknown.requests[0].data.page, null);
+  assert.equal(unknown.requests[0].data.page_state, 'unknown');
 });

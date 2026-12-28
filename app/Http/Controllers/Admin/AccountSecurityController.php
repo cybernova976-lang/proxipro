@@ -128,7 +128,7 @@ final class AccountSecurityController extends Controller
             : User::where('role', 'admin')->where('email', config('admin.principal_admin.email'))->value('id');
         $onlineProfiles = UserPresence::onlineMembers($principalId)
             ->paginate(12, ['users.id', 'users.name', 'users.email', 'users.avatar', 'users.deleted_at',
-                'presence.page_key', 'presence.online_since'], 'presence_page')
+                'presence.page_key', 'presence.page_state', 'presence.online_since'], 'presence_page')
             ->withQueryString()->fragment('presence-title');
 
         if ($livePanel) {

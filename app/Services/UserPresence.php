@@ -13,7 +13,7 @@ class UserPresence
 
     public const LEASE_SECONDS = 75;
 
-    public function heartbeat(User $user, string $sessionId, string $tabId, int $sequence, bool $active, ?string $page = null, bool $focused = false): void
+    public function heartbeat(User $user, string $sessionId, string $tabId, int $sequence, bool $active, ?string $page = null, bool $focused = false, ?string $pageState = null): void
     {
         $key = ['user_id' => $user->id, 'session_key' => hash('sha256', $sessionId), 'tab_id' => $tabId];
         if ($user->isInvisibleAdmin()) {
@@ -49,7 +49,8 @@ class UserPresence
         DB::table('user_presence_leases')->where($key)->where('sequence', '<', $sequence)->update([
             'sequence' => $sequence,
             'expires_at' => $active ? $now->copy()->addSeconds(self::LEASE_SECONDS) : $now,
-            'page_key' => $active ? $page : null,
+            'page_key' => $active && ! $pageState ? $page : null,
+            'page_state' => $active ? $pageState : null,
             'activated_ms' => $activation,
         ] + ($active ? ['online_since' => $started] : []));
     }
@@ -58,7 +59,7 @@ class UserPresence
     public static function onlineMembers(?int $principalId): Builder
     {
         $visible = DB::table('user_presence_leases')->where('expires_at', '>', now())
-            ->select('user_id', 'page_key', 'online_since')
+            ->select('user_id', 'page_key', 'page_state', 'online_since')
             ->selectRaw('ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY COALESCE(activated_ms, 0) DESC, id DESC) AS priority');
 
         return User::withoutInvisibleAdmins()->where('is_active', true)
@@ -70,7 +71,8 @@ class UserPresence
     public function hideSection(int $userId, string $sessionId): void
     {
         DB::table('user_presence_leases')->where('user_id', $userId)
-            ->where('session_key', hash('sha256', $sessionId))->update(['page_key' => null]);
+            ->where('session_key', hash('sha256', $sessionId))->where('expires_at', '>', now())
+            ->update(['page_key' => null, 'page_state' => 'hidden']);
     }
 
     public function forgetSession(int $userId, string $sessionId): void

@@ -43,15 +43,18 @@
   }
   indicators().forEach(el => freshness.set(el, Date.now() + Math.max(0, Number(el.dataset.validFor)) * 1000));
   window.addEventListener('pk:presence', event => update(event.detail || {}));
-  function pageKey() {
+  function pageState() {
+    if (script.dataset.memberExclusion) return script.dataset.memberExclusion;
     try {
-      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1'
-          || localStorage.getItem('prokejem_usage_disabled') === '1') return null;
-      return script.dataset.memberPage || null;
-    } catch { return null; }
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return 'browser';
+      if (localStorage.getItem('prokejem_usage_disabled') === '1') return 'hidden';
+      return script.dataset.memberPage ? null : 'unknown';
+    } catch { return 'unavailable'; }
   }
   function payload(active) {
-    return {tab_id: tabId, sequence: ++sequence, active, page: active ? pageKey() : null, focused,
+    const state = active ? pageState() : null;
+    return {tab_id: tabId, sequence: ++sequence, active, page: active && !state ? script.dataset.memberPage : null,
+      page_state: state, focused,
       conversation_ids: [...new Set(indicators().map(el => Number(el.dataset.presenceConversation)))].slice(0, 30)};
   }
   function release() {

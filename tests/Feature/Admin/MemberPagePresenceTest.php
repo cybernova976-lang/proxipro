@@ -98,6 +98,31 @@ final class MemberPagePresenceTest extends TestCase
         $this->assertStringNotContainsString('messages.index', $html);
     }
 
+    public function test_admin_can_distinguish_old_tabs_unmapped_pages_and_privacy_without_recording_the_page(): void
+    {
+        $member = $this->member();
+        $admin = User::factory()->delegatedAdmin('view_security_activity')->create();
+        $this->withCredentials()->withCookie(config('session.cookie'), Str::random(40));
+        $tab = (string) Str::uuid();
+        $signal = ['tab_id' => $tab, 'active' => true];
+        foreach ([
+            [[], [], 'Page à recharger sur l’appareil'],
+            [['page_state' => 'unknown'], [], 'Page non répertoriée'],
+            [['page' => 'feed', 'page_state' => 'hidden'], [], 'Rubrique masquée'],
+            [['page' => 'tools.index'], ['Sec-GPC' => '1'], 'Rubrique masquée par le navigateur'],
+            [['page' => 'tools.index'], [], 'Prokejem Outils'],
+        ] as $index => [$payload, $headers, $label]) {
+            $this->actingAs($member)->postJson(route('presence.heartbeat'), $signal + $payload + ['sequence' => $index + 1], $headers)
+                ->assertOk()->assertDontSee('page_state');
+            $html = $this->actingAs($admin)->getJson(route('admin.security-activity'), ['X-Security-Panel' => 'presence'])
+                ->assertOk()->assertJsonPath('online', 1)->json('profilesHtml');
+            $this->assertStringContainsString($label, $html);
+            $this->assertSame($index === 4 ? 'tools.index' : null, UserPresence::onlineMembers(null)->sole()->page_key);
+        }
+        $this->actingAs($member)->postJson(route('presence.heartbeat'), ['tab_id' => $tab, 'active' => false, 'sequence' => 6])->assertOk();
+        $this->assertDatabaseHas('user_presence_leases', ['tab_id' => $tab, 'page_state' => null, 'page_key' => null]);
+    }
+
     public function test_opt_out_clears_the_section_and_preserves_a_members_online_status(): void
     {
         $this->actingAs($member = $this->member())->withCredentials()->withCookie(config('session.cookie'), Str::random(40));

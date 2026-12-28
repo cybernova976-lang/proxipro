@@ -17,12 +17,17 @@ class UsageAnalytics
     public const EXCLUSION_COOKIE = 'pk_skip_audience';
     private const GUEST_COUNTS = 'audience_guest_counts';
 
+    public static function browserPrivacy(Request $request): bool
+    {
+        return $request->header('DNT') === '1' || $request->header('Sec-GPC') === '1';
+    }
+
     /** A signed-in member takes precedence on a shared browser. */
     public static function isInternal(Request $request): bool
     {
         // These signals can only opt out of statistics. They never confer
         // permissions or bypass security, account or download controls.
-        if ($request->header('DNT') === '1' || $request->header('Sec-GPC') === '1'
+        if (self::browserPrivacy($request)
             || $request->header('X-Prokejem-Test') === '1'
             || preg_match('~\b(?:Codex|OpenAI-Codex|Puppeteer|Selenium|Cypress|WebDriver|Playwright|HeadlessChrome|Prokejem-Deployment)\b~i', (string) $request->userAgent())) {
             return true;

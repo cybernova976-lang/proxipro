@@ -40,6 +40,8 @@
 (() => {
     const key = 'prokejem_usage_disabled';
     const excluded = @json(\App\Services\UsageAnalytics::isInternal(request()));
+    const browserPrivacy = @json(\App\Services\UsageAnalytics::browserPrivacy(request()))
+        || navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1';
     const status = document.getElementById('audienceMeasurementStatus');
     const disable = document.getElementById('audienceMeasurementDisable');
     const enable = document.getElementById('audienceMeasurementEnable');
@@ -63,7 +65,9 @@
         }
 
         const isDisabled = localStorage.getItem(key) === '1';
-        if (isDisabled) {
+        if (browserPrivacy) {
+            status.textContent = 'Votre navigateur demande de ne pas suivre vos visites. Prokejem respecte ce choix et masque la rubrique que vous consultez.';
+        } else if (isDisabled) {
             status.textContent = 'La mesure d’audience est désactivée sur cet appareil.';
         } else if (excluded) {
             status.textContent = 'Vos visites sont actuellement exclues. Vous pouvez aussi désactiver la mesure sur ce navigateur pour vos tests sans connexion.';
@@ -71,7 +75,7 @@
             status.textContent = 'La mesure d’audience est actuellement autorisée sur cet appareil.';
         }
         disable.hidden = isDisabled;
-        enable.hidden = !isDisabled;
+        enable.hidden = !isDisabled || browserPrivacy;
     };
 
     disable.addEventListener('click', () => {

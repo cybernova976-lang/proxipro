@@ -8,6 +8,24 @@ use Illuminate\Http\Request;
 
 final class MemberPage
 {
+    public const STATES = [
+        'browser' => 'Rubrique masquée par le navigateur',
+        'hidden' => 'Rubrique masquée',
+        'internal' => 'Visite interne exclue',
+        'unknown' => 'Page non répertoriée',
+        'legacy' => 'Page à recharger sur l’appareil',
+        'unavailable' => 'Rubrique indisponible sur cet appareil',
+    ];
+
+    public static function exclusion(Request $request): ?string
+    {
+        if (UsageAnalytics::browserPrivacy($request)) {
+            return 'browser';
+        }
+
+        return UsageAnalytics::isInternal($request) ? 'internal' : null;
+    }
+
     /** A closed vocabulary. No path, parameter, title, recipient or document identifier. */
     public static function labels(): array
     {
