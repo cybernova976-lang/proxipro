@@ -5,14 +5,14 @@ const {join} = require('node:path');
 const {runInNewContext} = require('node:vm');
 const source = readFileSync(join(__dirname, '../../public/js/user-presence.js'), 'utf8');
 
-function harness({hidden = false, online = true, response = {status: 200, state: 'online'}} = {}) {
+function harness({hidden = false, online = true, memberPage = 'feed', disabled = false, response = {status: 200, state: 'online'}} = {}) {
   let now = 100000;
   const documentEvents = {}, windowEvents = {}, intervals = [], requests = [], beacons = [];
   const label = {textContent: 'Hors ligne'};
   const indicator = {dataset: {presenceConversation: '12', state: 'offline', validFor: '75'}, querySelector: () => label};
   const document = {
     hidden,
-    querySelector: selector => selector.startsWith('script') ? {dataset: {heartbeatUrl: '/presence/heartbeat', interval: '25'}} : {content: 'test-csrf'},
+    querySelector: selector => selector.startsWith('script') ? {dataset: {heartbeatUrl: '/presence/heartbeat', interval: '25', memberPage}} : {content: 'test-csrf'},
     querySelectorAll: () => [indicator],
     addEventListener: (name, fn) => { documentEvents[name] = fn; },
   };
@@ -20,7 +20,9 @@ function harness({hidden = false, online = true, response = {status: 200, state:
   const window = {addEventListener: (name, fn) => { windowEvents[name] = fn; }};
   let reply = response;
   runInNewContext(source, {
-    document, navigator, window, crypto: {randomUUID: () => 'b40f13bc-f1d8-4819-9900-e2c198b6d9b3'},
+    document, navigator, window,
+    localStorage: {getItem: key => key === 'prokejem_usage_disabled' && disabled ? '1' : null},
+    crypto: {randomUUID: () => 'b40f13bc-f1d8-4819-9900-e2c198b6d9b3'},
     WeakMap, Set, Array, Number, Math, FormData, AbortController, Error,
     Date: class extends Date { static now() { return now; } },
     setTimeout: () => 1, clearTimeout: () => {}, setInterval: (fn, ms) => { intervals.push({fn, ms}); },
@@ -32,6 +34,7 @@ function harness({hidden = false, online = true, response = {status: 200, state:
   });
   return {document, navigator, indicator, label, requests, beacons, intervals,
     settle: () => new Promise(resolve => setImmediate(resolve)),
+    optOut: value => { disabled = value; },
     response: value => { reply = value; }, advance: ms => { now += ms; },
     visibility: value => { document.hidden = value; documentEvents.visibilitychange(); },
     event: (name, arg) => windowEvents[name](arg),
@@ -102,4 +105,32 @@ test('browser connection status is not confused with interlocutor presence', asy
   assert.equal(h.label.textContent, 'Présence indisponible');
   h.event('pk:presence', {detail: {'12': {state: 'online', checked_at: 100002, valid_for_seconds: 75}}});
   assert.equal(h.indicator.dataset.state, 'unknown');
+});
+
+test('only the current section accompanies a visible tab and a periodic update does not claim focus', async () => {
+  const h = harness({memberPage: 'messages.index'}); await h.settle();
+  assert.equal(h.requests[0].referrerPolicy, 'no-referrer');
+  assert.equal(h.requests[0].data.page, 'messages.index');
+  assert.equal(h.requests[0].data.focused, true);
+  h.intervals.find(timer => timer.ms === 25000).fn(); await h.settle();
+  assert.equal(h.requests[1].data.focused, false);
+  h.event('focus'); await h.settle();
+  assert.equal(h.requests[2].data.focused, true);
+  h.visibility(true);
+  assert.equal(h.beacons[0].body.has('page'), false);
+});
+
+test('privacy controls suppress the section immediately without disabling online status', async () => {
+  const h = harness({disabled: true}); await h.settle();
+  assert.equal(h.requests[0].data.page, null);
+  assert.equal(h.requests[0].data.active, true);
+  h.optOut(false); h.event('pk:audience-choice'); await h.settle();
+  assert.equal(h.requests[1].data.page, 'feed');
+  h.optOut(true); h.event('storage', {key: 'prokejem_usage_disabled'}); await h.settle();
+  assert.equal(h.requests[2].data.page, null);
+  h.optOut(false); h.navigator.globalPrivacyControl = true;
+  h.event('focus'); await h.settle();
+  assert.equal(h.requests[3].data.page, null);
+  const unknown = harness({memberPage: ''}); await unknown.settle();
+  assert.equal(unknown.requests[0].data.page, null);
 });

@@ -20,6 +20,33 @@
         window.addEventListener('hashchange', revealTarget);
     }
 
+    let previousHtml;
+    const profiles = panel.querySelector('[data-online-profiles]');
+    const memberStatus = panel.querySelector('[data-member-status]');
+    function updateMembers(data) {
+        const count = panel.querySelector('[data-online-count]');
+        count.textContent = data.online;
+        count.hidden = data.online === 0 && !count.closest('[data-counter]');
+        if (typeof data.profilesHtml === 'string' && data.profilesHtml !== previousHtml) {
+            const focusedLink = profiles.contains(document.activeElement) ? document.activeElement.href : null;
+            profiles.innerHTML = data.profilesHtml;
+            previousHtml = data.profilesHtml;
+            if (focusedLink) {
+                const link = Array.from(profiles.querySelectorAll('a')).find(anchor => anchor.href === focusedLink);
+                link?.focus({preventScroll: true});
+            }
+        }
+        panel.querySelector('[data-checked-at]').textContent = data.checkedAt;
+        memberStatus.textContent = 'Relevé à';
+        memberStatus.closest('.guest-stamp').classList.remove('stale');
+    }
+    function staleMembers() {
+        memberStatus.textContent = 'Dernier relevé à';
+        memberStatus.closest('.guest-stamp').classList.add('stale');
+    }
+
+    // One fast request updates both counters without rebuilding the incident and login reports.
+    let liveRefresh;
     const guestPanel = panel.querySelector('#guest-title');
     if (guestPanel) {
         const overview = guestPanel.closest('#apercu');
@@ -30,19 +57,27 @@
         const time = stamp.querySelector('time');
         let updating = false;
         let lastPages;
-        async function readVisitors() {
+        let queuedPage;
+        liveRefresh = async (target) => {
+            if (typeof target === 'string') queuedPage = target;
             if (updating || document.hidden || overview.hidden) return;
             updating = true;
+            const page = queuedPage;
+            queuedPage = null;
             const request = new AbortController();
             const timeout = setTimeout(() => request.abort(), 8000);
             try {
-                const response = await fetch(panel.dataset.presenceUrl, {
-                    headers: {Accept: 'application/json', 'X-Security-Panel': 'visitors'},
+                const response = await fetch(page || panel.dataset.presenceUrl, {
+                    headers: {Accept: 'application/json', 'X-Security-Panel': 'presence'},
                     cache: 'no-store', signal: request.signal,
                 });
                 if (!response.ok) throw new Error();
                 const data = await response.json();
                 if (!Number.isInteger(data.guestSessions) || typeof data.pagesHtml !== 'string') throw new Error();
+                if (!Number.isInteger(data.online) || typeof data.profilesHtml !== 'string') throw new Error();
+                if (page) panel.dataset.presenceUrl = page;
+                updateMembers(data);
+                if (page && profiles.getClientRects().length) profiles.closest('.security-panel').scrollIntoView({block: 'start'});
                 if (lastPages !== data.pagesHtml) {
                     pages.innerHTML = data.pagesHtml;
                     lastPages = data.pagesHtml;
@@ -52,23 +87,23 @@
                 status.textContent = 'Relevé à';
                 stamp.classList.remove('stale');
             } catch {
+                staleMembers();
                 status.textContent = 'Dernier relevé à';
                 stamp.classList.add('stale');
             } finally {
                 clearTimeout(timeout);
                 updating = false;
+                if (queuedPage) liveRefresh();
             }
-        }
-        window.setInterval(readVisitors, 5000);
-        guestPanel.addEventListener('security:visitors', readVisitors);
-        overview.addEventListener('admin:section', readVisitors);
-        document.addEventListener('visibilitychange', readVisitors);
+        };
+        window.setInterval(liveRefresh, 5000);
+        guestPanel.addEventListener('security:visitors', liveRefresh);
+        overview.addEventListener('admin:section', liveRefresh);
+        document.addEventListener('visibilitychange', liveRefresh);
     }
 
     let pending = false;
     let nextPresencePage;
-    let previousHtml;
-    const profiles = panel.querySelector('[data-online-profiles]');
     let chart, content;
     function highlight(view, index) {
         const row = index === undefined ? null : view.querySelector('[data-slice="' + index + '"]');
@@ -193,25 +228,14 @@
                 if (chart) refreshChart(data.robotUpdate, data.checkedAt);
                 return;
             }
-            const count = panel.querySelector('[data-online-count]');
-            count.textContent = data.online;
-            count.hidden = data.online === 0 && !count.closest('[data-counter]');
-            if (typeof data.profilesHtml === 'string' && data.profilesHtml !== previousHtml) {
-                const focusedLink = profiles.contains(document.activeElement) ? document.activeElement.href : null;
-                profiles.innerHTML = data.profilesHtml;
-                previousHtml = data.profilesHtml;
-                if (focusedLink) {
-                    const link = Array.from(profiles.querySelectorAll('a')).find(anchor => anchor.href === focusedLink);
-                    link?.focus({preventScroll: true});
-                }
-            }
-            panel.querySelector('[data-checked-at]').textContent = data.checkedAt;
+            if (!guestPanel) updateMembers(data);
             if (page && profiles.getClientRects().length) {
                 profiles.closest('.security-panel').scrollIntoView({block: 'start'});
             }
             if (chart) refreshChart(data.robotUpdate, data.checkedAt);
         } catch {
             // Keep the timestamp and figures of the last successful reading.
+            if (profiles && !guestPanel) staleMembers();
             if (chart) refreshChart(null, null);
         } finally {
             pending = false;
@@ -226,11 +250,12 @@
             link.pathname !== location.pathname || event.button !== 0 || event.ctrlKey ||
             event.shiftKey || event.altKey || event.metaKey) return;
         event.preventDefault();
+        if (liveRefresh) return liveRefresh(link.href);
         nextPresencePage = link.href;
         refresh();
     });
 
     window.setInterval(refresh, 30000);
-    panel.addEventListener('security:online', refresh);
+    panel.addEventListener('security:online', liveRefresh || refresh);
     document.addEventListener('visibilitychange', refresh);
 })();

@@ -5,13 +5,14 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
+use App\Services\GuestPresence;
 use App\Services\SecurityAlertContacts;
 use App\Services\SecurityIncidentReport;
 use App\Services\SecurityPush;
 use App\Services\SecurityPushSender;
+use App\Services\UserPresence;
 use App\Support\AccountSecurityActivity;
 use App\Support\AdminAccess;
-use App\Services\GuestPresence;
 use App\Support\AutomatedTraffic;
 use App\Support\RobotDistribution;
 use App\Support\SecurityAlerts;
@@ -108,26 +109,34 @@ final class AccountSecurityController extends Controller
         $detail = $technical || $request->routeIs('admin.security-activity.journal');
         $visitors = ! $detail && empty($filters['account']) ? GuestPresence::snapshot() : null;
         $guestSessions = $visitors['count'] ?? null;
-        if ($visitors && $request->expectsJson() && $request->header('X-Security-Panel') === 'visitors') {
+        $livePanel = $visitors && $request->expectsJson()
+            && in_array($request->header('X-Security-Panel'), ['presence', 'visitors'], true);
+        if ($livePanel) {
             $request->attributes->set(BackgroundSignal::ATTRIBUTE, true);
-
-            return response()->json([
+            $live = [
                 'guestSessions' => $guestSessions,
                 'pagesHtml' => view('admin.security.guest-pages', compact('visitors'))->render(),
                 'checkedAt' => $visitors['time'],
-            ])->header('Cache-Control', 'private, no-store');
+            ];
+            if ($request->header('X-Security-Panel') === 'visitors') {
+                return response()->json($live)->header('Cache-Control', 'private, no-store');
+            }
         }
 
         // Use the same principal for every reader, including delegated administrators.
         $principalId = $request->user()->isPrincipalAdmin() ? $request->user()->id
             : User::where('role', 'admin')->where('email', config('admin.principal_admin.email'))->value('id');
-        $onlineProfiles = User::withoutInvisibleAdmins()->where('is_active', true)
-            ->when($principalId, fn ($query) => $query->whereKeyNot($principalId))
-            ->whereIn('id', DB::table('user_presence_leases')
-                ->select('user_id')->where('expires_at', '>', $now))
-            ->orderBy('name')->orderBy('id')
-            ->paginate(12, ['id', 'name', 'email', 'avatar', 'deleted_at'], 'presence_page')
+        $onlineProfiles = UserPresence::onlineMembers($principalId)
+            ->paginate(12, ['users.id', 'users.name', 'users.email', 'users.avatar', 'users.deleted_at',
+                'presence.page_key', 'presence.online_since'], 'presence_page')
             ->withQueryString()->fragment('presence-title');
+
+        if ($livePanel) {
+            return response()->json($live + [
+                'online' => $onlineProfiles->total(),
+                'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
+            ])->header('Cache-Control', 'private, no-store');
+        }
         $alerts = SecurityAlerts::recent($now, $request->integer('account') ?: null);
         $window = DB::table('account_security_events')->whereBetween('occurred_at', [$now->copy()->subHours(48), $now]);
         $account = null;

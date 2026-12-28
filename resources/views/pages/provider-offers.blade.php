@@ -157,5 +157,6 @@
 </main>
 <footer class="offers-footer"><div class="offers-wrap offers-footer-links"><a href="{{ route('legal.mentions') }}">Mentions légales</a><a href="{{ route('legal.platform-rules') }}">Règles de la marketplace</a><a href="{{ route('legal.pro-terms') }}">Conditions de l’espace PRO</a></div></footer>
     @include('partials.guest-presence')
+    @include('partials.user-presence', ['presenceOnly' => true])
 </body>
 </html>

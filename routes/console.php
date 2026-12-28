@@ -154,6 +154,11 @@ Schedule::call(fn () => DB::table('account_security_events')->where('occurred_at
 Schedule::call(fn () => DB::table('session_user_activity')->where('last_interaction_at', '<', now()->subDays(3)->timestamp)->delete())
     ->name('session-activity:prune')->daily()->withoutOverlapping();
 
+// Keep sequence numbers for late signals, never retain a browsing log.
+Schedule::call(fn () => DB::table('user_presence_leases')->where('expires_at', '<=', now()->subSeconds(5))
+    ->whereNotNull('online_since')->update(['page_key' => null, 'activated_ms' => null, 'online_since' => null]))
+    ->name('presence:clear-expired-pages')->everyMinute()->withoutOverlapping();
+
 Schedule::call(fn () => DB::table('user_presence_leases')->where('expires_at', '<', now()->subDay())->delete())
     ->name('presence:prune')->hourly()->withoutOverlapping();
 

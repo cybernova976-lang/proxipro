@@ -71,6 +71,6 @@
     @include('partials.usage-analytics')
     @include('partials.push-notifications')
     @include('partials.pwa-install')
-    @include('partials.session-inactivity')
+    @include('partials.user-presence')
 </body>
 </html>

@@ -1,0 +1,119 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Models\Conversation;
+use App\Models\User;
+use App\Services\UserPresence;
+use App\Support\MemberPage;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class MemberPagePresenceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->freezeTime();
+        config(['admin.guard_traffic' => false]);
+    }
+
+    private function member(): User
+    {
+        return User::factory()->create(['is_active' => true]);
+    }
+
+    public function test_visible_section_moves_between_tabs_and_devices_without_resetting_duration(): void
+    {
+        $service = app(UserPresence::class);
+        $member = $this->member();
+        $reader = User::factory()->delegatedAdmin('view_security_activity')->create();
+        $this->actingAs($reader);
+        $url = route('admin.security-activity');
+        $summary = fn () => $this->getJson($url, ['X-Security-Panel' => 'presence'])
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('online', 1)
+            ->assertJsonPath('guestSessions', 0)->json('profilesHtml');
+        $service->heartbeat($member, 'phone', 'first', 1, true, 'feed');
+        $this->get($url)->assertOk()->assertSee('Fil d’actualité')->assertSee('moins d’une minute');
+        $this->travel(55)->seconds();
+        $service->heartbeat($member, 'desktop', 'other', 1, true, 'tools.index');
+        $this->travel(7)->seconds();
+        $service->heartbeat($member, 'phone', 'first', 2, true, 'feed');
+        $html = $summary();
+        $this->assertSame(1, substr_count($html, e($member->email)));
+        $this->assertStringContainsString('Prokejem Outils', $html);
+        $this->assertStringContainsString('1 min', $html);
+        $this->assertStringNotContainsString('Fil d’actualité', $html);
+        $service->heartbeat($member, 'phone', 'first', 3, true, 'feed', true);
+        $this->assertStringContainsString('Fil d’actualité', $summary());
+        $service->heartbeat($member, 'phone', 'first', 5, false);
+        $service->heartbeat($member, 'phone', 'first', 4, true, 'feed', true);
+        $this->assertStringContainsString('Prokejem Outils', $summary());
+        $this->assertDatabaseMissing('user_presence_leases', ['page_key' => 'feed']);
+        $service->heartbeat($member, 'desktop', 'other', 2, false);
+        $this->travel(2)->seconds();
+        $service->heartbeat($member, 'desktop', 'next', 1, true, 'pro.invoices.create');
+        $html = $summary();
+        $this->assertStringContainsString('Création de facture', $html);
+        $this->assertStringContainsString('1 min', $html);
+        $this->travel(75)->seconds();
+        $this->getJson($url, ['X-Security-Panel' => 'presence'])->assertJsonPath('online', 0);
+        $service->heartbeat($member, 'desktop', 'next', 2, true, 'feed');
+        $this->assertStringContainsString('moins d’une minute', $summary());
+    }
+
+    public function test_only_generic_page_names_reach_authorised_administrators(): void
+    {
+        $member = $this->member();
+        $other = $this->member();
+        $conversation = Conversation::getOrCreate($member->id, $other->id, 'Sujet confidentiel');
+        $url = route('presence.heartbeat');
+        $this->actingAs($member);
+        foreach (['feed', 'tools.index', 'tools.pdf-form', 'tools.pdf-editor', 'employment.index', 'ads.index'] as $name) {
+            $this->get(route($name).'?q=private')->assertOk()->assertSee('data-member-page="'.$name.'"', false)
+                ->assertDontSee('data-guest-presence=', false);
+        }
+        $this->get(route('messages.show', $conversation))->assertOk()->assertSee('data-member-page="messages.index"', false);
+        $signal = ['tab_id' => (string) Str::uuid(), 'active' => true, 'sequence' => 1, 'focused' => true];
+        foreach (['https://example.test/', 'tools.index?file=private', 'messages.42', 'admin.users'] as $page) {
+            $this->postJson($url, $signal + ['page' => $page])->assertUnprocessable();
+        }
+        $this->postJson($url, $signal + ['page' => 'messages.index'])->assertOk();
+        $this->assertDatabaseHas('user_presence_leases', ['page_key' => 'messages.index', 'user_id' => $member->id]);
+        $this->actingAs($other)->postJson($url, ['tab_id' => (string) Str::uuid(), 'conversation_ids' => [$conversation->id]] + $signal)
+            ->assertOk()->assertDontSee('messages.index')->assertDontSee('Messagerie')->assertDontSee('online_since');
+        $summary = route('admin.security-activity');
+        $headers = ['X-Security-Panel' => 'presence'];
+        $this->actingAs(User::factory()->delegatedAdmin('view_stats')->create())->getJson($summary, $headers)->assertForbidden();
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        $html = $this->getJson($summary, $headers)->assertOk()->json('profilesHtml');
+        $this->assertStringContainsString('Messagerie', $html);
+        $this->assertStringNotContainsString('Sujet confidentiel', $html);
+        $this->assertStringNotContainsString($signal['tab_id'], $html);
+        $this->assertStringNotContainsString('messages.index', $html);
+    }
+
+    public function test_opt_out_clears_the_section_and_preserves_a_members_online_status(): void
+    {
+        $this->actingAs($member = $this->member())->withCredentials()->withCookie(config('session.cookie'), Str::random(40));
+        $signal = ['tab_id' => (string) Str::uuid(), 'active' => true, 'page' => 'feed'];
+        $this->postJson(route('presence.heartbeat'), $signal + ['sequence' => 1])->assertOk();
+        $this->assertDatabaseHas('user_presence_leases', ['page_key' => 'feed']);
+        $this->postJson(route('tool-usage.store'), ['event' => 'disable'])->assertNoContent();
+        $this->assertNull(UserPresence::onlineMembers(null)->sole()->page_key);
+        foreach ([['DNT' => '1'], ['Sec-GPC' => '1']] as $i => $headers) {
+            $this->postJson(route('presence.heartbeat'), $signal + ['sequence' => $i + 2], $headers)->assertOk();
+            $this->assertNull(UserPresence::onlineMembers(null)->sole()->page_key);
+        }
+        $this->get(route('tools.index'))->assertOk();
+        $this->assertSame('private', MemberPage::forPage(request(), true));
+        $this->assertSame($member->id, UserPresence::onlineMembers(null)->sole()->id);
+        $this->post(route('logout'));
+        $this->assertSame(0, UserPresence::onlineMembers(null)->count());
+    }
+}

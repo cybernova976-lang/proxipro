@@ -1,7 +1,31 @@
 @if($onlineProfiles->isNotEmpty())
+    @php
+        $sections = \App\Support\MemberPage::labels();
+    @endphp
     <ul class="security-online-list" aria-label="Profils en ligne">
         @foreach($onlineProfiles as $profile)
-            <li>@include('admin.security.profile', ['profile' => $profile])</li>
+            @php
+                $since = $profile->online_since ? \Illuminate\Support\Carbon::parse($profile->online_since) : null;
+                $minutes = $since ? max(0, (int) $since->diffInMinutes(now(), false)) : null;
+            @endphp
+            <li>
+                @include('admin.security.profile', ['profile' => $profile])
+                <div class="member-section">
+                    <i class="fas fa-window-maximize" aria-hidden="true"></i>
+                    <span><span class="visually-hidden">Rubrique actuelle </span>{{ $sections[$profile->page_key] ?? 'Rubrique non communiquée' }}</span>
+                </div>
+                @if($since)
+                    <div class="member-since">
+                        <span>En ligne depuis</span>
+                        <time datetime="{{ $since->toIso8601String() }}">
+                            @if($minutes < 1) moins d’une minute
+                            @elseif($minutes < 60) {{ $minutes }} min
+                            @else {{ intdiv($minutes, 60) }} h {{ str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT) }}
+                            @endif
+                        </time>
+                    </div>
+                @endif
+            </li>
         @endforeach
     </ul>
 @elseif($onlineProfiles->total() === 0)

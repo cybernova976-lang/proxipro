@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -12,7 +13,7 @@ class UserPresence
 
     public const LEASE_SECONDS = 75;
 
-    public function heartbeat(User $user, string $sessionId, string $tabId, int $sequence, bool $active): void
+    public function heartbeat(User $user, string $sessionId, string $tabId, int $sequence, bool $active, ?string $page = null, bool $focused = false): void
     {
         $key = ['user_id' => $user->id, 'session_key' => hash('sha256', $sessionId), 'tab_id' => $tabId];
         if ($user->isInvisibleAdmin()) {
@@ -24,13 +25,52 @@ class UserPresence
             return;
         }
 
+        $now = now();
+        $started = null;
+        $activation = null;
+        if ($active) {
+            // A navigation often releases the old document just before the new one appears.
+            // Carry the start time across that short gap without counting a closed tab.
+            $recent = DB::table('user_presence_leases')->where('user_id', $user->id)
+                ->where(function ($query) use ($now) {
+                    $query->where('expires_at', '>', $now)
+                        ->orWhere(fn ($closed) => $closed->whereNull('activated_ms')
+                            ->where('expires_at', '>', $now->copy()->subSeconds(5)));
+                })->get(['tab_id', 'session_key', 'online_since', 'activated_ms']);
+            $started = $recent->min('online_since') ?? $now;
+            // A periodic heartbeat from a second window must not steal focus.
+            $current = $recent->where('session_key', $key['session_key'])->firstWhere('tab_id', $tabId);
+            $activation = ! $focused && $current?->activated_ms ? $current->activated_ms : $now->getTimestampMs();
+        }
+
         // L'insertion et la mise à jour conditionnelle sont atomiques. Un signal
         // actif retardé ne peut pas annuler un signal de fermeture plus récent.
-        DB::table('user_presence_leases')->insertOrIgnore($key + ['sequence' => 0, 'expires_at' => now()]);
+        DB::table('user_presence_leases')->insertOrIgnore($key + ['sequence' => 0, 'expires_at' => $now]);
         DB::table('user_presence_leases')->where($key)->where('sequence', '<', $sequence)->update([
             'sequence' => $sequence,
-            'expires_at' => $active ? now()->addSeconds(self::LEASE_SECONDS) : now(),
-        ]);
+            'expires_at' => $active ? $now->copy()->addSeconds(self::LEASE_SECONDS) : $now,
+            'page_key' => $active ? $page : null,
+            'activated_ms' => $activation,
+        ] + ($active ? ['online_since' => $started] : []));
+    }
+
+    /** One row per member, paginated after choosing their most recently activated visible tab. */
+    public static function onlineMembers(?int $principalId): Builder
+    {
+        $visible = DB::table('user_presence_leases')->where('expires_at', '>', now())
+            ->select('user_id', 'page_key', 'online_since')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY COALESCE(activated_ms, 0) DESC, id DESC) AS priority');
+
+        return User::withoutInvisibleAdmins()->where('is_active', true)
+            ->when($principalId, fn ($query) => $query->whereKeyNot($principalId))
+            ->joinSub($visible, 'presence', 'presence.user_id', '=', 'users.id')
+            ->where('presence.priority', 1)->orderBy('users.name')->orderBy('users.id');
+    }
+
+    public function hideSection(int $userId, string $sessionId): void
+    {
+        DB::table('user_presence_leases')->where('user_id', $userId)
+            ->where('session_key', hash('sha256', $sessionId))->update(['page_key' => null]);
     }
 
     public function forgetSession(int $userId, string $sessionId): void

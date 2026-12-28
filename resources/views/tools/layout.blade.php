@@ -133,5 +133,6 @@
     </footer>
     @stack('shareDialog')
     @include('partials.guest-presence')
+    @include('partials.user-presence', ['presenceOnly' => true])
 </body>
 </html>

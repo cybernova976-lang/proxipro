@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Conversation;
 use App\Services\UserPresence;
+use App\Services\UsageAnalytics;
+use App\Support\MemberPage;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class UserPresenceController extends Controller
 {
@@ -14,12 +17,16 @@ class UserPresenceController extends Controller
             'tab_id' => 'required|uuid',
             'sequence' => 'required|integer|min:1|max:2147483647',
             'active' => 'required|boolean',
+            'page' => ['nullable', 'string', Rule::in(array_keys(MemberPage::labels()))],
+            'focused' => 'sometimes|boolean',
             'conversation_ids' => 'sometimes|array|max:30',
             'conversation_ids.*' => 'integer|min:1|distinct',
         ]);
         $user = $request->user();
         abort_unless($user->is_active, 403);
-        $presence->heartbeat($user, $request->session()->getId(), $data['tab_id'], (int) $data['sequence'], $request->boolean('active'));
+        $page = UsageAnalytics::isInternal($request) ? null : ($data['page'] ?? null);
+        $presence->heartbeat($user, $request->session()->getId(), $data['tab_id'],
+            (int) $data['sequence'], $request->boolean('active'), $page, $request->boolean('focused'));
         // La présence n'est consultable que pour ses propres conversations.
         $conversations = Conversation::withoutEagerLoads()->forParticipant($user->id)
             ->whereIn('id', $data['conversation_ids'] ?? [])->get();

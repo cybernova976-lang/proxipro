@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const script = document.querySelector('script[data-user-presence]');
-  const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+  const csrf = script?.dataset.csrf || document.querySelector('meta[name="csrf-token"]')?.content;
   if (!script || !csrf || !crypto.randomUUID) return;
   // Un nouvel identifiant à chaque document évite les collisions entre onglets
   // dupliqués et les remises à zéro de séquence après un rechargement.
@@ -11,6 +11,7 @@
   let sequence = 0;
   let busy = false;
   let pending = false;
+  let focused = true;
   let stopped = false;
   let paused = false;
   const freshness = new WeakMap();
@@ -42,8 +43,15 @@
   }
   indicators().forEach(el => freshness.set(el, Date.now() + Math.max(0, Number(el.dataset.validFor)) * 1000));
   window.addEventListener('pk:presence', event => update(event.detail || {}));
+  function pageKey() {
+    try {
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1'
+          || localStorage.getItem('prokejem_usage_disabled') === '1') return null;
+      return script.dataset.memberPage || null;
+    } catch { return null; }
+  }
   function payload(active) {
-    return {tab_id: tabId, sequence: ++sequence, active,
+    return {tab_id: tabId, sequence: ++sequence, active, page: active ? pageKey() : null, focused,
       conversation_ids: [...new Set(indicators().map(el => Number(el.dataset.presenceConversation)))].slice(0, 30)};
   }
   function release() {
@@ -60,10 +68,11 @@
     if (busy) { pending = true; return; }
     busy = true;
     const data = payload(true);
+    focused = false;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await fetch(script.dataset.heartbeatUrl, {method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+      const response = await fetch(script.dataset.heartbeatUrl, {method: 'POST', credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer', signal: controller.signal,
         headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(data)});
       if ([401, 403, 419].includes(response.status)) stopped = true;
       if (!response.ok) throw new Error('Presence unavailable');
@@ -83,6 +92,9 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) release(); else heartbeat(); });
   window.addEventListener('pagehide', () => { paused = true; release(); });
   window.addEventListener('pageshow', event => { if (event.persisted) { paused = false; heartbeat(); } });
+  window.addEventListener('focus', () => { focused = true; heartbeat(); });
+  window.addEventListener('storage', event => { if (event.key === 'prokejem_usage_disabled') heartbeat(); });
+  window.addEventListener('pk:audience-choice', heartbeat);
   window.addEventListener('online', heartbeat);
   window.addEventListener('offline', unknown);
   heartbeat();

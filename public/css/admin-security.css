@@ -37,7 +37,19 @@
     border: 1px solid #d5dfe9;
     border-radius: .75rem;
 }
-.security-online-list > li { background: #f3f9f7; border-color: #cee3da; }
+.security-online-list > li { min-width: 0; background: #fff; border-color: #d3e2e4; }
+.member-reading {
+    display: flex; align-items: center; gap: .45rem .7rem; flex-wrap: wrap;
+    margin: .65rem 0 1rem; font-size: .83rem; color: #53647b;
+}
+.member-section {
+    display: flex; align-items: center; gap: .6rem; padding: .65rem .75rem; margin-top: .8rem;
+    color: #075b65; background: #e8f7f7; border-radius: .55rem;
+    font-weight: 650; font-size: .94rem; line-height: 1.35; overflow-wrap: anywhere;
+}
+.member-section i { flex: none; color: #107f82; }
+.member-since { display: flex; flex-wrap: wrap; gap: .1rem .3rem; align-items: baseline; color: #51677a; margin-top: .55rem; font-size: .84rem; }
+.member-since time { color: #264259; font-weight: 600; font-variant-numeric: tabular-nums; }
 .security-visibility { background: #f3f7fc; padding-block: 1rem; }
 .security-visibility p { color: #43536b; }
 .security-push { scroll-margin-top: 6rem; overflow-wrap: anywhere; }
