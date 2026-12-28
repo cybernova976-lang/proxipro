@@ -71,6 +71,12 @@ final class MemberPage
         if (UsageAnalytics::isInternal($request)) {
             return null;
         }
+
+        return self::section($request, $privateDocument);
+    }
+
+    public static function section(Request $request, bool $privateDocument): ?string
+    {
         if ($privateDocument) {
             return 'private';
         }

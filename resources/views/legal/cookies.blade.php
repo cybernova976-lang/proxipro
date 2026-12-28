@@ -27,6 +27,7 @@
             <button type="button" class="btn btn-outline-primary btn-sm" id="audienceMeasurementEnable">Autoriser la mesure</button>
         </div>
 
+        @include('partials.member-assistance')
         <h4 class="mt-4">3. Services externes</h4>
         <p>Une connexion OAuth ou un paiement peut vous rediriger vers le service choisi, par exemple Google ou Stripe. Ces services appliquent leurs propres politiques lorsque vous interagissez avec eux.</p>
 

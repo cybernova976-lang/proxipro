@@ -43,6 +43,71 @@
   }
   indicators().forEach(el => freshness.set(el, Date.now() + Math.max(0, Number(el.dataset.validFor)) * 1000));
   window.addEventListener('pk:presence', event => update(event.detail || {}));
+  // Voluntary assistance is confined to this tab. The server independently checks
+  // the grant, the authenticated session and its absolute deadline on every signal.
+  const supportKey = 'pk_section_assistance';
+  const start = document.querySelector('[data-assist-start]');
+  const bar = document.querySelector('[data-assist-bar]');
+  const deadline = Date.now() + Number(script.dataset.assistSeconds || 0) * 1000;
+  function sharing() {
+    try {
+      return !!bar && Date.now() < deadline && !!script.dataset.assistId &&
+        sessionStorage.getItem(supportKey) === script.dataset.assistId;
+    } catch { return false; }
+  }
+  async function assistance(action) {
+    const response = await fetch(script.dataset.assistUrl, {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
+      headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf},
+      body: JSON.stringify({action}),
+    });
+    if (!response.ok) throw new Error('Assistance unavailable');
+    return response.json();
+  }
+  function clearShare() {
+    try {
+      if (sessionStorage.getItem(supportKey) === script.dataset.assistId) sessionStorage.removeItem(supportKey);
+    } catch {}
+    if (bar) bar.hidden = true;
+    if (start) start.hidden = false;
+  }
+  start?.addEventListener('click', async () => {
+    start.disabled = true;
+    const feedback = document.querySelector('[data-assist-feedback]');
+    feedback.textContent = 'Ouverture de Prokejem Outils…';
+    try {
+      const {id} = await assistance('start');
+      if (!id) throw new Error();
+      sessionStorage.setItem(supportKey, id);
+      if (location.pathname === new URL(start.dataset.tools).pathname) {
+        history.replaceState(null, '', start.dataset.tools);
+        location.reload();
+      } else location.assign(start.dataset.tools);
+    } catch {
+      feedback.textContent = 'Partage impossible. Vérifiez votre connexion et rechargez cette page.';
+      start.disabled = false;
+    }
+  });
+  if (bar && sharing()) {
+    const renderShare = () => {
+      if (!sharing()) {
+        if (!bar.hidden) { clearShare(); heartbeat(); }
+        return;
+      }
+      const remaining = Math.ceil((deadline - Date.now()) / 1000);
+      bar.querySelector('[data-assist-text]').textContent = 'Rubrique partagée · ' +
+        Math.floor(remaining / 60) + ' min ' + String(remaining % 60).padStart(2, '0') + ' s';
+      bar.hidden = false;
+      if (start) start.hidden = true;
+    };
+    bar.querySelector('[data-assist-stop]').addEventListener('click', () => {
+      clearShare();
+      heartbeat();
+      assistance('stop').catch(() => {});
+    });
+    renderShare();
+    setInterval(renderShare, 1000);
+  }
   function pageState() {
     if (script.dataset.memberExclusion) return script.dataset.memberExclusion;
     try {
@@ -53,7 +118,9 @@
   }
   function payload(active) {
     const state = active ? pageState() : null;
+    const shared = active && sharing() && script.dataset.assistSection;
     return {tab_id: tabId, sequence: ++sequence, active, page: active && !state ? script.dataset.memberPage : null,
+      ...(shared ? {assistance: script.dataset.assistId, shared_section: shared} : {}),
       page_state: state, focused,
       conversation_ids: [...new Set(indicators().map(el => Number(el.dataset.presenceConversation)))].slice(0, 30)};
   }
@@ -80,6 +147,7 @@
       if ([401, 403, 419].includes(response.status)) stopped = true;
       if (!response.ok) throw new Error('Presence unavailable');
       const result = await response.json();
+      if (data.assistance && result.sharing === false) clearShare();
       if (data.sequence === sequence && !document.hidden && !paused) update(result.presences || {});
     } catch (_) { if (!document.hidden) unknown(); }
     finally {
@@ -96,8 +164,12 @@
   window.addEventListener('pagehide', () => { paused = true; release(); });
   window.addEventListener('pageshow', event => { if (event.persisted) { paused = false; heartbeat(); } });
   window.addEventListener('focus', () => { focused = true; heartbeat(); });
-  window.addEventListener('storage', event => { if (event.key === 'prokejem_usage_disabled') heartbeat(); });
-  window.addEventListener('pk:audience-choice', heartbeat);
+  function onChoice() {
+    if (sharing() && localStorage.getItem('prokejem_usage_disabled') === '1') clearShare();
+    heartbeat();
+  }
+  window.addEventListener('storage', event => { if (event.key === 'prokejem_usage_disabled') onChoice(); });
+  window.addEventListener('pk:audience-choice', onChoice);
   window.addEventListener('online', heartbeat);
   window.addEventListener('offline', unknown);
   heartbeat();

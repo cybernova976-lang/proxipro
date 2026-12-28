@@ -15,6 +15,7 @@ final class ToolUsageController extends Controller
         if ($request->input('event') === 'disable') {
             \App\Services\GuestPresence::forget($request);
             if ($request->hasSession() && $request->user()) {
+                \App\Support\MemberPageShare::stop($request);
                 app(\App\Services\UserPresence::class)->hideSection($request->user()->id, $request->session()->getId());
             }
             ToolUsage::forget($request);

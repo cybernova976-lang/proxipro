@@ -13,7 +13,8 @@ class UserPresence
 
     public const LEASE_SECONDS = 75;
 
-    public function heartbeat(User $user, string $sessionId, string $tabId, int $sequence, bool $active, ?string $page = null, bool $focused = false, ?string $pageState = null): void
+    public function heartbeat(User $user, string $sessionId, string $tabId, int $sequence, bool $active,
+        ?string $page = null, bool $focused = false, ?string $pageState = null, ?int $shareUntil = null): void
     {
         $key = ['user_id' => $user->id, 'session_key' => hash('sha256', $sessionId), 'tab_id' => $tabId];
         if ($user->isInvisibleAdmin()) {
@@ -45,12 +46,16 @@ class UserPresence
 
         // L'insertion et la mise à jour conditionnelle sont atomiques. Un signal
         // actif retardé ne peut pas annuler un signal de fermeture plus récent.
+        $expires = $active ? $now->copy()->addSeconds(self::LEASE_SECONDS) : $now;
+        if ($active && $shareUntil !== null && $shareUntil < $expires->timestamp) {
+            $expires = $now->copy()->setTimestamp($shareUntil);
+        }
         DB::table('user_presence_leases')->insertOrIgnore($key + ['sequence' => 0, 'expires_at' => $now]);
         DB::table('user_presence_leases')->where($key)->where('sequence', '<', $sequence)->update([
             'sequence' => $sequence,
-            'expires_at' => $active ? $now->copy()->addSeconds(self::LEASE_SECONDS) : $now,
+            'expires_at' => $expires,
             'page_key' => $active && ! $pageState ? $page : null,
-            'page_state' => $active ? $pageState : null,
+            'page_state' => $active ? ($shareUntil !== null ? 'shared' : $pageState) : null,
             'activated_ms' => $activation,
         ] + ($active ? ['online_since' => $started] : []));
     }
@@ -68,9 +73,10 @@ class UserPresence
             ->where('presence.priority', 1)->orderBy('users.name')->orderBy('users.id');
     }
 
-    public function hideSection(int $userId, string $sessionId): void
+    public function hideSection(int $userId, string $sessionId, bool $onlyShared = false): void
     {
         DB::table('user_presence_leases')->where('user_id', $userId)
+            ->when($onlyShared, fn ($query) => $query->where('page_state', 'shared'))
             ->where('session_key', hash('sha256', $sessionId))->where('expires_at', '>', now())
             ->update(['page_key' => null, 'page_state' => 'hidden']);
     }

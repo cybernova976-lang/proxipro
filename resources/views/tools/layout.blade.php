@@ -117,6 +117,10 @@
         @if($tool !== 'index' && !($privateDocument ?? false))
             @include('tools.other-tools')
         @endif
+        @if($tool === 'index')
+            <style>#partage-rubrique:not(:target){display:none}</style>
+            @include('partials.member-assistance')
+        @endif
         @yield('content')
         @if($downloadGate ?? false)
             @include('tools.download-access')
@@ -129,6 +133,9 @@
         <a href="{{ route('about') }}">Qui sommes-nous ?</a>
         <a href="{{ route('contact.index') }}">Contact</a>
         <a href="{{ route('legal.privacy') }}">Confidentialité</a>
+        @if(auth()->check() && !auth()->user()->isAdmin())
+            <a href="{{ route('tools.index') }}#partage-rubrique">Partager ma rubrique avec l’assistance</a>
+        @endif
         <a href="{{ route('legal.mentions') }}">Mentions légales</a>
     </footer>
     @stack('shareDialog')

@@ -585,6 +585,8 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth'])->group(function () {
     Route::post('/presence/heartbeat', \App\Http\Controllers\UserPresenceController::class)
         ->middleware([\App\Http\Middleware\BackgroundSignal::class, 'throttle:120,1,presence.heartbeat:'])->name('presence.heartbeat');
+    Route::post('/presence/assistance', [\App\Http\Controllers\UserPresenceController::class, 'assistance'])
+        ->middleware('throttle:20,1,presence.assistance:')->name('presence.assistance');
     Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
     Route::get('/messages/{conversation}', [MessageController::class, 'show'])->name('messages.show');
     Route::post('/messages', [MessageController::class, 'store'])->name('messages.store');

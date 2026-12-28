@@ -28,6 +28,47 @@ final class MemberPagePresenceTest extends TestCase
         return User::factory()->create(['is_active' => true]);
     }
 
+    public function test_only_the_member_can_explicitly_share_their_section_temporarily_without_enabling_analytics(): void
+    {
+        $this->withHeader('DNT', '1')->withCredentials()->withCookie(config('session.cookie'), Str::random(40));
+        $endpoint = route('presence.assistance');
+        $this->postJson($endpoint, ['action' => 'start'])->assertUnauthorized();
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create(['is_active' => true]))
+            ->postJson($endpoint, ['action' => 'start'])->assertForbidden();
+        $this->actingAs($member = $this->member());
+        $this->get(route('tools.index'))->assertOk()->assertSee('Partager pendant 10 minutes')
+            ->assertDontSee('data-assist-section=', false)->assertDontSee('js/tool-usage.js');
+        $signal = ['tab_id' => (string) Str::uuid(), 'active' => true, 'page_state' => 'browser'];
+        $pulse = fn ($seq, $key, $section = 'tools.index') => $this->postJson(route('presence.heartbeat'), $signal
+            + ['sequence' => $seq, 'assistance' => $key, 'shared_section' => $section]);
+        $profile = fn () => UserPresence::onlineMembers(null)->sole();
+        $pulse(1, (string) Str::uuid())->assertOk()->assertJsonPath('sharing', false);
+        $this->assertNull($profile()->page_key);
+        $id = $this->postJson($endpoint, ['action' => 'start'])->assertOk()->json('id');
+        $this->get(route('tools.index'))->assertOk()->assertSee('data-assist-section="tools.index"', false)
+            ->assertSee('data-member-page=""', false)->assertDontSee('js/tool-usage.js')->assertSee('Arrêter');
+        $pulse(2, $id)->assertOk()->assertJsonPath('sharing', true);
+        $this->assertSame('tools.index', $profile()->page_key);
+        $this->assertSame('shared', $profile()->page_state);
+        $pulse(3, $id, 'tools.pdf-form')->assertOk();
+        $this->assertSame('tools.pdf-form', $profile()->page_key);
+        $pulse(4, $id, 'messages.42')->assertUnprocessable();
+        $pulse(5, (string) Str::uuid())->assertOk()->assertJsonPath('sharing', false);
+        $this->assertNull($profile()->page_key);
+        $pulse(6, $id)->assertOk();
+        $this->postJson($endpoint, ['action' => 'stop'])->assertOk();
+        $this->assertNull($profile()->page_key);
+        $pulse(7, $id)->assertOk()->assertJsonPath('sharing', false);
+        $id = $this->postJson($endpoint, ['action' => 'start'])->assertOk()->json('id');
+        $this->travel(599)->seconds();
+        $pulse(8, $id)->assertOk()->assertJsonPath('sharing', true);
+        $this->travel(1)->seconds();
+        $this->assertSame(0, UserPresence::onlineMembers(null)->count());
+        $pulse(9, $id)->assertOk()->assertJsonPath('sharing', false);
+        $this->assertNull($profile()->page_key);
+        $this->assertDatabaseCount('usage_daily_metrics', 0);
+    }
+
     public function test_visible_section_moves_between_tabs_and_devices_without_resetting_duration(): void
     {
         $service = app(UserPresence::class);
