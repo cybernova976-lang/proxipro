@@ -401,7 +401,7 @@
 .trend-viewport { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
 .trend-viewport:has(+ .trend-navigator:not([hidden])) { scrollbar-width: none; }
 .trend-plot {
-    position: relative; display: grid; grid-template-columns: repeat(25, minmax(0, 1fr));
+    position: relative; display: grid; grid-template-columns: repeat(var(--slots, 25), minmax(0, 1fr));
     height: 9.5rem; margin: 2.2rem 0 2.4rem;
     background: linear-gradient(#dee7f5 1px, transparent 1px) 0 0 / 100% 25%;
     box-shadow: 0 1px #cad9ee;
@@ -445,6 +445,28 @@
 }
 .trend-legend { font-size: .78rem; color: #526680; padding-top: .45rem; border-top: 1px solid #e4ebf4; }
 .trend-legend output { color: #194f9d; font-weight: 650; font-size: .85rem; }
+.bot-trend.blocked-trend {
+    --trend-blue: #a71f47; background: linear-gradient(120deg, #fff7f9, white 50%);
+}
+.blocked-trend h4 span { background: #ffe8ef; }
+.blocked-trend .trend-dot { border-color: #bd3257; }
+.blocked-trend .trend-point[aria-pressed=true]:not(.is-peak) .trend-dot { box-shadow: 0 0 0 4px #bd325721; }
+.blocked-trend .trend-point:hover, .blocked-trend .trend-point[aria-pressed=true] { background: #bd32570a; }
+.blocked-trend .trend-point.is-missing .trend-dot { border-color: transparent; background: none; box-shadow: none; }
+.blocked-trend .trend-legend output { color: #87213c; }
+.blocked-trend .trend-cloud strong { color: #a94605; }
+.blocked-trend .trend-local strong { color: #2058b2; }
+.blocked-trend .trend-mini { background: #fbf1f5; }
+.blocked-trend .trend-mini span { background: #bd325719; }
+.trend-coverage { display: flex; flex-wrap: wrap; gap: .22rem .85rem; margin-top: .4rem; font-size: .78rem; color: #526680; }
+.trend-warning { color: #964008; font-weight: 600; }
+@container (max-width: 42rem) {
+    .blocked-trend .trend-metrics > div { flex: 1 1 28%; padding: 0 0 0 .45rem; }
+    .blocked-trend .trend-metrics > div:first-child { padding: 0; }
+    .blocked-trend .trend-metrics > .trend-peak {
+        display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: 0; border: 0; flex: 1 1 100%;
+    }
+}
 @container (max-width: 34rem) {
     .trend-metrics > div { padding: 0 0 0 .85rem; flex: 1 1 48%; }
     .trend-metrics > .trend-peak { display: flex; align-items: center; gap: .6rem; border: 0; padding: 0; flex: 1 1 100%; flex-wrap: wrap; }

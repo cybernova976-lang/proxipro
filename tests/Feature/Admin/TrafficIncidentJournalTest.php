@@ -4,7 +4,9 @@ namespace Tests\Feature\Admin;
 
 use App\Http\Middleware\TrafficGuard;
 use App\Models\User;
+use App\Services\CloudflareIncidentJournal;
 use App\Services\TrafficIncidentJournal;
+use App\Support\BlockedRequestChart;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -48,6 +50,31 @@ final class TrafficIncidentJournalTest extends TestCase
         }
 
         return (new TrafficGuard)->handle($request, fn () => response('', $status));
+    }
+
+    public function test_every_repeated_send_counts_even_with_the_same_source_path_and_second(): void
+    {
+        $events = [];
+        for ($i = 1; $i <= 20; $i++) {
+            $this->hit('/outils', status: 429);
+            $events[] = [
+                'datetime' => now('UTC')->toIso8601ZuluString(), 'rayName' => sprintf('%016x', $i),
+                'action' => 'block', 'source' => 'firewallCustom', 'ruleId' => 'one-rule',
+                'clientRequestHTTPHost' => 'www.prokejem.fr', 'clientRequestPath' => '/outils',
+            ];
+        }
+        // A second rule for the first send and a second import do not represent extra sends.
+        $events[] = ['ruleId' => 'another-rule'] + $events[0];
+        $collector = new CloudflareIncidentJournal;
+        $collector->import($events);
+        $collector->import($events);
+        $this->travel(60)->seconds();
+        TrafficIncidentJournal::collect();
+        $chart = BlockedRequestChart::make(now('UTC'));
+        $this->assertSame(20, $chart['prokejem']);
+        $this->assertSame(20, $chart['cloudflare']);
+        $this->assertSame(40, $chart['total']);
+        $this->assertSame(40, $chart['points'][$chart['peak']]['count']);
     }
 
     public function test_bounded_private_summary_groups_only_signal_minutes_and_does_not_infer_login_from_http(): void

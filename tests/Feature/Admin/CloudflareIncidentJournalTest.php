@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\User;
 use App\Services\CloudflareIncidentJournal;
+use App\Support\BlockedRequestChart;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -45,6 +46,99 @@ final class CloudflareIncidentJournalTest extends TestCase
     private function api(array $events): array
     {
         return ['data' => ['viewer' => ['zones' => [['firewallEventsAdaptive' => $events]]]], 'errors' => null];
+    }
+
+    public function test_hourly_blocks_count_requests_at_both_layers_without_counting_checks_or_repeated_rules(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-28 13:15:29', 'UTC'));
+        $at = static fn ($value) => ['datetime' => Carbon::parse($value, 'UTC')->toIso8601ZuluString()];
+        $midnight = $at('2026-12-27 21:15:00');
+        (new CloudflareIncidentJournal)->import([
+            $this->event(1, $midnight), $this->event(1, $midnight + ['ruleId' => 'second-rule']),
+            $this->event(2, $midnight + ['action' => 'connectionclose']),
+            $this->event(3, $midnight + ['action' => 'managed_challenge']),
+            $this->event(4, $at('2026-12-27 13:14:59')), $this->event(5, $at('2026-12-27 13:15:00')),
+            $this->event(6, $at('2026-12-28 13:15:00')), $this->event(7, $at('2026-12-28 13:14:59')),
+        ]);
+        DB::table('security_cloudflare_sync')->where('id', 1)->update([
+            'through' => now('UTC')->subMinutes(4), 'succeeded_at' => now('UTC')->subMinutes(2),
+        ]);
+        foreach (['2026-12-27 21:15' => 6, '2026-12-27 21:59' => 2, '2026-12-27 13:14' => 52,
+            '2026-12-27 13:15' => 3, '2026-12-28 13:14' => 5, '2026-12-28 13:15' => 98] as $when => $count) {
+            DB::table('security_traffic_minutes')->insert([
+                'minute' => intdiv(Carbon::parse($when, 'UTC')->timestamp, 60), 'blocked' => $count,
+                'probes' => 10, 'refusals' => 9, 'escalated' => 2, 'errors' => 12,
+            ]);
+        }
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        $url = route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'robots']);
+        $page = $this->get($url, ['X-Security-Panel' => '1'])->assertOk()
+            ->assertSeeInOrder(['Passages des robots', 'Requêtes bloquées', 'Répartition des robots'])
+            ->assertSee('28/12 · 00:00 – 01:00 · 10 requêtes bloquées · Cloudflare 2 · Prokejem 8')
+            ->assertDontSee('second-rule')->assertDontSee('0000000000000001');
+        $chart = $page->viewData('blockedTrend');
+        $this->assertSame(4, $chart['cloudflare']);
+        $this->assertSame(16, $chart['prokejem']);
+        $this->assertSame(20, $chart['total']);
+        $this->assertSame(20, array_sum(array_column($chart['points'], 'count')));
+        $this->assertSame(4, $chart['points'][0]['count']);
+        $this->assertSame(6, $chart['points'][24]['count']);
+        $this->assertSame(10, $chart['points'][$chart['peak']]['count']);
+        $this->assertSame(4, $chart['coverage']);
+        $this->assertDatabaseCount('security_cloudflare_events', 8);
+        $this->get($url.'&robot=google')->assertOk()->assertDontSee('data-blocked-trend', false);
+        $this->get($url.'&account='.auth()->id())->assertOk()->assertDontSee('data-blocked-trend', false);
+        Http::assertNothingSent();
+    }
+
+    public function test_block_chart_refreshes_independently_and_distinguishes_missing_readings_from_zeros(): void
+    {
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        $url = route('admin.security-activity');
+        $robots = $url.'?journal=technique&activity=robots';
+        $page = $this->get($robots)->assertOk()->assertSee('En attente des premiers relevés de blocage');
+        $chart = $page->viewData('blockedTrend');
+        $this->assertCount(24, $chart['points']);
+        $this->assertNull($chart['cloudflare']);
+        $this->assertNull($chart['prokejem']);
+        $headers = ['X-Security-Panel' => 'robots', 'X-Robot-Version' => $page->viewData('distribution')['version'],
+            'X-Robot-Trend' => $page->viewData('trend')['version'], 'X-Blocked-Trend' => $chart['version']];
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('blockedTrend', null);
+        DB::table('security_traffic_minutes')->insert(['minute' => intdiv(now()->timestamp, 60) - 1, 'blocked' => 0]);
+        $updated = BlockedRequestChart::make(now('UTC'));
+        $this->assertSame(0, $updated['prokejem']);
+        $this->assertNull($updated['cloudflare']);
+        (new CloudflareIncidentJournal)->import([$this->event(9)]);
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('robotUpdate', [])->assertJsonPath('robotTrend', null)
+            ->assertJsonPath('blockedTrend', fn ($html) => str_contains($html, '1 requête bloquée · Cloudflare 1 · Prokejem 0'));
+        $this->getJson($url, ['X-Security-Panel' => 'presence'])->assertOk()->assertJsonMissingPath('blockedTrend');
+        DB::table('security_cloudflare_events')->update(['request_key' => null]);
+        DB::table('security_cloudflare_sync')->where('id', 1)->update(['error' => 'network']);
+        $this->get($robots)->assertOk()->assertSee('Les anciens relevés')->assertSee('Échec de la dernière synchronisation');
+        Http::assertNothingSent();
+    }
+
+    public function test_rereading_the_day_recovers_request_keys_without_changing_reviewed_events(): void
+    {
+        $at = now('UTC')->subHours(17)->subSecond();
+        $events = [
+            $this->event(9, ['datetime' => $at->toIso8601ZuluString()]),
+            $this->event(9, ['datetime' => $at->copy()->addSecond()->toIso8601ZuluString(), 'ruleId' => 'second-rule']),
+        ];
+        (new CloudflareIncidentJournal)->import($events);
+        DB::table('security_cloudflare_events')->update(['request_key' => null, 'reviewed_at' => now('UTC')]);
+        DB::table('security_cloudflare_sync')->where('id', 1)->update(['through' => now('UTC')->subMinutes(5)]);
+        $this->assertSame(2, BlockedRequestChart::make(now('UTC'))['total']);
+        Http::fake(['api.cloudflare.com/*' => Http::response($this->api($events))]);
+        $this->artisan('security:sync-cloudflare --refresh-day')->assertSuccessful();
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request['variables']['filter']['datetime_geq'] === now('UTC')->subDay()->toIso8601ZuluString());
+        $this->assertDatabaseCount('security_cloudflare_events', 2);
+        $this->assertSame(2, DB::table('security_cloudflare_events')->whereNotNull('reviewed_at')->count());
+        $chart = BlockedRequestChart::make(now('UTC'));
+        $this->assertFalse($chart['legacy']);
+        $this->assertSame(1, $chart['total']);
+        $this->assertSame('18', $chart['points'][$chart['peak']]['hour']);
     }
 
     public function test_collection_is_scoped_deduplicated_and_keeps_raw_values_out_of_the_database_and_view(): void

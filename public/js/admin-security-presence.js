@@ -107,7 +107,8 @@
 
     let pending = false;
     let nextPresencePage;
-    let chart, content, trend, trendObserver;
+    let chart, content, trend, blockedTrend;
+    const trendObservers = new Map();
     function highlight(view, index) {
         const row = index === undefined ? null : view.querySelector('[data-slice="' + index + '"]');
         view.classList.toggle('has-highlight', !!row);
@@ -147,9 +148,9 @@
             });
         }
     }
-    function prepareTrend(html) {
-        trendObserver?.disconnect();
+    function prepareTrend(trend, html) {
         if (!trend) return;
+        trendObservers.get(trend)?.disconnect();
         const container = trend.querySelector('[data-trend-content]');
         const oldScroll = container.querySelector('[data-trend-scroll]');
         const oldPoint = container.querySelector('[aria-pressed=true]');
@@ -225,8 +226,9 @@
         }
         resize();
         if (typeof ResizeObserver !== 'undefined') {
-            trendObserver = new ResizeObserver(resize);
-            trendObserver.observe(viewport);
+            const observer = new ResizeObserver(resize);
+            trendObservers.set(trend, observer);
+            observer.observe(viewport);
         }
         if (restoreFocus) {
             const target = restoreFocus === 'hour' ? current : container.querySelector('[data-trend-' + restoreFocus + ']');
@@ -235,24 +237,29 @@
     }
 
     function connectChart() {
+        trendObservers.forEach(observer => observer.disconnect());
+        trendObservers.clear();
         chart = panel.querySelector('[data-robot-chart]');
         trend = panel.querySelector('[data-robot-trend]');
-        prepareTrend();
+        blockedTrend = panel.querySelector('[data-blocked-trend]');
+        prepareTrend(trend);
+        prepareTrend(blockedTrend);
         content = chart?.querySelector('[data-robot-content]');
         if (chart) prepareChart();
     }
     connectChart();
     panel.addEventListener('security:results', connectChart);
 
-    function refreshChart(update, time, trendHtml) {
-        for (const section of [chart, trend]) {
+    function refreshChart(update, time, trendHtml, blockedHtml) {
+        for (const section of [chart, trend, blockedTrend]) {
             if (!section) continue;
             section.querySelector('[data-robot-status]').classList.toggle('stale', !time);
             section.querySelector('[data-robot-state]').textContent = time ? 'Actualisé à' : 'Dernier relevé à';
             if (time) section.querySelector('[data-robot-time]').textContent = time;
         }
         if (!time) return;
-        if (trendHtml) prepareTrend(trendHtml);
+        if (trendHtml) prepareTrend(trend, trendHtml);
+        if (blockedHtml) prepareTrend(blockedTrend, blockedHtml);
         if (!update?.html) return;
 
         // Keep the selected view, open owners and keyboard focus while the order changes.
@@ -298,6 +305,8 @@
             if (version) headers['X-Robot-Version'] = version;
             const trendVersion = trend?.querySelector('[data-trend-version]')?.dataset.trendVersion;
             if (trendVersion) headers['X-Robot-Trend'] = trendVersion;
+            const blockedVersion = blockedTrend?.querySelector('[data-trend-version]')?.dataset.trendVersion;
+            if (blockedVersion) headers['X-Blocked-Trend'] = blockedVersion;
             const response = await fetch(page || panel.dataset.presenceUrl, {
                 headers,
                 cache: 'no-store',
@@ -323,7 +332,7 @@
                 const label = panel.querySelector('[data-check-label]');
                 if (label) label.textContent = data.summary.checks > 1 ? 'vérifications techniques' : 'vérification technique';
             }
-            if (chart && chart === requestedChart) refreshChart(data.robotUpdate, data.checkedAt, data.robotTrend);
+            if (chart && chart === requestedChart) refreshChart(data.robotUpdate, data.checkedAt, data.robotTrend, data.blockedTrend);
             if (!profiles) return;
             if (!guestPanel) updateMembers(data);
             if (page && profiles.getClientRects().length) {

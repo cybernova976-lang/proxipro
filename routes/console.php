@@ -41,8 +41,8 @@ Artisan::command('security:collect-incidents', function () {
 })->purpose('Consolider les incidents et le bilan glissant des sept derniers jours');
 Schedule::command('security:collect-incidents')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
-Artisan::command('security:sync-cloudflare', function (\App\Services\CloudflareIncidentJournal $journal) {
-    $result = $journal->sync();
+Artisan::command('security:sync-cloudflare {--refresh-day : Relire les dernières 24 heures pour compléter les relevés}', function (\App\Services\CloudflareIncidentJournal $journal) {
+    $result = $journal->sync((bool) $this->option('refresh-day'));
     $this->line('Cloudflare · '.$result);
 
     return in_array($result, ['ok', 'partial', 'unconfigured'], true) ? 0 : 1;

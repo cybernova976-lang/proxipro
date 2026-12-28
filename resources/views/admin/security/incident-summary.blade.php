@@ -58,7 +58,7 @@
         </section>
         @include('admin.security.cloudflare-report')
     </div>
-    <p class="inc-time">Heure de Mayotte · Une même visite peut déclencher plusieurs contrôles. Les deux bilans ne s’additionnent pas.</p>
+    <p class="inc-time">Heure de Mayotte · Une même visite peut déclencher plusieurs contrôles. Seuls les blocages sont additionnés dans la courbe sur 24 heures.</p>
     @if($report->urgent)
         <p class="inc-critical">Prokejem · {{ $report->urgent }} {{ $report->urgent == 1 ? 'source critique' : 'sources critiques' }} à examiner immédiatement.</p>
     @endif

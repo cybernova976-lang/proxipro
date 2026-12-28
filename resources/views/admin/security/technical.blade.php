@@ -11,6 +11,9 @@
             <p>Un passage correspond à une requête détectée. Les passages identiques d’une même minute sont comptés ensemble. Afficher la page de connexion ne donne accès à aucun compte.</p>
             <p>Une origine vérifiée correspond au réseau publié par le service. Un nom seul peut être imité. En cas d’écart, vérifiez l’activité avant de conclure à un abus.</p>
             <p>La courbe additionne les passages de robots par heure sur les dernières 24 heures. Un même robot peut consulter plusieurs pages. Le premier et le dernier créneau ne couvrent que la partie de l’heure comprise dans cette période.</p>
+            <p>La seconde courbe additionne les requêtes bloquées par Cloudflare avant leur arrivée sur le site et les requêtes en excès refusées par Prokejem (code 429). Elle couvre tout le site. Les vérifications du navigateur, les simples visites de robots et les échecs de connexion ne sont pas ajoutés.</p>
+            <p>Si la même requête est envoyée et bloquée 20 fois, la courbe compte 20 refus. Plusieurs règles déclenchées par un seul envoi comptent pour un seul refus. Un blocage peut aussi concerner une visite légitime.</p>
+            <p>Cloudflare peut fournir un échantillon. Le relevé se fait toutes les 5 minutes avec 2 minutes de décalage. Un tiret indique une donnée indisponible.</p>
             <p>Le graphique circulaire regroupe les robots sur 48 heures par propriétaire ou par nom déclaré. Quand le réseau ne correspond pas au nom, la vue par propriétaire classe ces passages à part. Les anciens relevés sans nom restent non identifiés.</p>
             <p>Les vérifications de Prokejem portent un justificatif à usage unique. Les autres contrôles techniques sont indiqués séparément. La rubrique « À vérifier » regroupe aussi les incidents déjà comptés dans les autres catégories.</p>
         </details>
@@ -38,8 +41,21 @@
                     </span>
                 </div>
             </header>
-            <div data-trend-content>@include('admin.security.robot-trend')</div>
+            <div data-trend-content>@include('admin.security.hourly-trend')</div>
         </section>
+        @if($blockedTrend)
+            <section class="bot-trend blocked-trend" aria-labelledby="blocked-trend-title" data-blocked-trend>
+                <header>
+                    <h4 id="blocked-trend-title">Requêtes bloquées <span>24 dernières heures</span></h4>
+                    <div class="bot-share-status">
+                        <span data-robot-status title="Actualisation du graphique toutes les 30 secondes, heure de Mayotte">
+                            <span data-robot-state>Relevé à</span> <time data-robot-time>{{ $now->copy()->timezone('Indian/Mayotte')->format('H:i:s') }}</time>
+                        </span>
+                    </div>
+                </header>
+                <div data-trend-content>@include('admin.security.hourly-trend', ['trend' => $blockedTrend, 'blocked' => true])</div>
+            </section>
+        @endif
         <section class="bot-share" aria-labelledby="bot-share-title" data-robot-chart>
             <header>
                 <div>

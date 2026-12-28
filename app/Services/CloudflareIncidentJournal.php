@@ -42,7 +42,7 @@ final class CloudflareIncidentJournal
             && preg_match('/^[a-f0-9]{32}$/iD', (string) config('services.cloudflare_security.zone')) === 1;
     }
 
-    public function sync(): string
+    public function sync(bool $refreshDay = false): string
     {
         $now = now('UTC')->startOfSecond();
         $cutoff = $now->copy()->subDays(7);
@@ -58,6 +58,9 @@ final class CloudflareIncidentJournal
         $start = $state?->through
             ? Carbon::parse($state->through, 'UTC')->subMinutes(15)->max($cutoff)
             : $cutoff;
+        if ($refreshDay) {
+            $start = $start->min($now->copy()->subDay());
+        }
         $partial = false;
         // First run and recovery are bounded to seven requests, newest first.
         for ($to = $end->copy(); $to->gt($start); $to = $from) {
@@ -178,13 +181,26 @@ final class CloudflareIncidentJournal
             ]), config('app.key'));
             $rows[$fingerprint] = [
                 'fingerprint' => $fingerprint, 'occurred_at' => $at->toDateTimeString(),
+                // Multiple rules may report the same blocked request. Keep the event journal intact.
+                'request_key' => $action === 'block'
+                    ? hash_hmac('sha256', 'blocked|'.strtolower($event['rayName']), config('app.key')) : null,
                 'action' => $action, 'service' => $service, 'area' => $area,
             ];
         }
 
         $added = 0;
         foreach (array_chunk($rows, 150) as $chunk) {
-            $added += DB::table('security_cloudflare_events')->insertOrIgnore($chunk);
+            $inserted = DB::table('security_cloudflare_events')->insertOrIgnore($chunk);
+            $added += $inserted;
+            if ($inserted < count($chunk)) {
+                // Re-reading an old event can complete its key without reopening a reviewed incident.
+                $legacy = DB::table('security_cloudflare_events')->where('action', 'block')->whereNull('request_key')
+                    ->whereIn('fingerprint', array_column($chunk, 'fingerprint'))->pluck('fingerprint');
+                if ($legacy->isNotEmpty()) {
+                    $matches = $legacy->map(static fn ($key) => $rows[$key])->all();
+                    DB::table('security_cloudflare_events')->upsert($matches, ['fingerprint'], ['request_key']);
+                }
+            }
         }
 
         return ['added' => $added, 'accepted' => count($rows), 'invalid' => $invalid];
