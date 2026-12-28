@@ -56,6 +56,36 @@
                 <div data-trend-content>@include('admin.security.hourly-trend', ['trend' => $blockedTrend, 'blocked' => true])</div>
             </section>
         @endif
+        @if($visitorChart)
+            <section class="bot-trend visitor-chart" aria-labelledby="visitor-chart-title" data-visitor-chart>
+                <header>
+                    <h4 id="visitor-chart-title">Visiteurs par jour <span>2 semaines</span></h4>
+                    <div class="bot-share-status">
+                        <span data-robot-status title="Actualisation toutes les 30 secondes, heure de Mayotte">
+                            <span data-robot-state>Relevé à</span> <time data-robot-time>{{ $now->copy()->timezone('Indian/Mayotte')->format('H:i:s') }}</time>
+                        </span>
+                    </div>
+                </header>
+                <div class="visitor-options">
+                    <span>Site, Espace Pro et Outils · Hors robots identifiés et administrateurs</span>
+                    <div role="group" aria-label="Période de fréquentation" hidden data-visitor-switch>
+                        <button type="button" data-period="current" aria-pressed="true">Avec aujourd’hui</button>
+                        <button type="button" data-period="complete" aria-pressed="false">Semaines complètes</button>
+                    </div>
+                </div>
+                <div data-visitor-content>@include('admin.security.daily-visitors')</div>
+                <div class="visitor-note">
+                    <span>Journées en UTC</span>
+                    <span data-visitor-key hidden><i aria-hidden="true"></i> Fourchette estimée</span>
+                    <span data-visitor-future>· À venir</span>
+                    <details>
+                        <summary>Comment sont comptés les visiteurs ?</summary>
+                        <p>Une session compte une fois par jour, même si elle consulte plusieurs pages. Les membres et les visiteurs sans compte sont inclus. Une personne peut ouvrir plusieurs sessions ou utiliser plusieurs appareils. Les visites sans mesure d’audience ne sont pas comptées.</p>
+                        <p>Les anciens relevés séparaient les Outils du reste du site. La partie hachurée indique les visites qui ont pu être comptées des deux côtés. Un tiret seul indique une donnée indisponible.</p>
+                    </details>
+                </div>
+            </section>
+        @endif
         <section class="bot-share" aria-labelledby="bot-share-title" data-robot-chart>
             <header>
                 <div>

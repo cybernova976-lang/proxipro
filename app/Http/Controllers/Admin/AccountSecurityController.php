@@ -15,6 +15,7 @@ use App\Support\AccountSecurityActivity;
 use App\Support\AdminAccess;
 use App\Support\AutomatedTraffic;
 use App\Support\BlockedRequestChart;
+use App\Support\DailyVisitorChart;
 use App\Support\RobotActivityChart;
 use App\Support\RobotDistribution;
 use App\Support\SecurityAlerts;
@@ -175,6 +176,7 @@ final class AccountSecurityController extends Controller
             ? RobotActivityChart::make(clone $automated, $now, $activityCounts['robots'])
             : null;
         $blockedTrend = $showDistribution && ! $account ? BlockedRequestChart::make($now) : null;
+        $visitorChart = $showDistribution && ! $account ? DailyVisitorChart::make($now) : null;
 
         $window->whereNull('agent_key');
         $logins = (clone $window)->where('action', 'login');
@@ -202,6 +204,8 @@ final class AccountSecurityController extends Controller
                     ? view('admin.security.hourly-trend', compact('trend'))->render() : null,
                 'blockedTrend' => $blockedTrend && $blockedTrend['version'] !== $request->header('X-Blocked-Trend')
                     ? view('admin.security.hourly-trend', ['trend' => $blockedTrend, 'blocked' => true])->render() : null,
+                'visitorChart' => $visitorChart && $visitorChart['version'] !== $request->header('X-Visitor-Chart')
+                    ? view('admin.security.daily-visitors', compact('visitorChart'))->render() : null,
                 'robotUpdate' => $distribution ? [
                     'counts' => $activityCounts + ['all' => $byAgent->sum()],
                     'html' => view('admin.security.robot-distribution', [
@@ -263,7 +267,7 @@ final class AccountSecurityController extends Controller
 
         if ($inline) {
             return response()->view('admin.security.counter-results', compact(
-                'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend', 'blockedTrend',
+                'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend', 'blockedTrend', 'visitorChart',
                 'loginBreakdown', 'events', 'eventCount', 'account', 'filters', 'now'
             ))->header('Cache-Control', 'private, no-store')->header('X-Security-Panel', '1');
         }
@@ -280,7 +284,7 @@ final class AccountSecurityController extends Controller
         }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'visitors', 'onlineRobots', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
-            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend', 'blockedTrend', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
+            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend', 'blockedTrend', 'visitorChart', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -16,6 +16,7 @@ use Throwable;
 class UsageAnalytics
 {
     public const EXCLUSION_COOKIE = 'pk_skip_audience';
+    public const DAILY_VISITOR = 'daily_visitor';
     private const GUEST_COUNTS = 'audience_guest_counts';
 
     public static function browserPrivacy(Request $request): bool
@@ -120,6 +121,7 @@ class UsageAnalytics
 
     /** Événements comptés par le serveur seulement : le navigateur ne peut pas les déclarer. */
     public const SERVER_EVENTS = [
+        'session_start',
         'demand_published_guided',
         'demand_published_free',
         'demand_duplicate_redirect',
@@ -151,8 +153,6 @@ class UsageAnalytics
         $routeName = $this->normalizeRouteName($routeName);
         $deviceType = in_array($deviceType, self::DEVICE_TYPES, true) ? $deviceType : 'desktop';
         $appMode = in_array($appMode, self::APP_MODES, true) ? $appMode : 'browser';
-        $now = now();
-
         $dimensions = [
             'metric_date' => $metricDate,
             'event_name' => $eventName,
@@ -161,6 +161,22 @@ class UsageAnalytics
             'app_mode' => $appMode,
         ];
 
+        $this->increment($dimensions, $request);
+
+        // Both page beacons have already passed the same privacy, admin and bot
+        // filters. A change of section, mode or sign-in must not add another visit.
+        if (in_array($eventName, ['page_view', 'tool_view'], true) && $request?->hasSession()
+            && $request->session()->get('usage_analytics.visitor_day') !== $metricDate) {
+            $dimensions['event_name'] = self::DAILY_VISITOR;
+            $dimensions['route_name'] = 'all';
+            $this->increment($dimensions, $request);
+            $request->session()->put('usage_analytics.visitor_day', $metricDate);
+        }
+    }
+
+    private function increment(array $dimensions, ?Request $request): void
+    {
+        $now = now();
         UsageDailyMetric::query()->insertOrIgnore([
             ...$dimensions,
             'count' => 0,

@@ -107,7 +107,7 @@
 
     let pending = false;
     let nextPresencePage;
-    let chart, content, trend, blockedTrend;
+    let chart, content, trend, blockedTrend, visitors;
     const trendObservers = new Map();
     function highlight(view, index) {
         const row = index === undefined ? null : view.querySelector('[data-slice="' + index + '"]');
@@ -236,12 +236,55 @@
         }
     }
 
+    function prepareVisitors(html) {
+        if (!visitors) return;
+        const body = visitors.querySelector('[data-visitor-content]');
+        const controls = visitors.querySelector('[data-visitor-switch]');
+        const focus = body.contains(document.activeElement) && document.activeElement.dataset.day;
+        // Follow today's column at midnight unless the reader is exploring a day.
+        const selected = focus || body.querySelector('[aria-pressed=true]:not([aria-current])')?.dataset.day;
+        if (html) body.innerHTML = html;
+        const plot = body.querySelector('[data-visitor-version]');
+        const weeks = [...plot.querySelectorAll('[data-visitor-week]')];
+        const buttons = [...plot.querySelectorAll('[data-day]:enabled')];
+        function pick(day) {
+            buttons.forEach(el => el.setAttribute('aria-pressed', String(el === day)));
+            body.querySelector('output').textContent = day.getAttribute('aria-label');
+        }
+        function show(period, date) {
+            const complete = period === 'complete';
+            weeks[0].hidden = !complete;
+            weeks[2].hidden = complete;
+            controls.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.period === period)));
+            const visible = weeks.filter(el => !el.hidden);
+            plot.style.setProperty('--scale', Math.max(1, ...visible.map(el => Number(el.dataset.peak))));
+            visitors.querySelector('[data-visitor-key]').hidden = !visible.some(el => el.querySelector('.visitor-range'));
+            visitors.querySelector('[data-visitor-future]').hidden = complete || !plot.querySelector(':disabled');
+            const days = buttons.filter(el => !el.closest('[data-visitor-week]').hidden);
+            const active = days.find(el => el.dataset.day === date) || days[days.length - 1];
+            pick(active);
+            if (focus && focus === date) active.focus({preventScroll: true});
+        }
+        controls.hidden = false;
+        controls.onclick = event => {
+            const option = event.target.closest('[data-period]');
+            if (option) show(option.dataset.period);
+        };
+        plot.onclick = plot.onfocusin = event => {
+            const day = event.target.closest('button:enabled');
+            if (day) pick(day);
+        };
+        show(controls.querySelector('[aria-pressed=true]').dataset.period, selected);
+    }
+
     function connectChart() {
         trendObservers.forEach(observer => observer.disconnect());
         trendObservers.clear();
         chart = panel.querySelector('[data-robot-chart]');
         trend = panel.querySelector('[data-robot-trend]');
         blockedTrend = panel.querySelector('[data-blocked-trend]');
+        visitors = panel.querySelector('[data-visitor-chart]');
+        prepareVisitors();
         prepareTrend(trend);
         prepareTrend(blockedTrend);
         content = chart?.querySelector('[data-robot-content]');
@@ -250,8 +293,8 @@
     connectChart();
     panel.addEventListener('security:results', connectChart);
 
-    function refreshChart(update, time, trendHtml, blockedHtml) {
-        for (const section of [chart, trend, blockedTrend]) {
+    function refreshChart(update, time, trendHtml, blockedHtml, visitorHtml) {
+        for (const section of [chart, trend, blockedTrend, visitors]) {
             if (!section) continue;
             section.querySelector('[data-robot-status]').classList.toggle('stale', !time);
             section.querySelector('[data-robot-state]').textContent = time ? 'Actualisé à' : 'Dernier relevé à';
@@ -260,6 +303,7 @@
         if (!time) return;
         if (trendHtml) prepareTrend(trend, trendHtml);
         if (blockedHtml) prepareTrend(blockedTrend, blockedHtml);
+        if (visitorHtml) prepareVisitors(visitorHtml);
         if (!update?.html) return;
 
         // Keep the selected view, open owners and keyboard focus while the order changes.
@@ -307,6 +351,8 @@
             if (trendVersion) headers['X-Robot-Trend'] = trendVersion;
             const blockedVersion = blockedTrend?.querySelector('[data-trend-version]')?.dataset.trendVersion;
             if (blockedVersion) headers['X-Blocked-Trend'] = blockedVersion;
+            const visitorVersion = visitors?.querySelector('[data-visitor-version]')?.dataset.visitorVersion;
+            if (visitorVersion) headers['X-Visitor-Chart'] = visitorVersion;
             const response = await fetch(page || panel.dataset.presenceUrl, {
                 headers,
                 cache: 'no-store',
@@ -332,7 +378,7 @@
                 const label = panel.querySelector('[data-check-label]');
                 if (label) label.textContent = data.summary.checks > 1 ? 'vérifications techniques' : 'vérification technique';
             }
-            if (chart && chart === requestedChart) refreshChart(data.robotUpdate, data.checkedAt, data.robotTrend, data.blockedTrend);
+            if (chart && chart === requestedChart) refreshChart(data.robotUpdate, data.checkedAt, data.robotTrend, data.blockedTrend, data.visitorChart);
             if (!profiles) return;
             if (!guestPanel) updateMembers(data);
             if (page && profiles.getClientRects().length) {
