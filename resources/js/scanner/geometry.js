@@ -123,7 +123,17 @@ export function detect({ data, width: w, height: h }) {
             const edges = boundary(points, gray, w, h);
             const rank = coverage * (.6 + .4 * edges) * Math.min(1, density / .75);
             if (!edges || rank <= score) continue;
-            const normalized = points.map(([x, y]) => [x / (w - 1), y / (h - 1)]);
+            // Preview pixels straddle paper and desk. Stay one sample inside each
+            // detected edge so its mixed colour is not magnified on high-res scans.
+            const normalized = points.map(([x, y], i) => {
+                let cx = x + .5, cy = y + .5;
+                for (const [u, v] of [points.at(i - 1), points[(i + 1) % 4]]) {
+                    const length = Math.hypot(u - x, v - y);
+                    cx += (u - x) / length;
+                    cy += (v - y) / length;
+                }
+                return [cx / w, cy / h];
+            });
             if (!usable(normalized)) continue;
             best = normalized;
             score = rank;

@@ -28,6 +28,10 @@ test('finds the outside of a trapezoid with text, a shadow and noisy surrounding
     const corrected = render({ image:paper, corners, mode:'document' });
     assert.ok(Math.abs(corrected.width - 324) < 6);
     assert.ok(Math.abs(corrected.height - 420) < 6);
+    for (let y = 0; y < corrected.height; y++) {
+        const right = ((y + 1) * corrected.width - 1) * 4;
+        assert.ok(corrected.data[right] > 170, 'The desk must remain outside the page');
+    }
 });
 
 test('no automatic crop on a blank or low contrast image, or a full page of text', () => {
