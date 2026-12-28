@@ -15,8 +15,10 @@
         }
         if (changed) target.scrollIntoView({block: 'start'});
     }
-    revealTarget();
-    window.addEventListener('hashchange', revealTarget);
+    if (!panel.querySelector('.admin-tabs')) {
+        revealTarget();
+        window.addEventListener('hashchange', revealTarget);
+    }
 
     let pending = false;
     let previousHtml;

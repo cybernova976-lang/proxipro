@@ -26,6 +26,22 @@ class ToolUsageReportTest extends TestCase
         $this->postJson(route('tool-usage.store'), compact('page', 'event') + ['mode' => 'browser'])->assertNoContent();
     }
 
+    public function test_report_tabs_share_the_selected_period_and_tool_for_a_read_only_admin(): void
+    {
+        $this->withoutVite();
+        $page = $this->actingAs(User::factory()->delegatedAdmin('view_stats')->create())
+            ->get(route('admin.tools', ['period' => 7, 'outil' => 'pdf-form']))
+            ->assertOk()->assertSee('data-start="bilan"', false)
+            ->assertSee('<form data-keep-panel action=', false)
+            ->assertSee('name="period" value="7"', false)
+            ->assertSee('value="pdf-form" selected', false)
+            ->assertDontSee('ot-reset-dialog');
+        foreach (['bilan', 'canaux', 'pages', 'evenements'] as $id) {
+            $page->assertSee('href="#'.$id.'" id="tab-'.$id.'"', false);
+            $this->assertSame(1, substr_count($page->getContent(), 'id="'.$id.'"'));
+        }
+    }
+
     public function test_reset_is_confirmed_principal_only_and_a_stale_form_cannot_reset_again(): void
     {
         $this->withoutVite();

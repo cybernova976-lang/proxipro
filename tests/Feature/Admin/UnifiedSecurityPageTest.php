@@ -55,6 +55,21 @@ final class UnifiedSecurityPageTest extends TestCase
         ], range(1, 7)));
     }
 
+    public function test_tabs_open_the_relevant_dashboard_section_for_filters_and_settings(): void
+    {
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $url = route('admin.security-activity');
+        $page = $this->get($url)->assertOk()->assertSee('data-start="apercu"', false);
+        foreach (['apercu', 'sources', 'comptes', 'security-settings'] as $id) {
+            $page->assertSee('href="#'.$id.'" id="tab-'.$id.'"', false);
+            $this->assertSame(1, substr_count($page->getContent(), 'id="'.$id.'"'));
+        }
+        $this->get($url.'?origine=cloudflare')->assertOk()->assertSee('data-start="sources"', false);
+        $this->get($url.'?login_page=1')->assertOk()->assertSee('data-start="comptes"', false);
+        $this->withSession(['factor_message' => 'Enregistré'])->get($url)
+            ->assertOk()->assertSee('data-start="security-settings"', false);
+    }
+
     public function test_dashboard_order_and_live_counter_links_match_their_separate_journals(): void
     {
         $this->seedActivity();
@@ -77,7 +92,8 @@ final class UnifiedSecurityPageTest extends TestCase
         $page->assertSee($link);
         $this->get($link)->assertOk()->assertSee('Répartition des robots')
             ->assertViewHas('technicalEvents', fn ($list) => $list->sum('hits') === 14)
-            ->assertDontSee('Journal des incidents')->assertDontSee('Paramètres de sécurité');
+            ->assertDontSee('Journal des incidents')->assertDontSee('Paramètres de sécurité')
+            ->assertDontSee('class="admin-tabs"', false);
         $this->actingAs(User::factory()->delegatedAdmin('manage_users')->create())->get($link)->assertForbidden();
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create())->get($link)->assertOk();
     }
