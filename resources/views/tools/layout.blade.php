@@ -118,8 +118,19 @@
             @include('tools.other-tools')
         @endif
         @if($tool === 'index')
-            <style>#partage-rubrique:not(:target){display:none}</style>
-            @include('partials.member-assistance')
+            @if(auth()->check() && !auth()->user()->isAdmin())
+                @include('partials.member-assistance')
+            @else
+                <style>.assist-notice:not(:target) { display:none }</style>
+                <p id="partage-rubrique" class="assist-notice" style="margin-bottom:16px">
+                    @guest
+                        <a href="{{ route('login', ['from_tool' => 'index']) }}">Connectez-vous avec votre compte membre</a>
+                        pour activer le partage de rubrique avec l’assistance.
+                    @else
+                        Pour activer le partage, ouvrez Prokejem Outils avec un compte membre. Vous utilisez actuellement un compte administrateur.
+                    @endguest
+                </p>
+            @endif
         @endif
         @yield('content')
         @if($downloadGate ?? false)

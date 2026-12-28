@@ -9,6 +9,7 @@ function harness({hidden = false, online = true, memberPage = 'feed', disabled =
   let now = 100000;
   const documentEvents = {}, windowEvents = {}, intervals = [], requests = [], beacons = [];
   const label = {textContent: 'Hors ligne'};
+  const panel = {hidden: false};
   const indicator = {dataset: {presenceConversation: '12', state: 'offline', validFor: '75'}, querySelector: () => label};
   const bar = {hidden: true, querySelector: () => ({addEventListener: (name, fn) => { windowEvents['assist:' + name] = fn; }})};
   const document = {
@@ -17,6 +18,7 @@ function harness({hidden = false, online = true, memberPage = 'feed', disabled =
       if (selector.startsWith('script')) return {dataset: {heartbeatUrl: '/presence/heartbeat', interval: '25', memberPage,
         assistUrl: '/presence/assistance', assistId, assistSeconds: 600, assistSection: 'tools.index'}};
       if (selector.startsWith('meta')) return {content: 'test-csrf'};
+      if (selector === '[data-assist-panel]') return panel;
       return selector === '[data-assist-bar]' && assistId ? bar : null;
     },
     querySelectorAll: () => [indicator],
@@ -39,7 +41,7 @@ function harness({hidden = false, online = true, memberPage = 'feed', disabled =
       return {status: reply.status, ok: reply.status === 200, json: async () => ({presences: {'12': {state: reply.state, valid_for_seconds: 75, checked_at: now}}})};
     },
   });
-  return {document, navigator, indicator, label, requests, beacons, intervals, bar,
+  return {document, navigator, indicator, label, requests, beacons, intervals, bar, panel,
     settle: () => new Promise(resolve => setImmediate(resolve)),
     optOut: value => { disabled = value; },
     response: value => { reply = value; }, advance: ms => { now += ms; },
@@ -151,20 +153,24 @@ test('voluntary support is separate from measurement, bound to the consenting ta
   assert.equal(h.requests[0].data.page, null);
   assert.equal(h.requests[0].data.shared_section, 'tools.index');
   assert.equal(h.bar.hidden, false);
+  assert.equal(h.panel.hidden, true);
   const second = harness({disabled: true, assistId: 'active'}); await second.settle();
   assert.equal(second.requests[0].data.shared_section, undefined);
   assert.equal(second.bar.hidden, true);
+  assert.equal(second.panel.hidden, false);
   h.advance(600000);
   h.intervals.filter(timer => timer.ms === 1000).forEach(timer => timer.fn()); await h.settle();
   assert.equal(h.requests.at(-1).data.shared_section, undefined);
   assert.equal(h.requests.at(-1).data.page, null);
   assert.equal(h.bar.hidden, true);
+  assert.equal(h.panel.hidden, false);
 });
 
 test('stop closes the support bar and clears the next heartbeat immediately', async () => {
   const h = harness({disabled: true, assistId: 'active', tabGrant: 'active'}); await h.settle();
   h.event('assist:click'); await h.settle();
   assert.equal(h.bar.hidden, true);
+  assert.equal(h.panel.hidden, false);
   assert.equal(h.requests[1].data.shared_section, undefined);
   assert.equal(h.requests[1].data.page, null);
   assert.equal(h.requests[2].data.action, 'stop');

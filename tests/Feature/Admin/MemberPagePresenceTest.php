@@ -28,6 +28,20 @@ final class MemberPagePresenceTest extends TestCase
         return User::factory()->create(['is_active' => true]);
     }
 
+    public function test_support_is_visible_on_the_standard_tools_page_for_members_only(): void
+    {
+        $url = route('tools.index');
+        $this->get($url)->assertOk()->assertDontSee('data-assist-start', false)
+            ->assertSee('Connectez-vous avec votre compte membre');
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create(['is_active' => true]))
+            ->get($url)->assertOk()->assertDontSee('data-assist-start', false)
+            ->assertSee('Vous utilisez actuellement un compte administrateur');
+        $this->actingAs($this->member())->get($url)->assertOk()
+            ->assertSeeInOrder(['Partager le lien', 'data-assist-panel', 'Activer le partage', 'Partager pendant 10 minutes', 'class="hub-hero"'], false)
+            ->assertDontSee('#partage-rubrique:not(:target)', false)
+            ->assertDontSee('data-assist-id=', false)->assertSee('aria-controls="tool-share"', false);
+    }
+
     public function test_only_the_member_can_explicitly_share_their_section_temporarily_without_enabling_analytics(): void
     {
         $this->withHeader('DNT', '1')->withCredentials()->withCookie(config('session.cookie'), Str::random(40));

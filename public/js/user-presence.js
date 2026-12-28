@@ -47,6 +47,7 @@
   // the grant, the authenticated session and its absolute deadline on every signal.
   const supportKey = 'pk_section_assistance';
   const start = document.querySelector('[data-assist-start]');
+  const panel = document.querySelector('[data-assist-panel]');
   const bar = document.querySelector('[data-assist-bar]');
   const deadline = Date.now() + Number(script.dataset.assistSeconds || 0) * 1000;
   function sharing() {
@@ -69,7 +70,7 @@
       if (sessionStorage.getItem(supportKey) === script.dataset.assistId) sessionStorage.removeItem(supportKey);
     } catch {}
     if (bar) bar.hidden = true;
-    if (start) start.hidden = false;
+    if (panel) panel.hidden = false;
   }
   start?.addEventListener('click', async () => {
     start.disabled = true;
@@ -98,7 +99,7 @@
       bar.querySelector('[data-assist-text]').textContent = 'Rubrique partagée · ' +
         Math.floor(remaining / 60) + ' min ' + String(remaining % 60).padStart(2, '0') + ' s';
       bar.hidden = false;
-      if (start) start.hidden = true;
+      if (panel) panel.hidden = true;
     };
     bar.querySelector('[data-assist-stop]').addEventListener('click', () => {
       clearShare();
