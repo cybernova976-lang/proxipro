@@ -1,10 +1,8 @@
 .incidents {
-    max-width: 1050px;
-    margin: 0 auto 3rem;
+    margin: 0 auto 1.65rem;
     color: #172f4a;
     overflow-wrap: anywhere;
 }
-.incidents h1 { font-size: clamp(1.4rem, 3vw, 2rem); margin: 0; }
 .incidents h2 { font-size: 1.22rem; margin-bottom: .65rem; }
 .incidents h3 { font-size: 1.12rem; margin: .85rem 0 .4rem; }
 .incidents :is(h1,h2,h3) { font-weight: 750; line-height: 1.3; }
@@ -12,8 +10,7 @@
 .incidents a:not(.btn), .incidents summary { font-weight: 650; color: #184f98; }
 .inc-top,.inc-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .inc-top { justify-content: space-between; }
-.inc-back { display: inline-block; padding: .65rem 0; }
-.inc-report,.inc-card {
+.inc-card {
     margin: 1rem 0;
     background: white;
     padding: clamp(.9rem, 3vw, 1.6rem);
@@ -21,9 +18,12 @@
     border-radius: 1rem;
     box-shadow: 0 4px 14px #1839600c;
 }
-.inc-report { padding-block: 0; margin-bottom: 1.4rem; }
+.incidents #sources { margin-top: 1.45rem; }
+.inc-origins:has(details[open]) { align-items: start; }
+.inc-origins:not(:has(details[open])) .inc-origin { display: flex; flex-direction: column; }
+.inc-origin > details { margin-top: auto; }
 .inc-period { margin-top: 1.4rem; }
-.inc-origins { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; align-items: start; }
+.inc-origins { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; }
 .inc-local { --accent: #214e9d; --tint: #eaf2ff; }
 .inc-edge { --accent: #964208; --tint: #fff1de; }
 .inc-origin {
@@ -34,9 +34,6 @@
 .inc-tag { background: var(--tint); padding: .3rem .65rem; font-weight: 750; font-size: .88rem; border-radius: .6rem; }
 .inc-origin .inc-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); margin: .65rem 0; }
 .inc-origin .inc-metrics div { background: var(--tint); color: var(--accent); }
-.inc-origin form { border-top: 1px solid #dfe7ef; padding: .65rem 0; }
-.inc-origin input { margin-top: .5rem; }
-.inc-origin summary { padding: .3rem 0; }
 .incidents .inc-time { font-size: .85rem; margin-block: .4rem; }
 .inc-card:is(.inc-edge,.inc-local) { border-left: 4px solid var(--accent); }
 .inc-filters { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; }
@@ -67,7 +64,59 @@
 .incidents .btn { min-height: 44px; }
 .inc-archive-link { display: inline-flex; gap: .5rem; align-items: center; min-height: 44px; }
 .incidents #sources, .incidents #inc-archive { scroll-margin-top: 6rem; }
+.incidents .inc-fold {
+    padding: 0 1.1rem;
+    margin: .7rem 0;
+    scroll-margin-top: 6rem;
+}
+.inc-fold > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 1rem;
+    grid-template-areas: "tags tags arrow" "title time arrow" "caption time arrow";
+    gap: .28rem 1rem;
+    align-items: center;
+    padding: .95rem 0;
+    list-style: none;
+}
+.inc-fold > summary::-webkit-details-marker { display: none; }
+.inc-fold > summary::after {
+    grid-area: arrow;
+    content: "";
+    width: .62rem;
+    height: .62rem;
+    border-bottom: 2px solid currentColor;
+    border-right: 2px solid currentColor;
+    transform: rotate(45deg);
+}
+.inc-fold[open] > summary::after { transform: rotate(225deg); }
+.inc-fold[open] { padding-bottom: 1rem; }
+.inc-fold[open] > summary { border-bottom: 1px solid #dfe7ef; }
+.inc-fold:hover { border-color: var(--accent); }
+.inc-fold .inc-top:not(footer) { grid-area: tags; justify-content: flex-start; gap: .35rem; }
+.inc-title { grid-area: title; font-weight: 750; color: #162f4b; font-size: 1.04rem; }
+.inc-caption { grid-area: caption; font-size: .94rem; font-weight: 500; color: #334e6b; }
+.inc-when { grid-area: time; font-size: .85rem; font-weight: 550; color: #4a627e; }
+.inc-source { padding-top: 1rem; }
+.inc-source + .inc-source { border-top: 1px solid #cbd9e8; margin-top: 1rem; }
+.inc-fold .pagination { margin: .7rem 0; }
+.inc-origin .inc-time { margin: .25rem 0; }
+.inc-origin summary { padding: .6rem 0; }
+.inc-origin > details > summary { color: var(--accent); }
+.inc-origin .inc-metrics { gap: .6rem; }
+.inc-origin .inc-metrics dd { font-size: 1.45rem; }
+.incidents .inc-origin dt { line-height: 1.32; }
+.incidents .inc-tabs a { text-decoration: none; }
+.incidents .inc-tabs a:hover { border-color: #4281c8; }
 @media (max-width: 760px) {
+    .incidents .inc-fold { padding-inline: .85rem; }
+    .inc-fold > summary {
+        grid-template-columns: minmax(0, 1fr) 1rem;
+        grid-template-areas: "tags arrow" "title title" "caption caption" "time time";
+        gap: .33rem .4rem;
+    }
+    .inc-fold .inc-tag, .inc-fold .inc-level { font-size: .77rem; padding: .27rem .5rem; }
+    .inc-fold .inc-when { font-size: .81rem; }
+    .inc-fold .inc-caption { font-size: .9rem; }
     .inc-origins { grid-template-columns: minmax(0,1fr); gap: .75rem; }
     .inc-origin { padding: .85rem; }
     .inc-filters .inc-tabs { width: 100%; gap: .27rem; }

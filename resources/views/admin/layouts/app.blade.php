@@ -427,17 +427,12 @@
             @endif
             @if(\App\Support\AdminAccess::allows(auth()->user(), 'admin.security-activity'))
             <li>
-                <a href="{{ route('admin.security-activity') }}" class="{{ request()->routeIs('admin.security-activity') ? 'active' : '' }}">
+                <a href="{{ route('admin.security-activity') }}" class="{{ request()->routeIs('admin.security-activity', 'admin.security-activity.*') ? 'active' : '' }}">
                     <i class="fas fa-shield-alt me-2"></i> Activité et sécurité
                     @php
                         $securityBadge = \App\Support\SecurityAlerts::badge();
                     @endphp
                     <span class="badge rounded-pill bg-danger ms-1" data-security-badge @if(!$securityBadge) hidden @endif aria-label="Alertes de sécurité">{{ $securityBadge }}</span>
-                </a>
-            </li>
-            <li>
-                <a href="{{ route('admin.security-activity.incidents') }}" class="{{ request()->routeIs('admin.security-activity.incidents') ? 'active' : '' }}">
-                    <i class="fas fa-shield-halved me-2" aria-hidden="true"></i> Incidents de sécurité
                 </a>
             </li>
             @endif

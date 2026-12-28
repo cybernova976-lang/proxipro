@@ -455,7 +455,54 @@
 .origin-mismatch { color: #925006; }
 .security-tech summary:focus-visible { outline: 3px solid #3167bf; outline-offset: 2px; }
 .trace-empty { background: #f6f9fc; text-align: center; grid-column: 1 / -1; }
-#journal-title, #logins-title { scroll-margin-block-start: 2rem; }
+#journal-title, #logins-title, #presence-title, #recovery-title, #security-settings, .security-fold { scroll-margin-block-start: 6rem; }
+.security-home { display: inline-flex; gap: .5rem; align-items: center; min-height: 44px; font-size: .93rem; font-weight: 650; }
+.security-section-title { margin: 1.65rem 0 .75rem; font-weight: 750; font-size: 1.22rem; }
+.security-fold {
+    margin-bottom: .65rem;
+    border: 1px solid #cbd9e8;
+    background: white;
+    border-radius: .92rem;
+    box-shadow: 0 3px 14px #1b38500c;
+    overflow-wrap: anywhere;
+}
+.security-fold > summary {
+    display: flex;
+    gap: .65rem;
+    padding: 1rem 1.2rem;
+    list-style: none;
+    align-items: center;
+    font-weight: 700;
+    color: #153659;
+}
+.security-fold > summary::-webkit-details-marker { display: none; }
+.security-fold > summary i { color: #1c599d; width: 1.25rem; text-align: center; }
+.security-fold > summary::after {
+    content: "";
+    flex: none;
+    width: .6rem;
+    height: .6rem;
+    border: solid #25578e;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin-left: auto;
+}
+.security-fold[open] > summary::after { transform: rotate(225deg); }
+.security-fold > .security-panel { box-shadow: none; border: 0; margin-bottom: 0 !important; padding-top: .5rem; }
+.security-fold-count { font-size: .86rem; padding: .13rem .5rem; background: #eaf3ff; border-radius: .5rem; }
+.security-fold-count[hidden] { display: none; }
+.security-tools > summary { color: #174f91; font-weight: 600; padding-block: .7rem; }
+.security-monitor summary:focus-visible { outline: 3px solid #3167bf; outline-offset: 2px; }
+.security-monitor .security-delivery { margin-bottom: .65rem !important; }
+.security-monitor .security-heading .btn { min-height: 44px; }
+.security-summary b { font-variant-numeric: tabular-nums; }
+@media (max-width: 550px) {
+    .security-heading { gap: .45rem; margin-bottom: .85rem; }
+    .security-heading h1 { font-size: 1.27rem; }
+    .security-heading .btn { font-size: .85rem; padding-inline: .55rem; }
+    .security-fold > summary { padding: .95rem .8rem; gap: .45rem; font-size: .94rem; }
+    .security-window-note { line-height: 1.5; }
+}
 @media (max-width: 840px) {
     .security-summary a { display: flex; flex-wrap: wrap; padding: .7rem; gap: .25rem .5rem; }
     .security-summary span { flex-basis: 100%; }

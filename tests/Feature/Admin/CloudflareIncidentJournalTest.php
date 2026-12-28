@@ -28,7 +28,7 @@ final class CloudflareIncidentJournalTest extends TestCase
             'services.cloudflare_security.token' => 'secret-for-test',
         ]);
         Http::preventStrayRequests();
-        $this->url = route('admin.security-activity.incidents');
+        $this->url = route('admin.security-activity');
     }
 
     private function event(int $id = 1, array $changes = []): array
@@ -73,7 +73,7 @@ final class CloudflareIncidentJournalTest extends TestCase
         $this->assertDatabaseCount('security_incident_windows', 0);
         $this->actingAs(User::factory()->principalAdmin()->create());
         $page = $this->get($this->url)->assertOk()->assertSee('Contrôle du navigateur')
-            ->assertSee('Adresses techniques')->assertSee('Limitation de trafic')->assertSee('Dernière synchronisation')
+            ->assertSee('Accès à des fichiers protégés')->assertDontSee('Adresses techniques · Règle personnalisée')->assertSee('Limitation de trafic')->assertSee('Dernière synchronisation')
             ->assertSee('Importer les événements')->assertSee('Trafic bloqué');
         Http::assertSentCount(8);
         foreach (['secret-for-test', '192.0.2.27', 'secret-example', 'secret-path', 'rule-private', '0000000000000001', '/admin/secret'] as $private) {
@@ -97,7 +97,7 @@ final class CloudflareIncidentJournalTest extends TestCase
         $this->get($this->url)->assertRedirect();
         $this->actingAs(User::factory()->delegatedAdmin('manage_users')->create())->get($this->url)->assertForbidden();
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create())->get($this->url)
-            ->assertOk()->assertSeeInOrder(['Erreurs serveur répétées', 'Adresses techniques'])
+            ->assertOk()->assertSeeInOrder(['Erreurs serveur répétées', 'Accès à des fichiers protégés'])
             ->assertDontSee('Importer les événements')->assertDontSee('Marquer comme examiné');
         $this->post($review)->assertForbidden();
         $this->post(route('admin.security-activity.cloudflare.import'))->assertForbidden();
@@ -106,7 +106,7 @@ final class CloudflareIncidentJournalTest extends TestCase
         $this->get($this->url.'?origine=prokejem')->assertOk()->assertDontSee('Trafic bloqué')->assertSee('Erreurs serveur répétées');
         $this->getJson($this->url.'?origine=invalid')->assertUnprocessable();
         $collector->import([$this->event(2)]);
-        $this->post($review.'?origine=cloudflare')->assertRedirect($this->url.'?origine=cloudflare');
+        $this->post($review.'?origine=cloudflare')->assertRedirect($this->url.'?origine=cloudflare#sources');
         $collector->import([$this->event()]);
         $this->assertSame(1, DB::table('security_cloudflare_events')->whereNull('reviewed_at')->count());
         $this->assertSame(1, DB::table('security_incident_windows')->whereNull('reviewed_at')->count());
@@ -132,7 +132,7 @@ final class CloudflareIncidentJournalTest extends TestCase
                 ->assertDontSee('Pages de connexion et d’inscription')->assertDontSee('Formulaires de sécurité')
                 ->assertDontSee('Marquer comme examiné')->assertDontSee('Aucun incident pour cette sélection');
         }
-        foreach (['origine=cloudflare', 'etat=ouverts', 'etat=examines', 'page=2'] as $filter) {
+        foreach (['origine=cloudflare', 'etat=ouverts', 'etat=examines'] as $filter) {
             $this->get($this->url.'?'.$filter)->assertOk()->assertDontSee('Limitations de trafic avant le suivi détaillé');
         }
         $this->assertDatabaseCount('security_incident_windows', 0);
@@ -173,7 +173,7 @@ final class CloudflareIncidentJournalTest extends TestCase
         $this->post($endpoint, $upload('invalid'))->assertSessionHasErrors('export');
         $this->post($endpoint, $upload(json_encode([$this->event(2, ['action' => 'allow'])])))->assertSessionHasErrors('export');
         foreach ([$this->event(), [$this->event()]] as $events) {
-            $this->post($endpoint, $upload(json_encode($events)))->assertRedirect($this->url.'?origine=cloudflare');
+            $this->post($endpoint, $upload(json_encode($events)))->assertRedirect($this->url.'?origine=cloudflare#sources');
         }
         $this->get($this->url)->assertOk()->assertSee('Dernier import manuel')->assertSee('Trafic bloqué');
         $this->assertDatabaseCount('security_cloudflare_events', 1);

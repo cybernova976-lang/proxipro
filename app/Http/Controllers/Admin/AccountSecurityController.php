@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
 use App\Services\SecurityAlertContacts;
+use App\Services\SecurityIncidentReport;
 use App\Services\SecurityPush;
 use App\Services\SecurityPushSender;
 use App\Support\AccountSecurityActivity;
@@ -89,7 +90,7 @@ final class AccountSecurityController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, SecurityIncidentReport $incidentReport)
     {
         $filters = $request->validate([
             'action' => ['nullable', Rule::in([...array_keys(AccountSecurityActivity::ACTIONS), 'recovery'])],
@@ -100,7 +101,7 @@ final class AccountSecurityController extends Controller
             'history' => ['nullable', Rule::in(array_keys(AutomatedTraffic::LABELS))],
             'activity' => ['nullable', Rule::in(['robots', 'checks', 'review'])],
             'account' => ['nullable', 'integer', 'min:1'],
-        ]);
+        ] + SecurityIncidentReport::FILTERS);
         $now = now('UTC');
         // Use the same principal for every reader, including delegated administrators.
         $principalId = $request->user()->isPrincipalAdmin() ? $request->user()->id
@@ -121,6 +122,7 @@ final class AccountSecurityController extends Controller
         }
         $alerts = SecurityAlerts::recent($now, $request->integer('account') ?: null);
         $technical = ($filters['journal'] ?? null) === 'technique';
+        $detail = $technical || $request->routeIs('admin.security-activity.journal');
         $window = DB::table('account_security_events')->whereBetween('occurred_at', [$now->copy()->subHours(48), $now]);
         $account = null;
         if (! empty($filters['account'])) {
@@ -131,17 +133,31 @@ final class AccountSecurityController extends Controller
         $showDistribution = $technical && empty($filters['robot']) && in_array($activity, [null, 'robots'], true);
         $automated = (clone $window)->whereNotNull('agent_key');
         $distribution = null;
-        if (! $request->expectsJson() || $showDistribution) {
+        if (! $request->expectsJson() || $showDistribution || (! $detail && ! $account)) {
             [$byAgent, $activityCounts, $distribution] = $this->robotStats(
                 clone $automated, $showDistribution, $request->expectsJson() ? $request->header('X-Robot-Version') : null
             );
         }
 
+        $window->whereNull('agent_key');
+        $logins = (clone $window)->where('action', 'login');
+        $successful = (clone $logins)->where('outcome', 'success');
+        // Exclude only the principal's successful sign-ins from the general report.
+        // Keep the audit trail, failed attempts, alerts and explicit account history intact.
+        if (! $account && $principalId) {
+            $successful->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '<>', $principalId));
+        }
         if ($request->expectsJson()) {
             $request->attributes->set(BackgroundSignal::ATTRIBUTE, true);
 
             return response()->json([
                 'online' => $onlineProfiles->total(), 'guestSessions' => $guestSessions,
+                'summary' => ! $detail && ! $account ? [
+                    'logins' => $successful->count(),
+                    'attempts' => (clone $logins)->whereNotIn('outcome', self::NOT_FAILURES)->count(),
+                    'robots' => $activityCounts['robots'],
+                    'checks' => $activityCounts['checks'],
+                ] : null,
                 'alertsHtml' => view('admin.security.alerts', compact('alerts'))->render(),
                 'alertCount' => count($alerts),
                 'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
@@ -165,14 +181,6 @@ final class AccountSecurityController extends Controller
             $technicalEvents = $this->technicalByService($automated, $filters['history'] ?? null);
         }
 
-        $window->whereNull('agent_key');
-        $logins = (clone $window)->where('action', 'login');
-        $successful = (clone $logins)->where('outcome', 'success');
-        // Exclude only the principal's successful sign-ins from the general report.
-        // Keep the audit trail, failed attempts, alerts and explicit account history intact.
-        if (! $account && $principalId) {
-            $successful->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '<>', $principalId));
-        }
         $latestByMember = (clone $successful)->whereNotNull('user_id')
             ->select('user_id')->selectRaw('MAX(occurred_at) AS latest_at')->groupBy('user_id');
         $loginProfiles = DB::query()->fromSub($latestByMember, 'recent')
@@ -209,7 +217,8 @@ final class AccountSecurityController extends Controller
             ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id');
         [$events, $eventCount] = $technical ? [null, 0] : $this->journalByPerson($window);
 
-        $delivery = ! $account && $request->user()->isPrincipalAdmin()
+        $incidents = ! $detail && ! $account ? $incidentReport->build($request) : null;
+        $delivery = ! $detail && ! $account && $request->user()->isPrincipalAdmin()
             ? SecurityAlertContacts::panel($request->user()) : null;
         if ($delivery) {
             $delivery['current'] = SecurityPush::currentDevice($request);
@@ -219,7 +228,7 @@ final class AccountSecurityController extends Controller
         }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
-            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'alerts', 'delivery', 'loginBreakdown'))
+            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
             ->header('Cache-Control', 'private, no-store');
     }
 

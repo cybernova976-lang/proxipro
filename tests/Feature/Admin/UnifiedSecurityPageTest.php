@@ -1,0 +1,105 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Models\User;
+use App\Services\CloudflareIncidentJournal;
+use App\Support\AccountSecurityActivity;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+final class UnifiedSecurityPageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(Carbon::parse('2026-12-28 06:00:00', 'UTC'));
+        config(['admin.principal_admin.email' => 'owner@example.test', 'admin.guard_traffic' => false]);
+    }
+
+    private function seedActivity(): void
+    {
+        $owner = User::factory()->principalAdmin()->create();
+        $member = User::factory()->create();
+        AccountSecurityActivity::record('login', 'password', 'success', $owner->id);
+        AccountSecurityActivity::record('login', 'password', 'success', $member->id);
+        AccountSecurityActivity::record('login', 'password', 'invalid', $member->id);
+        AccountSecurityActivity::record('login', 'password', 'invalid', $owner->id);
+        AccountSecurityActivity::record('login', 'google', 'cancelled', $member->id);
+        foreach (['monitor' => 9, 'google' => 14] as $agent => $hits) {
+            DB::table('account_security_events')->insert([
+                'method' => 'tools', 'action' => 'exploration', 'outcome' => 'visit',
+                'agent_key' => $agent, 'hit_count' => $hits, 'occurred_at' => now('UTC'),
+            ]);
+        }
+        $this->actingAs($owner);
+    }
+
+    private function seedIncidents(): void
+    {
+        foreach (['d' => 10, 'e' => 9] as $source => $minutes) {
+            $at = now('UTC')->subMinutes($minutes);
+            DB::table('security_incident_windows')->insert([
+                'source' => str_repeat($source, 24), 'minute' => intdiv($at->timestamp, 60),
+                'first_seen' => $at, 'last_seen' => $at, 'errors' => 6, 'severity' => 4,
+            ]);
+        }
+        (new CloudflareIncidentJournal)->import(array_map(fn ($id) => [
+            'datetime' => now('UTC')->subMinutes($id)->toIso8601ZuluString(),
+            'rayName' => sprintf('%016x', $id), 'action' => 'block', 'source' => 'firewallCustom',
+            'clientRequestHTTPHost' => 'www.prokejem.fr', 'clientRequestPath' => '/.env',
+        ], range(1, 7)));
+    }
+
+    public function test_dashboard_order_and_live_counter_links_match_their_separate_journals(): void
+    {
+        $this->seedActivity();
+        $url = route('admin.security-activity');
+        $page = $this->get($url)->assertOk()->assertSeeInOrder([
+            'class="security-summary"', 'Bilan des 7 derniers jours', 'Journal des incidents',
+            'Activité des comptes', 'Paramètres de sécurité', 'Double authentification et appareils',
+            'Notifications de sécurité', 'Alertes hors connexion',
+        ], false);
+        $this->getJson($url)->assertOk()->assertJsonPath('summary.logins', 1)
+            ->assertJsonPath('summary.attempts', 2)->assertJsonPath('summary.robots', 14)
+            ->assertJsonPath('summary.checks', 9);
+        foreach (['success' => 1, 'failures' => 2] as $outcome => $count) {
+            $link = route('admin.security-activity.journal', ['action' => 'login', 'outcome' => $outcome]);
+            $page->assertSee($link);
+            $this->get($link)->assertOk()->assertViewHas('eventCount', $count)
+                ->assertDontSee('Bilan des 7 derniers jours')->assertDontSee('Paramètres de sécurité');
+        }
+        $link = route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'robots']);
+        $page->assertSee($link);
+        $this->get($link)->assertOk()->assertSee('Répartition des robots')
+            ->assertViewHas('technicalEvents', fn ($list) => $list->sum('hits') === 14)
+            ->assertDontSee('Journal des incidents')->assertDontSee('Paramètres de sécurité');
+        $this->actingAs(User::factory()->delegatedAdmin('manage_users')->create())->get($link)->assertForbidden();
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create())->get($link)->assertOk();
+    }
+
+    public function test_latest_group_first_even_before_older_critical_sources_and_history_is_paged(): void
+    {
+        $this->seedIncidents();
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $url = route('admin.security-activity');
+        $this->get(route('admin.security-activity.incidents', ['origine' => 'cloudflare', 'etat' => 'ouverts', 'page' => 2]))
+            ->assertRedirect($url.'?origine=cloudflare&etat=ouverts&incident_page=2#sources');
+        $page = $this->get($url)->assertOk()->assertSeeInOrder(['Accès à des fichiers protégés', 'Erreurs serveur répétées']);
+        $groups = $page->viewData('incidents')['incidents'];
+        $this->assertSame(2, $groups->total());
+        $cloud = $groups->first();
+        $this->assertFalse($cloud->expanded);
+        $this->assertSame(7, $cloud->details->total());
+        $this->assertCount(5, $cloud->details);
+        $this->assertSame(2, $groups->last()->details->total());
+        $this->assertSame(['e', 'd'], $groups->last()->details->map(fn ($row) => $row->source[0])->all());
+        $next = $this->get($cloud->details->nextPageUrl())->assertOk()->viewData('incidents')['incidents']->first();
+        $this->assertTrue($next->expanded);
+        $this->assertSame(['2026-12-28 05:54:00', '2026-12-28 05:53:00'], $next->details->pluck('occurred_at')->all());
+    }
+}

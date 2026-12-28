@@ -2,14 +2,21 @@
     const panel = document.querySelector('[data-presence-url]');
     if (!panel) return;
 
-    const delivery = document.getElementById('security-notifications');
-    if (delivery) {
-        const revealDelivery = () => {
-            if (location.hash === '#security-notifications') delivery.open = true;
-        };
-        revealDelivery();
-        window.addEventListener('hashchange', revealDelivery);
+    // Restore direct links to controls and paginated lists inside collapsed sections.
+    function revealTarget() {
+        const target = document.getElementById(location.hash.slice(1));
+        if (!target || !panel.contains(target)) return;
+        let changed = false;
+        for (let section = target.closest('details'); section; section = section.parentElement?.closest('details')) {
+            if (!section.open) {
+                section.open = true;
+                changed = true;
+            }
+        }
+        if (changed) target.scrollIntoView({block: 'start'});
     }
+    revealTarget();
+    window.addEventListener('hashchange', revealTarget);
 
     let pending = false;
     let previousHtml;
@@ -116,6 +123,18 @@
             if (badge && Number.isInteger(data.alertCount) && !new URL(panel.dataset.presenceUrl).searchParams.has('account')) {
                 badge.textContent = data.alertCount;
                 badge.hidden = data.alertCount === 0;
+            }
+            if (data.summary) {
+                panel.querySelectorAll('[data-summary-count]').forEach(el => {
+                    const value = data.summary[el.dataset.summaryCount];
+                    if (Number.isInteger(value)) el.textContent = value;
+                });
+                const label = panel.querySelector('[data-check-label]');
+                if (label) label.textContent = data.summary.checks > 1 ? 'vérifications techniques' : 'vérification technique';
+            }
+            if (!profiles) {
+                if (chart) refreshChart(data.robotUpdate, data.checkedAt);
+                return;
             }
             const count = panel.querySelector('[data-online-count]');
             count.textContent = data.online;

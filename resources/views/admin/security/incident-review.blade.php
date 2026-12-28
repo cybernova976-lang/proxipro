@@ -5,7 +5,7 @@
             @php
                 $target = $item->origin === 'cloudflare' ? 'admin.security-activity.cloudflare.review' : 'admin.security-activity.review';
             @endphp
-            <form method="post" action="{{ route($target, [$item->ticket] + $filters) }}">
+            <form method="post" action="{{ route($target, [$item->ticket] + $incidentParams) }}">
                 @csrf
                 <button class="btn btn-primary" type="submit">Marquer comme examiné</button>
             </form>

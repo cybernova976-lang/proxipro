@@ -129,7 +129,7 @@ final class TrafficIncidentJournalTest extends TestCase
             'agent_key' => 'traffic', 'action' => 'traffic_limit', 'method' => 'probe',
             'outcome' => 'limited', 'occurred_at' => now('UTC')->subHours(2),
         ]);
-        $url = route('admin.security-activity.incidents');
+        $url = route('admin.security-activity');
         $action = route('admin.security-activity.review', $first->id);
         $this->get($url)->assertRedirect();
         $this->actingAs(User::factory()->delegatedAdmin('manage_users')->create())->get($url)->assertForbidden();
@@ -139,13 +139,13 @@ final class TrafficIncidentJournalTest extends TestCase
         $this->post($action)->assertForbidden();
         $admin = User::factory()->principalAdmin()->create();
         $this->actingAs($admin)->get(route('admin.security-activity', ['journal' => 'technique', 'activity' => 'review']))
-            ->assertOk()->assertSee($url, false);
+            ->assertOk()->assertSee($url.'#sources', false);
         $this->get($url)->assertOk()->assertSee('Marquer comme examiné')->assertSee('Bilan des 7 derniers jours');
-        $this->post($action)->assertRedirect($url);
+        $this->post($action)->assertRedirect($url.'#sources');
         $this->assertDatabaseHas('security_incident_windows', ['id' => $first->id, 'reviewed_by' => $admin->id]);
         $this->assertSame(1, DB::table('security_incident_windows')->whereNull('reviewed_at')->count());
         $this->get($url.'?etat=ouverts')->assertOk()->assertSee('Marquer comme examiné');
-        $this->post(route('admin.security-activity.review', DB::table('security_incident_windows')->max('id')))->assertRedirect($url);
+        $this->post(route('admin.security-activity.review', DB::table('security_incident_windows')->max('id')))->assertRedirect($url.'#sources');
         $this->get($url.'?etat=examines')->assertOk()->assertSee('Examiné le');
         $this->get($url.'?etat=ouverts')->assertOk()->assertSee('Aucun incident');
     }
@@ -164,7 +164,7 @@ final class TrafficIncidentJournalTest extends TestCase
         config(['admin.guard_traffic' => false]);
         $this->actingAs(User::factory()->principalAdmin()->create());
         $this->travel(8)->days();
-        $this->get(route('admin.security-activity.incidents'))->assertOk()
+        $this->get(route('admin.security-activity'))->assertOk()
             ->assertSee('En attente du premier relevé automatique')->assertDontSee('Marquer comme examiné');
     }
 

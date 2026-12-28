@@ -16,15 +16,15 @@
     </div>
     <nav class="robot-groups" aria-label="Filtrer les passages par activité">
         @foreach(['' => 'Tout', 'robots' => 'Robots', 'checks' => 'Contrôles', 'review' => 'À vérifier'] as $group => $label)
-            <a href="{{ route('admin.security-activity', $base + ($group ? ['activity' => $group] : [])) }}#journal-title"
+            <a href="{{ route('admin.security-activity.journal', $base + ($group ? ['activity' => $group] : [])) }}#journal-title"
                @if((!$selected || $activity) && ($activity ?? '') === $group) aria-current="page" @endif>
                 {{ $label }} <b data-robot-count="{{ $group ?: 'all' }}">{{ $activityCounts[$group] ?? $byAgent->sum() }}</b>
             </a>
         @endforeach
     </nav>
     @if(!$account && !$selected && in_array($activity, [null, 'review'], true))
-        <a class="btn btn-outline-primary d-inline-flex align-items-center gap-2 my-3" href="{{ route('admin.security-activity.incidents') }}">
-            <i class="fas fa-shield-halved" aria-hidden="true"></i> Incidents Prokejem et Cloudflare sur 7 jours
+        <a class="btn btn-outline-primary d-inline-flex align-items-center gap-2 my-3" href="{{ route('admin.security-activity') }}#sources">
+            <i class="fas fa-shield-halved" aria-hidden="true"></i> Voir le journal des incidents
         </a>
     @endif
     @if($distribution)
@@ -54,9 +54,9 @@
         <details class="robot-filter">
             <summary><i class="fas fa-filter" aria-hidden="true"></i> {{ $selected ? \App\Support\AutomatedTraffic::LABELS[$selected] : 'Filtrer par service' }}</summary>
             <div class="security-agents">
-                <a href="{{ route('admin.security-activity', $base) }}#journal-title">Tout afficher</a>
+                <a href="{{ route('admin.security-activity.journal', $base) }}#journal-title">Tout afficher</a>
                 @foreach($byAgent as $code => $hits)
-                    <a href="{{ route('admin.security-activity', $base + ['robot' => $code]) }}#journal-title" @if($selected === $code) aria-current="page" @endif>
+                    <a href="{{ route('admin.security-activity.journal', $base + ['robot' => $code]) }}#journal-title" @if($selected === $code) aria-current="page" @endif>
                         {{ \App\Support\AutomatedTraffic::LABELS[$code] ?? 'Robot non identifié' }} <b>{{ $hits }}</b>
                     </a>
                 @endforeach

@@ -919,6 +919,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/export', [AdminController::class, 'exportData'])->name('admin.export');
     Route::get('/operations', OperationsQueueController::class)->name('admin.operations');
     Route::get('/activite-securite', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity');
+    Route::get('/activite-securite/journal', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity.journal');
     Route::get('/activite-securite/incidents', [\App\Http\Controllers\Admin\TrafficIncidentController::class, 'index'])
         ->name('admin.security-activity.incidents');
     Route::post('/activite-securite/incidents/cloudflare/importer', [\App\Http\Controllers\Admin\TrafficIncidentController::class, 'import'])
