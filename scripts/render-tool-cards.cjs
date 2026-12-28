@@ -15,6 +15,7 @@ const tools = illustration('illustration');
 const invoices = illustration('invoicing-illustration');
 const featured = {
     index: illustration('share-documents'),
+    scanner: illustration('scanner-illustration'),
     'pdf-form': `<img alt="" src="${pngFile('resources/design/pdf-form-ocr.png')}">`,
 };
 

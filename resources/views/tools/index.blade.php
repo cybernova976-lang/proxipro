@@ -28,7 +28,7 @@
     </div>
     @unless($converting)
         <nav class="tool-shortcuts" aria-label="Accès rapide aux outils de fichiers">
-            @foreach(['pdf-editor' => 'red', 'photo-editor' => 'teal', 'convert' => 'blue', 'compress' => 'purple'] as $key => $color)
+            @foreach(['scanner' => 'indigo', 'pdf-editor' => 'red', 'photo-editor' => 'teal', 'convert' => 'blue', 'compress' => 'purple'] as $key => $color)
                 <a href="{{ route('tools.'.$key) }}">
                     @include('tools.icon', ['icon' => $key, 'color' => $color])
                     {{ $key === 'pdf-editor' ? 'Modifier un PDF' : \App\Support\ToolCatalog::PAGES[$key]['name'] }}

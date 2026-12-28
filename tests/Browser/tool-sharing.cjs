@@ -17,7 +17,7 @@ async function checkDirectory(page, width, url, shot) {
     const links = await directory.locator('a').evaluateAll(as => as.map(a => a.href));
     const regionalGuide = new URL('/outils/facturation-electronique-mayotte', base).href;
     assert.ok(!links.includes(regionalGuide));
-    assert.equal(new Set(links).size, url === regionalGuide ? 23 : 22);
+    assert.equal(new Set(links).size, url === regionalGuide ? 24 : 23);
     assert.ok(!links.includes(url));
     assert.ok(links.every(link => new URL(link).origin === base.origin && !new URL(link).search));
     assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -236,6 +236,7 @@ async function check(browser, width, path, mode) {
         await check(browser, 1366, '/outils', 'desktop');
         await check(browser, 320, '/outils/modifier-pdf', 'mobile');
         await check(browser, 375, '/outils/modifier-photo', 'mobile');
+        await check(browser, 375, '/outils/scanner-document', 'mobile');
         await check(browser, 320, '/outils/remplir-formulaire-pdf', 'blocked');
         await check(browser, 375, '/outils/remplir-formulaire-pdf', 'mobile');
         await check(browser, 1366, '/outils/remplir-formulaire-pdf', 'desktop');

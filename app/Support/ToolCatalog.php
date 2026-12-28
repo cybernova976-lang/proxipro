@@ -13,7 +13,7 @@ final class ToolCatalog
             'share_title' => 'Prokejem Outils',
             'share_preview' => 'Après activation, envoyez et recevez vos factures électroniques depuis Prokejem via SUPER PDP, plateforme agréée par l’État.',
             'share' => 'Préparez un devis, transformez-le en facture ou modifiez un PDF sur Prokejem, depuis votre téléphone ou votre ordinateur.',
-            'path' => '/outils', 'updated' => '2026-12-27',
+            'path' => '/outils', 'updated' => '2026-12-28',
             'name' => 'Prokejem Outils',
             'title' => 'Devis, factures et outils PDF, Word et photo | Prokejem Outils',
             'description' => 'Créez des devis et des factures en ligne, passez à la facturation électronique avec SUPER PDP, remplissez vos formulaires PDF et retouchez vos photos.',
@@ -75,6 +75,19 @@ final class ToolCatalog
             'title' => 'Facturation électronique en France avec SUPER PDP | Prokejem',
             'description' => 'Préparez vos factures Factur-X dans Prokejem. Après activation, envoyez et recevez vos factures via SUPER PDP. Suivez chaque étape et consultez vos échéances.',
             'group' => 'guide',
+        ],
+        'scanner' => [
+            'card_title' => 'Scanner un document',
+            'card_benefit' => 'De la photo au PDF, sans installation.',
+            'share_title' => 'Votre téléphone devient un scanner',
+            'share_preview' => 'Bords redressés, ombres atténuées, texte plus net.',
+            'share' => 'Prenez vos pages en photo et réunissez-les en un PDF avec Prokejem. Vos photos restent sur votre appareil.',
+            'path' => '/outils/scanner-document', 'updated' => '2026-12-28',
+            'name' => 'Scanner un document',
+            'title' => 'Scanner un document en PDF ou JPG gratuitement | Prokejem',
+            'description' => 'Numérisez une feuille avec votre téléphone. Redressez vos photos, atténuez les ombres et créez un PDF de plusieurs pages sans envoyer vos images.',
+            'group' => 'edit', 'color' => 'indigo',
+            'short' => 'Redresser une photo, atténuer les ombres et réunir les pages en PDF.',
         ],
         'pdf-form' => [
             'card_title' => 'Formulaires et PDF scannés',
@@ -311,7 +324,7 @@ final class ToolCatalog
     // Regional advice remains available under "Outre-mer" in the national guide.
     public const DIRECTORY = [
         'PDF et Word' => ['pdf-editor', 'pdf-form', 'pdf-converter', 'pdf-image', 'pdf-compressor', 'word-image'],
-        'Photos et fichiers' => ['photo-editor', 'image-pdf', 'image-converter', 'image-compressor', 'convert', 'compress'],
+        'Photos et fichiers' => ['scanner', 'photo-editor', 'image-pdf', 'image-converter', 'image-compressor', 'convert', 'compress'],
         'Devis et factures' => ['create-quote', 'work-quote', 'service-quote', 'quote-to-invoice', 'create-invoice', 'deposit-invoice'],
         'Outils pro' => ['vat-calculator', 'micro-invoice', 'no-vat-invoice', 'e-invoicing', 'landing'],
     ];
@@ -322,8 +335,9 @@ final class ToolCatalog
         return match ($tool) {
             'pdf-editor' => ['pdf-form', 'pdf-converter', 'photo-editor', 'pdf-compressor'],
             'pdf-form' => ['pdf-editor', 'image-pdf', 'pdf-compressor', 'pdf-converter'],
-            'photo-editor' => ['pdf-editor', 'image-pdf', 'image-compressor', 'image-converter'],
-            'image-pdf' => ['photo-editor', 'pdf-form', 'pdf-editor', 'pdf-compressor'],
+            'scanner' => ['pdf-form', 'pdf-editor', 'pdf-compressor', 'image-pdf'],
+            'photo-editor' => ['pdf-editor', 'scanner', 'image-pdf', 'image-compressor'],
+            'image-pdf' => ['scanner', 'photo-editor', 'pdf-form', 'pdf-compressor'],
             'pdf-image' => ['pdf-editor', 'photo-editor', 'image-pdf', 'image-compressor'],
             'image-converter', 'image-compressor' => ['photo-editor', 'image-pdf', 'pdf-image', 'pdf-editor'],
             'word-image' => ['pdf-converter', 'photo-editor', 'image-pdf', 'image-compressor'],

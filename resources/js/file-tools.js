@@ -2,6 +2,7 @@ import { Reader, ConversionError, inspect } from './pdf-word/reader.js';
 import { encodeImage } from './image-export.js';
 import { fitToLimit } from './compression-limit.js';
 import { downloadCopy } from './tool-download.js';
+import { receiveScan } from './scanner/receive.js';
 
 const $ = id => document.getElementById(id);
 const tool = document.querySelector('.file-tool').dataset.tool;
@@ -473,3 +474,10 @@ if (compression) {
 }
 if (target) target.onchange = updateSettings;
 if (pageNumber) pageNumber.onchange = () => run(preview);
+if (tool === 'pdf-compressor') {
+    receiveScan(scan => openFiles([scan]), message => {
+        if (files.length || busy) return;
+        $('notice').textContent = message;
+        $('notice').hidden = false;
+    });
+}

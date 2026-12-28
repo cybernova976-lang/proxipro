@@ -129,7 +129,7 @@ class PublicPdfToolTest extends TestCase
         $this->withoutVite();
         $home = $this->get(route('tools.index'))->assertOk()->getContent();
         $this->assertSame(1, preg_match('~<nav class="tool-shortcuts".*?</nav>~s', $home, $shortcuts));
-        foreach (['pdf-editor', 'photo-editor', 'convert', 'compress'] as $key) {
+        foreach (['scanner', 'pdf-editor', 'photo-editor', 'convert', 'compress'] as $key) {
             $url = route('tools.'.$key);
             $this->assertStringContainsString('href="'.$url.'"', $shortcuts[0]);
             $this->assertNotEmpty(ToolCatalog::PAGES[$key]['updated']);
@@ -278,7 +278,7 @@ class PublicPdfToolTest extends TestCase
         $sitemap = $this->get('/sitemap.xml')->assertOk()->getContent();
         $hub = $this->get('/outils')->assertOk();
         $conversion = $this->get('/outils/convertir-fichier')->assertOk();
-        $this->assertCount(21, ToolCatalog::items());
+        $this->assertCount(22, ToolCatalog::items());
         $titles = $descriptions = [];
         foreach (ToolCatalog::PAGES as $key => $meta) {
             $url = route('tools.'.$key);
@@ -309,7 +309,7 @@ class PublicPdfToolTest extends TestCase
             $this->assertSame($url, $content['url']);
             if (in_array($key, ['index','convert'], true)) {
                 $this->assertSame('CollectionPage', $content['@type']);
-                $this->assertCount($key === 'index' ? 21 : 5, $content['mainEntity']['itemListElement']);
+                $this->assertCount($key === 'index' ? 22 : 5, $content['mainEntity']['itemListElement']);
             } elseif ($key === 'mayotte-invoicing') {
                 $this->assertSame('Article', $content['@type']);
                 $page->assertSee('<h1>Facturation électronique à Mayotte</h1>', false)

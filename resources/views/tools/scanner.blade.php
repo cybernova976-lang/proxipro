@@ -1,0 +1,129 @@
+@extends('tools.layout')
+
+@push('head')
+    <link rel="stylesheet" href="{{ asset('css/scanner.css') }}?v={{ filemtime(public_path('css/scanner.css')) }}">
+    @vite('resources/js/scanner/index.js')
+@endpush
+
+@section('content')
+<div id="scanner">
+    <svg aria-hidden="true" width="0" height="0" class="scan-icons">
+        <defs>
+            <path id="sc-camera" d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z"/>
+            <path id="sc-import" d="M12 16V3m-6 6 6-6 6 6M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/>
+            <path id="sc-lock" d="M6 10V8a6 6 0 1 1 12 0v2M4 10h16v11H4zM12 14v3"/>
+            <path id="sc-rotate" d="M21 11a9 9 0 1 0-3 8M21 4v7h-7"/>
+            <path id="sc-delete" d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/>
+            <path id="sc-down" d="M12 3v13m-5-5 5 5 5-5M3 16v5h18v-5"/>
+        </defs>
+    </svg>
+    <input type="file" id="document-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+    <input type="file" id="scan-camera" accept="image/*" capture="environment" hidden>
+    <noscript>Activez JavaScript pour scanner vos documents sur cet appareil.</noscript>
+    <p id="notice" role="alert" hidden></p>
+    <p id="scan-progress" role="status" hidden></p>
+    <section id="scan-start">
+        <div class="scan-hero card">
+            <div class="scan-intro">
+                <p class="category">Gratuit · Sans inscription</p>
+                <h1>Scanner un <span>document</span></h1>
+                <p>Prenez une feuille en photo. Prokejem redresse les bords, atténue les ombres et réunit vos pages en un seul PDF.</p>
+            </div>
+            <div class="scan-art">@include('tools.scanner-illustration')</div>
+            <div class="scan-open">
+                <button class="primary scan-camera" data-camera><svg class="sc-i"><use href="#sc-camera"/></svg>Prendre une photo</button>
+                <button class="primary scan-gallery" data-gallery><svg class="sc-i"><use href="#sc-import"/></svg>Importer des photos</button>
+                <small class="scan-drop">Vous pouvez aussi glisser ou coller vos photos ici.</small>
+                <small>JPG, PNG ou WebP · 10 pages · 20 Mo par photo</small>
+                <button id="scan-demo">Essayer avec un exemple <span aria-hidden="true">→</span></button>
+            </div>
+        </div>
+        <p class="scan-local"><svg class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>
+        <div class="scan-steps">
+            <div><b>1</b><h2>Cadrez la feuille</h2><p>Posez-la à plat sur un fond contrasté. Gardez les quatre coins dans la photo.</p></div>
+            <div><b>2</b><h2>Vérifiez le résultat</h2><p>Ajustez les coins si besoin. Le mode Couleur conserve les nuances des tampons et signatures.</p></div>
+            <div><b>3</b><h2>Gardez votre copie</h2><p>Téléchargez toutes les pages en PDF ou la page de votre choix en JPG, sans filigrane.</p></div>
+        </div>
+    </section>
+    <section id="scan-studio" class="card" hidden aria-labelledby="scan-title">
+        <div class="scan-top">
+            <h2 id="scan-title" tabindex="-1">Mon document</h2>
+            <button id="scan-reset">Recommencer</button>
+        </div>
+        <div class="scan-grid">
+            <div class="scan-preview">
+                <div class="scan-tabs" role="group" aria-label="Affichage de la page">
+                    <button data-view="source">Photo</button>
+                    <button data-view="crop">Cadrage</button>
+                    <button data-view="result">Résultat</button>
+                </div>
+                <div class="scan-desk">
+                    <div id="scan-frame">
+                        <canvas id="scan-canvas" aria-label="Aperçu de la page"></canvas>
+                        <div id="scan-outline" hidden>
+                            <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                                <path fill-rule="evenodd" fill="#101a3590"/>
+                                <polygon fill="none" stroke="#27e2c7" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+                            </svg>
+                            @foreach(['supérieur gauche','supérieur droit','inférieur droit','inférieur gauche'] as $index => $corner)
+                                <button class="scan-handle" data-index="{{ $index }}" aria-label="Coin {{ $corner }}" aria-describedby="scan-help"></button>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+                <div id="scan-crop" hidden>
+                    <p id="scan-help">Déplacez les quatre points sur les coins de la feuille avec le doigt, la souris ou les flèches du clavier.</p>
+                    <div class="scan-row">
+                        <button id="scan-auto">Détection auto</button>
+                        <button id="scan-full">Photo entière</button>
+                        <button id="process-file" class="primary">Appliquer</button>
+                    </div>
+                </div>
+                <div class="scan-row scan-tools">
+                    <button id="scan-rotate"><svg class="sc-i"><use href="#sc-rotate"/></svg>Pivoter</button>
+                    <button id="scan-remove"><svg class="sc-i"><use href="#sc-delete"/></svg>Retirer la page</button>
+                </div>
+            </div>
+            <div class="scan-options">
+                <p id="scan-info" role="status"></p>
+                <div class="scan-filters" role="group" aria-label="Rendu de la page">
+                    <h3>Rendu de la page</h3>
+                    @foreach(['document'=>'Document', 'color'=>'Couleur', 'mono'=>'Noir et blanc', 'original'=>'Original'] as $mode => $label)
+                        <button data-mode="{{ $mode }}"><i aria-hidden="true"></i>{{ $label }}</button>
+                    @endforeach
+                </div>
+                <div class="scan-pages">
+                    <h3 id="scan-position">Pages</h3>
+                    <small id="scan-example-info" hidden>Votre première photo remplacera cet exemple.</small>
+                    <div id="scan-strip" role="group" aria-label="Choisir une page"></div>
+                    <div class="scan-row" id="scan-order">
+                        <button id="scan-prev">← Avancer</button>
+                        <button id="scan-next">Reculer →</button>
+                    </div>
+                    <div class="scan-add">
+                        <button data-camera class="secondary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg>Photo</button>
+                        <button data-gallery class="secondary">+ Ajouter une page</button>
+                    </div>
+                </div>
+                <div class="scan-exports">
+                    <label><input id="scan-hd" type="checkbox">Haute définition</label>
+                    <button class="primary" id="file-save"><svg class="sc-i"><use href="#sc-down"/></svg>Télécharger le PDF</button>
+                    <button id="scan-jpg">Enregistrer cette page en JPG</button>
+                    <small id="scan-warning">Vérifiez chaque page avant de télécharger. Fermer cet onglet efface le travail en cours.</small>
+                </div>
+                <div id="result" hidden aria-live="polite">
+                    <strong id="scan-saved"></strong>
+                    <a id="scan-file" download>Télécharger à nouveau</a>
+                    <button class="secondary" id="scan-share" hidden>Partager le fichier</button>
+                    <div id="scan-continue" hidden>
+                        <a id="scan-sign" target="_blank" rel="noopener" href="{{ route('tools.pdf-form') }}">Remplir et signer →</a>
+                        <a id="scan-edit" target="_blank" rel="noopener" href="{{ route('tools.pdf-editor') }}">Modifier le PDF →</a>
+                        <a id="scan-compress" target="_blank" rel="noopener" href="{{ route('tools.pdf-compressor') }}">Alléger le PDF →</a>
+                        <small>Les outils de remplissage et de modification peuvent synchroniser les brouillons avec votre compte.</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+@endsection

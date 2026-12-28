@@ -1,0 +1,133 @@
+// Corners are clockwise from the top left, in fractions of the source image.
+export const fullPage = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
+const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+const area = p => (cross(p[0], p[1], p[2]) + cross(p[0], p[2], p[3])) / 2;
+
+export function usable(points) {
+    return points.every((p, i) => cross(p, points[(i + 1) % 4], points[(i + 2) % 4]) > .012);
+}
+
+export function rotate(points) {
+    return [3, 0, 1, 2].map(i => [1 - points[i][1], points[i][0]]);
+}
+
+// Map a unit rectangle back onto the detected quadrilateral (inverse perspective).
+export function projection([[ax, ay], [bx, by], [cx, cy], [dx, dy]]) {
+    const sx = ax - bx + cx - dx, sy = ay - by + cy - dy;
+    const det = (bx - cx) * (dy - cy) - (by - cy) * (dx - cx);
+    const g = (sx * (dy - cy) - sy * (dx - cx)) / det;
+    const h = (sy * (bx - cx) - sx * (by - cy)) / det;
+    return [bx - ax + g * bx, dx - ax + h * dx, ax, by - ay + g * by, dy - ay + h * dy, ay, g, h];
+}
+
+// The two extrema per row suffice to build the convex hull of a component.
+function quadrilateral(rows) {
+    const half = points => {
+        const chain = [];
+        for (const p of points) {
+            while (chain.length > 1 && cross(chain.at(-2), chain.at(-1), p) <= 0) chain.pop();
+            chain.push(p);
+        }
+        chain.pop();
+        return chain;
+    };
+    const hull = half(rows).concat(half(rows.reverse()));
+    if (hull.length < 4) return null;
+    while (hull.length > 4) {
+        let smallest = Infinity, remove = 0;
+        for (let i = 0; i < hull.length; i++) {
+            const size = cross(hull.at(i - 1), hull[i], hull[(i + 1) % hull.length]);
+            if (size < smallest) { smallest = size; remove = i; }
+        }
+        hull.splice(remove, 1);
+    }
+    const start = hull.reduce((best, [x, y], i) => x + y < hull[best][0] + hull[best][1] ? i : best, 0);
+    return hull.slice(start).concat(hull.slice(0, start));
+}
+
+// Require contrast along the perimeter, not just a bright rectangle inside a table.
+function boundary(points, gray, w, h) {
+    let reliable = 0, strength = 0;
+    for (let i = 0; i < 4; i++) {
+        const [x, y] = points[i], [u, v] = points[(i + 1) % 4];
+        const len = Math.hypot(u - x, v - y);
+        const nx = (y - v) * 4 / len, ny = (u - x) * 4 / len;
+        const samples = [];
+        for (let j = 1; j <= 25; j++) {
+            const a = x + (u - x) * j / 26, b = y + (v - y) * j / 26;
+            if (a < 4 || a >= w - 4 || b < 4 || b >= h - 4) continue;
+            const inside = gray[Math.floor(b + ny) * w + Math.floor(a + nx)];
+            const outside = gray[Math.floor(b - ny) * w + Math.floor(a - nx)];
+            samples.push(inside - outside);
+        }
+        if (samples.length < 9) continue;
+        const median = samples.sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+        if (median >= 10) reliable++;
+        strength += Math.max(0, Math.min(1, median / 60));
+    }
+    return reliable >= 3 ? strength / 4 : 0;
+}
+
+// Run only on a small preview. Try several exposure levels to cope with shadows.
+export function detect({ data, width: w, height: h }) {
+    const n = w * h, gray = new Uint8Array(n), histogram = new Uint32Array(256);
+    for (let i = 0; i < n; i++) {
+        gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
+        histogram[gray[i]]++;
+    }
+    function percentile(fraction) {
+        let count = 0;
+        for (let i = 0; i < 256; i++) if ((count += histogram[i]) >= n * fraction) return i;
+        return 255;
+    }
+    const low = percentile(.06), high = percentile(.94);
+    if (high - low < 10) return null;
+    const queue = new Int32Array(n), mask = new Uint8Array(n);
+    const left = new Int32Array(h), right = new Int32Array(h);
+    let best = null, score = 0;
+    for (const fraction of [.24, .42, .6, .76, .9, .96]) {
+        const threshold = low + (high - low) * fraction;
+        // A one-pixel inactive border makes the four neighbour reads safe.
+        for (let i = 0; i < n; i++) mask[i] = gray[i] >= threshold ? 1 : 0;
+        mask.fill(0, 0, w);
+        mask.fill(0, n - w);
+        for (let i = 0; i < n; i += w) { mask[i] = 0; mask[i + w - 1] = 0; }
+        for (let start = w; start < n - w; start++) {
+            if (!mask[start]) continue;
+            let size = 1;
+            queue[0] = start;
+            mask[start] = 0;
+            for (let i = 0; i < size; i++) {
+                const p = queue[i];
+                if (mask[p - 1]) { mask[p - 1] = 0; queue[size++] = p - 1; }
+                if (mask[p + 1]) { mask[p + 1] = 0; queue[size++] = p + 1; }
+                if (mask[p - w]) { mask[p - w] = 0; queue[size++] = p - w; }
+                if (mask[p + w]) { mask[p + w] = 0; queue[size++] = p + w; }
+            }
+            if (size < n * .075 || size > n * .965) continue;
+            left.fill(w);
+            right.fill(-1);
+            for (let i = 0; i < size; i++) {
+                const x = queue[i] % w, y = Math.floor(queue[i] / w);
+                left[y] = Math.min(left[y], x);
+                right[y] = Math.max(right[y], x);
+            }
+            const rows = [];
+            for (let y = 0; y < h; y++) {
+                if (right[y] >= 0) rows.push([left[y], y], [right[y], y]);
+            }
+            const points = quadrilateral(rows);
+            if (!points) continue;
+            const coverage = area(points) / n, density = size / (coverage * n);
+            if (coverage < .12 || density < .48 || density > 1.12) continue;
+            const edges = boundary(points, gray, w, h);
+            const rank = coverage * (.6 + .4 * edges) * Math.min(1, density / .75);
+            if (!edges || rank <= score) continue;
+            const normalized = points.map(([x, y]) => [x / (w - 1), y / (h - 1)]);
+            if (!usable(normalized)) continue;
+            best = normalized;
+            score = rank;
+        }
+    }
+    return best;
+}

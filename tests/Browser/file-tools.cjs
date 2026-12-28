@@ -89,8 +89,8 @@ async function check(browser, width) {
     };
     try {
         await go('');
-        assert.equal(await page.locator('.tool-card:visible').count(),13);
-        assert.equal(await page.locator('.tool-shortcuts a:visible').count(),4);
+        assert.equal(await page.locator('.tool-card:visible').count(),14);
+        assert.equal(await page.locator('.tool-shortcuts a:visible').count(),5);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),0);
         await page.fill('#tool-filter','créer une facture');
         assert.equal(await page.locator('.tool-card:visible').count(),1);
@@ -112,7 +112,10 @@ async function check(browser, width) {
         assert.ok(await page.isVisible('.tool-card[href$="/modifier-pdf"]'));
         await page.fill('#tool-filter','zzz');
         await page.click('#tool-empty button');
-        assert.equal(await page.locator('.tool-card:visible').count(),13);
+        assert.equal(await page.locator('.tool-card:visible').count(),14);
+        await page.fill('#tool-filter','scanner un document');
+        assert.ok(await page.isVisible('.tool-card[href$="/scanner-document"]'));
+        await page.fill('#tool-filter','');
         const menu = touch ? '.mobile-menu' : '.tools-nav .tool-menu:last-child';
         await page.click(menu+' summary');
         assert.ok(await page.isVisible(menu+' a[href$="/compresser-fichier"]'));

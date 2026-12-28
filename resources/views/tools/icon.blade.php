@@ -22,6 +22,9 @@
             @case('pdf-editor')
                 <path d="M14 28H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10l6 6v2M16 4v7h7M10 15h5m-5 5h2m4 8 1-5 9-9 4 4-9 9-5 1Z M23 17l4 4"/>
                 @break
+            @case('scanner')
+                <path d="M3 10V4h7m12 0h7v6M3 22v6h7m12 0h7v-6M9 13V8h14v5M9 19v5h14v-5M4 16h24"/>
+                @break
             @case('photo-editor')
                 <path d="M28 15v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h10M4 23l7-7 5 5 5-4 7 7"/><circle cx="14" cy="11" r="1.5"/><path d="m25 2 1.5 4.5L31 8l-4.5 1.5L25 14l-1.5-4.5L19 8l4.5-1.5Z" fill="currentColor" stroke="none"/>
                 @break

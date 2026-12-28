@@ -21,6 +21,7 @@ export default defineConfig({
                 'resources/js/partner-statement.js',
                 'resources/js/search-visibility.js',
                 'resources/js/file-tools.js',
+                'resources/js/scanner/index.js',
                 'resources/js/word-image.js',
             ],
             refresh: true,

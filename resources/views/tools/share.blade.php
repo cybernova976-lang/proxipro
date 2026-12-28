@@ -3,7 +3,7 @@
         <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
         <path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/>
     </svg>
-    {{ $tool === 'index' ? 'Partager le lien' : 'Partager' }}
+    {{ in_array($tool, ['index','scanner'], true) ? 'Partager le lien' : 'Partager' }}
 </button>
 
 @push('shareDialog')

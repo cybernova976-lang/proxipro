@@ -1,0 +1,184 @@
+// With Playwright on NODE_PATH: node tests/Browser/scanner.cjs http://127.0.0.1:8000
+// Uses only synthetic pictures and the public example, never personal files.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { chromium } = require('playwright');
+const { PDFDocument } = require('pdf-lib');
+const origin = new URL(process.argv[2] || 'http://127.0.0.1:8000').origin;
+
+async function fixture(page, blank = false) {
+    const data = await page.evaluate(blank => {
+        const c = document.createElement('canvas');
+        c.width = 2240;
+        c.height = 1560;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = blank ? '#efefef' : '#473526';
+        ctx.fillRect(0,0,c.width,c.height);
+        if (!blank) {
+            ctx.fillStyle = '#fffcf5';
+            ctx.fill(new Path2D('M 190 185 L 2060 45 L 2120 1320 L 121 1500 Z'));
+            ctx.fillStyle = '#062576';
+            ctx.font = 'bold 100px Arial';
+            ctx.fillText('TEST', 440, 715);
+        }
+        return c.toDataURL('image/png').split(',')[1];
+    }, blank);
+    return { name:'photo.png', mimeType:'image/png', buffer:Buffer.from(data,'base64') };
+}
+
+async function check(browser, width) {
+    const mobile = width < 600;
+    const context = await browser.newContext({
+        viewport:{width,height:840}, hasTouch:mobile, isMobile:mobile,
+        locale:'fr-FR', serviceWorkers:'block', extraHTTPHeaders:{DNT:'1'},
+    });
+    const errors = [];
+    context.on('page', p => p.on('pageerror', e => errors.push(e.message)));
+    await context.addInitScript(site => {
+        if (location.origin === site) localStorage.setItem('prokejem_usage_disabled','1');
+    }, origin);
+    await context.route('**/*', route => {
+        const r = route.request(), url = new URL(r.url());
+        if (url.hostname === 'static.cloudflareinsights.com' || url.pathname.startsWith('/cdn-cgi/')) return route.abort();
+        if (r.method() !== 'GET' || url.origin !== origin) {
+            errors.push(r.method() + ' ' + url.pathname);
+            return route.abort();
+        }
+        return route.continue();
+    });
+    const p = await context.newPage();
+    p.setDefaultTimeout(30000);
+    const idle = async () => {
+        await p.locator('#scanner:not([aria-busy])').waitFor();
+        assert.equal(await p.isVisible('#notice'),false,await p.textContent('#notice'));
+    };
+    const click = async selector => {
+        await p.click(selector);
+        await idle();
+    };
+    const fits = async () => assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth),0);
+    const save = async selector => {
+        const [file] = await Promise.all([p.waitForEvent('download'),click(selector)]);
+        return fs.readFile(await file.path());
+    };
+    try {
+        const response = await p.goto(origin + '/outils/scanner-document', {timeout:60000});
+        assert.equal(response.status(),200);
+        assert.equal(await p.isVisible('.scan-open [data-camera]'),mobile);
+        await fits();
+        if (!mobile) {
+            for (const w of [780,781,940,1024,1191,1200,1440,width]) {
+                await p.setViewportSize({width:w,height:840});
+                await fits();
+            }
+        }
+        await click('#scan-demo');
+        await p.locator('#scan-studio').waitFor();
+        assert.match(await p.textContent('#scan-info'), /Bords détectés/);
+        await fits();
+        const sample = () => p.evaluate(() => {
+            const c = document.querySelector('#scan-canvas');
+            const pix = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            let ink = 0, blue = 0, gray = 0;
+            for (let i=0; i<pix.length; i+=4) {
+                if (pix[i]<90) ink++;
+                if (pix[i+2]-pix[i]>80) blue++;
+                if (pix[i]>130 && pix[i]<221) gray++;
+            }
+            return {ink,blue,gray,width:c.width,height:c.height};
+        });
+        const doc = await sample();
+        assert.ok(doc.height > doc.width && doc.ink > 1500 && doc.blue > 200);
+        await click('[data-view=source]');
+        assert.ok((await sample()).gray > 3 * doc.gray);
+        await click('[data-view=crop]');
+        const point = p.locator('.scan-handle').first();
+        const before = await point.boundingBox();
+        await point.press('ArrowRight');
+        assert.ok((await point.boundingBox()).x > before.x);
+        await p.mouse.move(before.x + 22,before.y + 22);
+        await p.mouse.down();
+        await p.mouse.move(before.x + 34,before.y + 37,{steps:4});
+        await p.mouse.up();
+        assert.ok((await point.boundingBox()).y > before.y + 10);
+        if (mobile) {
+            const pos = await point.boundingBox();
+            const session = await context.newCDPSession(p);
+            const touch = (type, dy) => session.send('Input.dispatchTouchEvent', {
+                type, touchPoints:type === 'touchEnd' ? [] : [{x:pos.x + 22,y:pos.y + 22 + dy}],
+            });
+            await touch('touchStart',0);
+            await touch('touchMove',16);
+            await touch('touchEnd',0);
+            assert.ok((await point.boundingBox()).y > pos.y + 10);
+            await session.detach();
+        }
+        await click('#scan-auto');
+        await click('#process-file');
+        await click('[data-mode=mono]');
+        assert.equal((await sample()).blue,0);
+        await click('[data-mode=original]');
+        assert.ok((await sample()).gray > doc.gray);
+        await click('[data-mode=color]');
+        assert.ok((await sample()).blue > 200);
+        await click('[data-mode=document]');
+        const jpg = await save('#scan-jpg');
+        assert.equal(jpg.readUInt16BE(),0xffd8);
+        assert.equal(jpg.readUInt16BE(jpg.length-2),0xffd9);
+        await p.setInputFiles('#document-file', { name:'page.jpg', mimeType:'image/jpeg', buffer:jpg });
+        await idle();
+        assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1','The sample must stay out of real documents');
+        await click('[data-view=crop]');
+        await click('#scan-full');
+        await click('#process-file');
+        const camera = mobile ? '#scan-camera' : '#document-file';
+        await p.setInputFiles(camera, await fixture(p));
+        await idle();
+        assert.equal(await p.textContent('#scan-position'),'Page 2 sur 2');
+        assert.match(await p.textContent('#scan-info'), /Bords détectés/);
+        await click('#scan-rotate');
+        assert.ok((await sample()).height > (await sample()).width);
+        for (let i=0;i<3;i++) await click('#scan-rotate');
+        await click('#scan-prev');
+        assert.equal(await p.textContent('#scan-position'),'Page 1 sur 2');
+        await p.check('#scan-hd');
+        const pdf = await PDFDocument.load(await save('#file-save'));
+        assert.equal(pdf.getPageCount(),2);
+        assert.ok(pdf.getPage(0).getWidth() > pdf.getPage(0).getHeight());
+        assert.ok(pdf.getPage(1).getWidth() < pdf.getPage(1).getHeight());
+        await fits();
+        if (!mobile) {
+            for (const [link, target] of [['#scan-sign','#pf-work'],['#scan-edit','#editor'],['#scan-compress','#file-panel']]) {
+                const [next] = await Promise.all([context.waitForEvent('page'),p.click(link)]);
+                await next.locator(target).waitFor({timeout:45000});
+                assert.equal(new URL(next.url()).hash,'');
+                await next.close();
+            }
+        }
+        p.on('dialog', d=>d.accept());
+        await click('#scan-remove');
+        assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1');
+        assert.equal(await p.isVisible('#result'),false);
+        await click('#scan-reset');
+        await p.setInputFiles('#document-file',{name:'bad.jpg',mimeType:'image/jpeg',buffer:Buffer.from('invalid')});
+        await p.locator('#notice').waitFor();
+        assert.ok(await p.isVisible('#scan-start'));
+        const blank = await fixture(p,true);
+        await p.setInputFiles('#document-file',[blank,blank]);
+        await idle();
+        assert.equal(await p.textContent('#scan-position'),'Page 1 sur 2');
+        assert.equal(await p.isVisible('#scan-outline'),true);
+        assert.match(await p.textContent('#scan-info'), /Photo entière/);
+        await fits();
+        await click('#scan-full');
+        await click('#process-file');
+        assert.deepEqual(errors,[]);
+        console.log('OK',width,'px · détection, coins, rendus, rotation, JPG, PDF multipage, ordre, erreurs, aucun envoi de fichier',mobile?'':'et transfert aux trois outils PDF');
+    } finally { await context.close(); }
+}
+
+(async()=>{
+    const browser = await chromium.launch({channel:'chrome',headless:true});
+    try { for (const width of [1280,375,320]) await check(browser,width); }
+    finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

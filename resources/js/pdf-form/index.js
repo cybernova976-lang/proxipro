@@ -1,4 +1,5 @@
 import {allowDownload, exampleFile} from '../tool-download.js';
+import {receiveScan} from '../scanner/receive.js';
 import {Reader, ConversionError, inspect} from '../pdf-word/reader.js';
 import {picture, attachPen} from '../pdf-editor/artwork.js';
 import {selectionLayer, selectionTools} from './selection.js';
@@ -1313,3 +1314,8 @@ new ResizeObserver(()=>{
     }
 }).observe(stack);
 loading();
+
+receiveScan(
+    scan => { if (!file && !busy) requestChange(scan); },
+    message => { if (!file && !busy) error(message); }
+);
