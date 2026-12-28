@@ -1,0 +1,97 @@
+import { outline } from './analyse.js';
+import { hasGlare } from './lighting.js';
+
+// Measure detail and the layout of the ink inside the sheet. Use an
+// exposure-independent thumbnail to recognise the same page in a stack.
+function pageQuality({data,width:w,height:h}, [a,b,c,d]) {
+    const print = new Float32Array(12*16);
+    let sharp = 0, edges = 0, ink = 0;
+    for (let y=0;y<128;y++) {
+        const v = .04+.92*y/127;
+        for (let x=0;x<96;x++) {
+            const u = .04+.92*x/95;
+            const col = ((a[0]*(1-u)+b[0]*u)*(1-v)+(d[0]*(1-u)+c[0]*u)*v)*(w-1);
+            const row = ((a[1]*(1-u)+b[1]*u)*(1-v)+(d[1]*(1-u)+c[1]*u)*v)*(h-1);
+            if (col<4 || col>=w-4 || row<4 || row>=h-4) continue;
+            const p = 4*(Math.round(row)*w+Math.round(col))+1;
+            const near = Math.max(Math.abs(data[p-4]-data[p+4]),Math.abs(data[p-4*w]-data[p+4*w]));
+            const across = Math.abs(data[p-12]-data[p+12]);
+            const down = Math.abs(data[p-12*w]-data[p+12*w]);
+            const far = Math.max(across,down);
+            if (far>32) {
+                edges++;
+                // A sharp edge may fall between sampling positions. Look
+                // along the dominant gradient, not just at the centre.
+                const step = across>down ? 4 : 4*w;
+                let peak = 0;
+                for (let k=-3;k<=1;k++) {
+                    peak = Math.max(peak,Math.abs(data[p+k*step]-data[p+(k+2)*step]));
+                }
+                if (peak>far*.6) sharp++;
+            }
+            const tone = Math.max(0,Math.max(near,far)-12);
+            print[(y>>3)*12+(x>>3)] += tone;
+            ink += tone;
+        }
+    }
+    if (ink) for (let i=0;i<print.length;i++) print[i] /= ink;
+    return { print, blurred:edges>60 && sharp<edges*.22 };
+}
+
+export function samePage(a,b) {
+    if (!a || !b) return false;
+    let delta = 0;
+    for (let i=0;i<a.length;i++) delta += Math.abs(a[i]-b[i]);
+    return delta < .46;
+}
+
+export function guidance(image) {
+    const { frame, partial, detected } = outline(image);
+    const points = frame?.corners;
+    let lit = 0;
+    for (let i=1;i<image.data.length;i+=16) if (image.data[i]>108) lit++;
+    if (lit<image.data.length/16*.08) return { points, tip:'Ajoutez de la lumière sans utiliser le flash.' };
+    if (!points) {
+        const close = detected || lit>image.data.length/16*.9;
+        return { tip:close ? 'Reculez pour voir les quatre bords de la feuille.' : 'Cadrez la feuille sur un fond contrasté.' };
+    }
+    if (partial || points.flat().some(p => p<.016 || p>.984)) {
+        return { points, partial:true, tip:'Reculez un peu pour voir les quatre coins.' };
+    }
+    const [a,b,c,d] = points;
+    const distance = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
+    const ratio = (x,y) => Math.max(x/y,y/x);
+    if (ratio(distance(a,b),distance(c,d))>1.3 || ratio(distance(a,d),distance(b,c))>1.3) {
+        return { points, tip:'Placez le téléphone à plat, parallèle à la feuille.' };
+    }
+    const area = Math.abs((a[0]-c[0])*(b[1]-d[1])-(a[1]-c[1])*(b[0]-d[0]))/2;
+    if (area<.28) return { points, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
+    if (hasGlare(image,points)) return { points, tip:'Reflet détecté. Décalez la lumière ou le document.' };
+    const { print, blurred } = pageQuality(image,points);
+    if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
+    return { points, print };
+}
+
+// Do not restart the countdown for small hand tremors. Follow the corners
+// slowly, reject continuous drift and never shoot on a missing observation.
+export function trackPage() {
+    let origin, filtered, since, count, last;
+    const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));
+    function reset() { origin = filtered = null; count = 0; }
+    function update({points,tip}, now) {
+        if (tip || !points) {
+            if (!points || now-last>420 || distance(points,filtered || points)>.045) reset();
+            return { points, ready:false, capture:false };
+        }
+        if (!origin || now-last>800 || distance(points,filtered)>.047 || distance(points,origin)>.065) {
+            origin = filtered = points;
+            since = now;
+            count = 0;
+        }
+        filtered = points.map((point,i) => point.map((n,j) => .45*n+.55*filtered[i][j]));
+        count++;
+        last = now;
+        return { points:filtered, ready:count>=3 && now-since>=320, capture:count>=4 && now-since>=820 };
+    }
+    return { update, reset };
+}

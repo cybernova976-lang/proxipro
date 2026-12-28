@@ -9,12 +9,12 @@ const line = (a, b, t) => [interpolate(a[0], b[0], t), interpolate(a[1], b[1], t
 // Use parallel strips of pixels. A coloured edge can be strong even when the
 // paper and the background have the same luminance. Average across the edge
 // to ignore fine print and rule out thin lines by looking beyond the step.
-function candidates(image, side, from, to, known) {
+function candidates(image, side, from, to, known, subtle = false) {
     const {width:w, height:h, data} = image;
     const horizontal = side % 2 === 0;
     const size = horizontal ? h : w, span = horizontal ? w : h;
     const inward = side === 0 || side === 3 ? 1 : -1;
-    const depth = known ? Math.ceil(size * .05) : Math.ceil(size * .32);
+    const depth = Math.ceil(size * (known ? .05 : subtle ? .45 : .32));
     const step = horizontal ? w : 1, along = horizontal ? 1 : w;
     const strip = new Float32Array(size * 3);
     return Array.from({length:count+1}, (_, i) => {
@@ -42,8 +42,8 @@ function candidates(image, side, from, to, known) {
                 light += a-b;
                 inner += a;
             }
-            if (square < 3*14**2 || persistence < .28*square) continue;
-            const score = Math.min(1, Math.sqrt(square / 3) / 80) * clamp(persistence/square,.5,1)
+            if (square < 3*(subtle ? 3.5 : 14)**2 || persistence < .28*square) continue;
+            const score = Math.min(1, Math.sqrt(square / 3) / (subtle ? 24 : 80)) * clamp(persistence/square,.5,1)
                 * (inner < 3*80 ? .4 : 1);
             const edge = { x:i/count, y:j-base, sign:Math.sign(light), score };
             if (edges.length && j - base - edges.at(-1).y < 4) {
@@ -52,13 +52,21 @@ function candidates(image, side, from, to, known) {
             }
             edges.push(edge);
         }
+        if (subtle) {
+            // Preserve a faint outer boundary even when print further inside
+            // has higher contrast than the paper against the desk.
+            if (inward < 0) edges.reverse();
+            return edges.slice(0,4).map((edge,index) => ({
+                ...edge, score:(.62+.38*edge.score)/(1+.28*index),
+            }));
+        }
         return edges.sort((a,b) => b.score - a.score).slice(0,6);
     });
 }
 
 // A line must be supported across most of the sheet. Use independent sides
 // when the photograph clips a corner or the full outline is not available.
-function fitLine(rows, lo, hi, known) {
+function fitLine(rows, lo, hi, known, maxSlope = known ? 45 : 148) {
     let best = null, rank = 0;
     const length = hi - lo;
     for (let i = lo; i <= lo + length * .38; i += 2) {
@@ -66,7 +74,7 @@ function fitLine(rows, lo, hi, known) {
             for (const a of rows[i]) for (const b of rows[j]) {
                 if (b.sign !== a.sign) continue;
                 const m = (b.y - a.y) / (b.x - a.x);
-                if (Math.abs(m) > (known ? 45 : 148)) continue;
+                if (Math.abs(m) > maxSlope) continue;
                 const c = a.y - m * a.x, sign = a.sign;
                 let score = 0, hits = 0;
                 for (let k = lo; k <= hi; k++) {
@@ -352,12 +360,73 @@ function paperEdge(image, frame, side) {
     };
 }
 
-export function outline(image) {
-    const base = detect(image);
+// The bright-region detector misses grey documents, pale desks and sheets
+// under uneven illumination. Fit four colour transitions independently of
+// their polarity. Require the transitions to persist beyond a printed line.
+function paperRectangle(image) {
+    const edges = [], full = fullPage();
+    for (const [side,[a,b]] of [[0,1],[1,2],[3,2],[0,3]].entries()) {
+        const dim = (side%2 ? image.width : image.height)-1;
+        const rows = candidates(image,side,full[a],full[b],false,true);
+        const model = fitLine(rows,9,count-9,false,dim*.58);
+        if (!model || model.hits < 18) return null;
+        const origin = full[a][1-side%2];
+        const inset = origin ? -1.5 : 1.5;
+        edges.push(t => origin+(model.c+model.m*t+inset)/dim);
+    }
+    const corners = full.map(([x,y]) => {
+        const vertical = edges[x ? 1 : 3], horizontal = edges[y ? 2 : 0];
+        for (let k=0;k<6;k++) {
+            x = vertical(y);
+            y = horizontal(x);
+        }
+        return [x,y];
+    });
+    if (!usable(corners) || corners.flat().some(p => p<0 || p>1)) return null;
+    return supportedRectangle(image,corners) ? corners : null;
+}
+
+function supportedRectangle({data,width:w,height:h},corners,checkSlope = false) {
+    const color = (x,y) => 4*(Math.round(y*(h-1))*w+Math.round(x*(w-1)));
+    const middle = line(corners[0],corners[2],.5);
+    for (let i=0;i<4;i++) {
+        let hits = 0;
+        for (let j=1;j<=24;j++) {
+            const p = line(corners[i],corners[(i+1)%4],j/25);
+            const outside = line(p,middle,-.044);
+            if (outside.some(v => v<0 || v>1)) continue;
+            const outer = color(...outside), inner = color(...line(p,middle,.022));
+            const deep = color(...line(p,middle,.068));
+            const close = color(...line(p,middle,-.024));
+            let delta = 0, persist = 0, near = 0;
+            for (let c=0;c<3;c++) {
+                const change = data[inner+c]-data[outer+c];
+                delta += change*change;
+                persist += change*(data[deep+c]-data[outer+c]);
+                near += change*(data[inner+c]-data[close+c]);
+            }
+            if (delta>=3*4**2 && persist>delta*.28 && (!checkSlope || delta>3*35**2 || near>delta*.78)) hits++;
+        }
+        if (hits<14) return false;
+    }
+    return true;
+}
+
+export function outline(image, hint = null) {
+    // Keep the frame confirmed on the actual still, provided its edges
+    // are still supported after JPEG compression and resizing.
+    const guided = hint && usable(hint) && supportedRectangle(image,hint);
+    let base = guided ? hint : detect(image);
+    if (!guided && (!base || !supportedRectangle(image,base,true))) {
+        base = paperRectangle(image) || base;
+    }
     const tracks = [0,1,2,3].map(side => sideTrack(image,side,base));
     if (!base) {
         tracks.forEach((track,i) => {
-            if (track.detected && !track.bent && !track.clipped && track.score>.46 &&
+            // A narrow strip of desk may be too small to sample three times.
+            const boundary = i===0 || i===3 ? 0 : 1;
+            const rim = track.score>.6 && Math.abs(track.position(.5)-boundary)<.08;
+            if (!rim && track.detected && !track.bent && !track.clipped && track.score>.46 &&
                 !outsideChanged(image,track,i)) {
                 tracks[i] = { ...track, position:() => i===0 || i===3 ? 0 : 1, detected:false, score:0 };
             }
@@ -392,11 +461,11 @@ export function outline(image) {
             frame.bounds[d][k] = start+t+delta;
         }
     }
-    return { frame, partial:!frame || detected < 4 || frame.corners.some(([x,y]) =>
+    return { frame, detected, partial:!frame || detected < 4 || frame.corners.some(([x,y]) =>
         x < .006 || x > .994 || y < .006 || y > .994) };
 }
 
-export function analyse(image, detail) {
+export function analyse(image, detail, hint) {
     const gray = new Uint8Array(detail.width * detail.height);
     let dark = 0, light = 0;
     for (let i = 0; i < gray.length; i++) {
@@ -407,6 +476,6 @@ export function analyse(image, detail) {
         if (v > 145) light++;
     }
     const turns = orientation(gray, detail.width, detail.height);
-    const { frame, partial } = outline(image);
+    const { frame, partial } = outline(image,hint);
     return { frame, partial, turns, contrast: Math.min(dark,light) > gray.length*.002 };
 }

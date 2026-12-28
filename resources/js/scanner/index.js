@@ -135,7 +135,7 @@ async function selectPage(i, focus = true) {
     updateStrip();
     if (focus) showPage();
 }
-async function add(files, demo = false) {
+async function add(files, demo = false, hints = []) {
     if (!files.length) return;
     const existing = pages[0]?.example ? [] : pages;
     if (existing.length + files.length > 10) throw new ConversionError('Un document peut contenir jusqu’à 10 pages. Sélectionnez moins de photos.');
@@ -145,7 +145,7 @@ async function add(files, demo = false) {
     const batch = [];
     for (const [i, file] of files.entries()) {
         progress('Analyse de la photo ' + (i + 1) + ' sur ' + files.length + '…');
-        try { batch.push({ ...await pageFrom(file), example:demo }); }
+        try { batch.push({ ...await pageFrom(file,hints[i]), example:demo }); }
         catch (error) {
             const message = error instanceof ConversionError ? error.message : 'Impossible de lire la photo.';
             throw new ConversionError('Photo ' + (i + 1) + ' sur ' + files.length + '. ' + message + ' Aucun ajout effectué.');
@@ -164,9 +164,16 @@ async function add(files, demo = false) {
     }
 }
 const guidedPhoto = cameraGuide($('scan-guide'), () => $('scan-camera').click(),
-    file => run(() => add([file])));
+    (files,hints) => run(() => add(files,false,hints)), () => {
+        const existing = pages[0]?.example ? [] : pages;
+        return { slots:10-existing.length, bytes:80*1024*1024-existing.reduce((n,p) => n+p.file.size,0) };
+    });
 all('[data-gallery]').forEach(button => button.onclick = () => { if (!busy) $('document-file').click(); });
-all('[data-camera]').forEach(button => button.onclick = () => { if (!busy) guidedPhoto(); });
+all('[data-camera]').forEach(button => button.onclick = () => {
+    if (busy) return;
+    if (pages.length >= 10) return notice('Limite de 10 pages atteinte. Téléchargez votre PDF ou retirez une page.');
+    guidedPhoto();
+});
 for (const input of [$('document-file'), $('scan-camera')]) {
     input.onchange = () => {
         const files = Array.from(input.files);
@@ -287,7 +294,7 @@ function reset() {
     index = 0;
     canvas.width = 0;
     $('scan-strip').replaceChildren();
-    $('scan-hd').checked = false;
+    $('scan-hd').checked = $('scan-ocr').checked = false;
     $('scan-studio').hidden = true;
     $('scan-start').hidden = false;
     $('scanner').scrollIntoView({ block:'start' });
@@ -302,26 +309,32 @@ $('scan-remove').onclick = () => run(async () => {
 $('scan-reset').onclick = () => run(() => {
     if (current().example || window.confirm('Effacer les pages de ce document et recommencer ?')) reset();
 });
-$('scan-hd').onchange = invalidate;
+$('scan-hd').onchange = $('scan-ocr').onchange = invalidate;
 
 async function save(pdf) {
     const items = pdf ? pages : [current()];
     const hd = $('scan-hd').checked;
-    $('scan-hd').disabled = true;
+    $('scan-hd').disabled = $('scan-ocr').disabled = true;
     try {
-        const blob = await exportPages(items, pdf, hd, n => progress('Création de la page ' + n + ' sur ' + items.length + '…'));
+        const { blob, unreadable } = await exportPages(items, pdf, hd, (n,ratio) => {
+            const page = n + ' sur ' + items.length;
+            progress(ratio == null ? 'Création de la page ' + page + '…' :
+                'Lecture du texte · page ' + page + ' · ' + Math.round(100*ratio) + ' %');
+        }, $('scan-ocr').checked);
         invalidate();
         output = new File([blob], pdf ? 'document-scanne.pdf' : 'page-' + (index + 1) + '.jpg', { type:blob.type });
         const link = $('scan-file');
         link.href = URL.createObjectURL(output);
         link.download = output.name;
         $('scan-saved').textContent = (pdf ? 'PDF prêt' : 'JPG prêt') + ' · ' + Math.ceil(output.size / 1024).toLocaleString('fr-FR') + ' Ko';
+        if (unreadable.length) $('scan-saved').textContent += ' · Texte non reconnu sur ' +
+            (unreadable.length === 1 ? 'la page ' : 'les pages ') + unreadable.join(', ') + '.';
         $('scan-share').hidden = !navigator.canShare?.({ files:[output] });
         $('scan-continue').hidden = !pdf || !window.BroadcastChannel || !crypto.randomUUID || output.size > 20 * 1024 * 1024;
         $('result').hidden = false;
         link.click();
         $('result').scrollIntoView({ block:'nearest' });
-    } finally { $('scan-hd').disabled = false; }
+    } finally { $('scan-hd').disabled = $('scan-ocr').disabled = false; }
 }
 $('file-save').onclick = () => run(() => save(true));
 $('scan-jpg').onclick = () => run(() => save(false));

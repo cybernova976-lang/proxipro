@@ -37,7 +37,7 @@ async function source(file, limit, turns) {
     }
 }
 
-export async function pageFrom(file) {
+export async function pageFrom(file, hint) {
     if (file.size > 20 * 1024 * 1024) throw new ConversionError('La photo dépasse la limite de 20 Mo.');
     const type = await inspect(file, true).catch(() => null);
     if (!type || type === 'pdf') throw new ConversionError('Choisissez un JPG, PNG ou WebP. Pour une photo HEIC, exportez-la en JPG avant de l’importer.');
@@ -53,7 +53,7 @@ export async function pageFrom(file) {
     const image = ctx.getImageData(0, 0, preview.width, preview.height);
     preview.width = 0;
     node.width = 0;
-    const { frame, turns, partial, contrast } = await processImage({image, detail});
+    const { frame, turns, partial, contrast } = await processImage({image, detail, hint});
     let found = frame;
     for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
@@ -71,7 +71,7 @@ function processImage(input) {
         catch { worker = null; }
     }
     if (!worker) {
-        if (input.detail) return import('./analyse.js').then(m => m.analyse(input.image,input.detail));
+        if (input.detail) return import('./analyse.js').then(m => m.analyse(input.image,input.detail,input.hint));
         return import('./render.js').then(module => module.render(input));
     }
     return new Promise((resolve, reject) => {
@@ -111,21 +111,33 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     ctx.putImageData(new ImageData(data, width, height), 0, 0);
 }
 
-export async function exportPages(pages, pdf, hd, progress) {
+export async function exportPages(pages, pdf, hd, progress, searchable = false) {
     const document = pdf ? await (await import('pdf-lib')).PDFDocument.create() : null;
     const node = canvas(1, 1);
-    for (const [i, page] of pages.entries()) {
-        progress(i + 1);
-        await paint(page, node, true, hd ? 3400 : 2100);
-        const jpg = await encodeImage(node, 'jpg', hd ? .95 : .90);
+    const ocr = searchable && pdf ? await (await import('./searchable.js')).searchLayer(document) : null;
+    const unreadable = [];
+    try {
+        for (const [i, page] of pages.entries()) {
+            progress(i + 1);
+            await paint(page, node, true, hd ? 3400 : 2100);
+            const jpg = await encodeImage(node, 'jpg', hd ? .95 : .90);
+            if (!pdf) return { blob:jpg, unreadable };
+            const picture = await document.embedJpg(await jpg.arrayBuffer());
+            const [width, height] = picture.width > picture.height ? [841.89,595.28] : [595.28,841.89];
+            const size = picture.scaleToFit(width, height);
+            const box = { x:(width - size.width) / 2, y:(height - size.height) / 2, ...size };
+            const target = document.addPage([width, height]);
+            target.drawImage(picture,box);
+            if (ocr) {
+                progress(i + 1,0);
+                const words = await ocr.add(target,node,box,value => progress(i + 1,value));
+                if (!words) unreadable.push(i + 1);
+            }
+            node.width = 0;
+        }
+    } finally {
         node.width = 0;
-        if (!pdf) return jpg;
-        const picture = await document.embedJpg(await jpg.arrayBuffer());
-        const [width, height] = picture.width > picture.height ? [841.89,595.28] : [595.28,841.89];
-        const size = picture.scaleToFit(width, height);
-        document.addPage([width, height]).drawImage(picture, {
-            x:(width - size.width) / 2, y:(height - size.height) / 2, ...size,
-        });
+        ocr?.close();
     }
-    return new Blob([await document.save()], { type:'application/pdf' });
+    return { blob:new Blob([await document.save()], { type:'application/pdf' }), unreadable };
 }

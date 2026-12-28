@@ -87,6 +87,7 @@ function paperLight(data, w, h) {
     const tile = Math.max(12, Math.ceil(Math.min(w,h) / 25));
     const cols = Math.ceil(w/tile), rows = Math.ceil(h/tile);
     const shades = new Float32Array(cols*rows), bins = new Uint32Array(256);
+    const even = new Uint8Array(shades.length);
     const whites = [[],[],[]];
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
@@ -105,6 +106,11 @@ function paperLight(data, w, h) {
             let value = 255, target = count*.16;
             while (value > 0 && (target -= bins[value]) > 0) value--;
             shades[row*cols+col] = value;
+            // A soft shadow has a narrow band of paper tones beneath the
+            // highlights. Do not raise a photograph or a dark printed block.
+            let paper = 0;
+            for (let k=value;k>=Math.max(0,value-14);k--) paper += bins[k];
+            even[row*cols+col] = paper > count*.44;
             if (value < 95) continue;
             let r = 0, g = 0, b = 0;
             for (let y = row*tile; y < y1; y += 2) {
@@ -128,14 +134,24 @@ function paperLight(data, w, h) {
     for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
             const i = y*cols+x;
-            let max = Math.max(78,ref*.63,shades[i]);
+            // Follow gentle light falloff towards a page edge. Require
+            // similarly exposed neighbours so a lone dark tile stays dark.
+            const edge = Math.min(x,y,cols-1-x,rows-1-y) < 3;
+            const dim = edge && even[i] && shades[i] > ref*.38 && shades[i] < ref*.74;
+            let support = 0, rising = 0, neighbour = 0;
             for (let j = Math.max(0,y-2); j <= Math.min(rows-1,y+2); j++) {
                 for (let k = Math.max(0,x-2); k <= Math.min(cols-1,x+2); k++) {
                     const distance = Math.abs(j-y)+Math.abs(k-x);
-                    max = Math.max(max,shades[j*cols+k]*(1-.086*distance));
+                    const index = j*cols+k;
+                    if (dim && distance && even[index] && Math.abs(shades[index]-shades[i])<24) {
+                        support++;
+                        if (shades[index]>shades[i]+4) rising++;
+                    }
+                    neighbour = Math.max(neighbour,shades[index]*(1-.086*distance));
                 }
             }
-            light[i] = max;
+            const shadow = support>=3 && rising>=2;
+            light[i] = Math.max(78,ref*(shadow ? .46 : .63),shades[i],neighbour*(shadow ? .96 : 1));
         }
     }
     return {light, balance, tile, cols, rows, ref};

@@ -213,6 +213,12 @@ export class Reader {
 
     // Only run OCR at the user's request. Recognize the original page, without answers.
     async formWords(canvas, viewport, progress) {
+        try { return await this.scanWords(canvas, viewport, progress); }
+        finally { this.stopOcr(); }
+    }
+
+    // The scanner reuses one local worker across all pages in a PDF.
+    async scanWords(canvas, viewport, progress) {
         this.#progress=progress;
         const image=document.createElement('canvas');
         const ratio=Math.min(1,2400/Math.max(canvas.width,canvas.height));
@@ -228,7 +234,6 @@ export class Reader {
             }));
         } finally {
             image.width=image.height=0;
-            this.stopOcr();
         }
     }
 

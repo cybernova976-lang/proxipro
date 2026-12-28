@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const { chromium } = require('playwright');
-const { PDFDocument } = require('pdf-lib');
+const { PDFDocument, PDFName } = require('pdf-lib');
 const origin = new URL(process.argv[2] || 'http://127.0.0.1:8000').origin;
 
 async function fixture(page, blank = false) {
@@ -65,6 +65,12 @@ async function guidedCamera(p,width,click) {
             ctx.fillRect(108,192,380,6);
             ctx.fillStyle = '#b4c2db';
             for (let i=0;i<9;i++) ctx.fillRect(108,270+i*39,i%3===0 ? 270 : 360,10);
+            if (window.nextSheet) {
+                ctx.fillStyle = '#fff9f3';
+                ctx.fillRect(90,110,415,575);
+                ctx.fillStyle = '#163972';
+                ctx.fillRect(102,375,374,130);
+            }
         };
         window.drawSheet();
         window.calls = [];
@@ -78,6 +84,8 @@ async function guidedCamera(p,width,click) {
     });
     const open = async () => {
         await click('.scan-open [data-camera]');
+        if (await p.evaluate(() => window.calls.length === 1)) assert.ok(await p.isChecked('#scan-handsfree'));
+        await p.uncheck('#scan-handsfree');
         await p.locator('#scan-guide.ready').waitFor({timeout:8000});
         assert.ok(await p.isVisible('#scan-snap'));
         assert.equal(await p.evaluate(() => window.calls.at(-1).audio),false);
@@ -106,6 +114,21 @@ async function guidedCamera(p,width,click) {
     assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1');
     assert.match(await p.textContent('#scan-info'),/Bords détectés/);
     await click('#scan-reset');
+    if (width === 320) {
+        await open();
+        await p.check('#scan-series');
+        await p.check('#scan-handsfree');
+        await p.getByText('Terminer (1)',{exact:true}).waitFor({timeout:8000});
+        await p.getByText('Page déjà prise.',{exact:false}).waitFor({timeout:5000});
+        await p.waitForTimeout(1300);
+        assert.equal(await p.textContent('#scan-finish'),'Terminer (1)');
+        await p.evaluate(() => { window.nextSheet = true; window.drawSheet(); });
+        await p.getByText('Terminer (2)',{exact:true}).waitFor({timeout:8000});
+        await click('#scan-finish');
+        await stopped();
+        assert.equal(await p.textContent('#scan-position'),'Page 1 sur 2');
+        await click('#scan-reset');
+    }
     await p.evaluate(() => {
         navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied','NotAllowedError'); };
     });
@@ -247,6 +270,16 @@ async function check(browser, width) {
         await click('[data-mode=color]');
         assert.ok((await sample()).blue > 200);
         await click('[data-mode=document]');
+        assert.equal(await p.isChecked('#scan-ocr'),false);
+        if (!mobile) {
+            await p.check('#scan-ocr');
+            const searchable = await save('#file-save');
+            const pdf = await PDFDocument.load(searchable);
+            assert.ok(pdf.getPage(0).node.Resources().lookup(PDFName.of('Font')).keys().length);
+            assert.doesNotMatch(await p.textContent('#scan-saved'),/non reconnu/);
+            await p.uncheck('#scan-ocr');
+            assert.ok(await p.isHidden('#result'));
+        }
         const jpg = await save('#scan-jpg');
         assert.equal(jpg.readUInt16BE(),0xffd8);
         assert.equal(jpg.readUInt16BE(jpg.length-2),0xffd9);

@@ -22,6 +22,7 @@
     <dialog id="scan-guide" aria-labelledby="scan-guide-title">
         <div class="scan-guide-head">
             <strong id="scan-guide-title">Photo guidée</strong>
+            <label class="scan-stack"><input type="checkbox" id="scan-series">En série</label>
             <button type="button" id="scan-close" autofocus aria-label="Fermer la caméra">×</button>
         </div>
         <div class="scan-live">
@@ -34,8 +35,9 @@
         <p id="scan-advice" role="status"></p>
         <div class="scan-shutter">
             <button type="button" id="scan-native">Caméra du téléphone</button>
+            <button type="button" id="scan-finish" hidden>Terminer</button>
             <button type="button" id="scan-snap" aria-label="Prendre la photo" disabled></button>
-            <label><input id="scan-handsfree" type="checkbox">Prise auto</label>
+            <label><input id="scan-handsfree" type="checkbox" checked>Prise auto</label>
         </div>
     </dialog>
     <noscript>Activez JavaScript pour scanner vos documents sur cet appareil.</noscript>
@@ -59,7 +61,7 @@
         </div>
         <p class="scan-local"><svg class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>
         <div class="scan-steps">
-            <div><b>1</b><h2>Cadrez la feuille</h2><p>Posez-la sur un fond contrasté, à la lumière du jour. Sur mobile, le cadre vert indique que vous pouvez prendre la photo.</p></div>
+            <div><b>1</b><h2>Cadrez la feuille</h2><p>Laissez les quatre coins visibles. En photo guidée, le cadre passe au vert avant la prise automatique. Activez « En série » pour enchaîner les pages.</p></div>
             <div><b>2</b><h2>Vérifiez le résultat</h2><p>Comparez la photo au scan. Vérifiez les pages signalées en orange et ajustez les coins si besoin.</p></div>
             <div><b>3</b><h2>Gardez votre copie</h2><p>Téléchargez toutes les pages en PDF ou la page de votre choix en JPG, sans filigrane.</p></div>
         </div>
@@ -129,6 +131,8 @@
                 </div>
                 <div class="scan-exports">
                     <label><input id="scan-hd" type="checkbox">Haute définition</label>
+                    <label><input id="scan-ocr" type="checkbox" aria-describedby="scan-ocr-help">Texte sélectionnable</label>
+                    <small id="scan-ocr-help">Recherchez et copiez le texte imprimé en français dans le PDF. La lecture sur votre appareil prend plus de temps et peut faire des erreurs.</small>
                     <button class="primary" id="file-save"><svg class="sc-i"><use href="#sc-down"/></svg>Télécharger le PDF</button>
                     <button id="scan-jpg">Enregistrer cette page en JPG</button>
                     <small id="scan-warning">Vérifiez chaque page avant de télécharger. Fermer cet onglet efface le travail en cours.</small>

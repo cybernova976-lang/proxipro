@@ -5,6 +5,7 @@ import { outline } from '../../resources/js/scanner/analyse.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { guidance } from '../../resources/js/scanner/camera.js';
+import { samePage, trackPage } from '../../resources/js/scanner/guide.js';
 
 function image(width, height, paint) {
     const data = new Uint8ClampedArray(width * height * 4);
@@ -14,6 +15,101 @@ function image(width, height, paint) {
     return { data, width, height };
 }
 const gray = n => [n,n,n];
+
+test('sparse sharp print can trigger a shot while severely defocused text cannot', () => {
+    const sparse = image(420,560,(x,y) => {
+        if (x<48 || x>372 || y<56 || y>504) return gray(51);
+        return gray(x>71 && x<333 && y>262 && y<354 ? 54 : 243);
+    });
+    assert.equal(guidance(sparse).tip,undefined);
+    const blurred = image(360,500,(x,y) => {
+        if (x<34 || x>326 || y<40 || y>460) return gray(55);
+        // Apply a Gaussian blur to a row of alternating dark and light strokes.
+        const dx = Math.min(1,Math.max(0,Math.min(x-64,296-x)/20));
+        const dy = Math.min(1,Math.max(0,Math.min(y-90,410-y)/20));
+        let ink = 0, sum = 0;
+        for (let j=-12;j<=12;j++) {
+            const weight = Math.exp(-j*j/32);
+            sum += weight;
+            if ((y+j)%19 < 7) ink += weight;
+        }
+        return gray(226 - dx*dy*188*ink/sum);
+    });
+    assert.match(guidance(blurred).tip,/floue/);
+});
+
+test('a shadow at the edge is lifted while the ink in it remains dark', () => {
+    const photo = image(400,540,(x,y) => gray(
+        y>=515 && y<=518 && x>80 && x<320 ? 26 : 223-Math.max(0,y-355)*.68
+    ));
+    const result = render({image:photo,corners:fullPage(),mode:'document'});
+    const tone = (x,y) => result.data[4*(y*result.width+x)];
+    assert.ok(tone(150,534)>226);
+    assert.ok(tone(150,516)<90);
+});
+
+test('a steady frame tolerates hand tremor but a moving or missing page never triggers', () => {
+    const tracker = trackPage();
+    const update = (t,dx) => tracker.update({points:[[.1+dx,.1],[.9+dx,.1],[.9+dx,.9],[.1+dx,.9]]},t);
+    for (let i=0;i<6;i++) assert.equal(update(i*150,i%2 ? .014 : -.014).capture,false);
+    assert.equal(update(900,-.014).capture,true);
+    assert.equal(tracker.update({tip:'blur'},1000).capture,false);
+    assert.equal(update(1110,.085).capture,false);
+    tracker.reset();
+    for (let i=0;i<10;i++) assert.equal(update(i*150,.018*i-.09).capture,false);
+    assert.equal(update(3500,0).ready,false);
+});
+
+test('same sheet detection uses the layout of the ink, not just the page corners', () => {
+    const sheet = (shift,low) => image(260,340,(x,y) => {
+        if (x<28+shift || x>232+shift || y<40 || y>300) return gray(38);
+        return gray((low ? y>206 : y<140) && x>60+shift && x<185+shift && y%14<5 ? 41 : 238);
+    });
+    const first = guidance(sheet(0,false)), again = guidance(sheet(5,false)), other = guidance(sheet(1,true));
+    assert.ok(first.print && again.print && other.print);
+    assert.ok(samePage(first.print,again.print));
+    assert.equal(samePage(first.print,other.print),false);
+    assert.equal(samePage(first.print,null),false);
+});
+
+// Known corners, varying paper/background brightness, shadows, sensor noise
+// and perspective. Keep real documents out of the repository and CI.
+function syntheticSheet(i) {
+    const width=320, height=420, type=i%10, trial=Math.floor(i/10);
+    const [bg,fg] = [[55,225],[220,236],[242,200],[230,237],[142,210],
+        [188,234],[115,190],[236,190],[120,170],[180,192]][type];
+    const dx=(trial%5-2)*.018, dy=(Math.floor(trial/2)%3-1)*.025;
+    const angle=(trial%3-1)*.064;
+    const corners=[[.16+angle+dx,.1+dy],[.87+dx,.11+angle+dy],[.88+dx-angle,.90+dy],[.12+dx,.86-angle+dy]];
+    const data=new Uint8ClampedArray(width*height*4);
+    for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+        const u=x/width, v=y/height;
+        let inside=true;
+        for (let k=0;k<4;k++) {
+            const a=corners[k], b=corners[(k+1)%4];
+            if ((b[0]-a[0])*(v-a[1])<(b[1]-a[1])*(u-a[0])) { inside=false; break; }
+        }
+        const shade=type>=4 ? .58+.42*(u*.65+v*.35) : 1;
+        const noise=(((x*1289+y*432+i*213+x*y*613)%129)/129-.5)*(type>=5?12:3);
+        const ink=inside && u>.245 && u<.72 && v>.25 && v<.78 && y%19<4 && x%9>1;
+        const p=4*(y*width+x);
+        data[p]=data[p+1]=data[p+2]=(ink?35:inside?fg:bg)*shade+noise;
+        data[p+3]=255;
+    }
+    return {image:{data,width,height},corners};
+}
+
+test('the live and import detector follow the outer edge on 100 synthetic sheets', () => {
+    for (let i=0;i<100;i++) {
+        const {image,corners} = syntheticSheet(i);
+        const {points,tip} = guidance(image);
+        assert.equal(tip,undefined,'scene '+i+' '+tip);
+        for (const [j,[x,y]] of points.entries()) {
+            const delta = Math.hypot((corners[j][0]-x)*image.width,(corners[j][1]-y)*image.height);
+            assert.ok(delta < image.height*.035,'scene '+i+', corner '+j);
+        }
+    }
+});
 
 test('a folded spread evens out in both directions while coloured ink remains distinct', () => {
     for (const vertical of [false,true]) {

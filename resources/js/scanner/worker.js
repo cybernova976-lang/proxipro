@@ -1,9 +1,14 @@
 import { render } from './render.js';
 import { analyse } from './analyse.js';
+import { guidance } from './guide.js';
 
 self.onmessage = ({ data }) => {
+    if (data.live) {
+        self.postMessage(guidance(data.image));
+        return;
+    }
     if (data.detail) {
-        self.postMessage(analyse(data.image, data.detail));
+        self.postMessage(analyse(data.image, data.detail, data.hint));
         return;
     }
     const output = render(data);

@@ -1,70 +1,97 @@
-import { detect } from './geometry.js';
-import { hasGlare } from './lighting.js';
+import { guidance, samePage, trackPage } from './guide.js';
 import { encodeImage } from '../image-export.js';
 
-export function guidance(image) {
-    const { data } = image;
-    const points = detect(image);
-    let lit = 0;
-    for (let i=1; i<data.length; i+=16) if (data[i]>108) lit++;
-    if (lit < data.length/16*.08) return { points, tip:'Ajoutez de la lumière sans utiliser le flash.' };
-    if (!points && lit > data.length/16*.9) return { tip:'Reculez pour faire apparaître les bords sur un fond contrasté.' };
-    if (!points) return { tip:'Cadrez les quatre coins sur un fond contrasté.' };
-    if (points.flat().some(p => p<.025 || p>.975)) return { points, tip:'Reculez pour laisser une marge autour des quatre coins.' };
-    if (hasGlare(image,points)) return { points, tip:'Reflet détecté. Décalez la lumière ou le document.' };
-    const [a,b,c,d] = points;
-    const distance = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
-    const ratio = (x,y) => Math.max(x/y,y/x);
-    if (ratio(distance(a,b),distance(c,d))>1.22 || ratio(distance(a,d),distance(b,c))>1.22) {
-        return { points, tip:'Placez le téléphone à plat, parallèle à la feuille.' };
+export { guidance };
+
+// Only one analysis in flight. Drop intervening video frames on slower
+// phones rather than showing coordinates for a scene that is already gone.
+function analyser() {
+    let worker;
+    try { worker = new Worker(new URL('./worker.js',import.meta.url),{type:'module'}); }
+    catch { /* Restricted browsers can still scan synchronously. */ }
+    function stop() {
+        worker?.terminate();
+        worker = null;
     }
-    const area = Math.abs((a[0]-c[0])*(b[1]-d[1])-(a[1]-c[1])*(b[0]-d[0]))/2;
-    if (area<.36) return { points, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
-    return { points };
+    function read(image) {
+        if (!worker) return guidance(image);
+        return new Promise(resolve => {
+            worker.onmessage = event => resolve(event.data);
+            worker.onerror = event => {
+                event.preventDefault();
+                stop();
+                resolve(Promise.resolve().then(() => guidance(image)));
+            };
+            worker.postMessage({ live:true,image });
+        });
+    }
+    return { read, stop };
 }
 
-export function cameraGuide(dialog, native, accept) {
+export function cameraGuide(dialog, native, accept, capacity) {
     const video = dialog.querySelector('video'), overlay = dialog.querySelector('svg');
     const outline = overlay.querySelector('polygon'), corners = overlay.querySelector('path');
     const status = dialog.querySelector('#scan-advice'), shutter = dialog.querySelector('#scan-snap');
-    const auto = dialog.querySelector('#scan-handsfree');
-    const sample = document.createElement('canvas');
+    const auto = dialog.querySelector('#scan-handsfree'), series = dialog.querySelector('#scan-series');
+    const finish = dialog.querySelector('#scan-finish'), phone = dialog.querySelector('#scan-native');
+    const sample = document.createElement('canvas'), tracker = trackPage();
     const context = sample.getContext('2d',{willReadFrequently:true});
-    let token = 0, timer, anchor, steady, taking = false;
     const message = text => { if (text !== status.textContent) status.textContent = text; };
     const stop = stream => stream?.getTracks().forEach(track => track.stop());
-    function release() {
+    let token = 0, timer, engine, taking, lastPrint, files, hints, limits;
+    function close() {
+        const captured = files, guides = hints;
         token++;
         clearTimeout(timer);
+        engine?.stop();
         stop(video.srcObject);
         video.srcObject = null;
-        anchor = null;
-        auto.checked = taking = false;
+        tracker.reset();
+        taking = false;
+        lastPrint = null;
+        files = hints = null;
         sample.width = 0;
         shutter.disabled = true;
         outline.removeAttribute('points');
         corners.style.display = '';
         dialog.classList.remove('ready');
-    }
-    function close() {
-        release();
         dialog.close();
+        if (captured?.length) accept(captured,guides);
     }
-    function fallback() {
-        release();
-        message('Caméra indisponible. Utilisez la caméra du téléphone ou fermez pour importer une photo.');
+    function fallback(reason = 'Caméra indisponible. Utilisez la caméra du téléphone ou fermez pour importer une photo.') {
+        if (files.length) return close();
+        clearTimeout(timer);
+        engine.stop();
+        stop(video.srcObject);
+        video.srcObject = null;
+        shutter.disabled = true;
+        dialog.classList.remove('ready');
+        message(reason);
     }
-    dialog.querySelector('#scan-close').onclick = close;
-    dialog.querySelector('#scan-native').onclick = () => { close(); native(); };
+    dialog.querySelector('#scan-close').onclick = finish.onclick = close;
+    phone.onclick = () => { close(); native(); };
     dialog.oncancel = event => { event.preventDefault(); close(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden && dialog.open) close(); });
     window.addEventListener('pagehide', () => { if (dialog.open) close(); });
-    auto.onchange = () => { anchor = null; };
+    auto.onchange = series.onchange = tracker.reset;
 
-    async function take() {
+    function thumbnail(source,w,h) {
+        const scale = Math.min(1,560/Math.max(w,h));
+        const width = Math.round(w*scale), height = Math.round(h*scale);
+        if (sample.width !== width || sample.height !== height) {
+            sample.width = width;
+            sample.height = height;
+            context.imageSmoothingQuality = 'high';
+            tracker.reset();
+        }
+        context.drawImage(source,0,0,width,height);
+        return context.getImageData(0,0,width,height);
+    }
+
+    async function take(expected) {
         if (shutter.disabled || taking || video.readyState < 2) return;
         const id = token;
-        taking = true;
+        taking = shutter.disabled = true;
         clearTimeout(timer);
         try {
             const photo = document.createElement('canvas');
@@ -72,50 +99,79 @@ export function cameraGuide(dialog, native, accept) {
             photo.width = Math.round(video.videoWidth*scale);
             photo.height = Math.round(video.videoHeight*scale);
             photo.getContext('2d').drawImage(video,0,0,photo.width,photo.height);
+            // Revalidate the actual still, not a previous frame. A manual press
+            // remains available for unusual shapes and incomplete documents.
+            const shot = guidance(thumbnail(photo,photo.width,photo.height));
+            if (expected && (shot.tip || !auto.checked || samePage(shot.print,lastPrint) ||
+                expected.some(([x,y],i) => Math.hypot(x-shot.points[i][0],y-shot.points[i][1])>.05))) {
+                photo.width = 0;
+                message(shot.tip || 'Cadrage modifié. Stabilisez le téléphone.');
+                return;
+            }
             const blob = await encodeImage(photo,'jpg',.97);
             photo.width = 0;
             if (id !== token) return;
-            close();
-            accept(new File([blob],'photo.jpg',{type:blob.type}));
+            if (blob.size>limits.bytes || blob.size>20*1024*1024) {
+                return fallback('Photo trop lourde. Terminez votre document avant d’ajouter des pages.');
+            }
+            files.push(new File([blob],'photo.jpg',{type:blob.type}));
+            hints.push(shot.tip ? null : shot.points);
+            limits.bytes -= blob.size;
+            if (!series.checked || files.length>=limits.slots) return close();
+            lastPrint = shot.print;
+            phone.hidden = true;
+            finish.hidden = false;
+            finish.textContent = 'Terminer (' + files.length + ')';
+            message('Page ajoutée. Présentez la suivante.');
         } catch {
             if (id === token) fallback();
+        } finally {
+            if (id === token && video.srcObject) {
+                taking = false;
+                tracker.reset();
+                dialog.classList.remove('ready');
+                timer = setTimeout(() => tick(id),350);
+            }
         }
     }
-    shutter.onclick = take;
+    shutter.onclick = () => take();
 
-    // Use the entire uncropped video and match the overlay to its letterbox.
-    // Analyse only a thumbnail, keeping the full frame for the actual photo.
-    function tick(id) {
+    async function tick(id) {
         if (id !== token || taking) return;
         if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
             const w = video.videoWidth, h = video.videoHeight;
             const size = Math.min(video.clientWidth/w,video.clientHeight/h);
             overlay.style.width = w*size+'px';
             overlay.style.height = h*size+'px';
-            const scale = 280/Math.max(w,h);
-            sample.width = Math.round(w*scale);
-            sample.height = Math.round(h*scale);
-            context.drawImage(video,0,0,sample.width,sample.height);
-            const { points, tip } = guidance(context.getImageData(0,0,sample.width,sample.height));
-            outline.setAttribute('points',points ? points.join(' ') : '');
-            corners.style.display = points ? 'none' : '';
             shutter.disabled = false;
-            if (tip) anchor = null;
-            else if (!anchor || points.some(([x,y],i) => Math.hypot(anchor[i][0]-x,anchor[i][1]-y)>.016)) {
-                steady = performance.now();
-                anchor = points;
-            }
-            const held = anchor ? performance.now()-steady : 0;
-            dialog.classList.toggle('ready',held>=500);
-            message(tip || (held < 500 ? 'Gardez le téléphone immobile.' :
+            let result;
+            try { result = await engine.read(thumbnail(video,w,h)); }
+            catch { if (id === token) fallback(); return; }
+            if (id !== token || taking || !video.srcObject) return;
+            if (samePage(lastPrint,result.print)) result.tip = 'Page déjà prise. Présentez la suivante ou touchez Terminer.';
+            const {points,ready,capture} = tracker.update(result,performance.now());
+            if (points) outline.setAttribute('points',points.join(' '));
+            else outline.removeAttribute('points');
+            corners.style.display = points ? 'none' : '';
+            dialog.classList.toggle('ready',ready);
+            dialog.classList.toggle('partial',!!result.partial);
+            message(result.tip || (!ready ? 'Gardez le téléphone immobile.' :
                 auto.checked ? 'Ne bougez plus, prise en cours…' : 'Cadrage stable. Prenez la photo.'));
-            if (auto.checked && held>=1250) return take();
+            if (auto.checked && capture) return take(points);
         }
-        timer = setTimeout(() => tick(id),220);
+        timer = setTimeout(() => tick(id),130);
     }
     return async () => {
         if (!navigator.mediaDevices?.getUserMedia || !dialog.showModal) return native();
         const id = ++token;
+        files = [];
+        hints = [];
+        limits = capacity();
+        finish.hidden = true;
+        phone.hidden = false;
+        series.checked = false;
+        series.disabled = limits.slots<2;
+        engine = analyser();
         message('Autorisez la caméra pour afficher le cadrage.');
         dialog.showModal();
         try {
