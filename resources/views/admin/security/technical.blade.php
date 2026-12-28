@@ -10,7 +10,8 @@
             <p>Chaque ligne regroupe les passages d’un même service sur 48 heures. Le plus récent apparaît en premier. Dépliez l’historique pour voir les autres pages consultées.</p>
             <p>Un passage correspond à une requête détectée. Les passages identiques d’une même minute sont comptés ensemble. Afficher la page de connexion ne donne accès à aucun compte.</p>
             <p>Une origine vérifiée correspond au réseau publié par le service. Un nom seul peut être imité. En cas d’écart, vérifiez l’activité avant de conclure à un abus.</p>
-            <p>Le graphique regroupe les robots par propriétaire ou par nom déclaré. Quand le réseau ne correspond pas au nom, la vue par propriétaire classe ces passages à part. Les anciens relevés sans nom restent non identifiés.</p>
+            <p>La courbe additionne les passages de robots par heure sur les dernières 24 heures. Un même robot peut consulter plusieurs pages. Le premier et le dernier créneau ne couvrent que la partie de l’heure comprise dans cette période.</p>
+            <p>Le graphique circulaire regroupe les robots sur 48 heures par propriétaire ou par nom déclaré. Quand le réseau ne correspond pas au nom, la vue par propriétaire classe ces passages à part. Les anciens relevés sans nom restent non identifiés.</p>
             <p>Les vérifications de Prokejem portent un justificatif à usage unique. Les autres contrôles techniques sont indiqués séparément. La rubrique « À vérifier » regroupe aussi les incidents déjà comptés dans les autres catégories.</p>
         </details>
     </div>
@@ -28,6 +29,17 @@
         </a>
     @endif
     @if($distribution)
+        <section class="bot-trend" aria-labelledby="robot-trend-title" data-robot-trend>
+            <header>
+                <h4 id="robot-trend-title">Passages des robots <span>24 dernières heures</span></h4>
+                <div class="bot-share-status">
+                    <span data-robot-status title="Actualisation toutes les 30 secondes, heure de Mayotte">
+                        <span data-robot-state>Relevé à</span> <time data-robot-time>{{ $now->copy()->timezone('Indian/Mayotte')->format('H:i:s') }}</time>
+                    </span>
+                </div>
+            </header>
+            <div data-trend-content>@include('admin.security.robot-trend')</div>
+        </section>
         <section class="bot-share" aria-labelledby="bot-share-title" data-robot-chart>
             <header>
                 <div>

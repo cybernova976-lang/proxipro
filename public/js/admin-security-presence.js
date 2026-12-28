@@ -107,7 +107,7 @@
 
     let pending = false;
     let nextPresencePage;
-    let chart, content;
+    let chart, content, trend, trendObserver;
     function highlight(view, index) {
         const row = index === undefined ? null : view.querySelector('[data-slice="' + index + '"]');
         view.classList.toggle('has-highlight', !!row);
@@ -147,19 +147,112 @@
             });
         }
     }
+    function prepareTrend(html) {
+        trendObserver?.disconnect();
+        if (!trend) return;
+        const container = trend.querySelector('[data-trend-content]');
+        const oldScroll = container.querySelector('[data-trend-scroll]');
+        const oldPoint = container.querySelector('[aria-pressed=true]');
+        const savedHour = oldPoint?.nextElementSibling ? oldPoint.dataset.hourId : null;
+        const savedLeft = html && oldScroll.scrollWidth - oldScroll.clientWidth - oldScroll.scrollLeft > 1
+            ? oldScroll.scrollLeft : null;
+        const restoreFocus = html && container.contains(document.activeElement)
+            ? ['hour', 'prev', 'next', 'peak'].find(key => document.activeElement.hasAttribute('data-trend-' + key)) : null;
+        if (html) container.innerHTML = html;
+
+        const viewport = container.querySelector('[data-trend-scroll]');
+        const plot = viewport.querySelector('.trend-plot');
+        const nav = container.querySelector('[data-trend-nav]');
+        const prev = nav.querySelector('[data-trend-prev]');
+        const next = nav.querySelector('[data-trend-next]');
+        const mini = nav.querySelector('[data-trend-mini]');
+        const frame = mini.querySelector('span');
+        const detail = container.querySelector('[data-trend-detail]');
+        const peak = container.querySelector('[data-trend-peak]');
+        const points = Array.from(container.querySelectorAll('[data-trend-hour]'));
+        const last = points.length - 1;
+        let current = points.find(point => point.dataset.hourId === savedHour) || points[last];
+        function select(point, center = false) {
+            current = point;
+            points.forEach(item => {
+                item.tabIndex = item === point ? 0 : -1;
+                item.setAttribute('aria-pressed', String(item === point));
+            });
+            detail.textContent = point.getAttribute('aria-label');
+            if (center) viewport.scrollLeft = point.offsetLeft + (point.offsetWidth - viewport.clientWidth) / 2;
+        }
+        points.forEach((point, index) => {
+            point.onclick = () => select(point);
+            point.onkeydown = event => {
+                const target = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: last}[event.key];
+                if (target === undefined) return;
+                event.preventDefault();
+                const item = points[Math.min(last, Math.max(0, target))];
+                select(item, true);
+                item.focus({preventScroll: true});
+            };
+        });
+        if (peak) peak.onclick = () => select(points[+peak.dataset.trendPeak], true);
+        function syncNavigator() {
+            const {scrollWidth, clientWidth, scrollLeft} = viewport;
+            if (!clientWidth) return;
+            nav.hidden = scrollWidth <= clientWidth;
+            prev.disabled = scrollLeft <= 1;
+            next.disabled = scrollLeft + clientWidth >= scrollWidth - 1;
+            frame.style.width = 100 * clientWidth / scrollWidth + '%';
+            frame.style.left = 100 * scrollLeft / scrollWidth + '%';
+        }
+        function jump(ratio) {
+            const index = Math.max(0, Math.min(last, Math.floor(ratio * points.length)));
+            select(points[index], true);
+        }
+        prev.onclick = () => jump((viewport.scrollLeft - viewport.clientWidth * .25) / viewport.scrollWidth);
+        next.onclick = () => jump((viewport.scrollLeft + viewport.clientWidth * 1.25) / viewport.scrollWidth);
+        mini.onclick = e => jump((e.clientX - mini.getBoundingClientRect().left) / mini.clientWidth);
+        viewport.onscroll = syncNavigator;
+        select(current);
+        let initial = true;
+        function resize() {
+            if (!viewport.clientWidth) return;
+            // Fit a whole number of hourly labels between the edges on touch screens.
+            const minWidth = parseFloat(plot.style.minWidth) / points.length;
+            const visible = Math.max(1, Math.floor(viewport.clientWidth / minWidth));
+            plot.style.width = visible < points.length ? (points.length * 100 / visible) + '%' : '100%';
+            if (initial) viewport.scrollLeft = savedLeft ?? viewport.scrollWidth;
+            else if (nav.hidden) select(current, true);
+            initial = false;
+            syncNavigator();
+        }
+        resize();
+        if (typeof ResizeObserver !== 'undefined') {
+            trendObserver = new ResizeObserver(resize);
+            trendObserver.observe(viewport);
+        }
+        if (restoreFocus) {
+            const target = restoreFocus === 'hour' ? current : container.querySelector('[data-trend-' + restoreFocus + ']');
+            target?.focus({preventScroll: true});
+        }
+    }
+
     function connectChart() {
         chart = panel.querySelector('[data-robot-chart]');
+        trend = panel.querySelector('[data-robot-trend]');
+        prepareTrend();
         content = chart?.querySelector('[data-robot-content]');
         if (chart) prepareChart();
     }
     connectChart();
     panel.addEventListener('security:results', connectChart);
 
-    function refreshChart(update, time) {
-        chart.querySelector('[data-robot-status]').classList.toggle('stale', !time);
-        chart.querySelector('[data-robot-state]').textContent = time ? 'Actualisé à' : 'Dernier relevé à';
+    function refreshChart(update, time, trendHtml) {
+        for (const section of [chart, trend]) {
+            if (!section) continue;
+            section.querySelector('[data-robot-status]').classList.toggle('stale', !time);
+            section.querySelector('[data-robot-state]').textContent = time ? 'Actualisé à' : 'Dernier relevé à';
+            if (time) section.querySelector('[data-robot-time]').textContent = time;
+        }
         if (!time) return;
-        chart.querySelector('[data-robot-time]').textContent = time;
+        if (trendHtml) prepareTrend(trendHtml);
         if (!update?.html) return;
 
         // Keep the selected view, open owners and keyboard focus while the order changes.
@@ -196,12 +289,15 @@
         if (document.hidden || pending) return;
         pending = true;
         const page = nextPresencePage;
+        const requestedChart = chart;
         nextPresencePage = null;
         try {
             const headers = { Accept: 'application/json' };
             if (chart?.closest('[data-counter-results]')) headers['X-Security-Panel'] = 'robots';
             const version = content?.querySelector('[data-robot-version]')?.dataset.robotVersion;
             if (version) headers['X-Robot-Version'] = version;
+            const trendVersion = trend?.querySelector('[data-trend-version]')?.dataset.trendVersion;
+            if (trendVersion) headers['X-Robot-Trend'] = trendVersion;
             const response = await fetch(page || panel.dataset.presenceUrl, {
                 headers,
                 cache: 'no-store',
@@ -227,19 +323,16 @@
                 const label = panel.querySelector('[data-check-label]');
                 if (label) label.textContent = data.summary.checks > 1 ? 'vérifications techniques' : 'vérification technique';
             }
-            if (!profiles) {
-                if (chart) refreshChart(data.robotUpdate, data.checkedAt);
-                return;
-            }
+            if (chart && chart === requestedChart) refreshChart(data.robotUpdate, data.checkedAt, data.robotTrend);
+            if (!profiles) return;
             if (!guestPanel) updateMembers(data);
             if (page && profiles.getClientRects().length) {
                 profiles.closest('.security-panel').scrollIntoView({block: 'start'});
             }
-            if (chart) refreshChart(data.robotUpdate, data.checkedAt);
         } catch {
             // Keep the timestamp and figures of the last successful reading.
             if (profiles && !guestPanel) staleMembers();
-            if (chart) refreshChart(null, null);
+            if (chart && chart === requestedChart) refreshChart(null, null);
         } finally {
             pending = false;
             if (nextPresencePage) refresh();

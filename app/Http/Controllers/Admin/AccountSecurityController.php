@@ -14,6 +14,7 @@ use App\Services\UserPresence;
 use App\Support\AccountSecurityActivity;
 use App\Support\AdminAccess;
 use App\Support\AutomatedTraffic;
+use App\Support\RobotActivityChart;
 use App\Support\RobotDistribution;
 use App\Support\SecurityAlerts;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -168,6 +169,11 @@ final class AccountSecurityController extends Controller
             );
         }
 
+        // The 24-hour series can change even when the 48-hour totals stay the same.
+        $trend = $showDistribution
+            ? RobotActivityChart::make(clone $automated, $now, $activityCounts['robots'])
+            : null;
+
         $window->whereNull('agent_key');
         $logins = (clone $window)->where('action', 'login');
         $successful = (clone $logins)->where('outcome', 'success');
@@ -190,6 +196,8 @@ final class AccountSecurityController extends Controller
                 'alertsHtml' => view('admin.security.alerts', compact('alerts'))->render(),
                 'alertCount' => count($alerts),
                 'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
+                'robotTrend' => $trend && $trend['version'] !== $request->header('X-Robot-Trend')
+                    ? view('admin.security.robot-trend', compact('trend'))->render() : null,
                 'robotUpdate' => $distribution ? [
                     'counts' => $activityCounts + ['all' => $byAgent->sum()],
                     'html' => view('admin.security.robot-distribution', [
@@ -251,7 +259,7 @@ final class AccountSecurityController extends Controller
 
         if ($inline) {
             return response()->view('admin.security.counter-results', compact(
-                'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution',
+                'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend',
                 'loginBreakdown', 'events', 'eventCount', 'account', 'filters', 'now'
             ))->header('Cache-Control', 'private, no-store')->header('X-Security-Panel', '1');
         }
@@ -268,7 +276,7 @@ final class AccountSecurityController extends Controller
         }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'visitors', 'onlineRobots', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
-            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
+            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
             ->header('Cache-Control', 'private, no-store');
     }
 

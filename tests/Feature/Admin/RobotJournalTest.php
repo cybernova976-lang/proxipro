@@ -186,6 +186,63 @@ final class RobotJournalTest extends TestCase
             ->assertJsonPath('robotUpdate.html', fn ($html) => str_contains($html, 'Aucun passage de robot'));
     }
 
+    public function test_hourly_robot_passages_cover_the_rolling_day_and_match_the_two_day_journal(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-28 13:15:00', 'UTC'));
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        foreach ([
+            ['google', 2, '2026-12-27 13:15:00'], ['google', 5, '2026-12-27 13:14:59'],
+            ['bing', 4, '2026-12-27 21:00:00'], ['other', 7, '2026-12-27 21:55:00'],
+            ['google', 3, '2026-12-28 13:15:00'], ['google', 26, '2026-12-28 13:15:01'],
+            ['google', 30, '2026-12-26 13:14:59'], ['monitor', 90, '2026-12-28 13:00:00'],
+            ['internal', 80, '2026-12-28 13:00:00'], ['direct', 70, '2026-12-28 13:00:00'],
+            ['traffic', 60, '2026-12-28 13:00:00'], [null, 50, '2026-12-28 13:00:00'],
+        ] as [$agent, $hits, $when]) {
+            DB::table('account_security_events')->insert([
+                'method' => 'tools', 'action' => 'exploration', 'outcome' => 'visit',
+                'agent_key' => $agent, 'hit_count' => $hits, 'occurred_at' => $when,
+            ]);
+        }
+        $url = $this->journal(['activity' => 'robots']);
+        $page = $this->get($url)->assertOk()->assertSeeInOrder(['Passages des robots', 'Pic horaire', 'Répartition des robots']);
+        $trend = $page->viewData('trend');
+        $points = $trend['points'];
+        $this->assertCount(25, $points);
+        $this->assertSame(16, $trend['total']);
+        $this->assertSame(5, $trend['previous']);
+        $this->assertSame($page->viewData('distribution')['total'], $trend['previous'] + array_sum(array_column($points, 'count')));
+        $this->assertSame('16:15 – 17:00', $points[0]['range']);
+        $this->assertSame(2, $points[0]['count']);
+        $this->assertSame(0, $points[1]['count']);
+        $this->assertSame(['count' => 11, 'hour' => '00', 'date' => '28/12', 'range' => '00:00 – 01:00'], $points[$trend['peak']]);
+        $this->assertSame('16:00 – 16:15', $points[24]['range']);
+        $this->assertSame(3, $points[24]['count']);
+        $this->get($url, ['X-Security-Panel' => '1'])->assertOk()->assertSee('data-robot-trend', false);
+        foreach (['checks', 'review'] as $filter) {
+            $this->get($this->journal(['activity' => $filter]))->assertOk()->assertDontSee('data-robot-trend', false);
+        }
+        $this->get($this->journal(['robot' => 'google']))->assertOk()->assertDontSee('data-robot-trend', false);
+    }
+
+    public function test_robot_trend_rolls_forward_even_when_the_48_hour_distribution_has_not_changed(): void
+    {
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        $url = route('admin.security-activity');
+        DB::table('account_security_events')->insert([
+            'method' => 'tools', 'action' => 'exploration', 'outcome' => 'visit',
+            'agent_key' => 'bing', 'hit_count' => 8, 'occurred_at' => now('UTC')->subHours(24)->addSeconds(30),
+        ]);
+        $page = $this->get($this->journal(['activity' => 'robots']))->assertOk();
+        $headers = ['X-Security-Panel' => 'robots', 'X-Robot-Version' => $page->viewData('distribution')['version'],
+            'X-Robot-Trend' => $page->viewData('trend')['version']];
+        $this->assertSame(8, $page->viewData('trend')['total']);
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('robotUpdate', [])->assertJsonPath('robotTrend', null);
+        $this->travel(61)->seconds();
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('robotUpdate', [])
+            ->assertJsonPath('robotTrend', fn ($html) => str_contains($html, 'Aucun passage de robot sur les 24 dernières heures'));
+        $this->getJson($url, ['X-Security-Panel' => 'presence'])->assertOk()->assertJsonMissingPath('robotTrend');
+    }
+
     public function test_chart_reuses_the_private_presence_refresh_and_changes_only_when_traffic_changes(): void
     {
         $url = $this->journal();

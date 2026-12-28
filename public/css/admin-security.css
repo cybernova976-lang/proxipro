@@ -375,7 +375,84 @@
 .robot-groups a[aria-current] { background: #174e97; color: white; border-color: #174e97; }
 .robot-groups a[aria-current] b { background: #ffffff2e; }
 .robot-toolbar { font-size: .84rem; color: #546477; padding: .4rem 0; }
-.bot-share {
+.bot-trend {
+    container-type: inline-size; min-width: 0;
+    color: #142e51; --trend-blue: #2058b2; --trend-amber: #a94605;
+}
+.bot-trend > header, .bot-trend h4, .trend-legend {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .85rem;
+}
+.bot-trend h4 { font-size: 1.05rem; font-weight: 700; justify-content: flex-start; margin: 0; }
+.bot-trend h4 span {
+    font-size: .79rem; font-weight: 600; color: var(--trend-blue); background: #e4efff;
+    border-radius: 2rem; padding: .3rem .65rem;
+}
+.trend-metrics { display: flex; flex-wrap: wrap; margin: 1rem 0 .4rem; gap: .65rem 0; }
+.trend-metrics > div { padding: 0 1.5rem; border-inline-start: 1px solid #dbe4ef; }
+.trend-metrics > div:first-child { padding-left: 0; border: 0; color: var(--trend-blue); }
+.trend-metrics span { display: block; font-size: .82rem; font-weight: 500; color: #526680; }
+.trend-metrics strong { font-size: 1.38rem; font-weight: 700; line-height: 1.4; }
+.trend-peak button {
+    border: 0; background: #ffefdc; color: var(--trend-amber); border-radius: .6rem;
+    display: flex; align-items: center; gap: .6rem; padding: 0 .6rem; font-size: .87rem; font-weight: 600;
+}
+.trend-peak button:hover { background: #ffe4c4; }
+.bot-trend button:focus-visible { outline: 2px solid #3167bf; outline-offset: -2px; }
+.trend-viewport { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+.trend-viewport:has(+ .trend-navigator:not([hidden])) { scrollbar-width: none; }
+.trend-plot {
+    position: relative; display: grid; grid-template-columns: repeat(25, minmax(0, 1fr));
+    height: 9.5rem; margin: 2.2rem 0 2.4rem;
+    background: linear-gradient(#dee7f5 1px, transparent 1px) 0 0 / 100% 25%;
+    box-shadow: 0 1px #cad9ee;
+}
+.trend-curve, .trend-mini svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.trend-point {
+    position: relative; appearance: none; background: none; color: #264c78; scroll-snap-align: start;
+    height: 100%; padding: 0; border: 0; font-size: .8rem; line-height: 1.35;
+}
+.trend-point::after { content: ''; position: absolute; inset: -1.9rem 0; }
+.trend-point:hover, .trend-point[aria-pressed=true] { background: #2262cd0d; }
+.trend-point.is-midnight::before {
+    content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed #91a5c1;
+}
+.trend-dot {
+    position: absolute; left: 50%; bottom: var(--level); transform: translate(-50%, 50%);
+    width: 10px; height: 10px; border-radius: 50%; border: 2px solid #2262cd; background: white;
+}
+.trend-dot b, .trend-hour {
+    position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap;
+    border-radius: .35rem; padding: .06rem .17rem;
+}
+.trend-dot b { bottom: 9px; color: #264c78; background: #ffffffeb; }
+.trend-hour { top: calc(100% + .55rem); font-size: .76rem; font-weight: 500; color: #526680; }
+.trend-point[aria-pressed=true] .trend-dot, .trend-point[aria-pressed=true] .trend-hour,
+.trend-point:hover .trend-hour { background: var(--trend-blue); color: white; }
+.trend-point[aria-pressed=true] .trend-dot { box-shadow: 0 0 0 4px #2262cd26; }
+.trend-point[aria-pressed=true]:not(.is-peak) b { color: white; background: var(--trend-blue); }
+.trend-point.is-peak .trend-dot { border-color: #b74900; background: #ed7316; }
+.trend-point.is-peak b { color: white; background: var(--trend-amber); }
+.trend-navigator:not([hidden]) { display: flex; gap: .45rem; align-items: center; margin: .25rem 0 .65rem; }
+.trend-navigator button {
+    border: 1px solid #c8d7ec; background: white; color: var(--trend-blue);
+    width: 2.65rem; height: 2.65rem; border-radius: .7rem;
+}
+.trend-navigator button:disabled { opacity: .45; }
+.trend-mini { position: relative; flex: 1; height: 2.5rem; border-radius: .45rem; background: #eef4fc; cursor: pointer; }
+.trend-mini svg { top: 15%; height: 70%; }
+.trend-mini span {
+    position: absolute; inset-block: 0; border: 2px solid var(--trend-blue); background: #2262cd1a; border-radius: .45rem;
+}
+.trend-legend { font-size: .78rem; color: #526680; padding-top: .45rem; border-top: 1px solid #e4ebf4; }
+.trend-legend output { color: #194f9d; font-weight: 650; font-size: .85rem; }
+@container (max-width: 34rem) {
+    .trend-metrics > div { padding: 0 0 0 .85rem; flex: 1 1 48%; }
+    .trend-metrics > .trend-peak { display: flex; align-items: center; gap: .6rem; border: 0; padding: 0; flex: 1 1 100%; flex-wrap: wrap; }
+    .trend-peak strong { font-size: 1.12rem; }
+    .trend-plot { height: 8rem; }
+    .trend-legend { gap: .2rem; }
+}
+.bot-share, .bot-trend {
     margin-top: 1rem; border: 1px solid #dbe4ef; border-radius: 1rem;
     padding: 1.15rem 1.35rem .85rem; font-variant-numeric: tabular-nums;
     background: linear-gradient(120deg, #f5f9ff 0, white 50%);
@@ -449,7 +526,7 @@
 .bot-share-empty { margin: 1.8rem auto; color: #526680; font-size: .9rem; text-align: center; }
 .trace-group:target { scroll-margin-top: 6rem; }
 @media (max-width: 840px) {
-    .bot-share { padding: .95rem .85rem .75rem; }
+    .bot-share, .bot-trend { padding: .95rem .85rem .75rem; }
     .bot-share-view { gap: .5rem 1rem; }
     .bot-share-line { grid-template-columns: minmax(0, 1fr) 4rem 4rem; font-size: .85rem; gap: .4rem; padding-inline: .2rem; }
     .bot-share-columns, .bot-share-child, .bot-share-note, .bot-share-status { font-size: .76rem; }
@@ -472,7 +549,7 @@
     .bot-share-more { display: flex; margin: 0 auto; }
 }
 @media (max-width: 420px) {
-    .bot-share { margin-inline: -.5rem; padding-inline: .7rem; }
+    .bot-share, .bot-trend { margin-inline: -.5rem; padding-inline: .7rem; }
     .bot-share-line { font-size: .8rem; padding-inline: 0; }
     .bot-share-columns, .bot-share-child { font-size: .72rem; }
     .bot-share-child { padding-left: .5rem; }
