@@ -39,13 +39,15 @@
             url.hash = panel.id;
             control[attr] = url.href;
         }
+        panel.dispatchEvent(new Event('admin:section'));
     }
 
     function revealBar() {
         // The browser may scroll down to the fragment after GET filters have loaded.
         // Keep the tabs and the shared filters above that panel in view.
-        if (panels.some(panel => '#' + panel.id === location.hash)) {
-            bar.closest('.admin-tabbed').scrollIntoView({block: 'start'});
+        const target = document.getElementById(location.hash.slice(1));
+        if (panels.includes(target) || target?.matches('[data-counter]')) {
+            bar.closest('.admin-tabbed').scrollIntoView({block: 'start', behavior: 'instant'});
         }
     }
 
@@ -54,7 +56,7 @@
         const panel = panels.find(el => el.contains(target)) || start;
         select(panel);
         if (!target || !panel.contains(target)) return;
-        if (target === panel) {
+        if (target === panel || target.matches('[data-counter]')) {
             revealBar();
             return;
         }

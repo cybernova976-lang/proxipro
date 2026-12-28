@@ -112,13 +112,13 @@ class AccountSecurityActivityTest extends TestCase
         $this->travel(76)->seconds();
         $url = route('admin.security-activity');
         $this->actingAs($admin)->getJson($url)->assertJsonPath('online', 0);
-        $this->get($url)->assertSee('Aucun membre en ligne en ce moment.');
+        $this->get($url)->assertSee('data-online-count>0</b>', false)->assertSee('Aucun membre en ligne en ce moment.');
         $presence->heartbeat($member, 'phone', 'one', 2, true);
         $presence->heartbeat($member, 'desktop', 'other', 1, true);
         $html = $this->getJson($url)->assertJsonPath('online', 1)->json('profilesHtml');
         $this->assertSame(1, substr_count($html, e($member->email)));
         $this->assertStringContainsString(route('admin.users.show', $member), $html);
-        $this->get($url)->assertSee($member->email)->assertSee($member->name);
+        $this->get($url)->assertSee('data-online-count>1</b>', false)->assertSee($member->email)->assertSee($member->name);
         $reader = User::factory()->delegatedAdmin('view_security_activity')->create();
         $limitedHtml = $this->actingAs($reader)->getJson($url)->json('profilesHtml');
         $this->assertStringNotContainsString(route('admin.users.show', $member), $limitedHtml);

@@ -61,7 +61,9 @@
 }
 .admin-tab-short { display: none; }
 .admin-tabbed [role="tabpanel"][hidden] { display: none !important; }
-.admin-tabbed [role="tabpanel"] { scroll-margin-block-start: 10.5rem; }
+/* Top-level anchors include the title, tabs and shared filters, even when
+   the browser scrolls to the fragment after the page's load event. */
+.admin-tabbed [role="tabpanel"] { scroll-margin-block-start: 40rem; }
 .admin-tabs + .admin-tab-content {
     padding-top: 1.15rem;
     background: linear-gradient(white, transparent 12rem);

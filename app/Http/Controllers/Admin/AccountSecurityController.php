@@ -130,7 +130,8 @@ final class AccountSecurityController extends Controller
             $window->where('user_id', $account->id);
         }
         $activity = $filters['activity'] ?? null;
-        $showDistribution = $technical && empty($filters['robot']) && in_array($activity, [null, 'robots'], true);
+        $showDistribution = ($technical && empty($filters['robot']) && in_array($activity, [null, 'robots'], true))
+            || (! $detail && ! $account && $request->expectsJson() && $request->header('X-Security-Panel') === 'robots');
         $automated = (clone $window)->whereNotNull('agent_key');
         $distribution = null;
         if (! $request->expectsJson() || $showDistribution || (! $detail && ! $account)) {
@@ -181,27 +182,30 @@ final class AccountSecurityController extends Controller
             $technicalEvents = $this->technicalByService($automated, $filters['history'] ?? null);
         }
 
-        $latestByMember = (clone $successful)->whereNotNull('user_id')
-            ->select('user_id')->selectRaw('MAX(occurred_at) AS latest_at')->groupBy('user_id');
-        $loginProfiles = DB::query()->fromSub($latestByMember, 'recent')
-            ->join('users', 'users.id', '=', 'recent.user_id')
-            ->orderByDesc('recent.latest_at')->orderBy('users.id')
-            ->paginate(8, ['users.id', 'users.name', 'users.email', 'users.avatar', 'users.deleted_at'], 'login_page')
-            ->withQueryString()->fragment('logins-title');
-        $loginHistory = (clone $successful)->whereIn('user_id', $loginProfiles->pluck('id'))
-            ->orderByDesc('occurred_at')->orderByDesc('id')
-            ->get(['user_id', 'occurred_at', 'method'])->groupBy('user_id');
-        $summary = [
-            'logins' => $successful->count(),
-            'members' => $loginProfiles->total(),
-            'attempts' => (clone $logins)->whereNotIn('outcome', self::NOT_FAILURES)->count(),
-            'cancelled' => (clone $logins)->where('outcome', 'cancelled')->count(),
-            'pending' => (clone $logins)->where('outcome', 'pending')->count(),
-            'robots' => $activityCounts['robots'],
-            'checks' => $activityCounts['checks'],
-            'direct' => (int) $byAgent->get('direct', 0),
-        ];
-        $recoveries = $this->recoveriesByAccount(clone $window);
+        $inline = $detail && ! $account && $request->header('X-Security-Panel') === '1';
+        if (! $inline) {
+            $latestByMember = (clone $successful)->whereNotNull('user_id')
+                ->select('user_id')->selectRaw('MAX(occurred_at) AS latest_at')->groupBy('user_id');
+            $loginProfiles = DB::query()->fromSub($latestByMember, 'recent')
+                ->join('users', 'users.id', '=', 'recent.user_id')
+                ->orderByDesc('recent.latest_at')->orderBy('users.id')
+                ->paginate(8, ['users.id', 'users.name', 'users.email', 'users.avatar', 'users.deleted_at'], 'login_page')
+                ->withQueryString()->fragment('logins-title');
+            $loginHistory = (clone $successful)->whereIn('user_id', $loginProfiles->pluck('id'))
+                ->orderByDesc('occurred_at')->orderByDesc('id')
+                ->get(['user_id', 'occurred_at', 'method'])->groupBy('user_id');
+            $summary = [
+                'logins' => $successful->count(),
+                'members' => $loginProfiles->total(),
+                'attempts' => (clone $logins)->whereNotIn('outcome', self::NOT_FAILURES)->count(),
+                'cancelled' => (clone $logins)->where('outcome', 'cancelled')->count(),
+                'pending' => (clone $logins)->where('outcome', 'pending')->count(),
+                'robots' => $activityCounts['robots'],
+                'checks' => $activityCounts['checks'],
+                'direct' => (int) $byAgent->get('direct', 0),
+            ];
+            $recoveries = $this->recoveriesByAccount(clone $window);
+        }
         $loginBreakdown = ($filters['action'] ?? null) === 'login' && ($filters['outcome'] ?? null) === 'success';
         if ($loginBreakdown) {
             $window = clone $successful;
@@ -216,6 +220,13 @@ final class AccountSecurityController extends Controller
                 : $query->where('outcome', $outcome))
             ->orderByDesc('occurred_at')->orderByDesc('account_security_events.id');
         [$events, $eventCount] = $technical ? [null, 0] : $this->journalByPerson($window);
+
+        if ($inline) {
+            return response()->view('admin.security.counter-results', compact(
+                'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution',
+                'loginBreakdown', 'events', 'eventCount', 'account', 'filters', 'now'
+            ))->header('Cache-Control', 'private, no-store')->header('X-Security-Panel', '1');
+        }
 
         $incidents = ! $detail && ! $account ? $incidentReport->build($request) : null;
         $delivery = ! $detail && ! $account && $request->user()->isPrincipalAdmin()

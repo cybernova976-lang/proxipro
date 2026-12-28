@@ -1,16 +1,12 @@
-<details class="security-fold" @if(request()->has('presence_page')) open @endif>
-    <summary><i class="fas fa-user-group" aria-hidden="true"></i>Membres en ligne <span class="security-fold-count" data-online-count>{{ $onlineProfiles->total() }}</span></summary>
-    <section class="security-panel mb-4" aria-labelledby="presence-title">
-        <h2 class="visually-hidden" id="presence-title">Membres en ligne</h2>
-        <p class="text-muted small">Relevé à <span data-checked-at>{{ $now->copy()->timezone('Indian/Mayotte')->format('H:i:s') }}</span> · heure de Mayotte</p>
-        <div data-online-profiles>@include('admin.security.online-profiles')</div>
-        @if($guestSessions !== null)
-            <p class="small text-muted mt-3 mb-0" data-guest-activity @if(!$guestSessions) hidden @endif>
-                <b data-guest-count>{{ $guestSessions }}</b> <span data-guest-label>{{ $guestSessions > 1 ? 'sessions sans connexion' : 'session sans connexion' }}</span> dans les 5 dernières minutes.
-            </p>
-        @endif
-    </section>
-</details>
+@if($account)
+    <details class="security-fold" @if(request()->has('presence_page')) open @endif>
+        <summary><i class="fas fa-user-group" aria-hidden="true"></i>Membres en ligne <span class="security-fold-count" data-online-count>{{ $onlineProfiles->total() }}</span></summary>
+        <section class="security-panel mb-4" aria-labelledby="presence-title">
+            <h2 class="visually-hidden" id="presence-title">Membres en ligne</h2>
+            @include('admin.security.presence')
+        </section>
+    </details>
+@endif
 <details class="security-fold" @if(request()->has('login_page') || $account) open @endif>
     <summary><i class="fas fa-user-clock" aria-hidden="true"></i>Connexions par profil</summary>
     @include('admin.security.login-profiles')

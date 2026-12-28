@@ -21,10 +21,10 @@
     }
 
     let pending = false;
+    let nextPresencePage;
     let previousHtml;
     const profiles = panel.querySelector('[data-online-profiles]');
-    const chart = document.querySelector('[data-robot-chart]');
-    const content = chart?.querySelector('[data-robot-content]');
+    let chart, content;
     function highlight(view, index) {
         const row = index === undefined ? null : view.querySelector('[data-slice="' + index + '"]');
         view.classList.toggle('has-highlight', !!row);
@@ -64,7 +64,13 @@
             });
         }
     }
-    if (chart) prepareChart();
+    function connectChart() {
+        chart = panel.querySelector('[data-robot-chart]');
+        content = chart?.querySelector('[data-robot-content]');
+        if (chart) prepareChart();
+    }
+    connectChart();
+    panel.addEventListener('security:results', connectChart);
 
     function refreshChart(update, time) {
         chart.querySelector('[data-robot-status]').classList.toggle('stale', !time);
@@ -106,16 +112,20 @@
     async function refresh() {
         if (document.hidden || pending) return;
         pending = true;
+        const page = nextPresencePage;
+        nextPresencePage = null;
         try {
             const headers = { Accept: 'application/json' };
+            if (chart?.closest('[data-counter-results]')) headers['X-Security-Panel'] = 'robots';
             const version = content?.querySelector('[data-robot-version]')?.dataset.robotVersion;
             if (version) headers['X-Robot-Version'] = version;
-            const response = await fetch(panel.dataset.presenceUrl, {
+            const response = await fetch(page || panel.dataset.presenceUrl, {
                 headers,
                 cache: 'no-store',
             });
             if (!response.ok) throw new Error('Refresh failed');
             const data = await response.json();
+            if (page) panel.dataset.presenceUrl = page;
             const alerts = document.querySelector('[data-security-alerts]');
             if (alerts && typeof data.alertsHtml === 'string' && !alerts.contains(document.activeElement)
                 && alerts.innerHTML !== data.alertsHtml) {
@@ -140,7 +150,7 @@
             }
             const count = panel.querySelector('[data-online-count]');
             count.textContent = data.online;
-            count.hidden = data.online === 0;
+            count.hidden = data.online === 0 && !count.closest('[data-counter]');
             if (typeof data.profilesHtml === 'string' && data.profilesHtml !== previousHtml) {
                 const focusedLink = profiles.contains(document.activeElement) ? document.activeElement.href : null;
                 profiles.innerHTML = data.profilesHtml;
@@ -157,15 +167,31 @@
                 guests.querySelector('[data-guest-label]').textContent = data.guestSessions > 1 ? 'sessions sans connexion' : 'session sans connexion';
             }
             panel.querySelector('[data-checked-at]').textContent = data.checkedAt;
+            if (page && profiles.getClientRects().length) {
+                profiles.closest('.security-panel').scrollIntoView({block: 'start'});
+            }
             if (chart) refreshChart(data.robotUpdate, data.checkedAt);
         } catch {
             // Keep the timestamp and figures of the last successful reading.
             if (chart) refreshChart(null, null);
         } finally {
             pending = false;
+            if (nextPresencePage) refresh();
         }
     }
 
+    // Keep paging the live list in place, even if a background update is in flight.
+    profiles?.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!link || link.hash !== '#presence-title' || link.origin !== location.origin ||
+            link.pathname !== location.pathname || event.button !== 0 || event.ctrlKey ||
+            event.shiftKey || event.altKey || event.metaKey) return;
+        event.preventDefault();
+        nextPresencePage = link.href;
+        refresh();
+    });
+
     window.setInterval(refresh, 30000);
+    panel.addEventListener('security:online', refresh);
     document.addEventListener('visibilitychange', refresh);
 })();

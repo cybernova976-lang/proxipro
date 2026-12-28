@@ -70,12 +70,34 @@ final class UnifiedSecurityPageTest extends TestCase
             ->assertOk()->assertSee('data-start="security-settings"', false);
     }
 
-    public function test_dashboard_order_and_live_counter_links_match_their_separate_journals(): void
+    public function test_counter_panels_only_serve_the_requested_events_and_keep_access_control(): void
+    {
+        $this->seedActivity();
+        $headers = ['X-Security-Panel' => '1'];
+        $url = route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'robots']);
+        $this->get($url, $headers)->assertOk()->assertHeader('X-Security-Panel', '1')
+            ->assertSee('Répartition des robots')->assertSee('data-robot-chart', false)
+            ->assertDontSee('Comptes et connexions')->assertDontSee('security-email-search')
+            ->assertDontSee('security-events')->assertDontSee('class="admin-tabs"', false)
+            ->assertViewHas('technicalEvents', fn ($list) => $list->sum('hits') === 14);
+        $this->get($url)->assertOk()->assertDontSee('Comptes et connexions');
+        $this->getJson(route('admin.security-activity'), ['X-Security-Panel' => 'robots', 'X-Robot-Version' => 'old'])
+            ->assertOk()->assertJsonPath('robotUpdate.counts.robots', 14)->assertJsonPath('summary.robots', 14);
+        foreach (['success' => 1, 'failures' => 2] as $outcome => $count) {
+            $this->get(route('admin.security-activity.journal', ['action' => 'login', 'outcome' => $outcome]), $headers)
+                ->assertOk()->assertHeader('X-Security-Panel', '1')->assertViewHas('eventCount', $count)
+                ->assertSee('security-events')->assertDontSee('Journal technique')->assertDontSee('data-robot-chart');
+        }
+        $this->actingAs(User::factory()->delegatedAdmin('view_stats')->create())->get($url, $headers)->assertForbidden();
+    }
+
+    public function test_dashboard_order_and_live_counter_links_match_their_journals(): void
     {
         $this->seedActivity();
         $url = route('admin.security-activity');
         $page = $this->get($url)->assertOk()->assertSeeInOrder([
-            'class="security-summary"', 'Bilan des 7 derniers jours', 'Journal des incidents',
+            'class="security-summary"', 'Membres en ligne', 'Connexions réussies', 'Connexions non abouties',
+            'Passages de robots', 'Bilan des 7 derniers jours', 'Journal des incidents',
             'Activité des comptes', 'Paramètres de sécurité', 'Double authentification et appareils',
             'Notifications de sécurité', 'Alertes hors connexion',
         ], false);

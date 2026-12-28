@@ -22,6 +22,9 @@
         clearResult();
         if (event.target === quick) {
             input.value = event.submitter.value;
+            if (form.closest('[role="tabpanel"][hidden]')) {
+                location.hash = 'security-lookup';
+            }
             document.getElementById('security-lookup').scrollIntoView({block: 'center'});
             result.focus({preventScroll: true});
         }

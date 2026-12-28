@@ -45,7 +45,7 @@
             $startPanel = match (true) {
                 $errors->hasAny(['factor', 'export']) || session('security_delivery_result') || session('factor_message') => 'security-settings',
                 session('security_lookup_message') || $errors->has('lookup_email') ||
-                    request()->hasAny(['action', 'outcome', 'method', 'page', 'login_page', 'presence_page', 'recovery_page']) => 'comptes',
+                    request()->hasAny(['action', 'outcome', 'method', 'page', 'login_page', 'recovery_page']) => 'comptes',
                 request()->hasAny(['origine', 'etat', 'groupe', 'incident_page']) || session('review_message') => 'sources',
                 default => 'apercu',
             };
@@ -61,28 +61,42 @@
         ])
         <div class="admin-tab-content">
             <div class="security-tab-panel" id="apercu">
-                <nav class="security-summary" aria-label="Bilan des 48 dernières heures">
+                <nav class="security-summary" aria-label="Présence et activité">
+                    <a id="en-ligne" class="security-summary-online" href="#presence-title" data-counter>
+                        <i class="fas fa-user-group" aria-hidden="true"></i>
+                        <b data-online-count>{{ $onlineProfiles->total() }}</b><span>Membres en ligne</span>
+                    </a>
                     @foreach([
-                        ['logins', 'Connexions réussies', 'fa-check-circle', ['action' => 'login', 'outcome' => 'success']],
-                        ['attempts', 'Connexions non abouties', 'fa-circle-exclamation', ['action' => 'login', 'outcome' => 'failures']],
-                        ['robots', 'Passages de robots', 'fa-robot', ['journal' => 'technique', 'activity' => 'robots']],
-                    ] as [$key, $label, $icon, $query])
-                        <a class="security-summary-{{ $key }}" href="{{ route('admin.security-activity.journal', $query) }}">
+                        ['logins', 'connexions-reussies', 'Connexions réussies', 'fa-check-circle', ['action' => 'login', 'outcome' => 'success']],
+                        ['attempts', 'connexions-non-abouties', 'Connexions non abouties', 'fa-circle-exclamation', ['action' => 'login', 'outcome' => 'failures']],
+                        ['robots', 'robots', 'Passages de robots', 'fa-robot', ['journal' => 'technique', 'activity' => 'robots']],
+                    ] as [$key, $id, $label, $icon, $query])
+                        <a id="{{ $id }}" class="security-summary-{{ $key }}" href="{{ route('admin.security-activity.journal', $query) }}" data-counter>
                             <i class="fas {{ $icon }}" aria-hidden="true"></i>
                             <b data-summary-count="{{ $key }}">{{ $summary[$key] }}</b><span>{{ $label }}</span>
                         </a>
                     @endforeach
                 </nav>
-                <p class="security-window-note">48 dernières heures · Hors connexions réussies du compte principal ·
-                    <a href="{{ route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'checks']) }}">
+                <p class="security-window-note">Présence en direct · Connexions et passages sur 48 h · Hors connexions réussies du compte principal ·
+                    <a id="controles" data-counter href="{{ route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'checks']) }}">
                         <span data-summary-count="checks">{{ $summary['checks'] }}</span> <span data-check-label>{{ $summary['checks'] > 1 ? 'vérifications techniques' : 'vérification technique' }}</span>
                     </a>
                 </p>
-                @include('admin.security.incident-summary', $incidents)
-                <div data-security-alerts aria-live="polite" aria-atomic="true">@include('admin.security.alerts')</div>
-                <a class="security-open-journal" href="#sources">
-                    Consulter le journal des incidents <i class="fas fa-arrow-right" aria-hidden="true"></i>
-                </a>
+                <div data-counter-overview>
+                    @include('admin.security.incident-summary', $incidents)
+                    <div data-security-alerts aria-live="polite" aria-atomic="true">@include('admin.security.alerts')</div>
+                    <a class="security-open-journal" href="#sources">
+                        Consulter le journal des incidents <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+                <div class="security-counter-panel" id="counter-panel">
+                    <a href="#apercu" class="security-counter-back" hidden><i class="fas fa-arrow-left" aria-hidden="true"></i> Revoir le bilan</a>
+                    <section class="security-panel" id="presence-title" aria-labelledby="online-title">
+                        <h2 class="h5 fw-bold" id="online-title">Membres en ligne</h2>
+                        @include('admin.security.presence')
+                    </section>
+                    <section class="security-panel" data-counter-results tabindex="-1" hidden></section>
+                </div>
             </div>
             <div class="security-tab-panel" id="sources">
                 @include('admin.security.incidents', $incidents)
@@ -99,6 +113,9 @@
         </div>
     @endif
 </div>
+@if($incidents)
+    <script defer src="{{ asset('js/admin-security-counters.js') }}?v={{ filemtime(public_path('js/admin-security-counters.js')) }}"></script>
+@endif
 <script src="{{ asset('js/admin-security-presence.js') }}?v={{ filemtime(public_path('js/admin-security-presence.js')) }}" defer></script>
 <script src="{{ asset('js/admin-security-lookup.js') }}?v={{ filemtime(public_path('js/admin-security-lookup.js')) }}" defer></script>
 @endsection
