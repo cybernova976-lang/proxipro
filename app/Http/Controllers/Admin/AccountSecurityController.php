@@ -20,6 +20,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -29,6 +30,17 @@ final class AccountSecurityController extends Controller
     private const NOT_FAILURES = ['success', 'cancelled', 'pending'];
     private const REVIEW_SQL = "origin_state = 'mismatch' OR action IN ('login', 'traffic_limit')";
     private const HISTORY_SIZE = 10;
+
+    /** One recent signal per robot type, regardless of pages or hits in its journal buckets. */
+    private function onlineRobots(Carbon $now): int
+    {
+        return DB::table('account_security_events')
+            ->where('occurred_at', '>', $now->copy()->subMinute())
+            ->where('occurred_at', '<=', $now)
+            ->whereNotNull('agent_key')
+            ->whereNotIn('agent_key', RobotDistribution::EXCLUDED)
+            ->distinct()->count('agent_key');
+    }
 
     public function notifications(Request $request)
     {
@@ -134,6 +146,7 @@ final class AccountSecurityController extends Controller
         if ($livePanel) {
             return response()->json($live + [
                 'online' => $onlineProfiles->total(),
+                'onlineRobots' => $this->onlineRobots($now),
                 'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
             ])->header('Cache-Control', 'private, no-store');
         }
@@ -243,6 +256,7 @@ final class AccountSecurityController extends Controller
             ))->header('Cache-Control', 'private, no-store')->header('X-Security-Panel', '1');
         }
 
+        $onlineRobots = ! $detail && ! $account ? $this->onlineRobots($now) : null;
         $incidents = ! $detail && ! $account ? $incidentReport->build($request) : null;
         $delivery = ! $detail && ! $account && $request->user()->isPrincipalAdmin()
             ? SecurityAlertContacts::panel($request->user()) : null;
@@ -253,7 +267,7 @@ final class AccountSecurityController extends Controller
                 ->orderByDesc('p.created_at')->get(['p.device_id', 'p.created_at', 'd.browser']);
         }
 
-        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'visitors', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
+        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'visitors', 'onlineRobots', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
             'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
             ->header('Cache-Control', 'private, no-store');
     }

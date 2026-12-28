@@ -45,12 +45,13 @@
         memberStatus.closest('.guest-stamp').classList.add('stale');
     }
 
-    // One fast request updates both counters without rebuilding the incident and login reports.
+    // Keep live counters separate from the 48-hour totals refreshed by the journal.
     let liveRefresh;
     const guestPanel = panel.querySelector('#guest-title');
     if (guestPanel) {
         const overview = guestPanel.closest('#apercu');
         const count = overview.querySelector('[data-guest-count]');
+        const robots = overview.querySelector('[data-robots-online]');
         const pages = guestPanel.querySelector('[data-guest-pages]');
         const stamp = guestPanel.querySelector('.guest-stamp');
         const status = stamp.querySelector('[data-guest-status]');
@@ -83,10 +84,12 @@
                     lastPages = data.pagesHtml;
                 }
                 count.textContent = data.guestSessions;
+                if (robots) robots.textContent = Number.isInteger(data.onlineRobots) ? data.onlineRobots : '—';
                 time.textContent = data.checkedAt;
                 status.textContent = 'Relevé à';
                 stamp.classList.remove('stale');
             } catch {
+                if (robots) robots.textContent = '—';
                 staleMembers();
                 status.textContent = 'Dernier relevé à';
                 stamp.classList.add('stale');

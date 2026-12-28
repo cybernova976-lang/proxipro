@@ -97,10 +97,11 @@ final class UnifiedSecurityPageTest extends TestCase
         $url = route('admin.security-activity');
         $page = $this->get($url)->assertOk()->assertSeeInOrder([
             'class="security-summary"', 'Membres en ligne', 'Connexions réussies', 'Connexions non abouties',
-            'Passages de robots', 'Bilan des 7 derniers jours', 'Journal des incidents',
+            'Robots en ligne', 'Bilan des 7 derniers jours', 'Journal des incidents',
             'Activité des comptes', 'Paramètres de sécurité', 'Double authentification et appareils',
             'Notifications de sécurité', 'Alertes hors connexion',
         ], false);
+        $page->assertSee('data-robots-online>1<', false)->assertDontSee('data-summary-count="robots"', false);
         $this->getJson($url)->assertOk()->assertJsonPath('summary.logins', 1)
             ->assertJsonPath('summary.attempts', 2)->assertJsonPath('summary.robots', 14)
             ->assertJsonPath('summary.checks', 9);
@@ -118,6 +119,41 @@ final class UnifiedSecurityPageTest extends TestCase
             ->assertDontSee('class="admin-tabs"', false);
         $this->actingAs(User::factory()->delegatedAdmin('manage_users')->create())->get($link)->assertForbidden();
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create())->get($link)->assertOk();
+    }
+
+    public function test_only_live_robot_card_expires_and_counts_each_type_once_across_pages(): void
+    {
+        $this->seedActivity(); // Fourteen Google hits and nine technical checks.
+        $url = route('admin.security-activity');
+        $presence = ['X-Security-Panel' => 'presence'];
+        $journal = ['X-Security-Panel' => 'robots', 'X-Robot-Version' => 'old'];
+        foreach ([
+            ['google', 3, 10], ['bing', 2, 59], ['other', 4, 25], ['other', 5, 30],
+            ['apple', 7, 60], ['internal', 6, 0], ['direct', 10, 0], ['traffic', 1, 0],
+        ] as [$agent, $hits, $age]) {
+            DB::table('account_security_events')->insert([
+                'method' => 'public_page', 'action' => $agent === 'traffic' ? 'traffic_limit' : 'exploration',
+                'outcome' => 'visit', 'agent_key' => $agent, 'hit_count' => $hits,
+                'occurred_at' => now('UTC')->subSeconds($age),
+            ]);
+        }
+        $this->get($url)->assertOk()->assertSee('data-robots-online>3<', false);
+        $this->getJson($url, $presence)->assertOk()->assertJsonPath('onlineRobots', 3)
+            ->assertJsonMissingPath('robotUpdate')->assertHeader('Cache-Control', 'no-store, private');
+        $this->travel(1)->seconds();
+        $this->getJson($url, $presence)->assertOk()->assertJsonPath('onlineRobots', 2);
+        $this->travel(59)->seconds();
+        $this->getJson($url, $presence)->assertOk()->assertJsonPath('onlineRobots', 0);
+        $this->get($url)->assertOk()->assertSee('data-robots-online>0<', false);
+        $this->getJson($url, $journal)->assertOk()
+            ->assertJsonPath('robotUpdate.counts.all', 61)
+            ->assertJsonPath('robotUpdate.counts.robots', 35)
+            ->assertJsonPath('robotUpdate.counts.checks', 15)
+            ->assertJsonPath('robotUpdate.counts.review', 1);
+        $this->get(route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'robots']))
+            ->assertOk()->assertViewHas('distribution', fn ($stats) => $stats['total'] === 35);
+        AccountSecurityActivity::visit('tools', 'other');
+        $this->getJson($url, $presence)->assertOk()->assertJsonPath('onlineRobots', 1);
     }
 
     public function test_latest_group_first_even_before_older_critical_sources_and_history_is_paged(): void

@@ -73,15 +73,20 @@
                     @foreach([
                         ['logins', 'connexions-reussies', 'Connexions réussies', 'fa-check-circle', ['action' => 'login', 'outcome' => 'success']],
                         ['attempts', 'connexions-non-abouties', 'Connexions non abouties', 'fa-circle-exclamation', ['action' => 'login', 'outcome' => 'failures']],
-                        ['robots', 'robots', 'Passages de robots', 'fa-robot', ['journal' => 'technique', 'activity' => 'robots']],
                     ] as [$key, $id, $label, $icon, $query])
                         <a id="{{ $id }}" class="security-summary-{{ $key }}" href="{{ route('admin.security-activity.journal', $query) }}" data-counter>
                             <i class="fas {{ $icon }}" aria-hidden="true"></i>
                             <b data-summary-count="{{ $key }}">{{ $summary[$key] }}</b><span>{{ $label }}</span>
                         </a>
                     @endforeach
+                    <a id="robots" class="security-summary-robots" data-counter
+                       href="{{ route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'robots']) }}"
+                       title="Un par type détecté dans la dernière minute. Ouvrir le journal des 48 dernières heures.">
+                        <i class="fas fa-robot" aria-hidden="true"></i>
+                        <b data-robots-online>{{ $onlineRobots }}</b><span>Robots en ligne</span>
+                    </a>
                 </nav>
-                <p class="security-window-note">Présence en direct · Connexions et passages sur 48 h · Hors connexions réussies du compte principal ·
+                <p class="security-window-note">Présence en direct · Robots actifs sur 60 s, un par type · Connexions sur 48 h · Hors connexions réussies du compte principal ·
                     <a id="controles" data-counter href="{{ route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'checks']) }}">
                         <span data-summary-count="checks">{{ $summary['checks'] }}</span> <span data-check-label>{{ $summary['checks'] > 1 ? 'vérifications techniques' : 'vérification technique' }}</span>
                     </a>
