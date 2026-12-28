@@ -157,6 +157,9 @@ Schedule::call(fn () => DB::table('session_user_activity')->where('last_interact
 Schedule::call(fn () => DB::table('user_presence_leases')->where('expires_at', '<', now()->subDay())->delete())
     ->name('presence:prune')->hourly()->withoutOverlapping();
 
+Schedule::call(fn () => DB::table('guest_presence_leases')->where('expires_ms', '<=', now()->getTimestampMs())->delete())
+    ->name('guest-presence:prune')->everyMinute()->withoutOverlapping();
+
 Artisan::command('mail:test {to?}', function () {
     $to = $this->argument('to') ?: config('mail.from.address');
 

@@ -48,6 +48,7 @@
                 <tr><td>Sauvegardes de secours</td><td>Après la fermeture du compte, des copies techniques peuvent subsister jusqu’à leur renouvellement. Les sauvegardes de la base sont programmées pour une durée maximale de 89 jours. Lorsqu’elle est activée, la sauvegarde séparée des documents professionnels est chiffrée et confiée à Cloudflare R2 dans l’Union européenne. L’expiration des fichiers est prévue après 62 jours. Ces copies servent uniquement à la reprise après incident.</td></tr>
                 <tr><td>Pièces de vérification</td><td>Accès fortement limité et suppression après la décision dès qu’elles ne sont plus nécessaires ; le résultat du contrôle peut être conservé pour la preuve et la prévention de la fraude.</td></tr>
                 <tr><td>Journaux de sécurité et adresses IP</td><td>En principe 12 mois, sauf incident, fraude ou obligation légale.</td></tr>
+                <tr><td>Fréquentation en direct des pages publiques sans connexion</td><td>Un signal par onglet visible associe la rubrique publique à une empreinte temporaire de session. Le signal expire après 45 secondes sans actualisation. Les données expirées sont purgées chaque minute. Aucun historique de navigation individuel n’est constitué par ce compteur.</td></tr>
                 <tr><td>Compteurs agrégés de mesure d’audience</td><td>25 mois au maximum, avec réexamen périodique de la durée utile.</td></tr>
                 <tr><td>Consentements et oppositions</td><td>Pendant la durée nécessaire à prouver et respecter le choix.</td></tr>
             </tbody>

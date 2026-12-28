@@ -103,6 +103,8 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(\Illuminate\Auth\Events\Login::class, function ($event) {
             if ($event->guard === 'web' && request()->hasSession()) {
                 $admin = $event->user->isAdmin();
+                // A failed audience cleanup must never block authentication.
+                rescue(fn () => \App\Services\GuestPresence::forget(request()));
                 UsageAnalytics::resolveGuestCounts(request(), $admin);
                 if ($admin) {
                     UsageAnalytics::pauseGuestMeasurement(request());

@@ -20,6 +20,51 @@
         window.addEventListener('hashchange', revealTarget);
     }
 
+    const guestPanel = panel.querySelector('#guest-title');
+    if (guestPanel) {
+        const overview = guestPanel.closest('#apercu');
+        const count = overview.querySelector('[data-guest-count]');
+        const pages = guestPanel.querySelector('[data-guest-pages]');
+        const stamp = guestPanel.querySelector('.guest-stamp');
+        const status = stamp.querySelector('[data-guest-status]');
+        const time = stamp.querySelector('time');
+        let updating = false;
+        let lastPages;
+        async function readVisitors() {
+            if (updating || document.hidden || overview.hidden) return;
+            updating = true;
+            const request = new AbortController();
+            const timeout = setTimeout(() => request.abort(), 8000);
+            try {
+                const response = await fetch(panel.dataset.presenceUrl, {
+                    headers: {Accept: 'application/json', 'X-Security-Panel': 'visitors'},
+                    cache: 'no-store', signal: request.signal,
+                });
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (!Number.isInteger(data.guestSessions) || typeof data.pagesHtml !== 'string') throw new Error();
+                if (lastPages !== data.pagesHtml) {
+                    pages.innerHTML = data.pagesHtml;
+                    lastPages = data.pagesHtml;
+                }
+                count.textContent = data.guestSessions;
+                time.textContent = data.checkedAt;
+                status.textContent = 'Relevé à';
+                stamp.classList.remove('stale');
+            } catch {
+                status.textContent = 'Dernier relevé à';
+                stamp.classList.add('stale');
+            } finally {
+                clearTimeout(timeout);
+                updating = false;
+            }
+        }
+        window.setInterval(readVisitors, 5000);
+        guestPanel.addEventListener('security:visitors', readVisitors);
+        overview.addEventListener('admin:section', readVisitors);
+        document.addEventListener('visibilitychange', readVisitors);
+    }
+
     let pending = false;
     let nextPresencePage;
     let previousHtml;
@@ -159,12 +204,6 @@
                     const link = Array.from(profiles.querySelectorAll('a')).find(anchor => anchor.href === focusedLink);
                     link?.focus({preventScroll: true});
                 }
-            }
-            const guests = panel.querySelector('[data-guest-activity]');
-            if (guests && data.guestSessions !== null) {
-                guests.hidden = data.guestSessions === 0;
-                guests.querySelector('[data-guest-count]').textContent = data.guestSessions;
-                guests.querySelector('[data-guest-label]').textContent = data.guestSessions > 1 ? 'sessions sans connexion' : 'session sans connexion';
             }
             panel.querySelector('[data-checked-at]').textContent = data.checkedAt;
             if (page && profiles.getClientRects().length) {

@@ -16,7 +16,8 @@
         <p>Prokejem réalise une mesure d’audience interne, limitée à l’amélioration du service. Elle utilise la session déjà nécessaire au fonctionnement du site et ne dépose aucun cookie publicitaire ou identifiant tiers.</p>
         <p>Les visites des administrateurs sont exclues. Lorsqu’un administrateur s’identifie, les compteurs provisoires de sa session peuvent être déduits des totaux. Le cookie <code>pk_skip_audience</code> suspend la mesure des visites anonymes sur ce navigateur pendant 180 jours après sa connexion ou sa déconnexion. Ce cookie ne contient aucun identifiant. Un autre membre connecté conserve ses propres réglages.</p>
         <p>Pour comprendre comment les visiteurs trouvent Prokejem Outils, nous classons leur première arrivée dans la session par canal de partage, catégorie de campagne ou site d’origine reconnu. Les liens de partage utilisent la même marque pour tous les destinataires d’un canal. Le pays ou territoire est estimé localement à partir de l’adresse IP, sans transmission à un service externe. Les compteurs des outils ne conservent ni cette adresse ni l’URL complète de provenance.</p>
-        <p>Seuls des compteurs agrégés par jour, page, canal, pays ou territoire, utilisation des outils (saisie, traitement, création, identification, accès au paiement et téléchargement), étape du formulaire de demande, statut invité ou connecté, type d’appareil et mode d’ouverture (navigateur ou application installée) sont conservés. La table de mesure ne contient ni identifiant de compte, ni adresse IP, ni user-agent complet, ni réponse saisie dans un formulaire, ni recherche, ni contenu de message, ni identifiant de clic. Ces compteurs sont supprimés au plus tard après 25 mois et ne sont pas transmis à un tiers.</p>
+        <p>Pour les statistiques dans la durée, seuls des compteurs agrégés par jour, page, canal, pays ou territoire, utilisation des outils (saisie, traitement, création, identification, accès au paiement et téléchargement), étape du formulaire de demande, statut invité ou connecté, type d’appareil et mode d’ouverture (navigateur ou application installée) sont conservés. La table de mesure ne contient ni identifiant de compte, ni adresse IP, ni user-agent complet, ni réponse saisie dans un formulaire, ni recherche, ni contenu de message, ni identifiant de clic. Ces compteurs sont supprimés au plus tard après 25 mois et ne sont pas transmis à un tiers.</p>
+        <p>Pour les visiteurs sans connexion, un signal temporaire indique quelle page publique est visible. Les administrateurs voient le nombre de sessions actives par page. Les paramètres des liens, les recherches et les documents restent exclus. Ce signal utilise la session existante et cesse à la fermeture de la page ou à la désactivation de la mesure.</p>
         <div class="border rounded-3 p-3 my-3" id="audienceMeasurementChoice">
             <p>Pour les devis et factures, la page d’origine de l’essai peut être associée à sa date de début pour compter les premiers abonnements dans un rapport agrégé. Désactivez la mesure en étant connecté pour retirer l’origine de votre essai.</p>
             <p class="mb-2 fw-semibold">Mesure d’audience sur cet appareil</p>
@@ -66,7 +67,7 @@
         } else if (excluded) {
             status.textContent = 'Vos visites sont actuellement exclues. Vous pouvez aussi désactiver la mesure sur ce navigateur pour vos tests sans connexion.';
         } else {
-            status.textContent = 'La mesure d’audience agrégée est actuellement autorisée sur cet appareil.';
+            status.textContent = 'La mesure d’audience est actuellement autorisée sur cet appareil.';
         }
         disable.hidden = isDisabled;
         enable.hidden = !isDisabled;
@@ -74,13 +75,18 @@
 
     disable.addEventListener('click', () => {
         localStorage.setItem(key, '1');
+        window.dispatchEvent(new Event('pk:audience-choice'));
         refresh();
         fetch(@json(route('tool-usage.store')), {
             method:'POST', headers:{'X-CSRF-TOKEN':@json(csrf_token()), 'Content-Type':'application/json'},
             body:JSON.stringify({event:'disable'}), keepalive:true
         }).catch(() => {});
     });
-    enable.addEventListener('click', () => { localStorage.removeItem(key); refresh(); });
+    enable.addEventListener('click', () => {
+        localStorage.removeItem(key);
+        window.dispatchEvent(new Event('pk:audience-choice'));
+        refresh();
+    });
     refresh();
 })();
 </script>

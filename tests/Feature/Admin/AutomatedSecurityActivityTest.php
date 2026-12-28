@@ -68,7 +68,7 @@ class AutomatedSecurityActivityTest extends TestCase
         $this->assertStringNotContainsString('unused-code', DB::table('account_security_events')->get()->toJson());
     }
 
-    public function test_only_recent_guest_sessions_without_a_detected_robot_count_as_visitors(): void
+    public function test_background_sessions_without_visible_page_signals_do_not_count_as_visitors(): void
     {
         config(['session.driver' => 'database']);
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
@@ -79,8 +79,8 @@ class AutomatedSecurityActivityTest extends TestCase
             ]);
         }
         $url = route('admin.security-activity');
-        $this->getJson($url)->assertOk()->assertJsonPath('guestSessions', 1);
-        $this->get($url)->assertOk()->assertViewHas('guestSessions', 1);
+        $this->getJson($url)->assertOk()->assertJsonPath('guestSessions', 0);
+        $this->get($url)->assertOk()->assertViewHas('guestSessions', 0);
     }
 
     public function test_classified_legacy_google_visit_leaves_the_original_event_intact(): void

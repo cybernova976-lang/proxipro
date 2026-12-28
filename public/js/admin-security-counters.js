@@ -5,6 +5,7 @@
     const report = overview.querySelector('[data-counter-overview]');
     const panel = overview.querySelector('#counter-panel');
     const online = panel.querySelector('#presence-title');
+    const guests = panel.querySelector('#guest-title');
     const results = panel.querySelector('[data-counter-results]');
     const back = panel.querySelector('.security-counter-back');
     const journals = new Map();
@@ -83,7 +84,7 @@
     }
 
     function showCounter() {
-        const id = location.hash === '#presence-title' ? 'en-ligne' : location.hash.slice(1);
+        const id = ({'#presence-title': 'en-ligne', '#guest-title': 'visiteurs'})[location.hash] || location.hash.slice(1);
         const current = cards.find(card => card.id === id);
         for (const card of cards) {
             card.setAttribute('aria-expanded', String(card === current));
@@ -91,13 +92,15 @@
         report.hidden = Boolean(current);
         panel.hidden = !current;
         online.hidden = id !== 'en-ligne';
-        results.hidden = !current || !online.hidden;
+        guests.hidden = id !== 'visiteurs';
+        results.hidden = !current || !online.hidden || !guests.hidden;
         if (!results.hidden) {
             results.setAttribute('aria-labelledby', current.id);
             loadJournal(journals.get(id));
         } else {
             clearResults();
             if (!online.hidden) online.dispatchEvent(new Event('security:online', {bubbles: true}));
+            if (!guests.hidden) guests.dispatchEvent(new Event('security:visitors', {bubbles: true}));
         }
     }
 

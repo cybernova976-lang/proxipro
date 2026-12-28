@@ -11,6 +11,7 @@ use App\Services\SecurityPush;
 use App\Services\SecurityPushSender;
 use App\Support\AccountSecurityActivity;
 use App\Support\AdminAccess;
+use App\Services\GuestPresence;
 use App\Support\AutomatedTraffic;
 use App\Support\RobotDistribution;
 use App\Support\SecurityAlerts;
@@ -103,6 +104,20 @@ final class AccountSecurityController extends Controller
             'account' => ['nullable', 'integer', 'min:1'],
         ] + SecurityIncidentReport::FILTERS);
         $now = now('UTC');
+        $technical = ($filters['journal'] ?? null) === 'technique';
+        $detail = $technical || $request->routeIs('admin.security-activity.journal');
+        $visitors = ! $detail && empty($filters['account']) ? GuestPresence::snapshot() : null;
+        $guestSessions = $visitors['count'] ?? null;
+        if ($visitors && $request->expectsJson() && $request->header('X-Security-Panel') === 'visitors') {
+            $request->attributes->set(BackgroundSignal::ATTRIBUTE, true);
+
+            return response()->json([
+                'guestSessions' => $guestSessions,
+                'pagesHtml' => view('admin.security.guest-pages', compact('visitors'))->render(),
+                'checkedAt' => $visitors['time'],
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
         // Use the same principal for every reader, including delegated administrators.
         $principalId = $request->user()->isPrincipalAdmin() ? $request->user()->id
             : User::where('role', 'admin')->where('email', config('admin.principal_admin.email'))->value('id');
@@ -113,16 +128,7 @@ final class AccountSecurityController extends Controller
             ->orderBy('name')->orderBy('id')
             ->paginate(12, ['id', 'name', 'email', 'avatar', 'deleted_at'], 'presence_page')
             ->withQueryString()->fragment('presence-title');
-        $guestSessions = null;
-        if (config('session.driver') === 'database') {
-            $guestSessions = DB::connection(config('session.connection'))->table(config('session.table'))
-                ->whereNull('user_id')->where('last_activity', '>', $now->copy()->subMinutes(5)->timestamp)
-                ->select('user_agent')->selectRaw('COUNT(*) AS qty')->groupBy('user_agent')
-                ->cursor()->sum(fn ($row) => AutomatedTraffic::identify($row->user_agent) ? 0 : (int) $row->qty);
-        }
         $alerts = SecurityAlerts::recent($now, $request->integer('account') ?: null);
-        $technical = ($filters['journal'] ?? null) === 'technique';
-        $detail = $technical || $request->routeIs('admin.security-activity.journal');
         $window = DB::table('account_security_events')->whereBetween('occurred_at', [$now->copy()->subHours(48), $now]);
         $account = null;
         if (! empty($filters['account'])) {
@@ -238,7 +244,7 @@ final class AccountSecurityController extends Controller
                 ->orderByDesc('p.created_at')->get(['p.device_id', 'p.created_at', 'd.browser']);
         }
 
-        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
+        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'visitors', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
             'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
             ->header('Cache-Control', 'private, no-store');
     }

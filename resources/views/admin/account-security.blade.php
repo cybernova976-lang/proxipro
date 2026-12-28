@@ -62,6 +62,10 @@
         <div class="admin-tab-content">
             <div class="security-tab-panel" id="apercu">
                 <nav class="security-summary" aria-label="Présence et activité">
+                    <a id="visiteurs" class="security-summary-visitors" href="#guest-title" data-counter>
+                        <i class="fas fa-globe" aria-hidden="true"></i>
+                        <b data-guest-count>{{ $guestSessions }}</b><span>Visiteurs en ligne</span>
+                    </a>
                     <a id="en-ligne" class="security-summary-online" href="#presence-title" data-counter>
                         <i class="fas fa-user-group" aria-hidden="true"></i>
                         <b data-online-count>{{ $onlineProfiles->total() }}</b><span>Membres en ligne</span>
@@ -91,6 +95,19 @@
                 </div>
                 <div class="security-counter-panel" id="counter-panel">
                     <a href="#apercu" class="security-counter-back" hidden><i class="fas fa-arrow-left" aria-hidden="true"></i> Revoir le bilan</a>
+                    <section class="security-panel" id="guest-title" aria-labelledby="guest-heading">
+                        <div class="guest-heading">
+                            <h2 class="h5 fw-bold mb-0" id="guest-heading">Pages consultées en direct</h2>
+                            <span class="guest-stamp"><span data-guest-status>Relevé à</span> <time data-guest-time>{{ $visitors['time'] }}</time></span>
+                        </div>
+                        <p class="text-muted small my-2">Dernière page visible de chaque visiteur non connecté.</p>
+                        <div data-guest-pages>@include('admin.security.guest-pages')</div>
+                        <details class="guest-help">
+                            <summary>Comment sont comptés les visiteurs ?</summary>
+                            <p>Chaque session compte une seule fois, même avec plusieurs onglets. Une même personne sur deux appareils peut compter deux fois. Les membres connectés, les robots reconnus et les visiteurs qui désactivent la mesure sont exclus.</p>
+                            <p>Le relevé est actualisé toutes les 5 secondes. Sans nouveau signal, la visite expire après 45 secondes. Seul le nom de la page ou de sa rubrique apparaît. Heure de Mayotte.</p>
+                        </details>
+                    </section>
                     <section class="security-panel" id="presence-title" aria-labelledby="online-title">
                         <h2 class="h5 fw-bold" id="online-title">Membres en ligne</h2>
                         @include('admin.security.presence')

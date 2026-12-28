@@ -1,3 +1,4 @@
+@include('partials.guest-presence')
 @unless(request()->routeIs('admin.*') || \App\Services\UsageAnalytics::isInternal(request()))
 <script>
 (() => {

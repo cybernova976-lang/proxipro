@@ -13,6 +13,7 @@ final class ToolUsageController extends Controller
     public function __invoke(Request $request): Response
     {
         if ($request->input('event') === 'disable') {
+            \App\Services\GuestPresence::forget($request);
             ToolUsage::forget($request);
 
             return response()->noContent();

@@ -129,5 +129,6 @@
     </div>
 </footer>
 @stack('shareDialog')
+    @include('partials.guest-presence')
 </body>
 </html>

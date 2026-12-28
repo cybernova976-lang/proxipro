@@ -82,6 +82,10 @@ Route::get('/services/{category}/{trade}/{city}', [\App\Http\Controllers\Service
     ->where(['category' => '[a-z0-9-]+', 'trade' => '[a-z0-9-]+', 'city' => '[a-z0-9-]+'])
     ->name('services.city');
 
+Route::post('/presence/visiteur', \App\Http\Controllers\GuestPresenceController::class)
+    ->middleware([\App\Http\Middleware\BackgroundSignal::class, 'throttle:120,1,guest.presence:'])
+    ->name('guest-presence.store');
+
 Route::post('/usage/outils', \App\Http\Controllers\ToolUsageController::class)
     ->middleware([\App\Http\Middleware\BackgroundSignal::class, 'throttle:120,1,tool-usage:'])
     ->name('tool-usage.store');

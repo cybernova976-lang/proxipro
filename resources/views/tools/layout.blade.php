@@ -132,5 +132,6 @@
         <a href="{{ route('legal.mentions') }}">Mentions légales</a>
     </footer>
     @stack('shareDialog')
+    @include('partials.guest-presence')
 </body>
 </html>
