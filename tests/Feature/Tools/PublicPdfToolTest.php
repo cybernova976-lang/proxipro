@@ -11,6 +11,18 @@ class PublicPdfToolTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_scanner_alone_allows_its_own_camera_without_microphone(): void
+    {
+        $this->get(route('tools.scanner'))->assertOk()
+            ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self), payment=(self)')
+            ->assertSee('id="scan-guide"', false)
+            ->assertSee('capture="environment"', false);
+        foreach (['tools.index', 'tools.photo-editor'] as $name) {
+            $this->get(route($name))->assertOk()
+                ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=(self)');
+        }
+    }
+
     public function test_visitors_get_the_explained_invoice_journey_before_the_examples_and_outside_the_editor(): void
     {
         config(['einvoicing.partner.send' => false]);

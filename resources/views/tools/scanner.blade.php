@@ -19,6 +19,25 @@
     </svg>
     <input type="file" id="document-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
     <input type="file" id="scan-camera" accept="image/*" capture="environment" hidden>
+    <dialog id="scan-guide" aria-labelledby="scan-guide-title">
+        <div class="scan-guide-head">
+            <strong id="scan-guide-title">Photo guidée</strong>
+            <button type="button" id="scan-close" autofocus aria-label="Fermer la caméra">×</button>
+        </div>
+        <div class="scan-live">
+            <video muted playsinline aria-label="Aperçu de la caméra"></video>
+            <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M.08 .2V.07H.2M.8 .07H.92V.2M.92 .8V.93H.8M.2 .93H.08V.8" vector-effect="non-scaling-stroke"/>
+                <polygon vector-effect="non-scaling-stroke"/>
+            </svg>
+        </div>
+        <p id="scan-advice" role="status"></p>
+        <div class="scan-shutter">
+            <button type="button" id="scan-native">Caméra du téléphone</button>
+            <button type="button" id="scan-snap" aria-label="Prendre la photo" disabled></button>
+            <label><input id="scan-handsfree" type="checkbox">Prise auto</label>
+        </div>
+    </dialog>
     <noscript>Activez JavaScript pour scanner vos documents sur cet appareil.</noscript>
     <p id="notice" role="alert" hidden></p>
     <p id="scan-progress" role="status" hidden></p>
@@ -27,11 +46,11 @@
             <div class="scan-intro">
                 <p class="category">Gratuit · Sans inscription</p>
                 <h1>Scanner un <span>document</span></h1>
-                <p>Photographiez vos feuilles. Prokejem repère les bords, redresse la page et éclaircit le papier. Téléchargez le tout en un seul PDF.</p>
+                <p>Photographiez vos feuilles ou un livret ouvert. Prokejem redresse les pages et atténue les ombres de pliure. Téléchargez le tout en un seul PDF.</p>
             </div>
             <div class="scan-art">@include('tools.scanner-illustration')</div>
             <div class="scan-open">
-                <button class="primary scan-camera" data-camera><svg class="sc-i"><use href="#sc-camera"/></svg>Prendre une photo</button>
+                <button class="primary scan-camera" data-camera><svg class="sc-i"><use href="#sc-camera"/></svg>Prendre une photo guidée</button>
                 <button class="primary scan-gallery" data-gallery><svg class="sc-i"><use href="#sc-import"/></svg>Importer des photos</button>
                 <small class="scan-drop">Vous pouvez aussi glisser ou coller vos photos ici.</small>
                 <small>JPG, PNG ou WebP · 10 pages · 20 Mo par photo</small>
@@ -40,7 +59,7 @@
         </div>
         <p class="scan-local"><svg class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>
         <div class="scan-steps">
-            <div><b>1</b><h2>Cadrez la feuille</h2><p>Posez-la à plat sur un fond contrasté. Gardez les quatre coins dans la photo.</p></div>
+            <div><b>1</b><h2>Cadrez la feuille</h2><p>Posez-la sur un fond contrasté, à la lumière du jour. Sur mobile, le cadre vert indique que vous pouvez prendre la photo.</p></div>
             <div><b>2</b><h2>Vérifiez le résultat</h2><p>Comparez la photo au scan. Vérifiez les pages signalées en orange et ajustez les coins si besoin.</p></div>
             <div><b>3</b><h2>Gardez votre copie</h2><p>Téléchargez toutes les pages en PDF ou la page de votre choix en JPG, sans filigrane.</p></div>
         </div>
@@ -87,6 +106,7 @@
             <div class="scan-options">
                 <p id="scan-info" role="status"></p>
                 <label id="scan-curve" hidden><input type="checkbox" id="scan-flatten">Atténuer la courbure du papier</label>
+                <label id="scan-binding" hidden><input type="checkbox" id="scan-fold">Atténuer la pliure centrale</label>
                 <div class="scan-filters" role="group" aria-label="Rendu de la page">
                     <h3>Rendu de la page</h3>
                     @foreach(['document'=>'Document', 'color'=>'Couleur', 'mono'=>'Noir et blanc', 'original'=>'Original'] as $mode => $label)

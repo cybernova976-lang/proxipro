@@ -22,7 +22,8 @@ class SecurityHeaders
             $response->headers->set('X-Frame-Options', 'DENY');
             $response->headers->set('Cache-Control', 'private, no-store, no-transform');
         }
-        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=(self)');
+        $camera = $request->routeIs('tools.scanner') ? '(self)' : '()';
+        $response->headers->set('Permissions-Policy', "camera={$camera}, microphone=(), geolocation=(self), payment=(self)");
 
         // Authentication pages must remain crawlable so engines can read noindex.
         // Use a response header as some account pages have a standalone layout.

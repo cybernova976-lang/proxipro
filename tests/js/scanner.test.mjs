@@ -4,6 +4,7 @@ import { detect, fullPage, projection, rotate, rotateFrame, usable } from '../..
 import { outline } from '../../resources/js/scanner/analyse.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
+import { guidance } from '../../resources/js/scanner/camera.js';
 
 function image(width, height, paint) {
     const data = new Uint8ClampedArray(width * height * 4);
@@ -13,6 +14,67 @@ function image(width, height, paint) {
     return { data, width, height };
 }
 const gray = n => [n,n,n];
+
+test('a folded spread evens out in both directions while coloured ink remains distinct', () => {
+    for (const vertical of [false,true]) {
+        const page = image(400,400,(x,y) => {
+            const d = (vertical ? x : y) - 200;
+            if ((vertical ? y : x) === 90) return [20,45,138];
+            return gray(206 - 64*Math.max(0,1-Math.abs(d)/25));
+        });
+        const draw = reduceFold => render({image:page,corners:fullPage(),mode:'document',reduceFold});
+        const on = draw(true), off = draw(false);
+        assert.ok(on.fold && off.fold);
+        const center = 4*(200*400+200);
+        assert.ok(on.data[center] > off.data[center]+24 && on.data[center]>235);
+        assert.deepEqual(on.data.slice(0,100),off.data.slice(0,100));
+        const ink = 4*(vertical ? 90*400+200 : 200*400+90);
+        assert.ok(on.data[ink+2]-on.data[ink]>70);
+        assert.deepEqual(render({image:page,corners:fullPage(),mode:'original'}).data,page.data);
+    }
+});
+
+test('printed rules, flat banners and plain white pages do not trigger binding or glare correction', () => {
+    for (const size of [0,2,14,30]) {
+        const page = image(320,400,(x,y) => gray(Math.abs(y-200)<size ? 110 : 255));
+        const result = render({image:page,corners:fullPage(),mode:'document'});
+        assert.equal(result.fold,false);
+        assert.equal(result.glare,false);
+    }
+});
+
+test('keeps the top sheet on a ruled pad but retains the full border on a plain page', () => {
+    for (const lines of [true,false]) {
+        const page = image(380,490,(x,y) => {
+            if (x<42 || x>338 || y<35 || y>455) return gray(33);
+            if (y<55 || y>435) return gray(lines && x%13 === 4 ? 160 : 211);
+            if (x>60 && x<320 && (y<74 || y>415)) return gray(209);
+            if (x>68 && x<280 && y%20<2) return gray(43);
+            return gray(210);
+        });
+        const {frame} = outline(page);
+        assert.equal(!!frame?.stacked,lines);
+        assert.equal(!!rotateFrame(frame).stacked,lines);
+        assert.ok(Math.abs(frame.corners[0][1]*489-(lines ? 55 : 35))<6);
+        assert.ok(Math.abs(frame.corners[2][1]*489-(lines ? 435 : 455))<6);
+    }
+});
+
+test('live view warns on darkness, glare, distance and perspective before confirming the frame', () => {
+    const sheet = (margin,glare=false,slope=0) => image(240,320,(x,y) => {
+        if (x<margin+y*slope || x>240-margin || y<margin || y>320-margin) return gray(44);
+        if (glare && Math.hypot(x-104,y-115)<28) return gray(255);
+        return gray(184);
+    });
+    assert.match(guidance(image(100,140,()=>gray(52))).tip,/lumière/);
+    assert.match(guidance(sheet(67)).tip,/Rapprochez/);
+    assert.match(guidance(sheet(3)).tip,/Reculez/);
+    assert.match(guidance(sheet(32,false,.2)).tip,/parallèle/);
+    assert.match(guidance(sheet(24,true)).tip,/Reflet/);
+    assert.equal(render({image:sheet(24,true),corners:fullPage(),mode:'document'}).glare,true);
+    assert.equal(guidance(sheet(24)).tip,undefined);
+    assert.equal(guidance(sheet(24)).points.length,4);
+});
 
 test('finds the outside of a trapezoid with text, a shadow and noisy surroundings', () => {
     const paper = image(400, 500, (x, y) => {

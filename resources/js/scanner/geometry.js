@@ -11,11 +11,11 @@ export function rotate(points) {
     return [3, 0, 1, 2].map(i => [1 - points[i][1], points[i][0]]);
 }
 
-export function rotateFrame({ corners, bounds, curves }) {
+export function rotateFrame({ corners, bounds, curves, ...attributes }) {
     // Profiles are sampled from left to right and from top to bottom.
     const [top, right, bottom, left] = curves || [];
     return {
-        corners: rotate(corners),
+        ...attributes, corners: rotate(corners),
         bounds: bounds && rotate(bounds),
         curves: curves && [left?.slice().reverse(), top?.map(v => -v),
             right?.slice().reverse(), bottom?.map(v => -v)],

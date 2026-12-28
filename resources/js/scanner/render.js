@@ -1,21 +1,25 @@
-import { projection } from './geometry.js';
+import { fullPage, projection } from './geometry.js';
+import { foldLight, hasGlare } from './lighting.js';
 
 // Smooth the residuals along the paper edge. Fade out each displacement
 // towards the opposite edge so a curled foot doesn't distort the heading.
-function profile(values, length, scale) {
+function profile(values, length, scale, hinge = false) {
     const out = new Float32Array(length);
     if (!values) return out;
     const n = values.length-1;
     const smooth = values.map((v,i) => {
         if (i===0 || i===n) return 0;
-        const r = Math.min(i,n-i,4);
+        // A book has a corner in the middle of its outline. Averaging over
+        // this point rounds the corner and brings the desk back into view.
+        const r = Math.min(i,n-i,hinge && Math.abs(i/n-.5)<.09 ? 1 : 4);
         let sum = 0;
         for (let k = -r; k <= r; k++) sum += values[i+k]*(r+1-Math.abs(k));
         return sum / ((r+1)**2);
     });
     for (let i = 0; i < length; i++) {
         const t = i/(length-1)*n, f = Math.floor(t);
-        out[i] = scale*(smooth[f]+(smooth[Math.ceil(t)]-smooth[f])*(t-f));
+        const notch = hinge ? Math.max(0,1-Math.abs(i/(length-1)-.5)/.08) : 0;
+        out[i] = scale*(smooth[f]+(smooth[Math.ceil(t)]-smooth[f])*(t-f))*(1+.09*notch);
     }
     return out;
 }
@@ -37,12 +41,12 @@ function rectify({ data, width, height }, corners, curves, auto) {
     h = Math.max(2,Math.floor(h*scaleLimit));
     const [a, b, c, d, e, f, g, k] = projection(points);
     const [t,r,s,l] = curves || [];
-    const north = profile(t,w,height-1), south = profile(s,w,height-1);
-    const west = profile(l,h,width-1), east = profile(r,h,width-1);
     // If both sides turn in together, a folded spread needs correction
     // all the way through the middle instead of just along the edges.
     const folded = (a,b) => a && b && Math.min(Math.max(...a),-Math.min(...b)) > .024;
     const wide = folded(l,r), tall = folded(t,s);
+    const north = profile(t,w,height-1,tall), south = profile(s,w,height-1,tall);
+    const west = profile(l,h,width-1,wide), east = profile(r,h,width-1,wide);
     const output = new Uint8ClampedArray(w * h * 4);
     let dst = 0;
     for (let row = 0; row < h; row++) {
@@ -153,7 +157,7 @@ function edges(data, w, h) {
     return strength;
 }
 
-export function render({ image, corners, curves, mode, auto = false }) {
+export function render({ image, corners, curves, mode, auto = false, reduceFold = true }) {
     const output = rectify(image,corners,curves,auto);
     const { width:w, height:h, data } = output;
     if (mode === 'original') {
@@ -161,6 +165,9 @@ export function render({ image, corners, curves, mode, auto = false }) {
         return output;
     }
     const { light, balance, tile, cols, rows, ref } = paperLight(data,w,h);
+    const fold = foldLight(output,curves);
+    output.fold = !!fold;
+    output.glare = hasGlare(output,fullPage());
     const document = mode === 'document';
     const detail = document ? edges(data,w,h) : null;
     const [red,green,blue] = balance.map(b => document ? b : .55 + .45*b);
@@ -172,8 +179,17 @@ export function render({ image, corners, curves, mode, auto = false }) {
             if (!data[i+3]) { data[i+3] = 255; continue; }
             const tx = Math.min(cols-1,Math.max(0,(x+.5)/tile-.5));
             const left = Math.floor(tx), right = Math.ceil(tx), dx = tx % 1;
-            const shade = (light[top+left]*(1-dx)+light[top+right]*dx)*(1-dy)
+            let shade = (light[top+left]*(1-dx)+light[top+right]*dx)*(1-dy)
                 + (light[bottom+left]*(1-dx)+light[bottom+right]*dx)*dy;
+            if (fold && reduceFold) {
+                const pos = fold.vertical ? x : y;
+                const white = fold.paper(x,y);
+                // Correct illumination only. Limit gain over stamps, illustrations
+                // and dense print, even when they cross the binding.
+                if (white > 82 && shade > white) {
+                    shade -= Math.min(shade*.26,shade-white)*fold.weight[pos];
+                }
+            }
             const gain = 255/shade;
             if (mode === 'mono') {
                 const gray = (data[i]*77+data[i+1]*150+data[i+2]*29)/256;
@@ -182,8 +198,9 @@ export function render({ image, corners, curves, mode, auto = false }) {
                 // Roll off the contrast in dark artwork to preserve detail in
                 // photos and coloured inks. Don't treat these as black text.
                 const contrast = Math.min(1,Math.max(0,5*(shade/ref-.74)));
-                const factor = document ? gain*(1+.4*contrast) : (1+.67*(gain-1))*1.07;
-                const offset = document ? 98*contrast+detail[i/4]*.78 : 10;
+                const highlight = output.glare ? Math.max(0, (shade-220)/35) : 0;
+                const factor = (document ? gain*(1+.4*contrast) : (1+.67*(gain-1))*1.07) + highlight*.25;
+                const offset = (document ? 98*contrast+detail[i/4]*.78 : 10) + highlight*72;
                 const floor = document ? gain*.41 : 0;
                 data[i] = Math.max(data[i]*red*floor,data[i]*red*factor-offset);
                 data[i+1] = Math.max(data[i+1]*green*floor,data[i+1]*green*factor-offset);

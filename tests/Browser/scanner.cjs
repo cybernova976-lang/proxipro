@@ -46,6 +46,110 @@ async function curvedPage(page) {
     return {name:'courbe.png', mimeType:'image/png', buffer:Buffer.from(data,'base64')};
 }
 
+async function guidedCamera(p,width,click) {
+    // Test a live stream locally with a synthetic frame. Never access a webcam.
+    await p.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 600;
+        c.height = 800;
+        const ctx = c.getContext('2d');
+        window.drawSheet = () => {
+            ctx.fillStyle = '#363342';
+            ctx.fillRect(0,0,c.width,c.height);
+            ctx.fillStyle = '#fff9f3';
+            ctx.fillRect(68,80,464,640);
+            ctx.fillStyle = '#192c55';
+            ctx.font = 'bold 42px Arial';
+            ctx.fillText('Bon de livraison',108,165);
+            ctx.fillStyle = '#6155ed';
+            ctx.fillRect(108,192,380,6);
+            ctx.fillStyle = '#b4c2db';
+            for (let i=0;i<9;i++) ctx.fillRect(108,270+i*39,i%3===0 ? 270 : 360,10);
+        };
+        window.drawSheet();
+        window.calls = [];
+        navigator.mediaDevices.getUserMedia = async constraints => {
+            window.calls.push(constraints);
+            const stream = c.captureStream(12);
+            window.testTrack = stream.getVideoTracks()[0];
+            requestAnimationFrame(window.drawSheet);
+            return stream;
+        };
+    });
+    const open = async () => {
+        await click('.scan-open [data-camera]');
+        await p.locator('#scan-guide.ready').waitFor({timeout:8000});
+        assert.ok(await p.isVisible('#scan-snap'));
+        assert.equal(await p.evaluate(() => window.calls.at(-1).audio),false);
+        const pts = await p.getAttribute('.scan-live polygon','points');
+        assert.equal(pts.split(' ').length,4);
+    };
+    const stopped = async () => {
+        assert.equal(await p.isVisible('#scan-guide'),false);
+        assert.equal(await p.evaluate(() => window.testTrack.readyState),'ended');
+    };
+    await open();
+    if (width === 375) {
+        await p.setViewportSize({width:840,height:375});
+        await p.waitForFunction(() => document.querySelector('.scan-live svg').clientHeight < 375);
+        const shutter = await p.locator('#scan-snap').boundingBox();
+        assert.ok(shutter.y >= 0 && shutter.y+shutter.height <= 375);
+        await p.setViewportSize({width,height:840});
+    }
+    await click('#scan-close');
+    await stopped();
+    await open();
+    if (width===320) await p.check('#scan-handsfree');
+    else await click('#scan-snap');
+    await p.locator('#scan-studio').waitFor({timeout:12000});
+    await stopped();
+    assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1');
+    assert.match(await p.textContent('#scan-info'),/Bords détectés/);
+    await click('#scan-reset');
+    await p.evaluate(() => {
+        navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied','NotAllowedError'); };
+    });
+    await click('.scan-open [data-camera]');
+    await p.getByText('Caméra indisponible.',{exact:false}).waitFor();
+    assert.equal(await p.isDisabled('#scan-snap'),true);
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-native')]);
+    assert.equal(await chooser.element().getAttribute('capture'),'environment');
+    assert.equal(await p.isVisible('#scan-guide'),false);
+}
+
+async function checkBinding(p,click,sample,idle) {
+    const data = await p.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 480;
+        c.height = 640;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#303036';
+        ctx.fillRect(0,0,c.width,c.height);
+        const shadow = ctx.createLinearGradient(0,40,0,600);
+        for (const [pos,color] of [[0,'#ddd'],[.44,'#ddd'],[.5,'#888'],[.56,'#ddd'],[1,'#ddd']]) {
+            shadow.addColorStop(pos,color);
+        }
+        ctx.fillStyle = shadow;
+        ctx.fillRect(30,40,420,560);
+        return c.toDataURL('image/png').split(',')[1];
+    });
+    await p.setInputFiles('#document-file',{name:'livret.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+    await idle();
+    assert.ok(await p.isVisible('#scan-fold') && await p.isChecked('#scan-fold'));
+    const even = await sample();
+    await click('#scan-fold');
+    assert.ok((await sample()).gray > even.gray);
+    await click('[data-mode=original]');
+    assert.ok(await p.isHidden('#scan-fold'));
+    await click('[data-mode=document]');
+    assert.equal(await p.isChecked('#scan-fold'),false);
+    await click('#scan-fold');
+    assert.deepEqual(await sample(),even);
+    await click('#scan-rotate');
+    assert.ok(await p.isVisible('#scan-fold'));
+    await click('#scan-reset');
+}
+
 async function check(browser, width) {
     const mobile = width < 600;
     const context = await browser.newContext({
@@ -84,6 +188,7 @@ async function check(browser, width) {
     try {
         const response = await p.goto(origin + '/outils/scanner-document', {timeout:60000});
         assert.equal(response.status(),200);
+        assert.match(response.headers()['permissions-policy'],/camera=\(self\), microphone=\(\)/);
         assert.equal(await p.isVisible('.scan-open [data-camera]'),mobile);
         await fits();
         if (!mobile) {
@@ -213,9 +318,12 @@ async function check(browser, width) {
         await click('#scan-auto');
         await click('#process-file');
         assert.deepEqual(await sample(),flat);
+        await click('#scan-reset');
+        if (mobile) await guidedCamera(p,width,click);
+        await checkBinding(p,click,sample,idle);
         await fits();
         assert.deepEqual(errors,[]);
-        console.log('OK',width,'px · détection, coins, rendus, rotation, JPG, PDF multipage, ordre, erreurs, aucun envoi de fichier',mobile?'':'et transfert aux trois outils PDF');
+        console.log('OK',width,'px · détection, coins, rendus, rotation, JPG, PDF multipage, ordre, erreurs, aucun envoi de fichier',mobile?'et caméra simulée':'et transfert aux trois outils PDF');
     } finally { await context.close(); }
 }
 

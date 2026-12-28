@@ -284,6 +284,74 @@ function outsideChanged(image, track, side) {
     return valid > count*.47;
 }
 
+// A sheet placed on a notebook may have almost the same white as the
+// backing. Probe for parallel rulings ending together in a clear margin.
+function paperEdge(image, frame, side) {
+    const { width, height, data } = image;
+    const axis = side%2, span = (axis ? height : width)-1, depth = (axis ? width : height)-1;
+    const [a,b] = [[0,1],[1,2],[3,2],[0,3]][side];
+    const start = frame.corners[a], end = frame.corners[b];
+    const low = Math.round(start[axis]*span), high = Math.round(end[axis]*span);
+    if (high-low < 120) return null;
+    const inward = side === 0 || side === 3 ? 1 : -1;
+    const n = Math.round(depth*.075);
+    const series = frame.curves?.[side];
+    const marks = [];
+    const sample = (u,v) => {
+        const p = 4*(axis ? u*width+v : v*width+u);
+        return (data[p]+2*data[p+1]+data[p+2]) >> 2;
+    };
+    for (let u=low+6; u<=high-6; u++) {
+        const t = (u-low)/(high-low);
+        const base = start[1-axis]*(1-t)+end[1-axis]*t;
+        const edge = Math.round((base+(series ? at(series,t) : 0))*depth);
+        let hit = 0, gap = 0, last = 0;
+        for (let d=0; d<n; d++) {
+            const v = edge+inward*d;
+            const y = sample(u,v);
+            const left = sample(u-2,v), right = sample(u+2,v);
+            if (Math.min(left,right)<88 || y<68) break;
+            const valley = Math.min(left,right)-y;
+            if (valley>5 && valley<70) {
+                hit++; gap = 0; last = d;
+            } else if (++gap===4) {
+                if (hit>=4 && hit >= last*.53 && Math.abs(left-right)<10) {
+                    const mark = {x:t,y:inward*(v-base*depth),u,hit};
+                    if (u - (marks.at(-1)?.u ?? -10) < 4) {
+                        if (hit <= marks.at(-1).hit) break;
+                        marks.pop();
+                    }
+                    marks.push(mark);
+                }
+                break;
+            }
+        }
+    }
+    if (marks.length < 8 || marks.at(-1).x - marks[0].x < .48) return null;
+    const median = values => values.sort((a,b) => a-b)[Math.floor(values.length/2)];
+    const gaps = marks.slice(1).map((mark,i) => mark.u-marks[i].u);
+    const step = median(gaps);
+    // Handwriting, small print and perforations can look like short strokes.
+    // Require a regular ruling and ample evidence across the side.
+    if (gaps.filter(v => Math.abs(v-step) <= step*.2).length < .74*gaps.length) return null;
+    const groups = [0,1,2].map(i => {
+        const part = marks.slice(Math.floor(marks.length*i/3),Math.floor(marks.length*(i+1)/3));
+        return { x:median(part.map(m => m.x)), y:median(part.map(m => m.y)) };
+    });
+    const [p,q,r] = groups;
+    const linear = (r.y-p.y)/(r.x-p.x);
+    const bend = (q.y-p.y-linear*(q.x-p.x))/((q.x-p.x)*(q.x-r.x));
+    const estimate = t => p.y+linear*(t-p.x)+bend*(t-p.x)*(t-r.x);
+    if (Math.abs(bend)>depth*.16 || marks.filter(m => Math.abs(m.y-estimate(m.x))>4).length > .3*marks.length) return null;
+    return t => {
+        const x = clamp((t-start[axis])/(end[axis]-start[axis]),0,1);
+        const outer = series ? inward*at(series,x)*depth : 0;
+        const depthAtPoint = clamp(estimate(x),Math.min(p.y,q.y,r.y)-2,Math.max(p.y,q.y,r.y)+2);
+        const inset = clamp(depthAtPoint-2,outer,outer+n);
+        return clamp(start[1-axis]*(1-x)+end[1-axis]*x+inward*inset/depth,0,1);
+    };
+}
+
 export function outline(image) {
     const base = detect(image);
     const tracks = [0,1,2,3].map(side => sideTrack(image,side,base));
@@ -300,8 +368,15 @@ export function outline(image) {
     const supported = base || tracks.some(t => t.score > .51 || t.bent) ||
         tracks.filter(t => t.clipped).length >= 2;
     const side = tracks.findIndex(t => t.detected);
-    const frame = detected && supported && (detected > 1 || outsideChanged(image,tracks[side],side))
+    let frame = detected && supported && (detected > 1 || outsideChanged(image,tracks[side],side))
         ? shape(tracks) : null;
+    if (frame && detected >= 3 && !tracks.some(t => t.bent)) {
+        const inner = tracks.map((track,i) => track.detected && paperEdge(image,frame,i));
+        if (inner.some(Boolean)) {
+            const sheet = shape(tracks.map((t,i) => inner[i] ? {...t, position:inner[i], clipped:false} : t));
+            if (sheet) frame = {...sheet, stacked:true};
+        }
+    }
     // A single visible edge is enough to level a close-up. Extend the
     // opposite, missing side outwards (white padding, never trim the text).
     if (frame && detected === 1) {

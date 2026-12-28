@@ -100,10 +100,12 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     const image = node.getContext('2d').getImageData(0, 0, node.width, node.height);
     node.width = 0;
     const auto = page.framing === 'auto' ? page.found : null;
-    const { data, width, height } = await processImage({
+    const { data, width, height, fold, glare } = await processImage({
         image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto,
-        curves:page.flatten ? auto?.curves : null,
+        curves:page.flatten ? auto?.curves : null, reduceFold:page.reduceFold !== false,
     });
+    page.fold = fold;
+    page.glare = glare;
     target.width = width;
     target.height = height;
     ctx.putImageData(new ImageData(data, width, height), 0, 0);

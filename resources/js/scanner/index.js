@@ -2,6 +2,7 @@ import { ConversionError } from '../pdf-word/reader.js';
 import { fullPage, rotate, rotateFrame, usable } from './geometry.js';
 import { pageFrom, paint, exportPages } from './images.js';
 import { example } from './example.js';
+import { cameraGuide } from './camera.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => $('scanner').querySelectorAll(selector);
@@ -65,9 +66,13 @@ function info() {
     $('scan-curve').hidden = !curved;
     $('scan-flatten').checked = p.flatten;
     if (curved && p.flatten) actions.push('Courbure atténuée.');
+    if (p.framing === 'auto' && p.found.stacked) actions.push('Feuille du dessus repérée.');
+    $('scan-binding').hidden = !p.fold || view !== 'result';
+    $('scan-fold').checked = p.reduceFold !== false;
+    if (view === 'result' && p.glare) actions.push('Reflet possible. Si du texte est illisible, reprenez la photo sans flash, loin de la lumière directe.');
     if (p.partial) actions.push('Une partie de la feuille peut manquer. Vérifiez les quatre coins avant de télécharger.');
     note.textContent = actions.join(' ');
-    note.classList.toggle('review', p.partial);
+    note.classList.toggle('review', p.partial || (view === 'result' && !!p.glare));
 }
 function updateStrip() {
     const strip = $('scan-strip');
@@ -158,8 +163,11 @@ async function add(files, demo = false) {
         throw e;
     }
 }
-for (const [selector, input] of [['[data-gallery]', $('document-file')], ['[data-camera]', $('scan-camera')]]) {
-    all(selector).forEach(button => button.onclick = () => { if (!busy) input.click(); });
+const guidedPhoto = cameraGuide($('scan-guide'), () => $('scan-camera').click(),
+    file => run(() => add([file])));
+all('[data-gallery]').forEach(button => button.onclick = () => { if (!busy) $('document-file').click(); });
+all('[data-camera]').forEach(button => button.onclick = () => { if (!busy) guidedPhoto(); });
+for (const input of [$('document-file'), $('scan-camera')]) {
     input.onchange = () => {
         const files = Array.from(input.files);
         input.value = '';
@@ -181,6 +189,7 @@ document.addEventListener('dragleave', () => $('scanner').classList.remove('drag
 document.addEventListener('drop', event => {
     event.preventDefault();
     $('scanner').classList.remove('dragging');
+    if (document.querySelector('dialog[open]')) return;
     run(() => add(Array.from(event.dataTransfer.files)));
 });
 
@@ -228,6 +237,11 @@ $('scan-auto').onclick = () => run(() => {
 $('scan-full').onclick = () => run(() => adjust(fullPage(), 'full'));
 $('scan-flatten').onchange = () => run(async () => {
     current().flatten = $('scan-flatten').checked;
+    invalidate();
+    await preview();
+});
+$('scan-fold').onchange = () => run(async () => {
+    current().reduceFold = $('scan-fold').checked;
     invalidate();
     await preview();
 });
