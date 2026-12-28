@@ -5,6 +5,7 @@
 
 # Fichiers de travail locaux sans rapport avec l'application
 .codex-artifacts/
+.codex-attachments/
 .claude/
 tmp/
 Guide_technique_Prokejem.txt

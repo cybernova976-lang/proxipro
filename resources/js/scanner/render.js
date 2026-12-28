@@ -1,18 +1,67 @@
 import { projection } from './geometry.js';
 
-function rectify({ data, width, height }, corners) {
+// Smooth the residuals along the paper edge. Fade out each displacement
+// towards the opposite edge so a curled foot doesn't distort the heading.
+function profile(values, length, scale) {
+    const out = new Float32Array(length);
+    if (!values) return out;
+    const n = values.length-1;
+    const smooth = values.map((v,i) => {
+        if (i===0 || i===n) return 0;
+        const r = Math.min(i,n-i,4);
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += values[i+k]*(r+1-Math.abs(k));
+        return sum / ((r+1)**2);
+    });
+    for (let i = 0; i < length; i++) {
+        const t = i/(length-1)*n, f = Math.floor(t);
+        out[i] = scale*(smooth[f]+(smooth[Math.ceil(t)]-smooth[f])*(t-f));
+    }
+    return out;
+}
+
+function rectify({ data, width, height }, corners, curves, auto) {
     const points = corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]);
     const side = i => Math.hypot(points[i][0] - points[(i + 1) % 4][0], points[i][1] - points[(i + 1) % 4][1]) + 1;
-    const w = Math.round(Math.max(side(0), side(2))), h = Math.round(Math.max(side(1), side(3)));
+    let w = Math.round(Math.max(side(0), side(2))), h = Math.round(Math.max(side(1), side(3)));
+    if (auto) {
+        // Approximate the original proportions from both ends of a trapezoid.
+        // Using only the widest end makes pages photographed obliquely look squat.
+        const ratio = Math.sqrt((side(0)*side(2))/(side(1)*side(3)));
+        const factor = Math.min(1.24, Math.max(.8, w/(h*ratio)));
+        w = Math.round(w / Math.min(1,factor));
+        h = Math.round(h * Math.max(1,factor));
+    }
+    const scaleLimit = Math.min(1, Math.sqrt(8_000_000/(w*h)));
+    w = Math.max(2,Math.floor(w*scaleLimit));
+    h = Math.max(2,Math.floor(h*scaleLimit));
     const [a, b, c, d, e, f, g, k] = projection(points);
+    const [t,r,s,l] = curves || [];
+    const north = profile(t,w,height-1), south = profile(s,w,height-1);
+    const west = profile(l,h,width-1), east = profile(r,h,width-1);
+    // If both sides turn in together, a folded spread needs correction
+    // all the way through the middle instead of just along the edges.
+    const folded = (a,b) => a && b && Math.min(Math.max(...a),-Math.min(...b)) > .024;
+    const wide = folded(l,r), tall = folded(t,s);
     const output = new Uint8ClampedArray(w * h * 4);
     let dst = 0;
     for (let row = 0; row < h; row++) {
-        const v = row / (h - 1);
+        const v = row / (h - 1), up = tall ? 1-v : (1-v)**4, down = tall ? v : v**4;
         for (let col = 0; col < w; col++) {
             const u = col / (w - 1), scale = 1 / (1 + g * u + k * v);
-            const x = Math.max(0, Math.min(width - 1, (a * u + b * v + c) * scale));
-            const y = Math.max(0, Math.min(height - 1, (d * u + e * v + f) * scale));
+            let x = (a * u + b * v + c) * scale, y = (d * u + e * v + f) * scale;
+            if (curves) {
+                x += west[row]*(wide ? 1-u : (1-u)**4) + east[row]*(wide ? u : u**4);
+                y += north[col]*up + south[col]*down;
+            }
+            if (x < -.5 || x > width-.5 || y < -.5 || y > height-.5) {
+                // Leave the padding transparent until after measuring paper white.
+                output.fill(255,dst,dst+3);
+                dst += 4;
+                continue;
+            }
+            x = Math.max(0,Math.min(width-1,x));
+            y = Math.max(0,Math.min(height-1,y));
             const xi = Math.floor(x), yi = Math.floor(y);
             const top = 4 * (yi * width + xi), right = xi < width - 1 ? 4 : 0;
             const bottom = top + (yi < height - 1 ? 4 * width : 0);
@@ -28,55 +77,117 @@ function rectify({ data, width, height }, corners) {
     return { data: output, width: w, height: h };
 }
 
-// Estimate the local paper shade from the brightest fifth of each tile.
-// Interpolate tile centres so the illumination correction has no visible seams.
-function illumination(data, w, h) {
-    const tile = Math.max(12, Math.ceil(Math.min(w, h) / 22));
-    const cols = Math.ceil(w / tile), rows = Math.ceil(h / tile);
-    const shades = new Float32Array(cols * rows), bins = new Uint32Array(256);
+// Sample the paper independently of the ink. Dark illustrations must not
+// become local white points, nor should a coloured stamp set the paper tint.
+function paperLight(data, w, h) {
+    const tile = Math.max(12, Math.ceil(Math.min(w,h) / 25));
+    const cols = Math.ceil(w/tile), rows = Math.ceil(h/tile);
+    const shades = new Float32Array(cols*rows), bins = new Uint32Array(256);
+    const whites = [[],[],[]];
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
             bins.fill(0);
-            const x1 = Math.min(w, (col + 1) * tile), y1 = Math.min(h, (row + 1) * tile);
+            const x1 = Math.min(w, (col+1)*tile), y1 = Math.min(h,(row+1)*tile);
             let count = 0;
-            for (let y = row * tile; y < y1; y += 2) {
-                for (let x = col * tile; x < x1; x += 2) {
-                    const p = 4 * (y * w + x);
-                    bins[(77 * data[p] + 150 * data[p + 1] + 29 * data[p + 2]) >> 8]++;
+            for (let y = row*tile; y < y1; y += 2) {
+                for (let x = col*tile; x < x1; x += 2) {
+                    const p = 4*(y*w+x);
+                    if (!data[p+3]) continue;
+                    bins[(data[p]+2*data[p+1]+data[p+2]) >> 2]++;
                     count++;
                 }
             }
-            let value = 255, target = count * .18;
-            while (value > 100 && (target -= bins[value]) > 0) value--;
-            shades[row * cols + col] = value;
+            if (!count) continue;
+            let value = 255, target = count*.16;
+            while (value > 0 && (target -= bins[value]) > 0) value--;
+            shades[row*cols+col] = value;
+            if (value < 95) continue;
+            let r = 0, g = 0, b = 0;
+            for (let y = row*tile; y < y1; y += 2) {
+                for (let x = col*tile; x < x1; x += 2) {
+                    const p = 4*(y*w+x);
+                    if (!data[p+3]) continue;
+                    if (Math.abs((data[p]+2*data[p+1]+data[p+2])/4-value) > 5) continue;
+                    r += data[p]; g += data[p+1]; b += data[p+2];
+                }
+            }
+            const avg = (r+2*g+b)/4;
+            if (!avg || Math.min(r,g,b) < avg*.6 || Math.max(r,g,b) > avg*1.52) continue;
+            whites[0].push(avg/r); whites[1].push(avg/g); whites[2].push(avg/b);
         }
     }
-    return { shades, tile, cols, rows };
+    const balance = whites.map(values => values.length > shades.length*.20
+        ? values.sort((a,b) => a-b)[Math.floor(values.length/2)] : 1);
+    // Fill dark islands from neighbouring tiles, retaining real broad shadows.
+    const ref = shades.slice().sort()[Math.floor(shades.length*.75)];
+    const light = new Float32Array(shades.length);
+    for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+            const i = y*cols+x;
+            let max = Math.max(78,ref*.63,shades[i]);
+            for (let j = Math.max(0,y-2); j <= Math.min(rows-1,y+2); j++) {
+                for (let k = Math.max(0,x-2); k <= Math.min(cols-1,x+2); k++) {
+                    const distance = Math.abs(j-y)+Math.abs(k-x);
+                    max = Math.max(max,shades[j*cols+k]*(1-.086*distance));
+                }
+            }
+            light[i] = max;
+        }
+    }
+    return {light, balance, tile, cols, rows, ref};
 }
 
-export function render({ image, corners, mode }) {
-    const output = rectify(image, corners);
-    if (mode === 'original') return output;
-    const { width: w, height: h, data } = output;
-    const { shades, tile, cols, rows } = illumination(data, w, h);
-    const color = mode === 'color';
+// A small high-pass on dark strokes makes fine text clearer without
+// thresholding away the light ink of a signature or watermark.
+function edges(data, w, h) {
+    const gray = new Uint8Array(w*h);
+    for (let i=0; i<gray.length; i++) gray[i] = (data[4*i]+2*data[4*i+1]+data[4*i+2]) >> 2;
+    const strength = new Uint8Array(gray.length);
+    for (let y=1; y<h-1; y++) {
+        for (let x=1; x<w-1; x++) {
+            const p = y*w+x;
+            const mean = (gray[p-1]+gray[p+1]+gray[p-w]+gray[p+w])/4;
+            strength[p] = Math.max(0,mean-gray[p]-2);
+        }
+    }
+    return strength;
+}
+
+export function render({ image, corners, curves, mode, auto = false }) {
+    const output = rectify(image,corners,curves,auto);
+    const { width:w, height:h, data } = output;
+    if (mode === 'original') {
+        for (let i=3; i<data.length; i+=4) data[i] = 255;
+        return output;
+    }
+    const { light, balance, tile, cols, rows, ref } = paperLight(data,w,h);
+    const document = mode === 'document';
+    const detail = document ? edges(data,w,h) : null;
+    const [red,green,blue] = balance.map(b => document ? b : .55 + .45*b);
     let i = 0;
     for (let y = 0; y < h; y++) {
-        const ty = Math.min(rows - 1, Math.max(0, (y + .5) / tile - .5));
-        const top = Math.floor(ty) * cols, bottom = Math.ceil(ty) * cols, dy = ty % 1;
+        const ty = Math.min(rows-1,Math.max(0,(y+.5)/tile-.5));
+        const top = Math.floor(ty)*cols, bottom = Math.ceil(ty)*cols, dy = ty % 1;
         for (let x = 0; x < w; x++, i += 4) {
-            const tx = Math.min(cols - 1, Math.max(0, (x + .5) / tile - .5));
+            if (!data[i+3]) { data[i+3] = 255; continue; }
+            const tx = Math.min(cols-1,Math.max(0,(x+.5)/tile-.5));
             const left = Math.floor(tx), right = Math.ceil(tx), dx = tx % 1;
-            const light = (shades[top + left] * (1 - dx) + shades[top + right] * dx) * (1 - dy)
-                + (shades[bottom + left] * (1 - dx) + shades[bottom + right] * dx) * dy;
-            const gain = 255 / light;
+            const shade = (light[top+left]*(1-dx)+light[top+right]*dx)*(1-dy)
+                + (light[bottom+left]*(1-dx)+light[bottom+right]*dx)*dy;
+            const gain = 255/shade;
             if (mode === 'mono') {
-                const gray = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) / 256;
-                data[i] = data[i + 1] = data[i + 2] = (gray * gain - 195) * 5 + 128;
+                const gray = (data[i]*77+data[i+1]*150+data[i+2]*29)/256;
+                data[i] = data[i+1] = data[i+2] = (gray*gain-195)*5+128;
             } else {
-                const factor = color ? (1 + .56 * (gain - 1)) * 1.07 : gain * 1.21;
-                const offset = color ? 10 : 42;
-                for (let c = i; c < i + 3; c++) data[c] = data[c] * factor - offset;
+                // Roll off the contrast in dark artwork to preserve detail in
+                // photos and coloured inks. Don't treat these as black text.
+                const contrast = Math.min(1,Math.max(0,5*(shade/ref-.74)));
+                const factor = document ? gain*(1+.4*contrast) : (1+.67*(gain-1))*1.07;
+                const offset = document ? 98*contrast+detail[i/4]*.78 : 10;
+                const floor = document ? gain*.41 : 0;
+                data[i] = Math.max(data[i]*red*floor,data[i]*red*factor-offset);
+                data[i+1] = Math.max(data[i+1]*green*floor,data[i+1]*green*factor-offset);
+                data[i+2] = Math.max(data[i+2]*blue*floor,data[i+2]*blue*factor-offset);
             }
         }
     }

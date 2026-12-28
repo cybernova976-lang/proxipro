@@ -27,7 +27,7 @@
             <div class="scan-intro">
                 <p class="category">Gratuit · Sans inscription</p>
                 <h1>Scanner un <span>document</span></h1>
-                <p>Prenez une feuille en photo. Prokejem redresse les bords, atténue les ombres et réunit vos pages en un seul PDF.</p>
+                <p>Photographiez vos feuilles. Prokejem repère les bords, redresse la page et éclaircit le papier. Téléchargez le tout en un seul PDF.</p>
             </div>
             <div class="scan-art">@include('tools.scanner-illustration')</div>
             <div class="scan-open">
@@ -41,7 +41,7 @@
         <p class="scan-local"><svg class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>
         <div class="scan-steps">
             <div><b>1</b><h2>Cadrez la feuille</h2><p>Posez-la à plat sur un fond contrasté. Gardez les quatre coins dans la photo.</p></div>
-            <div><b>2</b><h2>Vérifiez le résultat</h2><p>Ajustez les coins si besoin. Le mode Couleur conserve les nuances des tampons et signatures.</p></div>
+            <div><b>2</b><h2>Vérifiez le résultat</h2><p>Comparez la photo au scan. Vérifiez les pages signalées en orange et ajustez les coins si besoin.</p></div>
             <div><b>3</b><h2>Gardez votre copie</h2><p>Téléchargez toutes les pages en PDF ou la page de votre choix en JPG, sans filigrane.</p></div>
         </div>
     </section>
@@ -86,6 +86,7 @@
             </div>
             <div class="scan-options">
                 <p id="scan-info" role="status"></p>
+                <label id="scan-curve" hidden><input type="checkbox" id="scan-flatten">Atténuer la courbure du papier</label>
                 <div class="scan-filters" role="group" aria-label="Rendu de la page">
                     <h3>Rendu de la page</h3>
                     @foreach(['document'=>'Document', 'color'=>'Couleur', 'mono'=>'Noir et blanc', 'original'=>'Original'] as $mode => $label)
@@ -96,6 +97,7 @@
                     <h3 id="scan-position">Pages</h3>
                     <small id="scan-example-info" hidden>Votre première photo remplacera cet exemple.</small>
                     <div id="scan-strip" role="group" aria-label="Choisir une page"></div>
+                    <button id="scan-review" hidden></button>
                     <div class="scan-row" id="scan-order">
                         <button id="scan-prev">← Avancer</button>
                         <button id="scan-next">Reculer →</button>

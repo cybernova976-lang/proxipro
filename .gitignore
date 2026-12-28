@@ -38,4 +38,5 @@ tmpclaude-*
 /feed-accueil-standalone.html
 /tmp/
 /.codex-artifacts/
+/.codex-attachments/
 /resources/geo/country.mmdb

@@ -50,6 +50,10 @@
 .scan-row,#scan-reset { font-size:14px; }
 #scan-info { border-radius:12px; color:var(--green); background:#e7f8f2; font-size:14px; font-weight:600; padding:10px 13px; margin-bottom:16px; }
 #scan-info.review { background:#fff3dc; color:#84460a; }
+#scan-curve { display:flex; align-items:center; gap:9px; font-size:15px; cursor:pointer; padding:0 0 12px; min-height:44px; }
+#scan-flatten { width:20px; height:20px; flex:none; margin:0; accent-color:var(--accent); }
+#scan-strip button.review::after { content:'!'; position:absolute; top:0; right:0; border-radius:50%; font-size:12px; width:17px; line-height:17px; background:#a84806; color:white; font-weight:700; }
+#scanner #scan-review { color:#884006; font-size:14px; text-align:left; text-decoration:underline; text-underline-offset:3px; padding:5px 0; }
 .scan-options h3 { margin:0 0 8px; color:var(--ink); font-size:16px; }
 .scan-filters { display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .scan-filters h3 { grid-column:1/-1; margin:0; }

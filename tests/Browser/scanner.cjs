@@ -26,6 +26,26 @@ async function fixture(page, blank = false) {
     return { name:'photo.png', mimeType:'image/png', buffer:Buffer.from(data,'base64') };
 }
 
+async function curvedPage(page) {
+    const data = await page.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 720;
+        c.height = 1000;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#292b30';
+        ctx.fillRect(0,0,c.width,c.height);
+        ctx.fillStyle = '#ffefce';
+        ctx.fill(new Path2D('M0 110 H720 V952 Q360 828 0 952 Z'));
+        ctx.translate(c.width,c.height);
+        ctx.rotate(Math.PI);
+        ctx.font = '17px Arial';
+        ctx.fillStyle = '#151619';
+        for (let i=0;i<16;i++) ctx.fillText('Le bon de livraison de la boutique est disponible.',65,260+i*30);
+        return c.toDataURL('image/png').split(',')[1];
+    });
+    return {name:'courbe.png', mimeType:'image/png', buffer:Buffer.from(data,'base64')};
+}
+
 async function check(browser, width) {
     const mobile = width < 600;
     const context = await browser.newContext({
@@ -172,6 +192,28 @@ async function check(browser, width) {
         await fits();
         await click('#scan-full');
         await click('#process-file');
+        await click('#scan-reset');
+        await p.setInputFiles('#document-file',[await fixture(p), await curvedPage(p)]);
+        await idle();
+        await click('#scan-review');
+        assert.equal(await p.textContent('#scan-position'),'Page 2 sur 2');
+        assert.match(await p.textContent('#scan-info'), /Rotation automatique de 180°/);
+        assert.match(await p.textContent('#scan-info'), /peut manquer/);
+        assert.equal(await p.isChecked('#scan-flatten'), true);
+        const flat = await sample();
+        await click('#scan-flatten');
+        assert.notDeepEqual(await sample(),flat);
+        await click('#scan-flatten');
+        assert.deepEqual(await sample(),flat);
+        await click('[data-view=source]');
+        assert.ok((await sample()).height > flat.height);
+        await click('[data-view=crop]');
+        await click('#scan-full');
+        assert.ok(await p.isHidden('#scan-curve'));
+        await click('#scan-auto');
+        await click('#process-file');
+        assert.deepEqual(await sample(),flat);
+        await fits();
         assert.deepEqual(errors,[]);
         console.log('OK',width,'px · détection, coins, rendus, rotation, JPG, PDF multipage, ordre, erreurs, aucun envoi de fichier',mobile?'':'et transfert aux trois outils PDF');
     } finally { await context.close(); }

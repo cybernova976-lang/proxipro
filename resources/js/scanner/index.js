@@ -1,5 +1,5 @@
 import { ConversionError } from '../pdf-word/reader.js';
-import { fullPage, rotate, usable } from './geometry.js';
+import { fullPage, rotate, rotateFrame, usable } from './geometry.js';
 import { pageFrom, paint, exportPages } from './images.js';
 import { example } from './example.js';
 
@@ -53,14 +53,21 @@ function cropOverlay() {
     });
 }
 function info() {
-    const note = $('scan-info');
-    note.textContent = ({
-        auto:'Bords détectés. Vérifiez le cadrage.',
+    const note = $('scan-info'), p = current();
+    const actions = [({
+        auto:p.partial ? 'Cadrage partiel.' : 'Bords détectés.',
         manual:'Cadrage personnalisé.',
         full:'Photo entière conservée.',
-        review:'Bords incertains. Photo entière conservée. Ajustez les quatre coins dans « Cadrage ».',
-    })[current().framing];
-    note.classList.toggle('review', current().framing === 'review');
+        review:'Bords incertains. Photo entière conservée.',
+    })[p.framing]];
+    if (p.turns && p.turns === p.autoTurns) actions.push('Rotation automatique de ' + p.turns*90 + '°.');
+    const curved = p.framing === 'auto' && p.found.curves;
+    $('scan-curve').hidden = !curved;
+    $('scan-flatten').checked = p.flatten;
+    if (curved && p.flatten) actions.push('Courbure atténuée.');
+    if (p.partial) actions.push('Une partie de la feuille peut manquer. Vérifiez les quatre coins avant de télécharger.');
+    note.textContent = actions.join(' ');
+    note.classList.toggle('review', p.partial);
 }
 function updateStrip() {
     const strip = $('scan-strip');
@@ -73,7 +80,7 @@ function updateStrip() {
     $('scan-example-info').hidden = !demo;
     $('scan-studio').querySelector('[data-gallery]').textContent = demo ? 'Importer mes photos' : '+ Ajouter une page';
     strip.replaceChildren();
-    pages.forEach(({ thumb, turns, framing }, i) => {
+    pages.forEach(({ thumb, turns, partial }, i) => {
         const button = document.createElement('button');
         const image = new Image();
         image.src = thumb;
@@ -83,10 +90,14 @@ function updateStrip() {
         num.textContent = i + 1;
         button.append(image, num);
         button.setAttribute('aria-pressed', String(i === index));
-        button.setAttribute('aria-label', 'Page ' + (i + 1) + (framing === 'review' ? ', cadrage à vérifier' : ''));
+        button.classList.toggle('review', partial);
+        button.setAttribute('aria-label', 'Page ' + (i + 1) + (partial ? ', cadrage à vérifier' : ''));
         button.onclick = () => run(() => selectPage(i));
         strip.append(button);
     });
+    const review = pages.map((p,i) => p.partial ? i+1 : null).filter(Boolean);
+    $('scan-review').hidden = !review.length;
+    $('scan-review').textContent = (review.length === 1 ? 'Vérifier la page ' : 'Vérifier les pages ') + review.join(', ');
     const button = strip.children[index];
     strip.scrollLeft = button.offsetLeft - strip.firstChild.offsetLeft - (strip.clientWidth - button.clientWidth) / 2;
     $('scan-order').hidden = pages.length < 2;
@@ -96,7 +107,7 @@ function updateStrip() {
 }
 async function preview(next = 'result') {
     progress('Préparation de la page…');
-    await paint(current(), canvas, next === 'result');
+    await paint(current(), canvas, next === 'result', 1100, next === 'source');
     view = next;
     $('scan-frame').style.setProperty('--aspect', canvas.width / canvas.height);
     outline.hidden = $('scan-crop').hidden = view !== 'crop';
@@ -211,10 +222,19 @@ handles.forEach((handle, i) => {
     };
 });
 $('scan-auto').onclick = () => run(() => {
-    if (current().found) adjust(current().found, 'auto');
+    if (current().found) adjust(current().found.corners, 'auto');
     else $('scan-help').textContent = 'Bords introuvables. Ajustez les quatre points à la main ou gardez la photo entière.';
 });
 $('scan-full').onclick = () => run(() => adjust(fullPage(), 'full'));
+$('scan-flatten').onchange = () => run(async () => {
+    current().flatten = $('scan-flatten').checked;
+    invalidate();
+    await preview();
+});
+$('scan-review').onclick = () => run(() => {
+    const next = pages.findIndex((p,i) => i > index && p.partial);
+    return selectPage(next < 0 ? pages.findIndex(p => p.partial) : next);
+});
 $('process-file').onclick = () => run(async () => {
     if (current().framing === 'review') current().framing = 'full';
     await preview();
@@ -231,10 +251,10 @@ all('[data-mode]').forEach(button => button.onclick = () => run(async () => {
 $('scan-rotate').onclick = () => run(async () => {
     const p = current();
     p.corners = rotate(p.corners);
-    if (p.found) p.found = rotate(p.found);
+    if (p.found) p.found = rotateFrame(p.found);
     p.turns = (p.turns + 1) % 4;
     invalidate();
-    await preview(view);
+    await preview(view === 'source' ? 'result' : view);
     updateStrip();
 });
 function reorder(delta) {

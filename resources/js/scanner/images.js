@@ -1,6 +1,6 @@
 import { inspect, ConversionError } from '../pdf-word/reader.js';
 import { encodeImage } from '../image-export.js';
-import { detect, fullPage } from './geometry.js';
+import { rotateFrame, fullPage } from './geometry.js';
 
 function canvas(w, h) {
     const node = document.createElement('canvas');
@@ -41,14 +41,25 @@ export async function pageFrom(file) {
     if (file.size > 20 * 1024 * 1024) throw new ConversionError('La photo dépasse la limite de 20 Mo.');
     const type = await inspect(file, true).catch(() => null);
     if (!type || type === 'pdf') throw new ConversionError('Choisissez un JPG, PNG ou WebP. Pour une photo HEIC, exportez-la en JPG avant de l’importer.');
-    const node = await source(file, 520, 0);
-    const found = detect(node.getContext('2d').getImageData(0, 0, node.width, node.height));
-    const thumb = canvas(Math.round(node.width / 4), Math.round(node.height / 4));
-    thumb.getContext('2d').drawImage(node, 0, 0, thumb.width, thumb.height);
+    const node = await source(file, 1240, 0);
+    const scale = Math.min(1, 560 / Math.max(node.width, node.height));
+    const preview = canvas(Math.round(node.width*scale), Math.round(node.height*scale));
+    const ctx = preview.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(node,0,0,preview.width,preview.height);
+    const thumb = canvas(Math.round(preview.width / 4), Math.round(preview.height / 4));
+    thumb.getContext('2d').drawImage(preview, 0, 0, thumb.width, thumb.height);
+    const detail = node.getContext('2d').getImageData(0, 0, node.width, node.height);
+    const image = ctx.getImageData(0, 0, preview.width, preview.height);
+    preview.width = 0;
     node.width = 0;
+    const { frame, turns, partial, contrast } = await processImage({image, detail});
+    let found = frame;
+    for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
-        file, thumb:thumb.toDataURL('image/jpeg', .77), turns:0, found,
-        corners:found || fullPage(), framing:found ? 'auto' : 'review', mode:'document',
+        file, thumb:thumb.toDataURL('image/jpeg', .77), turns, autoTurns:turns, found, partial,
+        corners:found?.corners || fullPage(), framing:found ? 'auto' : contrast ? 'full' : 'review',
+        mode:'document', flatten:!!found?.curves,
     };
 }
 
@@ -59,7 +70,10 @@ function processImage(input) {
         try { worker = new Worker(new URL('./worker.js', import.meta.url), { type:'module' }); }
         catch { worker = null; }
     }
-    if (!worker) return import('./render.js').then(module => module.render(input));
+    if (!worker) {
+        if (input.detail) return import('./analyse.js').then(m => m.analyse(input.image,input.detail));
+        return import('./render.js').then(module => module.render(input));
+    }
     return new Promise((resolve, reject) => {
         worker.onmessage = event => resolve(event.data);
         worker.onerror = () => {
@@ -67,12 +81,14 @@ function processImage(input) {
             worker = null;
             reject(new Error('Traitement interrompu.'));
         };
-        worker.postMessage(input, [input.image.data.buffer]);
+        const buffers = [input.image.data.buffer];
+        if (input.detail) buffers.push(input.detail.data.buffer);
+        worker.postMessage(input, buffers);
     });
 }
 
-export async function paint(page, target, correct, limit = 1100) {
-    const node = await source(page.file, limit, page.turns);
+export async function paint(page, target, correct, limit = 1100, original = false) {
+    const node = await source(page.file, limit, original ? 0 : page.turns);
     const ctx = target.getContext('2d');
     if (!correct) {
         target.width = node.width;
@@ -83,7 +99,11 @@ export async function paint(page, target, correct, limit = 1100) {
     }
     const image = node.getContext('2d').getImageData(0, 0, node.width, node.height);
     node.width = 0;
-    const { data, width, height } = await processImage({ image, corners:page.corners, mode:page.mode });
+    const auto = page.framing === 'auto' ? page.found : null;
+    const { data, width, height } = await processImage({
+        image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto,
+        curves:page.flatten ? auto?.curves : null,
+    });
     target.width = width;
     target.height = height;
     ctx.putImageData(new ImageData(data, width, height), 0, 0);
