@@ -117,21 +117,6 @@
         @if($tool !== 'index' && !($privateDocument ?? false))
             @include('tools.other-tools')
         @endif
-        @if($tool === 'index')
-            @if(auth()->check() && !auth()->user()->isAdmin())
-                @include('partials.member-assistance')
-            @else
-                <style>.assist-notice:not(:target) { display:none }</style>
-                <p id="partage-rubrique" class="assist-notice" style="margin-bottom:16px">
-                    @guest
-                        <a href="{{ route('login', ['from_tool' => 'index']) }}">Connectez-vous avec votre compte membre</a>
-                        pour activer le partage de rubrique avec l’assistance.
-                    @else
-                        Pour activer le partage, ouvrez Prokejem Outils avec un compte membre. Vous utilisez actuellement un compte administrateur.
-                    @endguest
-                </p>
-            @endif
-        @endif
         @yield('content')
         @if($downloadGate ?? false)
             @include('tools.download-access')
@@ -144,9 +129,6 @@
         <a href="{{ route('about') }}">Qui sommes-nous ?</a>
         <a href="{{ route('contact.index') }}">Contact</a>
         <a href="{{ route('legal.privacy') }}">Confidentialité</a>
-        @if(auth()->check() && !auth()->user()->isAdmin())
-            <a href="{{ route('tools.index') }}#partage-rubrique">Partager ma rubrique avec l’assistance</a>
-        @endif
         <a href="{{ route('legal.mentions') }}">Mentions légales</a>
     </footer>
     @stack('shareDialog')

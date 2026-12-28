@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CampaignDailyMetric;
 use App\Models\UsageDailyMetric;
+use App\Support\MemberPage;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -184,7 +185,9 @@ class UsageAnalytics
 
     public function routeLabel(string $routeName): string
     {
-        return [
+        // Never render arbitrary metric keys, paths or query strings in the report.
+        static $labels;
+        $labels ??= [
             'homepage' => 'Accueil public',
             'feed' => 'Fil des annonces',
             'ads.index' => 'Liste des annonces',
@@ -197,11 +200,36 @@ class UsageAnalytics
             'settings.index' => 'Paramètres',
             'login' => 'Connexion',
             'register' => 'Inscription',
-            'pricing.index' => 'Tarifs et points',
+            'home' => 'Accueil du compte',
+            'billing.index' => 'Facturation du compte',
+            'boost.after-creation' => 'Mise en avant après publication',
+            'demand.matching' => 'Prestataires pour une demande',
+            'feed.mockup' => 'Aperçu du fil des annonces',
+            'feed.professionals' => 'Prestataires du fil des annonces',
+            'password.request' => 'Mot de passe oublié',
+            'password.reset' => 'Nouveau mot de passe',
+            'password.sms.show' => 'Réinitialisation par SMS',
+            'points.dashboard' => 'Solde de points',
+            'pro.account-status' => 'État du compte professionnel',
             'pro.dashboard' => 'Espace professionnel',
             'pro.analytics' => 'Statistiques professionnelles',
+            'pro.einvoices.orientation' => 'Facturation électronique · Choix du circuit',
+            'pro.einvoices.partner.index' => 'Facturation électronique · Espace entreprise',
+            'pro.einvoices.simulator' => 'Simulateur de facturation électronique',
+            'pro.invoices.show' => 'Détail d’une facture',
+            'pro.profile' => 'Profil professionnel',
+            'pro.quotes.show' => 'Détail d’un devis',
+            'pro.report' => 'Rapport d’activité',
+            'pro.share-kit' => 'Kit de partage',
+            'pro.subscription' => 'Abonnement professionnel',
+            'proposals.compare' => 'Comparaison des propositions',
+            'service-provider.mes-services' => 'Mes services',
+            'verification.code.show' => 'Code de vérification',
+            'verification.index' => 'Vérification du compte',
             'other' => 'Autres pages',
-        ][$routeName] ?? Str::headline(str_replace(['.', '-'], ' ', $routeName));
+        ] + MemberPage::labels();
+
+        return $labels[$routeName] ?? 'Autres pages';
     }
 
     private function normalizeRouteName(?string $routeName): string

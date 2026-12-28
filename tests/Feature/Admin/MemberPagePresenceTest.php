@@ -28,18 +28,18 @@ final class MemberPagePresenceTest extends TestCase
         return User::factory()->create(['is_active' => true]);
     }
 
-    public function test_support_is_visible_on_the_standard_tools_page_for_members_only(): void
+    public function test_tools_only_offer_link_sharing_and_support_stays_in_member_privacy_settings(): void
     {
         $url = route('tools.index');
-        $this->get($url)->assertOk()->assertDontSee('data-assist-start', false)
-            ->assertSee('Connectez-vous avec votre compte membre');
+        $this->get($url)->assertOk()->assertDontSee('data-assist-start', false);
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create(['is_active' => true]))
-            ->get($url)->assertOk()->assertDontSee('data-assist-start', false)
-            ->assertSee('Vous utilisez actuellement un compte administrateur');
+            ->get($url)->assertOk()->assertDontSee('data-assist-start', false);
         $this->actingAs($this->member())->get($url)->assertOk()
-            ->assertSeeInOrder(['Partager le lien', 'data-assist-panel', 'Activer le partage', 'Partager pendant 10 minutes', 'class="hub-hero"'], false)
-            ->assertDontSee('#partage-rubrique:not(:target)', false)
+            ->assertSee('Partager le lien')->assertDontSee('Activer le partage')
+            ->assertDontSee('partage-rubrique')->assertDontSee('data-assist-panel', false)
             ->assertDontSee('data-assist-id=', false)->assertSee('aria-controls="tool-share"', false);
+        $this->get(route('tools.pdf-form'))->assertOk()->assertDontSee('partage-rubrique');
+        $this->get(route('legal.cookies'))->assertOk()->assertSee('Partager pendant 10 minutes');
     }
 
     public function test_only_the_member_can_explicitly_share_their_section_temporarily_without_enabling_analytics(): void
@@ -50,7 +50,7 @@ final class MemberPagePresenceTest extends TestCase
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create(['is_active' => true]))
             ->postJson($endpoint, ['action' => 'start'])->assertForbidden();
         $this->actingAs($member = $this->member());
-        $this->get(route('tools.index'))->assertOk()->assertSee('Partager pendant 10 minutes')
+        $this->get(route('tools.index'))->assertOk()->assertDontSee('Partager pendant 10 minutes')
             ->assertDontSee('data-assist-section=', false)->assertDontSee('js/tool-usage.js');
         $signal = ['tab_id' => (string) Str::uuid(), 'active' => true, 'page_state' => 'browser'];
         $pulse = fn ($seq, $key, $section = 'tools.index') => $this->postJson(route('presence.heartbeat'), $signal

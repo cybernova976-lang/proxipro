@@ -2,21 +2,59 @@
 
 @section('title', 'Utilisation réelle')
 
-@section('content')
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-    <div>
-        <h1 class="h3 fw-bold mb-1"><i class="fas fa-chart-line text-primary me-2"></i>Utilisation réelle</h1>
-        <p class="text-muted mb-0">Fréquentation de Prokejem et actions utiles, du {{ $start->format('d/m/Y') }} au {{ $end->format('d/m/Y') }}.</p>
-    </div>
-    <a class="btn btn-outline-primary" href="{{ route('admin.tools', ['period' => $period]) }}">Statistiques de Prokejem Outils →</a>
-    <div class="btn-group" role="group" aria-label="Période analysée">
-        @foreach([7 => '7 jours', 30 => '30 jours', 90 => '90 jours'] as $days => $label)
-            <a href="{{ route('admin.usage', ['period' => $days]) }}"
-               class="btn {{ $period === $days ? 'btn-primary' : 'btn-outline-primary' }}">{{ $label }}</a>
-        @endforeach
-    </div>
-</div>
+@push('page-styles')
+    <link rel="stylesheet" href="{{ asset('css/admin-section-tabs.css') }}?v={{ filemtime(public_path('css/admin-section-tabs.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/admin-usage.css') }}?v={{ filemtime(public_path('css/admin-usage.css')) }}">
+    <script defer src="{{ asset('js/admin-section-tabs.js') }}?v={{ filemtime(public_path('js/admin-section-tabs.js')) }}"></script>
+@endpush
 
+@section('content')
+@php
+    $number = fn ($value) => number_format($value, 0, ',', ' ');
+    $dates = ['period' => $preset];
+    if ($preset === 'custom') {
+        $dates += ['from' => $start->toDateString(), 'to' => $end->toDateString()];
+    }
+    $toolsPeriod = in_array($preset, ['1', '7', '30', '90'], true) ? $preset : '30';
+@endphp
+<div class="usage-report admin-tabbed">
+    <div class="security-heading">
+        <h1 class="h3 fw-bold mb-1"><i class="fas fa-chart-line text-primary me-2"></i>Utilisation réelle</h1>
+        <p class="mb-0">@if($period === 1)Le {{ $start->format('d/m/Y') }}@else Du {{ $start->format('d/m/Y') }} au {{ $end->format('d/m/Y') }}@endif</p>
+    </div>
+    @include('admin.partials.section-tabs', [
+        'label' => 'Rubriques de l’utilisation réelle',
+        'sections' => [
+            'apercu' => ['overview', 'Vue d’ensemble', 'Aperçu'],
+            'pages' => ['pages', 'Pages visitées', 'Pages visitées'],
+        ],
+    ])
+    <div class="admin-tab-content">
+        <div class="usage-filters">
+            <nav aria-label="Période analysée">
+                @foreach([1 => 'Aujourd’hui', 'yesterday' => 'Hier', 7 => '7 jours', 30 => '30 jours', 90 => '90 jours'] as $days => $label)
+                    <a data-keep-panel href="{{ route('admin.usage', ['period' => $days, 'space' => $space]) }}"
+                       @if($preset === (string) $days) aria-current="true" @endif>{{ $label }}</a>
+                @endforeach
+            </nav>
+            <details @if($preset === 'custom' || $dateError) open @endif>
+                <summary>Période personnalisée</summary>
+                <form method="get" action="{{ route('admin.usage') }}" data-keep-panel>
+                    <input type="hidden" name="period" value="custom">
+                    <input type="hidden" name="space" value="{{ $space }}">
+                    @foreach(['from' => ['Du', $start], 'to' => ['Au', $end]] as $field => [$label, $date])
+                        <label>{{ $label }}
+                            <input type="date" class="form-control" required name="{{ $field }}" min="{{ $earliest->toDateString() }}"
+                                   max="{{ $today->toDateString() }}" value="{{ $date->toDateString() }}">
+                        </label>
+                    @endforeach
+                    <button class="btn btn-primary" type="submit">Appliquer</button>
+                </form>
+                @if($dateError)<p role="alert" class="text-danger mt-2 mb-0">{{ $dateError }}</p>@endif
+            </details>
+        </div>
+
+<section id="apercu">
 <div class="alert alert-info border-0 shadow-sm mb-4">
     <div class="d-flex gap-3">
         <i class="fas fa-shield-alt fs-4 mt-1"></i>
@@ -29,13 +67,13 @@
 </div>
 
 <div class="usage-kpi-grid mb-4">
-    <div class="usage-kpi">
+    <a class="usage-kpi text-decoration-none" href="{{ route('admin.usage', $dates) }}#pages">
         <span class="usage-kpi-icon bg-primary-subtle text-primary"><i class="fas fa-eye"></i></span>
-        <div><strong>{{ number_format($summary['page_views']) }}</strong><span>Pages vues</span></div>
-    </div>
+        <div><strong>{{ $number($summary['page_views']) }}</strong><span>Pages vues · Voir le détail →</span></div>
+    </a>
     <div class="usage-kpi">
         <span class="usage-kpi-icon bg-success-subtle text-success"><i class="fas fa-door-open"></i></span>
-        <div><strong>{{ number_format($summary['sessions']) }}</strong><span>Sessions quotidiennes</span></div>
+        <div><strong>{{ number_format($summary['sessions']) }}</strong><span>Sessions quotidiennes hors Outils</span></div>
     </div>
     <div class="usage-kpi">
         <span class="usage-kpi-icon bg-info-subtle text-info"><i class="fas fa-mobile-alt"></i></span>
@@ -65,7 +103,7 @@
             <div>
                 <span>Ouvertures du formulaire</span>
                 <strong>{{ number_format($summary['demand_starts']) }}</strong>
-                <small>route <code>demand.create</code></small>
+                <small>Formulaire de demande</small>
             </div>
             <div>
                 <span>Demandes publiées</span>
@@ -167,7 +205,7 @@
             </div>
             <div class="card-body px-4">
                 @php($maxDailyViews = max(1, (int) $dailyUsage->max('page_views')))
-                <div class="usage-bars" aria-label="Graphique de fréquentation quotidienne">
+                <div class="usage-bars {{ $period > 30 ? 'usage-bars-long' : '' }}" aria-label="Graphique de fréquentation quotidienne">
                     @foreach($dailyUsage as $day)
                         <div class="usage-bar-day" title="{{ $day['date']->format('d/m') }} : {{ $day['page_views'] }} pages, {{ $day['sessions'] }} sessions">
                             <div class="usage-bar-stack">
@@ -215,25 +253,16 @@
     <div class="col-lg-6">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-white border-0 pt-4 px-4">
-                <h2 class="h5 fw-bold mb-0">Pages les plus consultées</h2>
+                <h2 class="h5 fw-bold mb-0">Fréquentation par espace</h2>
             </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table align-middle mb-0">
-                        <thead><tr><th class="ps-4">Page</th><th>Route</th><th class="text-end pe-4">Vues</th></tr></thead>
-                        <tbody>
-                        @forelse($topPages as $page)
-                            <tr>
-                                <td class="ps-4 fw-semibold">{{ $page['label'] }}</td>
-                                <td><code>{{ $page['route_name'] }}</code></td>
-                                <td class="text-end pe-4 fw-bold">{{ number_format($page['count']) }}</td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="3" class="text-center text-muted py-5">Les premières visites apparaîtront ici après le déploiement.</td></tr>
-                        @endforelse
-                        </tbody>
-                    </table>
-                </div>
+            <div class="card-body px-4">
+                @foreach($spaces as $id => $label)
+                    @continue($id === 'all')
+                    <a class="usage-shortcut" href="{{ route('admin.usage', $dates + ['space' => $id]) }}#pages">
+                        {{ $label }} <strong>{{ $number($totals[$id]) }} {{ $totals[$id] > 1 ? 'vues' : 'vue' }} →</strong>
+                    </a>
+                @endforeach
+                <a class="d-block mt-3" href="{{ route('admin.tools', ['period' => $toolsPeriod, 'cumul' => 1]) }}">Statistiques de Prokejem Outils →</a>
             </div>
         </div>
     </div>
@@ -268,6 +297,10 @@
     </div>
 </div>
 
+</section>
+        @include('admin.partials.usage-pages')
+    </div>
+</div>
 <style>
 .bg-primary-subtle { background:rgba(13,110,253,.12) !important; }
 .bg-success-subtle { background:rgba(25,135,84,.12) !important; }
@@ -313,6 +346,9 @@
     .usage-bar-day { min-width:0; flex:1 1 0; }
     .usage-bar-day small { visibility:hidden; }
     .usage-bar-day:nth-child(5n+1) small { visibility:visible; }
+    .usage-bars.usage-bars-long { overflow-x:auto; }
+    .usage-bars-long .usage-bar-day { min-width:9px; }
+    .usage-bars-long .usage-bar-day small { visibility:visible; }
     .usage-bar-stack { height:170px; }
 }
 </style>

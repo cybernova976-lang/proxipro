@@ -10,42 +10,65 @@ use App\Models\ServiceProposal;
 use App\Models\UsageDailyMetric;
 use App\Models\User;
 use App\Services\UsageAnalytics;
+use App\Services\VisitedPages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 class UsageDashboardController extends Controller
 {
-    public function __invoke(Request $request, UsageAnalytics $analytics)
+    public function __invoke(Request $request, VisitedPages $visitedPages)
     {
-        $period = (int) $request->integer('period', 30);
-        if (! in_array($period, [7, 30, 90], true)) {
-            $period = 30;
+        $today = today();
+        $earliest = $today->copy()->subMonthsNoOverflow(25);
+        $preset = $request->query('period');
+        $dateError = null;
+        if ($preset === 'custom') {
+            $dates = Validator::make($request->query(), [
+                'from' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$earliest->toDateString()],
+                'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from', 'before_or_equal:'.$today->toDateString()],
+            ]);
+            if ($dates->fails()) {
+                $dateError = 'Choisissez des dates dans l’ordre, entre le '.$earliest->format('d/m/Y').' et aujourd’hui. Les 30 derniers jours sont affichés.';
+                $preset = '30';
+            }
         }
 
-        $end = today();
-        $start = today()->subDays($period - 1);
+        if ($preset === 'custom') {
+            $start = Carbon::parse($dates->validated()['from'])->startOfDay();
+            $end = Carbon::parse($dates->validated()['to'])->startOfDay();
+        } else {
+            $preset = in_array($preset, ['1', 'yesterday', '7', '30', '90'], true) ? $preset : '30';
+            $end = $preset === 'yesterday' ? $today->copy()->subDay() : $today;
+            $start = $end->copy()->subDays(max(0, (int) $preset - 1));
+        }
+        $period = (int) $start->diffInDays($end) + 1;
+        $spaces = VisitedPages::SPACES;
+        $space = $request->query('space');
+        $space = is_string($space) && isset($spaces[$space]) ? $space : 'all';
+        $report = $visitedPages->between($start, $end);
+        $totals = $report['totals'];
+        $pages = $space === 'all' ? $report['pages'] : $report['pages']->where('space', $space)->values();
+        $deviceBreakdown = $report['devices'];
+        $dailyViews = $report['days'];
+
         $metrics = UsageDailyMetric::query()
             ->whereBetween('metric_date', [$start->toDateString(), $end->toDateString()])
-            ->get();
+            ->whereIn('event_name', array_diff(UsageAnalytics::EVENTS, ['page_view']))
+            ->get(['metric_date', 'event_name', 'route_name', 'device_type', 'count']);
 
         $sumEvent = fn (string $eventName): int => (int) $metrics
             ->where('event_name', $eventName)
             ->sum('count');
 
-        $pageViews = $sumEvent('page_view');
+        $pageViews = $totals['all'];
         $sessions = $sumEvent('session_start');
-        $pwaPageViews = (int) $metrics
-            ->where('event_name', 'page_view')
-            ->where('app_mode', 'pwa')
-            ->sum('count');
+        $pwaPageViews = $report['pwa'];
 
         $periodStart = $start->copy()->startOfDay();
         $periodEnd = $end->copy()->endOfDay();
-        $demandStarts = (int) $metrics
-            ->where('event_name', 'page_view')
-            ->where('route_name', 'demand.create')
-            ->sum('count');
+        $demandStarts = $report['demand_starts'];
         $periodDemands = Ad::query()
             ->serviceListings()->excludingHiddenAuthors()
             ->where('service_type', 'demande')
@@ -173,36 +196,17 @@ class UsageDashboardController extends Controller
         ]);
 
         $dailyGroups = $metrics->groupBy(fn (UsageDailyMetric $metric) => $metric->metric_date->toDateString());
-        $dailyUsage = collect(range(0, $period - 1))->map(function (int $offset) use ($start, $dailyGroups) {
+        $dailyUsage = collect(range(0, $period - 1))->map(function (int $offset) use ($start, $dailyGroups, $dailyViews) {
             $date = $start->copy()->addDays($offset);
             $dayMetrics = $dailyGroups->get($date->toDateString(), collect());
 
             return [
                 'date' => $date,
-                'page_views' => (int) $dayMetrics->where('event_name', 'page_view')->sum('count'),
+                'page_views' => $dailyViews[$date->toDateString()]['views'] ?? 0,
                 'sessions' => (int) $dayMetrics->where('event_name', 'session_start')->sum('count'),
-                'pwa_views' => (int) $dayMetrics->where('event_name', 'page_view')->where('app_mode', 'pwa')->sum('count'),
+                'pwa_views' => $dailyViews[$date->toDateString()]['pwa'] ?? 0,
             ];
         });
-
-        $topPages = $metrics
-            ->where('event_name', 'page_view')
-            ->groupBy('route_name')
-            ->map(fn ($rows, string $routeName) => [
-                'route_name' => $routeName,
-                'label' => $analytics->routeLabel($routeName),
-                'count' => (int) $rows->sum('count'),
-            ])
-            ->sortByDesc('count')
-            ->take(10)
-            ->values();
-
-        $deviceBreakdown = collect(UsageAnalytics::DEVICE_TYPES)->mapWithKeys(fn (string $deviceType) => [
-            $deviceType => (int) $metrics
-                ->where('event_name', 'page_view')
-                ->where('device_type', $deviceType)
-                ->sum('count'),
-        ]);
 
         $businessStats = [
             'registrations' => User::query()->whereBetween('created_at', [$periodStart, $periodEnd])->count(),
@@ -222,7 +226,14 @@ class UsageDashboardController extends Controller
             'end',
             'summary',
             'dailyUsage',
-            'topPages',
+            'preset',
+            'dateError',
+            'earliest',
+            'today',
+            'spaces',
+            'space',
+            'totals',
+            'pages',
             'deviceBreakdown',
             'demandJourney',
             'demandJourneyDevices',
