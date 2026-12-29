@@ -107,6 +107,7 @@ final class RobotHistory
 
         $today = $now->timezone(self::ZONE)->startOfDay()->locale('fr');
         $first = array_key_first($days);
+        $firstHour = $rows->isEmpty() ? $tail : CarbonImmutable::parse($rows->first()->hour_utc, 'UTC');
         $periods = [];
         for ($offset = 0; $offset < self::DAYS; $offset += self::PERIOD) {
             $end = $today->subDays($offset);
@@ -145,6 +146,9 @@ final class RobotHistory
             $totals['total'] = $totals['named'] + $totals['unknown'] + $totals['mismatch'];
             $periods[] = compact('columns', 'totals', 'peak', 'partial', 'missing') + [
                 'range' => $columns[0]['short'].' – '.$end->format('d/m/Y'),
+                'firstHour' => $columns[0]['iso'] === $first && $columns[0]['state'] === 'Partiel'
+                    ? $firstHour->timezone(self::ZONE)->format('d/m à H:i') : null,
+                'shorterThanJournal' => $offset === 0 && $firstHour > $now->subHours(48),
             ];
         }
 

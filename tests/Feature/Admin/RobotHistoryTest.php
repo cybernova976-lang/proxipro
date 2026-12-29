@@ -91,6 +91,27 @@ final class RobotHistoryTest extends TestCase
         $this->assertDatabaseCount('account_security_events', 0);
     }
 
+    public function test_first_incomplete_hour_is_explained_until_the_rolling_journal_catches_up(): void
+    {
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        $this->hit('2026-12-27 08:32:00', 1, 'google');
+        $this->hit('2026-12-27 09:00:00', 13);
+        RobotHistory::archive(now('UTC'));
+        $url = route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'robots']);
+        $response = $this->get($url)->assertOk()->assertSee('Le suivi commence le 27/12 à 12:00')
+            ->assertSee('Partiel (12 h sur 24)')->assertSee('La répartition sur 48 h peut inclure des passages antérieurs');
+        $this->assertSame(14, $response->viewData('activityCounts')['robots']);
+        $history = $response->viewData('robotHistory');
+        $this->assertSame(13, $history['periods'][0]['totals']['total']);
+
+        $this->travelTo(Carbon::parse('2026-12-29 09:00:00', 'UTC'));
+        RobotHistory::archive(now('UTC'));
+        $next = $this->get($url)->assertOk()->assertSee('Le suivi commence le 27/12 à 12:00')
+            ->assertDontSee('La répartition sur 48 h peut inclure des passages antérieurs');
+        $this->assertSame(13, $next->viewData('activityCounts')['robots']);
+        $this->assertNotSame($history['version'], $next->viewData('robotHistory')['version']);
+    }
+
     public function test_ninety_calendar_days_in_three_periods_and_purge_at_midnight(): void
     {
         $first = now('Indian/Mayotte')->startOfDay()->subDays(89)->utc();

@@ -21,7 +21,7 @@
                 <button type="button" data-shift="-1" aria-label="30 jours suivants" disabled><span>Suivants</span> →</button>
             </div>
         @else
-            <span>Historique depuis le {{ $periods[0]['columns'][0]['short'] }} · Totaux conservés 90 jours</span>
+            <span>Totaux conservés 90 jours · Heure de Mayotte</span>
         @endif
     </div>
     @foreach($periods as $index => $period)
@@ -45,6 +45,9 @@
                     @foreach($columns as $day)
                         @php
                             $detail = $day['date'].($day['state'] ? ' · '.$day['state'] : '');
+                            if ($day['state'] === 'Partiel') {
+                                $detail .= ' ('.$day['hours'].' h sur 24)';
+                            }
                             if ($day['hours']) {
                                 $detail .= ' · '.$day['total'].($day['total'] > 1 ? ' passages' : ' passage')
                                     .' · Identifiés '.$day['named'].' (dont '.$day['verified'].' avec réseau vérifié)'
@@ -73,8 +76,10 @@
             @if($period['missing'] || $period['partial'])
                 <div class="rh-notice">
                     @if($period['partial'])* Journée partielle.@endif
+                    @if($period['firstHour']) Le suivi commence le {{ $period['firstHour'] }} (heure de Mayotte). @endif
+                    @if($period['shorterThanJournal']) La répartition sur 48 h peut inclure des passages antérieurs. @endif
                     @if($period['missing'])Un tiret indique un jour sans relevé.@endif
-                    Les totaux couvrent uniquement les heures disponibles.
+                    @unless($period['shorterThanJournal']) Les totaux couvrent uniquement les heures disponibles. @endunless
                 </div>
             @endif
         </div>
