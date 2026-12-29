@@ -91,6 +91,110 @@ final class CloudflareIncidentJournalTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_weekly_groups_show_the_real_hour_and_second_and_the_chart_opens_that_exact_interval(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-29 04:13:45', 'UTC'));
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $site = ['clientRequestPath' => '/test', 'source' => 'firewallManaged'];
+        $events = [];
+        for ($i = 1; $i <= 125; $i++) {
+            $events[] = $this->event($i, $site + ['datetime' => $i === 125 ? '2026-12-28T21:55:53Z' : '2026-12-27T19:09:53Z']);
+        }
+        for ($i = 1; $i <= 133; $i++) {
+            $events[] = $this->event($i + 125, ['datetime' => $i <= 14 ? '2026-12-29T02:36:47Z' : '2026-12-27T19:09:53Z']);
+        }
+        $events[] = $this->event(126, ['datetime' => '2026-12-29T02:36:47Z', 'ruleId' => 'another-rule']);
+        $events[] = $this->event(259, ['datetime' => '2026-12-29T02:36:47Z', 'action' => 'challenge']);
+        (new CloudflareIncidentJournal)->import($events);
+        foreach (['2026-12-29 02:36:52' => 3, '2026-12-29 03:00:00' => 1] as $at => $count) {
+            $minute = intdiv(Carbon::parse($at, 'UTC')->timestamp, 60);
+            DB::table('security_traffic_minutes')->insert(['minute' => $minute, 'blocked' => $count]);
+            DB::table('security_incident_windows')->insert([
+                'minute' => $minute, 'source' => str_repeat('c', 24), 'first_seen' => $at, 'last_seen' => $at,
+                'severity' => 2, 'blocked' => $count, 'requests' => $count,
+            ]);
+        }
+        $weekly = $this->get($this->url)->assertOk()
+            ->assertSee('125 requêtes bloquées sur 7 jours')->assertSee('1 blocage le 29/12 · 00:00 – 01:00')
+            ->assertSee('133 requêtes bloquées sur 7 jours')->assertSee('14 blocages le 29/12 · 05:00 – 06:00')
+            ->assertSee('Marquer cette ligne comme examinée')->assertDontSee('another-rule')->viewData('incidents');
+        $this->assertEquals(258, $weekly['edge']->blocked);
+        $cf = $weekly['incidents']->firstWhere('kind', 'cf-block-config-custom');
+        $this->assertSame(2, $cf->details->total());
+        $this->assertEquals(15, $cf->details->first()->signals);
+        $this->assertEquals(14, $cf->details->first()->requests);
+        $this->assertEquals(14, $cf->details->first()->hourly);
+        $chart = BlockedRequestChart::make(now('UTC'));
+        $points = collect($chart['points'])->where('date', '29/12')->keyBy('hour');
+        foreach (['00', '05'] as $hour) {
+            $point = $points[$hour];
+            $this->assertSame($hour === '00' ? 1 : 17, $point['count']);
+            $view = $this->get($point['url'])->assertOk()->assertSee('data-start="sources"', false)
+                ->assertSee('Revoir les 7 jours')->assertDontSee('27/12 à 22:09:53')->viewData('incidents');
+            $this->assertSame([$point], $view['slice']['points']);
+            $this->assertEquals(258, $view['edge']->blocked);
+            $this->assertEquals($point['cloudflare'], $view['incidents']->where('origin', 'cloudflare')->sum('requests'));
+            $this->assertEquals((int) $point['prokejem'], $view['incidents']->where('origin', 'prokejem')->sum('blocked'));
+        }
+        $this->assertSame(0, DB::table('security_cloudflare_events')->whereNotNull('reviewed_at')->count());
+        $period = $view['period'];
+        $local = $view['incidents']->firstWhere('origin', 'prokejem')->details->first();
+        $this->post(route('admin.security-activity.review', [$local->ticket] + $period))->assertRedirect();
+        $this->assertSame(1, DB::table('security_incident_windows')->whereNotNull('reviewed_at')->count());
+        $oldTicket = $cf->details->last()->ticket;
+        $this->post(route('admin.security-activity.cloudflare.review', [$oldTicket] + $period))->assertNotFound();
+        $ticket = $cf->details->first()->ticket;
+        $this->post(route('admin.security-activity.cloudflare.review', [$ticket] + $period))->assertRedirect($points['05']['url']);
+        $this->assertSame(15, DB::table('security_cloudflare_events')->whereNotNull('reviewed_at')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_review_of_one_second_never_includes_other_seconds_or_late_imports(): void
+    {
+        $collector = new CloudflareIncidentJournal;
+        $collector->import([$this->event(1), $this->event(2), $this->event(3, ['datetime' => '2026-12-27T08:53:01Z'])]);
+        $this->actingAs(User::factory()->principalAdmin()->create());
+        $group = $this->get($this->url)->assertOk()->viewData('incidents')['incidents']->first();
+        $row = $group->details->last();
+        $this->assertEquals(2, $row->requests);
+        $this->assertEquals(3, $row->hourly);
+        $collector->import([$this->event(4)]);
+        $this->post(route('admin.security-activity.cloudflare.review', $row->ticket), ['portee' => 'instant'])->assertRedirect();
+        $this->assertSame(2, DB::table('security_cloudflare_events')->whereNotNull('reviewed_at')->count());
+        $this->get($this->url)->assertOk()->assertSee('Examen partiel')->assertSee('Nouvelle activité à examiner');
+        $this->post(route('admin.security-activity.cloudflare.review', $group->details->first()->ticket), ['portee' => 'instant'])
+            ->assertRedirect();
+        $this->get($this->url.'?etat=ouverts')->assertOk()->assertSee('27/12 à 11:53:00')->assertDontSee('27/12 à 11:53:01');
+        $this->get($this->url.'?etat=examines')->assertOk()->assertSee('27/12 à 11:53:01')->assertDontSee('27/12 à 11:53:00');
+        $this->getJson($this->url.'?debut=2026-12-27T11:00')->assertUnprocessable();
+        $this->getJson($this->url.'?debut=2026-12-27T10:59&fin=2026-12-27T12:00')->assertUnprocessable();
+    }
+
+    public function test_a_second_rule_in_the_next_hour_does_not_add_a_request_to_a_partial_window(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-29 04:13:45', 'UTC'));
+        $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());
+        (new CloudflareIncidentJournal)->import([
+            $this->event(1, ['datetime' => '2026-12-28T04:12:59Z']),
+            $this->event(1, ['datetime' => '2026-12-28T04:13:00Z', 'source' => 'firewallManaged']),
+            $this->event(2, ['datetime' => '2026-12-28T04:13:00Z']),
+            $this->event(3, ['datetime' => '2026-12-29T03:59:59Z']),
+            $this->event(3, ['datetime' => '2026-12-29T04:00:00Z', 'ruleId' => 'second-rule']),
+            $this->event(4, ['datetime' => '2026-12-29T04:12:59Z']),
+            $this->event(5, ['datetime' => '2026-12-29T04:13:00Z']),
+        ]);
+        $chart = BlockedRequestChart::make(now('UTC'));
+        $this->assertSame(3, $chart['total']);
+        foreach ([0, 23, 24] as $index) {
+            $point = $chart['points'][$index];
+            $this->assertSame(1, $point['count']);
+            $view = $this->get($point['url'])->assertOk()->assertDontSee('Marquer cette ligne')
+                ->assertDontSee('Valider ce groupe')->viewData('incidents');
+            $this->assertSame([$point], $view['slice']['points']);
+            $this->assertEquals(1, $view['incidents']->sum('requests'));
+        }
+    }
+
     public function test_block_chart_refreshes_independently_and_distinguishes_missing_readings_from_zeros(): void
     {
         $this->actingAs(User::factory()->delegatedAdmin('view_security_activity')->create());

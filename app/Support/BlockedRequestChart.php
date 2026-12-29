@@ -9,25 +9,23 @@ use Illuminate\Support\Facades\DB;
 
 final class BlockedRequestChart
 {
-    public static function make(CarbonInterface $now): array
+    public static function make(CarbonInterface $now, ?IncidentSlot $selection = null): array
     {
         // The application journal only contains closed minutes. Use the same [start, end) at both layers.
-        $end = $now->toImmutable()->utc()->startOfMinute();
-        $start = $end->subDay();
+        $cutoff = $now->toImmutable()->utc()->startOfMinute();
+        $end = $selection?->until ?? $cutoff;
+        $start = $selection?->from ?? $end->subDay();
         $minute = intdiv($end->timestamp, 60);
-        $local = DB::table('security_traffic_minutes')->whereBetween('minute', [$minute - 1440, $minute - 1])
+        $local = DB::table('security_traffic_minutes')->whereBetween('minute', [intdiv($start->timestamp, 60), $minute - 1])
             ->selectRaw('minute - (minute % 60) AS hour_key, SUM(blocked) AS hits, COUNT(*) AS coverage,
                 SUM(CASE WHEN partial THEN 1 ELSE 0 END) AS gaps')
             ->groupBy('hour_key')->get()->keyBy('hour_key');
 
         // Only terminal blocks. A browser challenge can be followed by a request to Prokejem.
-        $requests = DB::table('security_cloudflare_events')->where('action', 'block')
-            ->where('occurred_at', '>=', $start)->where('occurred_at', '<', $end)
-            ->groupByRaw('COALESCE(request_key, fingerprint)')
-            ->selectRaw('MIN(occurred_at) AS occurred_at, COUNT(*) - COUNT(request_key) AS legacy_rows');
+        $requests = CloudflareIncidentJournal::readings($cutoff, blocksOnly: true)
+            ->where('credited', 1)->where('occurred_at', '>=', $start)->where('occurred_at', '<', $end);
         $hour = HourlyActivityChart::hourKey($requests);
-        $cloud = DB::query()->fromSub($requests, 'blocks')
-            ->selectRaw("$hour AS hour_key, COUNT(*) AS hits, SUM(legacy_rows) AS legacy")
+        $cloud = $requests->selectRaw("$hour AS hour_key, COUNT(*) AS hits, SUM(legacy) AS old_hits")
             ->groupBy('hour_key')->get()->keyBy('hour_key');
         $sync = DB::table('security_cloudflare_sync')->find(1);
         $through = $sync?->through ? CarbonImmutable::parse($sync->through, 'UTC') : null;
@@ -36,22 +34,22 @@ final class BlockedRequestChart
             ! CloudflareIncidentJournal::configured() => $sync?->imported_at ? 'Import manuel uniquement' : 'Synchronisation non configurée',
             (bool) $sync?->error => 'Échec de la dernière synchronisation',
             ! $through => 'Premier relevé en attente',
-            $through->lt($end->subMinutes(17)) => 'Synchronisation en retard',
+            $through->lt($cutoff->subMinutes(17)) => 'Synchronisation en retard',
             $incomplete => 'Collecte partielle',
             default => null,
         };
 
-        $chart = HourlyActivityChart::make($end, static function ($slot, $from, $until) use ($local, $cloud, $through) {
+        $chart = HourlyActivityChart::make($end, static function ($slot, $from, $until) use ($local, $cloud, $through, $incomplete) {
             $row = $local->get(intdiv($slot->timestamp, 60));
             $edge = $cloud->get($slot->format('Y-m-d H'));
             $prokejem = $row ? (int) $row->hits : null;
             $cloudflare = $edge || $through?->gt($from) ? (int) ($edge->hits ?? 0) : null;
             $count = (int) $prokejem + (int) $cloudflare;
             $partial = ! $row || $row->gaps || $row->coverage < ($until->timestamp - $from->timestamp) / 60
-                || ! $through || $through->lt($until);
+                || ! $through || $through->lt($until) || $incomplete;
 
-            return compact('count', 'prokejem', 'cloudflare', 'partial');
-        }, exclusiveEnd: true);
+            return compact('count', 'prokejem', 'cloudflare', 'partial') + ['url' => IncidentSlot::link($from, $until)];
+        }, exclusiveEnd: true, since: $start);
 
         $chart += [
             'prokejem' => $local->isNotEmpty() ? (int) $local->sum('hits') : null,
@@ -60,7 +58,7 @@ final class BlockedRequestChart
             'gaps' => $local->sum('gaps'),
             'cloudState' => $cloudState,
             'through' => $through?->timezone('Indian/Mayotte')->format('d/m à H:i'),
-            'legacy' => $cloud->sum('legacy') > 0,
+            'legacy' => $cloud->sum('old_hits') > 0,
         ];
         $chart['version'] = hash('xxh3', json_encode($chart));
 

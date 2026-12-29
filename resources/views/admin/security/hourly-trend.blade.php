@@ -23,7 +23,7 @@
 @endphp
 <div class="trend-metrics" data-trend-version="{{ $trend['version'] }}">
     @if($blocked)
-        <div><span>Total relevé</span><strong>{{ $segments ? $num($trend['total']) : '—' }}</strong></div>
+        <div><span>Total 24 h</span><strong>{{ $segments ? $num($trend['total']) : '—' }}</strong></div>
         <div class="trend-cloud"><span>Cloudflare</span><strong>{{ $num($trend['cloudflare']) }}</strong></div>
         <div class="trend-local"><span>Prokejem</span><strong>{{ $num($trend['prokejem']) }}</strong></div>
     @else
@@ -34,7 +34,7 @@
         <span>Pic horaire</span>
         @if($peak['count'])
             <button type="button" data-trend-peak="{{ $trend['peak'] }}" title="Voir le pic sur la courbe">
-                <strong>{{ $num($peak['count']) }}</strong> {{ $peak['range'] }}
+                <strong>{{ $num($peak['count']) }}</strong> {{ $peak['date'] }} · {{ $peak['range'] }}
                 <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                     <circle cx="10" cy="10" r="6.5"/><path d="M10 0v5m0 10v5M0 10h5m10 0h5"/><circle cx="10" cy="10" r="1"/>
                 </svg>
@@ -77,6 +77,7 @@
                 }
             @endphp
             <button type="button" data-trend-hour="{{ $index }}" data-hour-id="{{ $point['date'].'-'.$point['hour'] }}"
+                    @if($blocked) data-incidents-url="{{ $point['url'] }}" @endif
                     aria-label="{{ $detail }}" title="{{ $detail }}" aria-pressed="{{ $loop->last ? 'true' : 'false' }}"
                     @class(['trend-point', 'is-missing' => $missing, 'is-peak' => $peak['count'] && $trend['peak'] === $index, 'is-midnight' => $point['hour'] === '00'])
                     style="--level:{{ round(100 * $point['count'] / $max, 3) }}%">
@@ -104,11 +105,14 @@
 </div>
 <div class="trend-legend">
     <output data-trend-detail>{{ $detail }}</output>
+    @if($blocked)
+        <a data-trend-incidents href="{{ $point['url'] }}">Voir les blocages de ce créneau <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+    @endif
     <span>Heure de Mayotte{{ count($points) > 24 ? ' · Première et dernière heures partielles' : '' }}</span>
 </div>
 @if($blocked)
     <div class="trend-coverage">
-        <span>Chaque envoi bloqué compte, même s’il se répète.</span>
+        <span>Tout le site, visiteurs et robots. Chaque envoi bloqué compte, même s’il se répète.</span>
         @if($trend['through'])<span>Cloudflare jusqu’au {{ $trend['through'] }} · Échantillonnage possible.</span>@endif
         @if($trend['cloudState'])<span class="trend-warning">Cloudflare · {{ $trend['cloudState'] }}.</span>@endif
         @if(!$trend['coverage'])

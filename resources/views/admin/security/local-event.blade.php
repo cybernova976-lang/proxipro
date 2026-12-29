@@ -16,9 +16,10 @@
             <span class="inc-level inc-level-{{ $group->severity }}">{{ $levels[$group->severity] }}</span>
         </span>
         <span class="inc-title">{{ $reason }}</span>
-        <span class="inc-caption">{{ $number($group->networks) }} {{ $group->networks > 1 ? 'origines réseau' : 'origine réseau' }}
+        <span class="inc-caption">
+            @if($group->blocked)<strong>{{ $number($group->blocked) }} {{ $group->blocked > 1 ? 'requêtes refusées' : 'requête refusée' }} {{ $duration }}</strong> · @endif
+            {{ $number($group->networks) }} {{ $group->networks > 1 ? 'origines réseau' : 'origine réseau' }}{{ $group->blocked ? '' : ' '.$duration }}
             @if($group->probes) · {{ $number($group->probes) }} {{ $group->probes > 1 ? 'accès tentés' : 'accès tenté' }} @endif
-            @if($group->blocked) · {{ $number($group->blocked) }} {{ $group->blocked > 1 ? 'requêtes refusées' : 'requête refusée' }} @endif
             @if($group->errors) · {{ $number($group->errors) }} {{ $group->errors > 1 ? 'erreurs' : 'erreur' }} @endif
         </span>
         <span class="inc-when">Dernier signal le {{ $format($group->last_seen) }} · {{ $group->pending ? 'À examiner' : 'Examiné' }}</span>
@@ -26,8 +27,13 @@
     <p>{{ $explanation }} Une origine réseau peut être partagée par plusieurs personnes.</p>
     @foreach($group->details as $item)
         @php($level = $item->severity)
-        <article class="inc-source">
-            <span class="inc-id">Origine réseau {{ strtoupper(substr($item->source, 0, 10)) }}</span>
+        <details class="inc-source inc-moment">
+            <summary>
+                <strong>{{ $format($item->last_seen) }}</strong>
+                <span>Origine {{ strtoupper(substr($item->source, 0, 10)) }} @if($item->blocked) · {{ $number($item->blocked) }} refus @endif</span>
+                <span class="inc-inspect">{{ $item->pending ? 'À examiner' : 'Examiné' }} · Détails</span>
+            </summary>
+            <div class="inc-body">
             <p>Dernier signal le {{ $format($item->last_seen) }} · Premier signal le {{ $format($item->first_seen) }}</p>
             <dl class="inc-metrics">
                 @foreach(['requests' => 'Requêtes', 'peak' => 'Pic par seconde', 'blocked' => 'Requêtes refusées (429)', 'missing' => 'Pages absentes (404)'] as $metric => $label)
@@ -76,7 +82,8 @@
                 <a href="{{ route('admin.security-activity.journal', ['action' => 'login']) }}#journal-title">Vérifier les connexions des dernières 48 h</a>
             </details>
             @include('admin.security.incident-review')
-        </article>
+            </div>
+        </details>
     @endforeach
     {{ $group->details->links('pagination::simple-bootstrap-5') }}
 </details>

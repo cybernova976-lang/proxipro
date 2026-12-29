@@ -17,10 +17,10 @@ final class HourlyActivityChart
     }
 
     /** Keep UTC buckets aligned with the two partial hours displayed in Mayotte. */
-    public static function make(CarbonInterface $now, callable $values, bool $exclusiveEnd = false): array
+    public static function make(CarbonInterface $now, callable $values, bool $exclusiveEnd = false, ?CarbonInterface $since = null): array
     {
         $end = $now->toImmutable()->utc();
-        $start = $end->subHours(24);
+        $start = $since?->toImmutable()->utc() ?? $end->subHours(24);
         $points = [];
         $peak = $total = 0;
         for ($slot = $start->startOfHour(); $slot <= $end; $slot = $slot->addHour()) {

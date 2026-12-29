@@ -16,6 +16,7 @@ use App\Support\AdminAccess;
 use App\Support\AutomatedTraffic;
 use App\Support\BlockedRequestChart;
 use App\Support\DailyVisitorChart;
+use App\Support\IncidentSlot;
 use App\Support\RobotActivityChart;
 use App\Support\RobotDistribution;
 use App\Support\SecurityAlerts;
@@ -35,14 +36,18 @@ final class AccountSecurityController extends Controller
     private const HISTORY_SIZE = 10;
 
     /** One recent signal per robot type, regardless of pages or hits in its journal buckets. */
-    private function onlineRobots(Carbon $now): int
+    private function activeRobots(Carbon $now): array
     {
         return DB::table('account_security_events')
             ->where('occurred_at', '>', $now->copy()->subMinute())
             ->where('occurred_at', '<=', $now)
             ->whereNotNull('agent_key')
             ->whereNotIn('agent_key', RobotDistribution::EXCLUDED)
-            ->distinct()->count('agent_key');
+            ->groupBy('agent_key')->selectRaw('agent_key, MAX(occurred_at) AS latest')
+            ->orderByDesc('latest')->orderBy('agent_key')->get()
+            ->map(static fn ($row) => (AutomatedTraffic::LABELS[$row->agent_key] ?? 'Robot non identifié')
+                .' à '.Carbon::parse($row->latest, 'UTC')->timezone('Indian/Mayotte')->format('H:i:s'))
+            ->all();
     }
 
     public function notifications(Request $request)
@@ -119,6 +124,7 @@ final class AccountSecurityController extends Controller
             'activity' => ['nullable', Rule::in(['robots', 'checks', 'review'])],
             'account' => ['nullable', 'integer', 'min:1'],
         ] + SecurityIncidentReport::FILTERS);
+        $incidentSlot = IncidentSlot::selected($request);
         $now = now('UTC');
         $technical = ($filters['journal'] ?? null) === 'technique';
         $detail = $technical || $request->routeIs('admin.security-activity.journal');
@@ -147,9 +153,11 @@ final class AccountSecurityController extends Controller
             ->withQueryString()->fragment('presence-title');
 
         if ($livePanel) {
+            $activeRobots = $this->activeRobots($now);
             return response()->json($live + [
                 'online' => $onlineProfiles->total(),
-                'onlineRobots' => $this->onlineRobots($now),
+                'onlineRobots' => count($activeRobots),
+                'activeRobots' => $activeRobots,
                 'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
             ])->header('Cache-Control', 'private, no-store');
         }
@@ -272,8 +280,9 @@ final class AccountSecurityController extends Controller
             ))->header('Cache-Control', 'private, no-store')->header('X-Security-Panel', '1');
         }
 
-        $onlineRobots = ! $detail && ! $account ? $this->onlineRobots($now) : null;
-        $incidents = ! $detail && ! $account ? $incidentReport->build($request) : null;
+        $activeRobots = ! $detail && ! $account ? $this->activeRobots($now) : [];
+        $onlineRobots = count($activeRobots);
+        $incidents = ! $detail && ! $account ? $incidentReport->build($request, $incidentSlot) : null;
         $delivery = ! $detail && ! $account && $request->user()->isPrincipalAdmin()
             ? SecurityAlertContacts::panel($request->user()) : null;
         if ($delivery) {
@@ -283,7 +292,7 @@ final class AccountSecurityController extends Controller
                 ->orderByDesc('p.created_at')->get(['p.device_id', 'p.created_at', 'd.browser']);
         }
 
-        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'visitors', 'onlineRobots', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
+        return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'visitors', 'onlineRobots', 'activeRobots', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
             'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend', 'blockedTrend', 'visitorChart', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
             ->header('Cache-Control', 'private, no-store');
     }

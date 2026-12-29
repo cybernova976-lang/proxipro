@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\CloudflareIncidentJournal;
+use App\Support\IncidentSlot;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -45,9 +46,18 @@ final class TrafficIncidentController extends Controller
     public function reviewCloudflare(Request $request, int $event)
     {
         abort_unless($request->user()->isPrincipalAdmin(), 403);
-        $events = DB::table('security_cloudflare_events')->where('occurred_at', '>=', now('UTC')->subWeek());
+        $request->validate(['portee' => ['sometimes', 'required', 'in:instant,groupe']]);
+        $slot = IncidentSlot::selected($request);
+        $end = now('UTC')->startOfMinute();
+        $events = DB::table('security_cloudflare_events')
+            ->where('occurred_at', '>=', $slot?->from ?? $end->copy()->subWeek())
+            ->where('occurred_at', '<', $slot?->until ?? $end)
+            ->when($slot, fn ($query) => $query->where('action', 'block'));
         $record = (clone $events)->find($event);
         abort_unless($record, 404);
+        if ($request->input('portee') === 'instant') {
+            $events->where('occurred_at', $record->occurred_at);
+        }
         $events->where('service', $record->service)->where('action', $record->action)->where('area', $record->area)
             ->where('id', '<=', $event)->whereNull('reviewed_at')
             ->update(['reviewed_at' => now('UTC'), 'reviewed_by' => $request->user()->id]);
@@ -58,12 +68,16 @@ final class TrafficIncidentController extends Controller
     public function review(Request $request, int $window)
     {
         abort_unless($request->user()->isPrincipalAdmin(), 403);
-        $start = intdiv(now()->timestamp, 60) - 10080;
-        $record = DB::table('security_incident_windows')->where('minute', '>=', $start)->find($window);
+        $slot = IncidentSlot::selected($request);
+        $end = intdiv(now()->timestamp, 60);
+        $windows = DB::table('security_incident_windows')
+            ->whereBetween('minute', $slot?->minutes() ?? [$end - 10080, $end - 1])
+            ->when($slot, fn ($query) => $query->where('blocked', '>', 0));
+        $record = (clone $windows)->find($window);
         abort_unless($record, 404);
         // Only acknowledge rows visible at the time the form was rendered.
-        DB::table('security_incident_windows')->where('source', $record->source)
-            ->where('minute', '>=', $start)->where('id', '<=', $window)->whereNull('reviewed_at')
+        $windows->where('source', $record->source)
+            ->where('id', '<=', $window)->whereNull('reviewed_at')
             ->update(['reviewed_at' => now('UTC'), 'reviewed_by' => $request->user()->id]);
 
         return $this->reviewed($request);
@@ -74,7 +88,7 @@ final class TrafficIncidentController extends Controller
         $params = array_filter([
             'origine' => in_array($request->query('origine'), ['cloudflare', 'prokejem'], true) ? $request->query('origine') : null,
             'etat' => in_array($request->query('etat'), ['ouverts', 'examines'], true) ? $request->query('etat') : null,
-        ]);
+        ]) + $request->only(['debut', 'fin']);
 
         return redirect()->to(route('admin.security-activity', $params).'#sources')
             ->with('review_message', 'Relevés examinés. Toute nouvelle activité suspecte sera signalée séparément.');

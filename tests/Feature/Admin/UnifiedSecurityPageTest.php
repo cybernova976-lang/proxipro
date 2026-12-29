@@ -137,13 +137,15 @@ final class UnifiedSecurityPageTest extends TestCase
                 'occurred_at' => now('UTC')->subSeconds($age),
             ]);
         }
-        $this->get($url)->assertOk()->assertSee('data-robots-online>3<', false);
+        $this->get($url)->assertOk()->assertSee('data-robots-online>3<', false)
+            ->assertSee('Robots détectés sur les 60 dernières secondes')->assertSee('Googlebot à 09:00:00');
         $this->getJson($url, $presence)->assertOk()->assertJsonPath('onlineRobots', 3)
+            ->assertJsonPath('activeRobots', ['Googlebot à 09:00:00', 'Robot non identifié à 08:59:35', 'Bingbot à 08:59:01'])
             ->assertJsonMissingPath('robotUpdate')->assertHeader('Cache-Control', 'no-store, private');
         $this->travel(1)->seconds();
         $this->getJson($url, $presence)->assertOk()->assertJsonPath('onlineRobots', 2);
         $this->travel(59)->seconds();
-        $this->getJson($url, $presence)->assertOk()->assertJsonPath('onlineRobots', 0);
+        $this->getJson($url, $presence)->assertOk()->assertJsonPath('onlineRobots', 0)->assertJsonPath('activeRobots', []);
         $this->get($url)->assertOk()->assertSee('data-robots-online>0<', false);
         $this->getJson($url, $journal)->assertOk()
             ->assertJsonPath('robotUpdate.counts.all', 61)

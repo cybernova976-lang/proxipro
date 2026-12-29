@@ -379,6 +379,12 @@
     container-type: inline-size; min-width: 0;
     color: #142e51; --trend-blue: #2058b2; --trend-amber: #a94605;
 }
+.robot-live-info {
+    margin-bottom: .85rem; padding: .85rem 1rem; border: 1px solid #cbd9e8;
+    background: #f5f9ff; color: #173966; border-radius: .9rem; overflow-wrap: anywhere;
+}
+.robot-live-info p { margin: .28rem 0; font-variant-numeric: tabular-nums; }
+.robot-live-info small { color: #455e7b; }
 .bot-trend > header, .bot-trend h4, .trend-legend {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .85rem;
 }
@@ -454,6 +460,11 @@
 .blocked-trend .trend-point:hover, .blocked-trend .trend-point[aria-pressed=true] { background: #bd32570a; }
 .blocked-trend .trend-point.is-missing .trend-dot { border-color: transparent; background: none; box-shadow: none; }
 .blocked-trend .trend-legend output { color: #87213c; }
+.blocked-trend [data-trend-incidents] {
+    display: inline-flex; align-items: center; gap: .45rem; min-height: 44px;
+    color: #174e97; font-size: .88rem; font-weight: 650; text-underline-offset: .18rem;
+}
+.blocked-trend .trend-point:not(.is-missing) .trend-dot b { font-size: .88rem; font-weight: 750; }
 .blocked-trend .trend-cloud strong { color: #a94605; }
 .blocked-trend .trend-local strong { color: #2058b2; }
 .blocked-trend .trend-mini { background: #fbf1f5; }

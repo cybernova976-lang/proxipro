@@ -7,6 +7,7 @@
     const online = panel.querySelector('#presence-title');
     const guests = panel.querySelector('#guest-title');
     const results = panel.querySelector('[data-counter-results]');
+    const activeRobots = panel.querySelector('[data-robot-live]');
     const back = panel.querySelector('.security-counter-back');
     const journals = new Map();
     let pending;
@@ -93,6 +94,7 @@
         panel.hidden = !current;
         online.hidden = id !== 'en-ligne';
         guests.hidden = id !== 'visiteurs';
+        if (activeRobots) activeRobots.hidden = id !== 'robots';
         results.hidden = !current || !online.hidden || !guests.hidden;
         if (!results.hidden) {
             results.setAttribute('aria-labelledby', current.id);

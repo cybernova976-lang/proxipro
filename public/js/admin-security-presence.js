@@ -52,6 +52,7 @@
         const overview = guestPanel.closest('#apercu');
         const count = overview.querySelector('[data-guest-count]');
         const robots = overview.querySelector('[data-robots-online]');
+        const robotNames = overview.querySelector('[data-robot-names]');
         const pages = guestPanel.querySelector('[data-guest-pages]');
         const stamp = guestPanel.querySelector('.guest-stamp');
         const status = stamp.querySelector('[data-guest-status]');
@@ -85,11 +86,15 @@
                 }
                 count.textContent = data.guestSessions;
                 if (robots) robots.textContent = Number.isInteger(data.onlineRobots) ? data.onlineRobots : '—';
+                if (robotNames && Array.isArray(data.activeRobots)) {
+                    robotNames.textContent = data.activeRobots.join(' · ') || 'Aucun robot détecté par Prokejem.';
+                }
                 time.textContent = data.checkedAt;
                 status.textContent = 'Relevé à';
                 stamp.classList.remove('stale');
             } catch {
                 if (robots) robots.textContent = '—';
+                if (robotNames) robotNames.textContent = 'Relevé temporairement indisponible.';
                 staleMembers();
                 status.textContent = 'Dernier relevé à';
                 stamp.classList.add('stale');
@@ -158,7 +163,7 @@
         const savedLeft = html && oldScroll.scrollWidth - oldScroll.clientWidth - oldScroll.scrollLeft > 1
             ? oldScroll.scrollLeft : null;
         const restoreFocus = html && container.contains(document.activeElement)
-            ? ['hour', 'prev', 'next', 'peak'].find(key => document.activeElement.hasAttribute('data-trend-' + key)) : null;
+            ? ['hour', 'prev', 'next', 'peak', 'incidents'].find(key => document.activeElement.hasAttribute('data-trend-' + key)) : null;
         if (html) container.innerHTML = html;
 
         const viewport = container.querySelector('[data-trend-scroll]');
@@ -169,6 +174,7 @@
         const mini = nav.querySelector('[data-trend-mini]');
         const frame = mini.querySelector('span');
         const detail = container.querySelector('[data-trend-detail]');
+        const incidents = container.querySelector('[data-trend-incidents]');
         const peak = container.querySelector('[data-trend-peak]');
         const points = Array.from(container.querySelectorAll('[data-trend-hour]'));
         const last = points.length - 1;
@@ -180,6 +186,7 @@
                 item.setAttribute('aria-pressed', String(item === point));
             });
             detail.textContent = point.getAttribute('aria-label');
+            if (incidents) incidents.href = point.dataset.incidentsUrl;
             if (center) viewport.scrollLeft = point.offsetLeft + (point.offsetWidth - viewport.clientWidth) / 2;
         }
         points.forEach((point, index) => {

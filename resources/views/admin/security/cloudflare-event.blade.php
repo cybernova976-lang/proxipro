@@ -1,6 +1,8 @@
 @php
     $blocked = $item->action === 'block';
-    $service = \App\Services\CloudflareIncidentJournal::SERVICES[$item->service];
+    $service = $item->service === 'custom' ? 'Règle définie pour Prokejem' : \App\Services\CloudflareIncidentJournal::SERVICES[$item->service];
+    $volume = static fn ($count) => $quantity($count).' '.($blocked
+        ? ($count > 1 ? 'blocages' : 'blocage') : ($count > 1 ? 'vérifications' : 'vérification'));
     [$place, $explanation] = match ($item->area) {
         'config' => ['Accès à des fichiers protégés', 'Des requêtes visaient des fichiers de configuration ou des pages de maintenance qui ne sont pas destinés aux visiteurs.'],
         'admin' => ['Accès à l’administration', 'Ces demandes concernaient les pages réservées aux administrateurs de Prokejem.'],
@@ -22,30 +24,75 @@
         <span class="inc-top">
             <span class="inc-tag"><i class="fas fa-cloud" aria-hidden="true"></i> Cloudflare</span>
             <span class="inc-level inc-level-{{ $blocked ? 2 : 1 }}">{{ $blocked ? 'Trafic bloqué' : 'Contrôle du navigateur' }}</span>
+            <span class="inc-rule">{{ $service }}</span>
         </span>
         <span class="inc-title">{{ $place }}</span>
         <span class="inc-caption">
-            @if($blocked)
-                {{ $cfNumber($item->windows) }} {{ $item->windows > 1 ? 'requêtes bloquées avant d’atteindre le site' : 'requête bloquée avant d’atteindre le site' }}
+            @if(!$item->requests)
+                Signalement complémentaire · Blocage déjà compté
+            @elseif($blocked)
+                <strong>{{ $cfNumber($item->requests) }} {{ $item->requests > 1 ? 'requêtes bloquées' : 'requête bloquée' }} {{ $duration }}</strong>
             @else
-                {{ $cfNumber($item->windows) }} {{ $item->windows > 1 ? 'vérifications demandées au navigateur' : 'vérification demandée au navigateur' }}
+                <strong>{{ $volume($item->requests) }} {{ $duration }}</strong>
+            @endif
+            @if(!$slice && $item->details->onFirstPage() && $item->details->isNotEmpty() && $item->details->first()->hourly)
+                @php($recentHour = \App\Support\IncidentSlot::hourOf($item->last_seen, $end))
+                <span class="inc-recent">{{ $volume($item->details->first()->hourly) }} le {{ substr($format($item->last_seen), 0, 5) }} · {{ $recentHour['range'] }}</span>
             @endif
         </span>
         <span class="inc-when">Dernier signal le {{ $format($item->last_seen) }} · {{ $item->pending ? 'À examiner' : 'Examiné' }}</span>
     </summary>
-    <p>{{ $explanation }} {{ $protection }}</p>
+    <p>{{ $explanation }}</p>
     @if(!$blocked)
         <p class="inc-action">Ce contrôle peut aussi se produire pendant une visite normale. À lui seul, il ne signale pas une intrusion.</p>
     @endif
-    @if($item->service !== 'custom')
-        <p class="inc-time">Protection utilisée par Cloudflare · {{ $service }}</p>
+    @if($item->windows > $item->requests)
+        <p class="inc-time">Plusieurs règles ont signalé le même envoi. Chaque requête est comptée une seule fois, à son premier signal.</p>
     @endif
-    <ol class="inc-history">
+    @if($item->legacy)
+        <p class="inc-time">Pour les anciens relevés sans identifiant de requête, chaque signal de blocage compte une fois.</p>
+    @endif
+    <ol class="inc-moments" aria-label="Détail par seconde, du plus récent au plus ancien">
         @foreach($item->details as $event)
-            <li><strong>{{ $format($event->occurred_at) }}</strong>
-                · {{ $event->reviewed_at ? 'Examiné le '.$format($event->reviewed_at) : 'À examiner' }}</li>
+            @php($hour = \App\Support\IncidentSlot::hourOf($event->occurred_at, $end))
+            <li>
+                <details class="inc-moment">
+                    <summary>
+                        <strong>{{ $format($event->occurred_at) }}</strong>
+                        <span>{{ $event->requests ? $volume($event->requests) : 'Déjà compté' }}</span>
+                        <span class="inc-inspect">{{ $event->pending ? 'À examiner' : 'Examiné' }} · Détails</span>
+                    </summary>
+                    <div class="inc-body">
+                        <dl class="inc-facts">
+                            <div><dt>Décision</dt><dd>{{ $blocked ? 'Blocage avant l’arrivée sur Prokejem' : 'Vérification du navigateur demandée' }}</dd></div>
+                            <div><dt>Zone concernée</dt><dd>{{ $place }}</dd></div>
+                            <div><dt>{{ $slice ? 'Groupe sur ce créneau' : 'Groupe sur la tranche '.$hour['range'] }}</dt><dd>{{ $volume($event->hourly) }}</dd></div>
+                        </dl>
+                        <p>{{ $protection }}</p>
+                        @if($event->signals > $event->requests)
+                            <p>{{ $quantity($event->signals) }} {{ $event->signals > 1 ? 'signaux' : 'signal' }} de règle à cette seconde · {{ $volume($event->requests) }} ajouté{{ $event->requests > 1 ? 's' : '' }} au total.</p>
+                        @endif
+                        @if($event->reviewed_at)
+                            <p class="inc-time">{{ $event->pending ? 'Examen partiel' : 'Examiné' }} le {{ $format($event->reviewed_at) }}</p>
+                        @endif
+                        <div class="inc-top">
+                            @if(!$slice && $blocked)
+                                <a href="{{ $hour['url'] }}">Tous les blocages · {{ $hour['range'] }} <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                            @endif
+                            @if($event->pending && auth()->user()->isPrincipalAdmin())
+                                <form method="post" action="{{ route('admin.security-activity.cloudflare.review', [$event->ticket] + $incidentParams) }}">
+                                    @csrf
+                                    <button type="submit" class="btn btn-outline-primary" name="portee" value="instant">Marquer cette ligne comme examinée</button>
+                                </form>
+                            @endif
+                        </div>
+                    </div>
+                </details>
+            </li>
         @endforeach
     </ol>
     {{ $item->details->links('pagination::simple-bootstrap-5') }}
-    @include('admin.security.incident-review')
+    @if($item->moments > 1 || ($item->pending && $item->pending != $item->windows))
+        @include('admin.security.incident-review')
+    @endif
 </details>

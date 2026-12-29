@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Support\BlockedRequestChart;
+use App\Support\HourlyActivityChart;
+use App\Support\IncidentSlot;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -31,12 +34,13 @@ final class SecurityIncidentReport
         'incident_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
     ];
 
-    public function build(Request $request): array
+    public function build(Request $request, ?IncidentSlot $slot = null): array
     {
         $selection = $request->only(array_keys(self::FILTERS));
         $filter = $selection['etat'] ?? null;
         $origin = $selection['origine'] ?? null;
-        $now = intdiv(now()->timestamp, 60);
+        $end = now('UTC')->startOfMinute();
+        $now = intdiv($end->timestamp, 60);
         $week = $now - 10080;
         $report = DB::table('security_traffic_minutes')->whereBetween('minute', [$week, $now - 1])
             ->selectRaw('COUNT(*) AS coverage, MIN(minute) AS first_minute, MAX(minute) AS latest,
@@ -54,15 +58,23 @@ final class SecurityIncidentReport
         $report->pending = (clone $windows)->whereNull('reviewed_at')->distinct()->count('source');
         $report->urgent = (clone $windows)->whereNull('reviewed_at')->where('severity', 4)->distinct()->count('source');
 
-        $cloud = DB::table('security_cloudflare_events')->whereBetween('occurred_at', [now('UTC')->subWeek(), now('UTC')]);
+        $cloud = CloudflareIncidentJournal::readings($end);
         $edge = (clone $cloud)->selectRaw("COUNT(*) AS total,
-            COUNT(CASE WHEN action = 'block' THEN 1 END) AS blocked,
-            COUNT(CASE WHEN action = 'challenge' THEN 1 END) AS challenges")->first();
+            COUNT(CASE WHEN action = 'block' AND credited = 1 THEN 1 END) AS blocked,
+            COUNT(CASE WHEN action = 'challenge' THEN 1 END) AS challenges,
+            SUM(legacy) AS legacy")->first();
         $sync = DB::table('security_cloudflare_sync')->find(1);
         $connected = CloudflareIncidentJournal::configured();
         $delayed = $sync?->succeeded_at && Carbon::parse($sync->succeeded_at, 'UTC')->lt(now('UTC')->subMinutes(15));
         $incomplete = $sync?->incomplete_until && Carbon::parse($sync->incomplete_until, 'UTC')->isFuture();
 
+        // Filters affect the journal only. The overview keeps its seven-day totals.
+        $slice = null;
+        if ($slot) {
+            $slice = BlockedRequestChart::make($end, $slot);
+            $cloud->where('action', 'block')->where('occurred_at', '>=', $slot->from)->where('occurred_at', '<', $slot->until);
+            $windows->whereBetween('minute', $slot->minutes())->where('blocked', '>', 0);
+        }
         $groups = collect();
         if ($origin !== 'cloudflare') {
             $sources = $this->sources($windows, $filter);
@@ -71,17 +83,24 @@ final class SecurityIncidentReport
                     MAX(severity) AS severity, SUM(requests) AS requests, SUM(blocked) AS blocked,
                     SUM(probes) AS probes, SUM(errors) AS errors, SUM(pending) AS pending")
                 ->get();
-            if (! $filter && $report->earlier) {
+            if (! $slot && ! $filter && $report->earlier) {
                 $groups->push((object) ['kind' => 'archive', 'origin' => 'history',
                     'last_seen' => (clone $earlier)->max('occurred_at')]);
             }
         }
         if ($origin !== 'prokejem') {
-            $remote = (clone $cloud)->groupBy('action', 'service', 'area')
-                ->selectRaw("action, service, area, 'cloudflare' AS origin, MAX(id) AS ticket,
-                    MAX(occurred_at) AS last_seen, MIN(occurred_at) AS first_seen, COUNT(*) AS windows,
-                    COUNT(CASE WHEN reviewed_at IS NULL THEN 1 END) AS pending, MAX(reviewed_at) AS reviewed_at");
-            $remote = $this->filter(DB::query()->fromSub($remote, 'interventions'), $filter)->get();
+            // The reviewable unit is a second within one protection and target.
+            // Apply the status filter here so a mixed group can appear in both lists.
+            $moments = $cloud->groupBy('action', 'service', 'area', 'occurred_at')
+                ->selectRaw('action, service, area, occurred_at, MAX(id) AS ticket, SUM(credited) AS requests,
+                    COUNT(*) AS signals, MAX(reviewed_at) AS reviewed_at, SUM(legacy) AS legacy,
+                    COUNT(CASE WHEN reviewed_at IS NULL THEN 1 END) AS pending');
+            $seconds = $this->filter(DB::query()->fromSub($moments, 'moments'), $filter);
+            $remote = (clone $seconds)->groupBy('action', 'service', 'area')
+                ->selectRaw("action, service, area, 'cloudflare' AS origin, MAX(ticket) AS ticket,
+                    MAX(occurred_at) AS last_seen, MIN(occurred_at) AS first_seen, SUM(signals) AS windows,
+                    SUM(requests) AS requests, COUNT(*) AS moments, SUM(legacy) AS legacy,
+                    SUM(pending) AS pending, MAX(reviewed_at) AS reviewed_at")->get();
             foreach ($remote as $item) {
                 $item->kind = "cf-$item->action-$item->area-$item->service";
                 $groups->push($item);
@@ -91,7 +110,8 @@ final class SecurityIncidentReport
         // Only the finite set of categories is sorted in memory, never the individual events.
         $groups = $groups->sortBy([['last_seen', 'desc'], ['kind', 'asc']]);
         $page = min($request->integer('incident_page', 1), max(1, (int) ceil($groups->count() / 12)));
-        $params = array_filter(['origine' => $origin, 'etat' => $filter]);
+        $period = $slot ? $request->only(['debut', 'fin']) : [];
+        $params = array_filter(['origine' => $origin, 'etat' => $filter]) + $period;
         $incidents = (new LengthAwarePaginator($groups->forPage($page, 12)->values(), $groups->count(), 12, $page, [
             'path' => route('admin.security-activity'), 'pageName' => 'incident_page',
         ]))->appends($params)->fragment('sources');
@@ -102,6 +122,7 @@ final class SecurityIncidentReport
         $report->alerts = $incidents->contains('origin', 'history')
             ? $earlier->orderByDesc('occurred_at')->orderByDesc('id')->limit(5)->get(['occurred_at', 'method'])
             : collect();
+        $listedBlocks = $groups->where('origin', 'prokejem')->sum('blocked');
         $rows = $incidents->getCollection();
         $local = $rows->where('origin', 'prokejem');
         $history = collect();
@@ -112,6 +133,7 @@ final class SecurityIncidentReport
             $recent = DB::table('security_incident_windows')
                 ->whereIn('source', $local->flatMap(fn ($row) => $row->details->pluck('source')))
                 ->whereBetween('minute', [$week, $now - 1])
+                ->when($slot, fn ($query) => $query->where('blocked', '>', 0)->whereBetween('minute', $slot->minutes()))
                 ->select('source', 'first_seen', 'last_seen', 'requests', 'paths', 'blocked', 'severity', 'reviewed_at')
                 ->orderByDesc('minute')->orderByDesc('id')->groupLimit(5, 'source');
             $history = $recent->get()->groupBy('source');
@@ -125,18 +147,22 @@ final class SecurityIncidentReport
                 $cases[] = 'WHEN action = ? AND service = ? AND area = ? THEN ?';
                 array_push($bindings, $item->action, $item->service, $item->area, $item->kind);
             }
-            $cloud->select('id', 'occurred_at', 'reviewed_at')
+            // Paginate seconds, not raw rule signals. Compute the full hour before
+            // pagination, so five visible rows never become the displayed subtotal.
+            $hour = HourlyActivityChart::hourKey($seconds);
+            $seconds->select('moments.*')->selectRaw("$hour AS hour_key")
                 ->selectRaw('CASE '.implode(' ', $cases).' END AS kind', $bindings);
-            $events = DB::query()->fromSub($cloud, 'classified')->whereNotNull('kind')
-                ->orderByDesc('occurred_at')->orderByDesc('id');
-            $this->details($events, $remote, 'windows', $request, $params, $page);
+            $events = DB::query()->fromSub($seconds, 'classified')->whereNotNull('kind')->select('classified.*')
+                ->selectRaw('SUM(requests) OVER (PARTITION BY kind, hour_key) AS hourly')
+                ->orderByDesc('occurred_at');
+            $this->details($events, $remote, 'moments', $request, $params, $page);
         }
         $format = static fn ($value) => (is_numeric($value)
             ? Carbon::createFromTimestamp($value * 60, 'UTC') : Carbon::parse($value, 'UTC'))
             ->timezone('Indian/Mayotte')->format('d/m à H:i:s');
 
-        return compact('report', 'filter', 'incidents', 'history', 'format', 'now', 'origin', 'sync',
-            'connected', 'edge', 'delayed', 'incomplete');
+        return compact('report', 'filter', 'incidents', 'history', 'format', 'now', 'origin', 'sync', 'period', 'slice', 'end',
+            'connected', 'edge', 'delayed', 'incomplete', 'listedBlocks');
     }
 
     private function filter(Builder $query, ?string $filter): Builder

@@ -46,7 +46,7 @@
                 $errors->hasAny(['factor', 'export']) || session('security_delivery_result') || session('factor_message') => 'security-settings',
                 session('security_lookup_message') || $errors->has('lookup_email') ||
                     request()->hasAny(['action', 'outcome', 'method', 'page', 'login_page', 'recovery_page']) => 'comptes',
-                request()->hasAny(['origine', 'etat', 'groupe', 'incident_page']) || session('review_message') => 'sources',
+                request()->hasAny(['origine', 'etat', 'groupe', 'incident_page', 'debut']) || session('review_message') => 'sources',
                 default => 'apercu',
             };
         @endphp
@@ -81,12 +81,12 @@
                     @endforeach
                     <a id="robots" class="security-summary-robots" data-counter
                        href="{{ route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'robots']) }}"
-                       title="Un par type détecté dans la dernière minute. Ouvrir le journal des 48 dernières heures.">
+                       title="Un par type de robot détecté par Prokejem sur 60 secondes. Les blocages Cloudflare sont suivis séparément.">
                         <i class="fas fa-robot" aria-hidden="true"></i>
                         <b data-robots-online>{{ $onlineRobots }}</b><span>Robots en ligne</span>
                     </a>
                 </nav>
-                <p class="security-window-note">Présence en direct · Robots actifs sur 60 s, un par type · Connexions sur 48 h · Hors connexions réussies du compte principal ·
+                <p class="security-window-note">Robots détectés par Prokejem sur 60 s, un par type · Connexions sur 48 h · Hors connexions réussies du compte principal ·
                     <a id="controles" data-counter href="{{ route('admin.security-activity.journal', ['journal' => 'technique', 'activity' => 'checks']) }}">
                         <span data-summary-count="checks">{{ $summary['checks'] }}</span> <span data-check-label>{{ $summary['checks'] > 1 ? 'vérifications techniques' : 'vérification technique' }}</span>
                     </a>
@@ -116,6 +116,11 @@
                     <section class="security-panel" id="presence-title" aria-labelledby="online-title">
                         <h2 class="h5 fw-bold" id="online-title">Membres en ligne</h2>
                         @include('admin.security.presence')
+                    </section>
+                    <section class="robot-live-info" data-robot-live hidden>
+                        <strong>Robots détectés sur les 60 dernières secondes</strong>
+                        <p data-robot-names>{{ $activeRobots ? implode(' · ', $activeRobots) : 'Aucun robot détecté par Prokejem.' }}</p>
+                        <small>Un par type détecté, même après plusieurs passages. Les requêtes arrêtées par Cloudflare n’arrivent pas sur le site.</small>
                     </section>
                     <section class="security-panel" data-counter-results tabindex="-1" hidden></section>
                 </div>

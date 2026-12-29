@@ -33,7 +33,8 @@
     @endif
     <details>
         <summary>Détail du bilan Cloudflare</summary>
-        <p>Seuls les blocages et les demandes de vérification sont comptés. Une vérification peut correspondre à une visite normale.</p>
+        <p>Chaque envoi bloqué compte une fois, même si plusieurs règles le signalent. Les vérifications du navigateur sont comptées séparément.</p>
+        @if($edge->legacy)<p class="inc-time">Pour les anciens relevés sans identifiant de requête, chaque signal de blocage compte une fois.</p>@endif
         @if($connected)
             <p>Mise à jour toutes les 5 minutes. Les deux dernières minutes sont laissées à Cloudflare pour traiter les données.</p>
         @endif

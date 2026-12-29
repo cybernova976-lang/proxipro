@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -40,6 +42,25 @@ final class CloudflareIncidentJournal
     {
         return filled(config('services.cloudflare_security.token'))
             && preg_match('/^[a-f0-9]{32}$/iD', (string) config('services.cloudflare_security.zone')) === 1;
+    }
+
+    /**
+     * Keep all rule signals available for review. Charge a block to its first signal
+     * only, even when two services report it on opposite sides of an hour boundary.
+     * Distinct submissions in the same second each have their own request key.
+     */
+    public static function readings(CarbonInterface $end, bool $blocksOnly = false): Builder
+    {
+        $signals = DB::table('security_cloudflare_events')
+            ->where('occurred_at', '>=', $end->toImmutable()->subWeek())
+            ->where('occurred_at', '<', $end)
+            ->when($blocksOnly, fn ($query) => $query->where('action', 'block'))
+            ->select('id', 'occurred_at', 'action', 'area', 'service', 'reviewed_at')
+            ->selectRaw("CASE WHEN action = 'block' AND request_key IS NULL THEN 1 ELSE 0 END AS legacy,
+                CASE WHEN ROW_NUMBER() OVER (PARTITION BY COALESCE(request_key, fingerprint)
+                    ORDER BY occurred_at, id) = 1 THEN 1 ELSE 0 END AS credited");
+
+        return DB::query()->fromSub($signals, 'signals');
     }
 
     public function sync(bool $refreshDay = false): string
