@@ -68,6 +68,73 @@ test('a sheet on a coloured backing keeps its margins under mixed light, indepen
     }
 });
 
+// A two-tone form on a folder. A shadow and a black hairline run along
+// the bottom. The upper backing is very narrow or hidden by the page.
+function shadedForm({dx=0, top=2, close=false}={}) {
+    return image(420,560,(x,y) => {
+        const left = 60-y*.054+dx, right = 338+y*(close ? .19 : .072)+dx;
+        const head = 55+x*.028, foot = 514-x*.024;
+        if (x<left-18 || x>right+16 || y<head-top || y>foot+21) return gray(69);
+        if (x<left || x>right || y<head || y>foot+1) return [145,40,86];
+        if (y>foot) return gray(18);
+        if (x>left+13 && x<right-13) {
+            if ([166,240,338].some(start=>y>=start && y<start+5)) return [42,79,165];
+            if (y>480 && y<490 && x<145) return gray(20);
+            if (y>98 && y<410 && y%24<4 && x%14>4) return gray(28);
+        }
+        return gray(192-Math.max(0,y-220+x*.21)*.29);
+    });
+}
+
+test('a shadow, a thin backing and blue rules do not truncate the footer on import', () => {
+    for (const top of [0,2]) {
+        const photo = shadedForm({top});
+        const {frame,partial} = analyse(photo,photo);
+        assert.ok(frame?.onColour);
+        assert.equal(partial,false);
+        assert.ok(frame.corners[0][1]>.09 && frame.corners[1][1]<.135);
+        assert.ok(frame.corners[2][1]>.89 && frame.corners[3][1]>.9);
+        const {width:w,height:h,data} = render({image:photo,...frame,auto:true,mode:'document'});
+        let ink = 0;
+        for (let i=Math.floor(h*.91)*w;i<h*w;i++) if (data[i*4+1]<65) ink++;
+        assert.ok(ink>200);
+    }
+});
+
+test('complementary colour and brightness transitions confirm the same edge', () => {
+    const photo = image(420,560,(x,y) => {
+        if (x<60 || x>360 || y>500) return [158,45,95];
+        if (y<62) return x<185 ? [94,175,124] : gray(74);
+        return gray(175);
+    });
+    const paper = paperFrame(photo);
+    assert.ok(paper && paper.corners.slice(0,2).every(p=>Math.abs(p[1]*559-62)<5));
+    assert.ok(!guidance(photo).tip);
+});
+
+test('an off-screen corner preserves the perspective but cannot authorize capture', () => {
+    const photo = shadedForm({close:true});
+    const {frame,partial} = outline(photo);
+    assert.ok(partial && frame?.bounds?.[2][0]>1);
+    assert.equal(frame.corners[2][0],1);
+    const r = guidance(photo);
+    assert.ok(r.partial && r.tip && !r.print);
+    const tracker = trackPage();
+    for (let i=0;i<9;i++) assert.equal(tracker.update(r,i*200).capture,false);
+});
+
+test('a steady sheet needs four good observations, and blur restarts the countdown', () => {
+    const tracker = trackPage();
+    const shots = [0,2,-1,1].map(dx=>guidance(shadedForm({dx})));
+    assert.ok(shots.every(s=>s.paper && !s.tip));
+    const states = shots.map((s,i)=>tracker.update(s,i*200));
+    assert.ok(states[1].progress>0 && states[2].progress<1);
+    assert.deepEqual(states.map(s=>s.capture),[false,false,false,true]);
+    assert.equal(tracker.update({...shots[0],tip:'Image floue'},800).capture,false);
+    assert.equal(tracker.update(shots[1],1000).progress,0);
+    assert.equal(tracker.update(shots[2],1600).capture,false);
+});
+
 test('a coloured form border is not a sheet and a cut corner never permits hands-free capture', () => {
     const form = image(420,560,(x,y) => {
         const d = Math.min(x-63,357-x,y-99,460-y);
@@ -101,7 +168,7 @@ test('only repeated, consistently sloped rows of ink justify a residual correcti
         return gray((single ? row===200 : row%18<4) && x%11>2 && x>55 && x<425 ? 38 : 193);
     });
     const matrix = projection([[0,0],[479,0],[479,639],[0,639]]);
-    for (const rise of [-8,0,7]) {
+    for (const rise of [-18,-8,0,7,17]) {
         const bands = textLines(lines(rise),matrix);
         assert.ok(bands && bands.every(b=>Math.abs(b.rise*640-rise)<=1 && b.bow===0));
     }

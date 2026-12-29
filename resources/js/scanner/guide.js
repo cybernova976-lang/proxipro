@@ -83,32 +83,39 @@ export function guidance(image) {
 // Do not restart the countdown for small hand tremors. Follow the corners
 // slowly, reject continuous drift and never shoot on a missing observation.
 export function trackPage() {
-    let origin, filtered, since, count, last, held;
+    let origin, filtered, since, count, last, held, steadyPaper;
     const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));
     function reset() { origin = filtered = null; count = 0; held = false; }
-    function update({points,tip,partial}, now) {
+    function update({points,tip,partial,paper}, now) {
         // A single bad outline must neither flash a frame around the desk
         // nor release the shutter. Require confirmation on recovery.
         if (filtered && !held && now-last<350 && (partial || !points || distance(points,filtered)>.08)) {
             held = true;
+            steadyPaper = false;
             return { points:filtered, holding:true, ready:false, capture:false };
         }
-        if (tip || !points) {
-            if (held || !points || now-last>420 || distance(points,filtered || points)>.045) reset();
+        if (tip || partial || !points) {
+            reset();
             return { points, ready:false, capture:false };
         }
         if (!origin || now-last>800 || distance(points,filtered)>.047 || distance(points,origin)>.065) {
             origin = filtered = points;
             since = now;
             count = 0;
+            steadyPaper = !!paper;
         }
+        // A short countdown is reserved for consecutive measurements of
+        // the sheet itself. Keep the longer delay when the framing drifts.
+        steadyPaper = steadyPaper && !!paper && distance(points,origin)<.035;
         filtered = points.map((point,i) => point.map((n,j) => .45*n+.55*filtered[i][j]));
         count++;
         last = now;
         const confirmed = !held;
         held = false;
+        const delay = steadyPaper ? 600 : 820;
+        const progress = Math.min(1,(now-since)/delay,(count-1)/3);
         return { points:filtered, ready:confirmed && count>=3 && now-since>=320,
-            capture:confirmed && count>=4 && now-since>=820 };
+            progress:confirmed ? progress : 0, capture:confirmed && progress===1 };
     }
     return { update, reset };
 }

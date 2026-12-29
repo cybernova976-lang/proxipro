@@ -106,6 +106,11 @@ body:has(#scan-guide[open]) { overflow:hidden; }
 #scan-guide #scan-snap { width:68px; height:68px; background:white; border:4px solid white; box-shadow:inset 0 0 0 4px #0b1528; border-radius:50%; }
 #scan-guide #scan-snap:disabled { opacity:.4; }
 #scan-guide.ready #scan-snap { border-color:#41f2bd; }
+#scan-guide .scan-shutter:has(#scan-handsfree:checked) #scan-snap {
+    border-color:transparent;
+    background:linear-gradient(white,white) padding-box,
+        conic-gradient(#41f2bd var(--scan-progress,0%),#8192ac 0) border-box;
+}
 @media (max-height:490px) and (orientation:landscape) {
     #scan-guide[open] { grid-template-columns:minmax(0,1fr) 132px; grid-template-rows:minmax(0,1fr) auto; }
     .scan-guide-head { position:absolute; z-index:1; left:0; top:0; padding:4px 8px; border-bottom-right-radius:12px; background:#0b1528dc; }

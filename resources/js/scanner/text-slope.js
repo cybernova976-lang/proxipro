@@ -1,7 +1,7 @@
 // Measure residual tilt and bow after perspective correction. The page is
 // sampled at a fixed scale, once, so preview and export use the same model.
 const rows = 960, bandHeight = 128, step = 96;
-const maxRise = 21, maxBow = 12;
+const maxRise = 34, maxBow = 12;
 
 function fit(ink, pos, arc) {
     // Skip sparse marks and dense photographs.
@@ -63,6 +63,7 @@ export function textLines({data,width,height}, [a,b,c,d,e,f,g,k]) {
                 const v = (center-bandHeight/2+j+phase)/rows, scale = 1/(1+g*u+k*v);
                 const x = Math.round((a*u+b*v+c)*scale), y = Math.round((d*u+e*v+f)*scale);
                 const p = 4*(y*width+x)+1;
+                if (x<dx/4 || x>=width-dx/4 || p<dy || p+dy>=data.length) continue;
                 if (Math.max(data[p-dx],data[p+dx],data[p-dy],data[p+dy])-data[p]<34) continue;
                 ink.push(j+24+phase);
                 pos.push(u-.5);

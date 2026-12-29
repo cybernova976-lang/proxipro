@@ -390,15 +390,16 @@ function paperRectangle(image) {
     return supportedRectangle(image,corners) ? corners : null;
 }
 
-function supportedRectangle({data,width:w,height:h},corners,checkSlope = false) {
+function supportedRectangle({data,width:w,height:h},corners,checkSlope = false,visibleOnly = false) {
     const color = (x,y) => 4*(Math.round(y*(h-1))*w+Math.round(x*(w-1)));
     const middle = line(corners[0],corners[2],.5);
     for (let i=0;i<4;i++) {
-        let hits = 0;
+        let hits = 0, visible = 0;
         for (let j=1;j<=24;j++) {
             const p = line(corners[i],corners[(i+1)%4],j/25);
             const outside = line(p,middle,-.044);
             if (outside.some(v => v<0 || v>1)) continue;
+            visible++;
             const outer = color(...outside), inner = color(...line(p,middle,.022));
             const deep = color(...line(p,middle,.068));
             const close = color(...line(p,middle,-.024));
@@ -411,7 +412,8 @@ function supportedRectangle({data,width:w,height:h},corners,checkSlope = false) 
             }
             if (delta>=3*4**2 && persist>delta*.28 && (!checkSlope || delta>3*35**2 || near>delta*.78)) hits++;
         }
-        if (hits<14) return false;
+        if (visibleOnly && visible<12) continue;
+        if (hits<(visibleOnly ? visible*.55 : 14)) return false;
     }
     return true;
 }
@@ -485,6 +487,19 @@ export function outline(image, hint = null) {
             return { frame:print, detected:4, partial:print.clipped };
         }
     }
+    // A shadow can break the bright component diagonally in half. If the
+    // resulting trapezoid is very uneven, verify an actual boundary on
+    // each visible side before permanently dropping the rest of the page.
+    if (frame && detected===4 && !frame.stacked) {
+        const lengths = frame.corners.map(([x,y],i) => {
+            const [u,v] = frame.corners[(i+1)%4];
+            return Math.hypot((u-x)*image.width,(v-y)*image.height);
+        });
+        if (lengths.some((d,i)=>d>1.45*lengths[(i+2)%4]) &&
+            !supportedRectangle(image,frame.corners,true,true)) {
+            return { frame:null, detected:0, partial:true };
+        }
+    }
     return { frame, detected, partial };
 }
 
@@ -507,7 +522,7 @@ export function analyse(image, detail, hint) {
     // source corners to read the upright page without rotating its pixels.
     let lines = null;
     if (frame && (frame.onColour || !partial) && !frame.mesh && !frame.curves && !frame.printed) {
-        const points = frame.corners.map(([x,y])=>[x*(detail.width-1),y*(detail.height-1)]);
+        const points = (frame.bounds || frame.corners).map(([x,y])=>[x*(detail.width-1),y*(detail.height-1)]);
         for (let i=0;i<turns;i++) points.unshift(points.pop());
         lines = textLines(detail,projection(points));
     }

@@ -199,8 +199,18 @@ async function guidedCamera(p,width,click) {
         await click('#scan-reset');
 
         // A coloured folder extends further than the four paper edges.
-        // Exercise the real video, worker, still recheck and JPEG import.
+        // Exercise the real video, countdown, frozen frame and JPEG import.
         await p.evaluate(() => {
+            const button = document.querySelector('#scan-snap');
+            window.sawCountdown = false;
+            const watch = new MutationObserver(() => {
+                const progress = parseFloat(button.style.getPropertyValue('--scan-progress'));
+                if (progress>0 && progress<100) {
+                    window.sawCountdown = true;
+                    watch.disconnect();
+                }
+            });
+            watch.observe(button,{attributes:true,attributeFilter:['style']});
             const c = document.createElement('canvas');
             c.width = 840;
             c.height = 1120;
@@ -209,7 +219,7 @@ async function guidedCamera(p,width,click) {
                 ctx.fillStyle = '#30302e';
                 ctx.fillRect(0,0,c.width,c.height);
                 ctx.fillStyle = '#c84783';
-                ctx.fill(new Path2D('M144 125 H680 L780 961 H32 Z'));
+                ctx.fill(new Path2D('M144 152 H680 L780 961 H32 Z'));
                 const paper = ctx.createLinearGradient(0,145,0,912);
                 paper.addColorStop(0,'#e6e2de');
                 paper.addColorStop(1,'#96897c');
@@ -218,6 +228,11 @@ async function guidedCamera(p,width,click) {
                 ctx.fillStyle = '#202020';
                 ctx.font = 'bold 22px Arial';
                 for (let y=285;y<810;y+=52) ctx.fillText('Exemple de document',245,y);
+                ctx.fillText('Fin de page',245,878);
+                ctx.fillStyle = '#204ea6';
+                for (const y of [399,557,711]) ctx.fillRect(174,y,450,9);
+                ctx.fillStyle = '#181818';
+                ctx.fillRect(74,912,666,2);
             };
             navigator.mediaDevices.getUserMedia = async () => {
                 const stream = c.captureStream(12);
@@ -231,19 +246,22 @@ async function guidedCamera(p,width,click) {
         await p.locator('#scan-studio').waitFor({timeout:12000});
         await stopped();
         await p.locator('#scanner:not([aria-busy])').waitFor();
+        assert.ok(await p.evaluate(()=>window.sawCountdown));
+        assert.equal(await p.locator('#scan-snap').evaluate(b=>b.style.getPropertyValue('--scan-progress')),'');
         assert.match(await p.textContent('#scan-info'),/Bords détectés/);
         assert.ok(await p.isHidden('#scan-review'));
         const margin = await p.evaluate(() => {
             const c = document.querySelector('#scan-canvas');
             const pixels = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
-            let pink = 0, ink = 0;
+            let pink = 0, ink = 0, footer = 0;
             for (let i=0;i<pixels.length;i+=4) {
                 if (pixels[i]-pixels[i+1]>60) pink++;
                 if (pixels[i+1]<90) ink++;
+                if (i>pixels.length*.9 && pixels[i+1]<90) footer++;
             }
-            return {pink,ink};
+            return {pink,ink,footer};
         });
-        assert.ok(margin.pink<25 && margin.ink>1500,JSON.stringify(margin));
+        assert.ok(margin.pink<25 && margin.ink>1500 && margin.footer>80,JSON.stringify(margin));
         await click('#scan-reset');
     }
     await p.evaluate(() => {
