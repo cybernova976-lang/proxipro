@@ -1,4 +1,5 @@
-import { detect, fullPage, usable } from './geometry.js';
+import { detect, fullPage, projection, usable } from './geometry.js';
+import { textLines } from './text-slope.js';
 import { orientation } from './orientation.js';
 import { printFrame } from './print-frame.js';
 import { paperFrame } from './paper-frame.js';
@@ -502,5 +503,13 @@ export function analyse(image, detail, hint) {
     // Measure fine ruling on the still, never on every live video frame.
     // This does not mark a page with missing edges as complete.
     if (frame && partial) frame.mesh = ruledPage(gray,detail,frame);
-    return { frame, partial, turns, contrast: Math.min(dark,light) > gray.length*.002 };
+    // Measure print only on a single, well-defined sheet. Reorder the
+    // source corners to read the upright page without rotating its pixels.
+    let lines = null;
+    if (frame && (frame.onColour || !partial) && !frame.mesh && !frame.curves && !frame.printed) {
+        const points = frame.corners.map(([x,y])=>[x*(detail.width-1),y*(detail.height-1)]);
+        for (let i=0;i<turns;i++) points.unshift(points.pop());
+        lines = textLines(detail,projection(points));
+    }
+    return { frame, partial, turns, lines, contrast: Math.min(dark,light) > gray.length*.002 };
 }

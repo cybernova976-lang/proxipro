@@ -108,7 +108,7 @@
             <div class="scan-options">
                 <p id="scan-info" role="status"></p>
                 <label id="scan-curve" hidden><input type="checkbox" id="scan-flatten"><span id="scan-curve-label">Atténuer la courbure du papier</span></label>
-                <label id="scan-binding" hidden><input type="checkbox" id="scan-fold">Atténuer la pliure centrale</label>
+                <label id="scan-binding" hidden><input type="checkbox" id="scan-fold"><span id="scan-fold-label">Atténuer la pliure centrale</span></label>
                 <div class="scan-filters" role="group" aria-label="Rendu de la page">
                     <h3>Rendu de la page</h3>
                     @foreach(['document'=>'Document', 'color'=>'Couleur', 'mono'=>'Noir et blanc', 'original'=>'Original'] as $mode => $label)

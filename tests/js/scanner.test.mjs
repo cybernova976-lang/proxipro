@@ -4,7 +4,8 @@ import { detect, fullPage, projection, rotate, rotateFrame, usable } from '../..
 import { analyse, outline } from '../../resources/js/scanner/analyse.js';
 import { printFrame } from '../../resources/js/scanner/print-frame.js';
 import { paperFrame } from '../../resources/js/scanner/paper-frame.js';
-import { textSlope } from '../../resources/js/scanner/text-slope.js';
+import { textLines } from '../../resources/js/scanner/text-slope.js';
+import { liftCreases } from '../../resources/js/scanner/creases.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { guidance } from '../../resources/js/scanner/camera.js';
@@ -99,9 +100,71 @@ test('only repeated, consistently sloped rows of ink justify a residual correcti
         return gray((single ? row===200 : row%18<4) && x%11>2 && x>55 && x<425 ? 38 : 193);
     });
     const matrix = projection([[0,0],[479,0],[479,639],[0,639]]);
-    for (const rise of [-8,7]) assert.ok(Math.abs(textSlope(lines(rise),matrix)*640-rise)<=1);
-    assert.equal(textSlope(lines(0),matrix),0);
-    assert.equal(textSlope(lines(7,true),matrix),0);
+    for (const rise of [-8,0,7]) {
+        const bands = textLines(lines(rise),matrix);
+        assert.ok(bands && bands.every(b=>Math.abs(b.rise*640-rise)<=1 && b.bow===0));
+    }
+    assert.equal(textLines(lines(7,true),matrix),null);
+});
+
+test('repeated bowed lines straighten in one pass without cutting either margin', () => {
+    const matrix = projection([[0,0],[719,0],[719,959],[0,959]]);
+    for (const sign of [-1,1]) {
+        const photo = image(720,960,(x,y) => {
+            const u = x/719-.5;
+            const row = y-Math.round(4*u+sign*(8-y/240)*(4*u*u-.25));
+            const print = x>60 && x<660 && x%14>4 && row%26<4;
+            return gray(print || y===0 || y===959 ? 32 : 198);
+        });
+        const lines = textLines(photo,matrix);
+        assert.ok(lines && lines.every(b=>b.bow*sign>0), JSON.stringify(lines));
+        const draw = (straighten,mode='document',auto=true) => render({
+            image:photo,corners:fullPage(),mode,auto,lines,straighten,reduceFold:false,
+        });
+        const on = draw(true), off = draw(false);
+        function spread(page,y) {
+            const centers = [];
+            for (let x=63;x<660;x+=14) {
+                let mass = 0, sum = 0;
+                for (let j=y-8;j<=y+8;j++) {
+                    const dark = 255-page.data[4*(j*page.width+x)];
+                    sum += dark*j;
+                    mass += dark;
+                }
+                centers.push(sum/mass);
+            }
+            return Math.max(...centers)-Math.min(...centers);
+        }
+        for (const y of [210,470,730]) assert.ok(spread(on,y)<spread(off,y)*.55);
+        for (const y of [0,on.height-1]) assert.ok(on.data[4*(y*on.width+50)]<90);
+        for (const mode of ['original','color','mono']) {
+            assert.deepEqual(draw(true,mode).data,draw(false,mode).data);
+        }
+        assert.deepEqual(draw(true,'document',false).data,draw(false,'document',false).data);
+    }
+});
+
+test('crease correction lifts a soft diagonal shadow, keeping rules, ink, seals and solid grey intact', () => {
+    const page = image(840,640,(x,y) => {
+        if (x>100 && x<200 && y>100 && y<240) return gray(215);
+        if (x===300 || y===85) return gray(190);
+        if (y===310) return gray(40);
+        if (y>405 && y<430) return [155,180,215];
+        return gray(255-76*Math.max(0,1-Math.abs(x-490-y*.46)/17));
+    });
+    const before = page.data.slice();
+    assert.equal(liftCreases(page,false),true);
+    assert.deepEqual(page.data,before);
+    assert.equal(liftCreases(page,true),true);
+    for (const [x,y] of [[582,200],[720,500],[766,600]]) {
+        assert.ok(page.data[(y*840+x)*4]>240);
+    }
+    for (const [x,y] of [[101,138],[199,200],[300,180],[401,85],[633,310],[681,415]]) {
+        const p = (y*840+x)*4;
+        assert.deepEqual(page.data.slice(p,p+4),before.slice(p,p+4));
+    }
+    const form = image(500,640,(x,y)=>gray(x%61===0 || y%41===0 ? 172 : 255));
+    assert.equal(liftCreases(form,true),false);
 });
 
 function notebook(ruled=true) {

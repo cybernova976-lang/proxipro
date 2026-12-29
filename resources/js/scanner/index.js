@@ -73,13 +73,18 @@ function info() {
         review:'Bords incertains. Photo entière conservée.',
     })[p.framing]];
     if (p.turns && p.turns === p.autoTurns) actions.push('Rotation automatique de ' + p.turns*90 + '°.');
-    const curved = p.framing === 'auto' && (p.found.curves || p.found.mesh);
+    const text = view === 'result' && p.mode === 'document' && p.turns === p.autoTurns
+        && p.lines?.some(line => line.rise || line.bow);
+    const curved = p.framing === 'auto' && (p.found.curves || p.found.mesh || text);
     $('scan-curve').hidden = !curved;
-    $('scan-curve-label').textContent = p.found?.mesh ? 'Redresser les lignes du cahier' : 'Atténuer la courbure du papier';
+    $('scan-curve-label').textContent = text ? 'Redresser les lignes de texte'
+        : p.found?.mesh ? 'Redresser les lignes du cahier' : 'Atténuer la courbure du papier';
     $('scan-flatten').checked = p.flatten;
-    if (curved && p.flatten) actions.push(p.found.mesh ? 'Lignes du cahier redressées.' : 'Courbure atténuée.');
+    if (curved && p.flatten) actions.push(text ? 'Lignes de texte redressées.'
+        : p.found.mesh ? 'Lignes du cahier redressées.' : 'Courbure atténuée.');
     if (p.framing === 'auto' && p.found.stacked) actions.push('Feuille du dessus repérée.');
-    $('scan-binding').hidden = !p.fold || view !== 'result';
+    $('scan-binding').hidden = !(p.fold || p.crease) || view !== 'result';
+    $('scan-fold-label').textContent = p.crease ? 'Atténuer les traces de plis' : 'Atténuer la pliure centrale';
     $('scan-fold').checked = p.reduceFold !== false;
     if (view === 'result' && p.glare) actions.push('Reflet possible. Si du texte est illisible, reprenez la photo sans flash, loin de la lumière directe.');
     if (p.partial) actions.push(activeMesh(p)

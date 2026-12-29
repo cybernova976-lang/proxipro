@@ -53,13 +53,13 @@ export async function pageFrom(file, hint) {
     const image = ctx.getImageData(0, 0, preview.width, preview.height);
     preview.width = 0;
     node.width = 0;
-    const { frame, turns, partial, contrast } = await processImage({image, detail, hint});
+    const { frame, turns, partial, contrast, lines } = await processImage({image, detail, hint});
     let found = frame;
     for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
         file, thumb:thumb.toDataURL('image/jpeg', .77), turns, autoTurns:turns, found, partial,
         corners:found?.corners || fullPage(), framing:found ? 'auto' : contrast ? 'full' : 'review',
-        mode:'document', flatten:!!(found?.curves || found?.mesh),
+        mode:'document', lines, flatten:!!(found?.curves || found?.mesh || lines),
     };
 }
 
@@ -100,13 +100,15 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     const image = node.getContext('2d').getImageData(0, 0, node.width, node.height);
     node.width = 0;
     const auto = page.framing === 'auto' ? page.found : null;
-    const { data, width, height, fold, glare } = await processImage({
+    const { data, width, height, fold, crease, glare } = await processImage({
         image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
         onColour:!!auto?.onColour,
         curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
+        lines:page.turns === page.autoTurns ? page.lines : null, straighten:page.flatten,
         reduceFold:page.reduceFold !== false,
     });
     page.fold = fold;
+    page.crease = crease;
     page.glare = glare;
     target.width = width;
     target.height = height;

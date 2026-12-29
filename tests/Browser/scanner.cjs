@@ -257,6 +257,50 @@ async function guidedCamera(p,width,click) {
     assert.equal(await p.isVisible('#scan-guide'),false);
 }
 
+async function checkTextPage(p,click,sample,idle) {
+    // Repeated rows on bent paper, with a shadow crossing the right margin.
+    const data = await p.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 840;
+        c.height = 1120;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#303036';
+        ctx.fillRect(0,0,c.width,c.height);
+        ctx.fillStyle = '#bd4565';
+        ctx.fillRect(24,56,792,1008);
+        const shade = ctx.createLinearGradient(677,200,737,196);
+        for (const [pos,color] of [[0,'#ddd'],[.46,'#ddd'],[.72,'#aaa'],[1,'#ddd']]) {
+            shade.addColorStop(pos,color);
+        }
+        ctx.fillStyle = shade;
+        ctx.fillRect(60,80,720,960);
+        ctx.fillStyle = '#222';
+        for (let x=74;x<637;x+=14) {
+            const u = x/720-.5;
+            for (let y=175;y<990;y+=26) ctx.fillRect(60+x,y+Math.round(9*u+24*u*u),9,4);
+        }
+        return c.toDataURL('image/png').split(',')[1];
+    });
+    await p.setInputFiles('#document-file',{name:'texte.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+    await idle();
+    assert.match(await p.textContent('#scan-info'),/Lignes de texte redressées/);
+    assert.equal(await p.textContent('#scan-fold-label'),'Atténuer les traces de plis');
+    assert.ok(await p.isChecked('#scan-fold') && await p.isChecked('#scan-flatten'));
+    const clean = await sample();
+    await click('#scan-fold');
+    const raw = await sample();
+    assert.ok(raw.gray>clean.gray && raw.ink===clean.ink);
+    await click('#scan-flatten');
+    await click('[data-mode=original]');
+    assert.ok(await p.isHidden('#scan-curve') && await p.isHidden('#scan-binding'));
+    await click('[data-mode=document]');
+    assert.ok(!await p.isChecked('#scan-fold') && !await p.isChecked('#scan-flatten'));
+    await click('#scan-flatten');
+    await click('#scan-fold');
+    assert.deepEqual(await sample(),clean);
+    await click('#scan-reset');
+}
+
 async function checkBinding(p,click,sample,idle) {
     const data = await p.evaluate(() => {
         const c = document.createElement('canvas');
@@ -470,6 +514,7 @@ async function check(browser, width) {
         assert.deepEqual(await sample(),flat);
         await click('#scan-reset');
         if (width===375) await checkNotebook(p,click,sample,idle);
+        if (width===375) await checkTextPage(p,click,sample,idle);
         if (mobile) await guidedCamera(p,width,click);
         await checkBinding(p,click,sample,idle);
         await fits();

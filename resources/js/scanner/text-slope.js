@@ -1,52 +1,85 @@
-// A slightly curled sheet can leave the text sloped after perspective
-// correction. Measure the residual on the original pixels, before rendering.
-// Require multiple lines agreeing in two separate parts of the page.
-export function textSlope({data,width,height}, [a,b,c,d,e,f,g,k]) {
-    const rows = 640, limit = 14;
-    if (Math.min(width,height)<320) return 0;
-    const dy = 4*width*Math.max(1,Math.round(height/rows));
-    const dx = 4*Math.max(1,Math.round(width/rows));
-    const slopes = [];
+// Measure residual tilt and bow after perspective correction. The page is
+// sampled at a fixed scale, once, so preview and export use the same model.
+const rows = 960, bandHeight = 270, first = 75;
+const maxRise = 21, maxBow = 12;
+
+function fit(ink, pos, arc) {
+    // Skip sparse marks and dense photographs.
+    if (ink.length<1500 || ink.length>20500) return null;
+    const bins = new Float32Array(bandHeight+48);
+    function project(rise, bow) {
+        bins.fill(0);
+        for (let i=0;i<ink.length;i++) {
+            const row = ink[i]-rise*pos[i]-bow*arc[i], n = Math.floor(row);
+            bins[n] += 1-(row-n);
+            bins[n+1] += row-n;
+        }
+        // Aligned strokes project into narrow peaks. A single prominent
+        // rule should not outweigh the rest of the paragraph.
+        let energy = 0, last = -8, lines = 0;
+        for (let i=1;i<bins.length-1;i++) {
+            const v = bins[i];
+            energy += v*(v+bins[i-1])-2*Math.max(0,v-180)**2;
+            if (v>26 && v>=bins[i-1] && v>bins[i+1] && i-last>7) {
+                lines++;
+                last=i;
+            }
+        }
+        return {energy,lines,rise,bow};
+    }
+    const flat = project(0,0);
+    let best = flat;
+    function consider(rise,bow) {
+        const trial = project(rise,bow);
+        if (trial.energy>best.energy) best = trial;
+    }
+    // Alternate axes instead of testing every combination on a phone.
+    for (let r=-maxRise;r<=maxRise;r++) consider(r,0);
+    const linear = best;
+    for (let b=-maxBow;b<=maxBow;b++) consider(linear.rise,b);
+    const {rise,bow} = best;
+    for (let r=rise-2;r<=rise+2;r+=.5) consider(r,bow);
+    for (let b=bow-2;b<=bow+2;b+=.5) consider(best.rise,b);
+    if (best.lines<6 || Math.abs(best.rise)>=maxRise || Math.abs(best.bow)>=maxBow) return null;
+    // Noise can make peaks too. Require a stronger concentration of ink
+    // than a uniform field with the same number of samples.
+    if (best.energy < 1.65*2*ink.length**2/bandHeight) return null;
+    return {rise:best.rise, bow:best.bow, gain:best.energy/flat.energy, curve:best.energy/linear.energy};
+}
+
+export function textLines({data,width,height}, [a,b,c,d,e,f,g,k]) {
+    if (Math.min(width,height)<320) return null;
+    const dy = 4*width*Math.max(1,Math.round(height/640));
+    const dx = 4*Math.max(1,Math.round(width/640));
+    const bands = [];
     for (let band=0;band<3;band++) {
-        const pos = [], ink = [];
-        const start = 50+band*180;
-        for (let i=0;i<140;i++) {
-            const u = .08+i*.84/139;
-            for (let j=0;j<180;j++) {
-                const v = (start+j)/rows, scale = 1/(1+g*u+k*v);
+        const pos = [], arc = [], ink = [];
+        for (let i=0;i<320;i++) {
+            // Stagger the sampling rows to avoid favouring a zero slope.
+            const u = .08+i*.84/319, phase = i*.618034%1;
+            for (let j=0;j<bandHeight;j++) {
+                const v = (first+band*bandHeight+j+phase)/rows, scale = 1/(1+g*u+k*v);
                 const x = Math.round((a*u+b*v+c)*scale), y = Math.round((d*u+e*v+f)*scale);
                 const p = 4*(y*width+x)+1;
                 if (Math.max(data[p-dx],data[p+dx],data[p-dy],data[p+dy])-data[p]<34) continue;
-                ink.push(j+limit);
+                ink.push(j+24+phase);
                 pos.push(u-.5);
+                arc.push(4*(u-.5)**2-.25);
             }
         }
-        // Exclude sparse marks, photographs and dense areas of colour.
-        if (ink.length<550 || ink.length>6200) continue;
-        const bins = new Float32Array(180+2*limit);
-        let best = 0, flat = 0, slope = 0, lines = 0;
-        for (let rise=-limit;rise<=limit;rise++) {
-            bins.fill(0);
-            for (let i=0;i<ink.length;i++) {
-                const row = ink[i]-rise*pos[i], n = Math.floor(row);
-                bins[n] += 1-(row-n);
-                bins[n+1] += row-n;
-            }
-            // Projecting the ink along the text produces distinct peaks.
-            let energy = 0, peaks = 0, last = -6;
-            for (let i=1;i<bins.length-1;i++) {
-                const v = bins[i];
-                energy += Math.min(v,106)**2;
-                if (v>11 && v>=bins[i-1] && v>bins[i+1] && i-last>4) {
-                    peaks++;
-                    last = i;
-                }
-            }
-            if (!rise) flat = energy;
-            if (energy>best) { best=energy; slope=rise; lines=peaks; }
-        }
-        if (lines>=6 && best>flat*1.065 && Math.abs(slope)<limit) slopes.push(slope);
+        const model = fit(ink,pos,arc);
+        if (model) bands.push({...model,v:(first+(band+.5)*bandHeight)/rows});
     }
-    if (slopes.length<2 || Math.max(...slopes)-Math.min(...slopes)>5) return 0;
-    return slopes.reduce((sum,n) => sum+n,0)/(slopes.length*rows);
+    if (bands.length<2) return null;
+    const range = key => Math.max(...bands.map(b=>b[key]))-Math.min(...bands.map(b=>b[key]));
+    if (range('rise')>8 || range('bow')>8) return null;
+    // Require agreement in two different parts of the page. A single
+    // arched heading is not enough to bend the rest of the document.
+    const confirmed = (key,measure,threshold) => [-1,1].find(sign =>
+        bands.filter(b=>b[measure]>threshold && sign*b[key]>=1.5).length>=2) ?? 0;
+    const tilt = confirmed('rise','gain',1.045);
+    const bend = confirmed('bow','curve',1.012);
+    return bands.map(b=>({
+        v:b.v, rise:tilt*b.rise>0 ? b.rise/rows : 0, bow:bend*b.bow>0 ? b.bow/rows : 0,
+    }));
 }

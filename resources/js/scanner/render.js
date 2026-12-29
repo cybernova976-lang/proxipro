@@ -1,6 +1,6 @@
 import { fullPage, projection } from './geometry.js';
 import { foldLight, hasGlare } from './lighting.js';
-import { textSlope } from './text-slope.js';
+import { liftCreases } from './creases.js';
 
 // Smooth the residuals along the paper edge. Fade out each displacement
 // towards the opposite edge so a curled foot doesn't distort the heading.
@@ -35,14 +35,13 @@ function meshRow(mesh, v, width, height) {
     ]);
 }
 
-function rectify(image, corners, curves, auto, reliable, mesh, sheet) {
+function rectify(image, corners, curves, auto, reliable, mesh, lines) {
     const { data, width, height } = image;
     const points = corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]);
     const side = i => Math.hypot(points[i][0] - points[(i + 1) % 4][0], points[i][1] - points[(i + 1) % 4][1]) + 1;
     let w = Math.round(Math.max(side(0), side(2))), h = Math.round(Math.max(side(1), side(3)));
     const matrix = projection(points);
     const [a, b, c, d, e, f, g, k] = matrix;
-    const slope = sheet ? textSlope(image,matrix) : 0;
     if (auto) {
         // Approximate the original proportions from both ends of a trapezoid.
         // Using only the widest end makes pages photographed obliquely look squat.
@@ -77,9 +76,18 @@ function rectify(image, corners, curves, auto, reliable, mesh, sheet) {
         const samples = mesh && meshRow(mesh,row/(h-1),width,height);
         const v = row / (h - 1), up = tall ? 1-v : (1-v)**falloff, down = tall ? v : v**falloff;
         // Fade to zero at the edges so the four margins stay in the scan.
-        const shift = slope*Math.min(1,10*v,10*(1-v));
+        let shift = 0, bow = 0;
+        if (lines) {
+            const i = lines.length===3 && v>lines[1].v ? 1 : 0;
+            const a = lines[i], b = lines[i+1];
+            const t = Math.min(1,Math.max(0,(v-a.v)/(b.v-a.v)));
+            const fade = Math.min(1,10*v,10*(1-v));
+            shift = (a.rise+(b.rise-a.rise)*t)*fade;
+            bow = (a.bow+(b.bow-a.bow)*t)*fade;
+        }
         for (let col = 0; col < w; col++) {
-            const u = col / (w - 1), z = v+shift*(u-.5), scale = 1 / (1 + g * u + k * z);
+            const u = col / (w - 1), z = v+shift*(u-.5)+bow*(4*(u-.5)**2-.25);
+            const scale = 1 / (1 + g * u + k * z);
             let x = (a * u + b * z + c) * scale, y = (d * u + e * z + f) * scale;
             if (samples) {
                 const pos = u*(samples.length-1), j = Math.min(samples.length-2,Math.floor(pos));
@@ -221,9 +229,10 @@ function edges(data, w, h) {
     return strength;
 }
 
-export function render({ image, corners, curves, mode, auto = false, printed = false, onColour = false, mesh, reduceFold = true }) {
+export function render({ image, corners, curves, mode, auto = false, printed = false, onColour = false, mesh, lines, straighten = true, reduceFold = true }) {
     const sheet = onColour && mode==='document' && !mesh;
-    const output = rectify(image,corners,curves,auto,printed || onColour,mesh,sheet);
+    const text = mode==='document' && auto && !mesh && !curves && lines;
+    const output = rectify(image,corners,curves,auto,printed || onColour,mesh,straighten && text);
     const { width:w, height:h, data } = output;
     if (mode === 'original') {
         for (let i=3; i<data.length; i+=4) data[i] = 255;
@@ -285,5 +294,6 @@ export function render({ image, corners, curves, mode, auto = false, printed = f
             }
         }
     }
+    output.crease = !!text && liftCreases(output,reduceFold);
     return output;
 }
