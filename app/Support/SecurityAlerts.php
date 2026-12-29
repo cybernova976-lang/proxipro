@@ -32,7 +32,13 @@ final class SecurityAlerts
             ->select('occurred_at', 'action', 'method', 'outcome', 'user_id', 'agent_key')
             ->orderBy('occurred_at')->orderBy('id')->cursor();
 
-        return self::detect($rows, $accountId, $since);
+        $alerts = self::detect($rows, $accountId, $since);
+        if (! $accountId && ($surge = RobotSurge::latest($now, $since))) {
+            $alerts[RobotSurge::KIND] = $surge;
+            return collect($alerts)->sortByDesc('time')->all();
+        }
+
+        return $alerts;
     }
 
     /** Evaluate one chronological stream at a time so test events cannot affect real incidents. */

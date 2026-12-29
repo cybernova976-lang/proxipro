@@ -112,7 +112,7 @@
 
     let pending = false;
     let nextPresencePage;
-    let chart, content, trend, blockedTrend, visitors;
+    let chart, content, trend, blockedTrend, visitors, robotHistory;
     const trendObservers = new Map();
     function highlight(view, index) {
         const row = index === undefined ? null : view.querySelector('[data-slice="' + index + '"]');
@@ -284,6 +284,78 @@
         show(controls.querySelector('[aria-pressed=true]').dataset.period, selected);
     }
 
+    function prepareHistory(html) {
+        if (!robotHistory) return;
+        const body = robotHistory.querySelector('[data-history-body]');
+        const previous = body.querySelector('[data-history-period]:not([hidden])');
+        const selected = previous.querySelector('[data-history-day][aria-pressed=true]');
+        const day = selected?.hasAttribute('aria-current') ? null : selected?.dataset.historyDay;
+        const scroll = previous.querySelector('[data-history-scroll]');
+        const left = scroll.scrollLeft;
+        const atEnd = left + scroll.clientWidth >= scroll.scrollWidth - 2;
+        const opened = body.querySelector('details').open;
+        const focused = body.contains(document.activeElement) ? document.activeElement : null;
+        let mode = previous.querySelector('button[data-series][aria-pressed=true]').dataset.series;
+        if (html) body.innerHTML = html;
+        body.querySelector('details').open = opened;
+        const periods = Array.from(body.querySelectorAll('[data-history-period]'));
+        const nav = body.querySelector('[data-history-nav]');
+        let index = Math.max(0, periods.findIndex(p => p.querySelector('[data-history-day="' + day + '"]')));
+
+        function pick(period, button) {
+            period.querySelector('[data-history-day][aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+            button.setAttribute('aria-pressed', 'true');
+            period.querySelector('output').textContent = button.getAttribute('aria-label');
+        }
+        function filter(period) {
+            const plot = period.querySelector('.rh-days');
+            const days = [...plot.querySelectorAll('button:enabled')];
+            plot.dataset.mode = mode;
+            plot.style.setProperty('--peak', Math.max(1, ...days.map(d => Number(d.dataset[mode]))));
+            days.forEach(d => d.querySelector('b').textContent = d.dataset[mode]);
+            period.querySelectorAll('button[data-series]').forEach(button => {
+                button.setAttribute('aria-pressed', String(button.dataset.series === mode));
+            });
+        }
+        function show(restore) {
+            const current = periods[index];
+            periods.forEach(p => p.hidden = p !== current);
+            body.querySelector('[data-history-range]').textContent = current.dataset.range;
+            if (nav) {
+                nav.hidden = false;
+                nav.querySelectorAll('button').forEach(button => button.disabled = !periods[index + Number(button.dataset.shift)]);
+            }
+            filter(current);
+            const buttons = [...current.querySelectorAll('[data-history-day]:enabled')];
+            const target = buttons.find(btn => restore && btn.dataset.historyDay === day) || buttons.at(-1);
+            if (target) pick(current, target);
+            const viewport = current.querySelector('[data-history-scroll]');
+            viewport.scrollLeft = restore && !atEnd ? left : viewport.scrollWidth;
+            if (restore && focused) {
+                const key = focused.dataset;
+                const next = key.historyDay ? target : key.series ? current.querySelector('button[data-series="' + mode + '"]')
+                    : key.shift ? nav?.querySelector('[data-shift="' + key.shift + '"]')
+                    : focused.matches('summary') ? body.querySelector('summary') : body.querySelector('a');
+                next?.focus({preventScroll: true});
+            }
+        }
+        body.onclick = event => {
+            const button = event.target.closest('button:enabled');
+            if (!button) return;
+            if (button.dataset.shift) {
+                index += Number(button.dataset.shift);
+                show(false);
+            } else if (button.dataset.series) {
+                mode = button.dataset.series;
+                filter(periods[index]);
+            } else if (button.dataset.historyDay) pick(periods[index], button);
+        };
+        body.onfocusin = event => {
+            if (event.target.dataset.historyDay) pick(periods[index], event.target);
+        };
+        show(Boolean(html));
+    }
+
     function connectChart() {
         trendObservers.forEach(observer => observer.disconnect());
         trendObservers.clear();
@@ -291,6 +363,8 @@
         trend = panel.querySelector('[data-robot-trend]');
         blockedTrend = panel.querySelector('[data-blocked-trend]');
         visitors = panel.querySelector('[data-visitor-chart]');
+        robotHistory = panel.querySelector('[data-robot-history]');
+        prepareHistory();
         prepareVisitors();
         prepareTrend(trend);
         prepareTrend(blockedTrend);
@@ -300,8 +374,8 @@
     connectChart();
     panel.addEventListener('security:results', connectChart);
 
-    function refreshChart(update, time, trendHtml, blockedHtml, visitorHtml) {
-        for (const section of [chart, trend, blockedTrend, visitors]) {
+    function refreshChart(update, time, trendHtml, blockedHtml, visitorHtml, historyHtml) {
+        for (const section of [chart, trend, blockedTrend, visitors, robotHistory]) {
             if (!section) continue;
             section.querySelector('[data-robot-status]').classList.toggle('stale', !time);
             section.querySelector('[data-robot-state]').textContent = time ? 'Actualisé à' : 'Dernier relevé à';
@@ -311,6 +385,7 @@
         if (trendHtml) prepareTrend(trend, trendHtml);
         if (blockedHtml) prepareTrend(blockedTrend, blockedHtml);
         if (visitorHtml) prepareVisitors(visitorHtml);
+        if (historyHtml) prepareHistory(historyHtml);
         if (!update?.html) return;
 
         // Keep the selected view, open owners and keyboard focus while the order changes.
@@ -360,6 +435,8 @@
             if (blockedVersion) headers['X-Blocked-Trend'] = blockedVersion;
             const visitorVersion = visitors?.querySelector('[data-visitor-version]')?.dataset.visitorVersion;
             if (visitorVersion) headers['X-Visitor-Chart'] = visitorVersion;
+            const historyVersion = robotHistory?.querySelector('[data-history-version]')?.dataset.historyVersion;
+            if (historyVersion) headers['X-Robot-History'] = historyVersion;
             const response = await fetch(page || panel.dataset.presenceUrl, {
                 headers,
                 cache: 'no-store',
@@ -385,7 +462,7 @@
                 const label = panel.querySelector('[data-check-label]');
                 if (label) label.textContent = data.summary.checks > 1 ? 'vérifications techniques' : 'vérification technique';
             }
-            if (chart && chart === requestedChart) refreshChart(data.robotUpdate, data.checkedAt, data.robotTrend, data.blockedTrend, data.visitorChart);
+            if (chart && chart === requestedChart) refreshChart(data.robotUpdate, data.checkedAt, data.robotTrend, data.blockedTrend, data.visitorChart, data.robotHistory);
             if (!profiles) return;
             if (!guestPanel) updateMembers(data);
             if (page && profiles.getClientRects().length) {

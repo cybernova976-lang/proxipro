@@ -8,6 +8,7 @@ use App\Services\SecurityAlertContacts;
 use App\Services\SecurityAlertDelivery;
 use App\Services\SecurityAlertSimulation;
 use App\Support\AccountSecurityActivity;
+use App\Support\RobotSurge;
 use App\Support\SecurityAlerts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -63,6 +64,26 @@ class SecurityAlertDeliveryTest extends TestCase
             ->assertSessionHas('security_delivery_result.ok', true);
         $this->assertTrue(SecurityAlertContacts::panel($this->owner)['verified']);
         auth()->logout();
+    }
+
+    public function test_crawling_does_not_spend_sms_credits_or_delay_login_notifications_with_sms_enabled(): void
+    {
+        Http::fake(['api.brevo.com/*' => Http::response([], 201)]);
+        $this->activate('both');
+        DB::table('account_security_events')->insert([
+            'agent_key' => 'other', 'action' => 'exploration', 'method' => 'tools',
+            'outcome' => 'visit', 'hit_count' => 23, 'occurred_at' => now('UTC'),
+        ]);
+        SecurityAlertDelivery::run();
+        Mail::assertSent(SecurityAlertMail::class, fn ($mail) => $mail->kinds === [RobotSurge::KIND]);
+        Http::assertSentCount(1); // Only the opt-in code.
+        $this->assertSame(0, SecurityAlertDelivery::smsUsed($this->owner->id));
+
+        $this->incident();
+        SecurityAlertDelivery::run();
+        Http::assertSentCount(2);
+        $this->assertSame(1, SecurityAlertDelivery::smsUsed($this->owner->id));
+        Mail::assertSent(SecurityAlertMail::class, fn ($mail) => $mail->kinds === ['google']);
     }
 
     public function test_offline_simulation_uses_two_scheduler_ticks_and_never_masks_a_real_account_alert(): void

@@ -25,6 +25,12 @@ Artisan::command('security:refresh-robots', function () {
 })->purpose('Actualiser les listes officielles des robots');
 Schedule::command('security:refresh-robots')->twiceDaily(2, 14)->withoutOverlapping(10)->runInBackground();
 
+Artisan::command('security:archive-robots', function () {
+    $hours = \App\Support\RobotHistory::archive(now('UTC'));
+    $this->info("$hours heures complètes consolidées.");
+})->purpose('Conserver 90 jours de compteurs anonymes de robots');
+Schedule::command('security:archive-robots')->everyFiveMinutes()->withoutOverlapping(5);
+
 Artisan::command('security:check-site', function () {
     if (! app()->isProduction() || ! \App\Support\SiteCheck::run()) {
         $this->error('Contrôle interne non confirmé.');

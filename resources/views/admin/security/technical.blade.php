@@ -86,6 +86,19 @@
                 </div>
             </section>
         @endif
+        @if($robotHistory)
+            <section class="bot-trend robot-history" aria-labelledby="robot-history-title" data-robot-history>
+                <header>
+                    <h4 id="robot-history-title">Évolution des robots <span>30 jours</span></h4>
+                    <div class="bot-share-status">
+                        <span data-robot-status title="Actualisation toutes les 30 secondes, heure de Mayotte">
+                            <span data-robot-state>Relevé à</span> <time data-robot-time>{{ $now->copy()->timezone('Indian/Mayotte')->format('H:i:s') }}</time>
+                        </span>
+                    </div>
+                </header>
+                <div data-history-body>@include('admin.security.robot-history')</div>
+            </section>
+        @endif
         <section class="bot-share" aria-labelledby="bot-share-title" data-robot-chart>
             <header>
                 <div>

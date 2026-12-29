@@ -34,6 +34,7 @@
     @if(!$delivery['ready'])
         <p class="alert alert-warning mt-3">Le compte principal doit être actif et son adresse e-mail confirmée pour recevoir les alertes.</p>
     @else
+        <p>En cas de hausse inhabituelle des passages de robots non identifiés, vous recevez au maximum une alerte toutes les six heures, par e-mail et sur les appareils inscrits. Ces alertes ne consomment aucun SMS.</p>
         @if($delivery['challenge'] || $delivery['verified'])
             <form method="post" action="{{ $post }}" class="security-delivery-form">
                 @csrf

@@ -10,11 +10,22 @@
             <div class="security-alert-line">
                 <div>
                     <strong>{{ $alert['title'] }}</strong>
-                    <small>Au moins {{ $alert['limit'] }} tentatives en 10 min · dernier signal le {{ \Carbon\Carbon::createFromTimestamp($alert['time'], 'Indian/Mayotte')->format('d/m à H:i') }} (Mayotte)</small>
+                    <small>
+                        @if($type === \App\Support\RobotSurge::KIND)
+                            {{ $alert['hits'] }} passages en {{ $alert['minutes'] }} min · seuil de {{ $alert['limit'] }}
+                        @else
+                            Au moins {{ $alert['limit'] }} tentatives en 10 min
+                        @endif
+                        · dernier signal le {{ \Carbon\Carbon::createFromTimestamp($alert['time'], 'Indian/Mayotte')->format('d/m à H:i') }} (Mayotte)
+                    </small>
                 </div>
-                <a href="{{ route('admin.security-activity', $query) }}#journal-title">{{ $alert['agent'] ? 'Voir le journal technique' : 'Examiner les tentatives' }} →</a>
+                @if($type === \App\Support\RobotSurge::KIND)
+                    <a href="{{ route('admin.security-activity', $query) }}#service-other">Voir les passages →</a>
+                @else
+                    <a href="{{ route('admin.security-activity', $query) }}#journal-title">{{ $alert['agent'] ? 'Voir le journal technique' : 'Examiner les tentatives' }} →</a>
+                @endif
             </div>
         @endforeach
-        <p>Ces répétitions méritent une vérification. Un problème de connexion peut aussi les expliquer.</p>
+        <p>Ces répétitions méritent une vérification. Elles peuvent aussi avoir une cause légitime.</p>
     </section>
 @endif

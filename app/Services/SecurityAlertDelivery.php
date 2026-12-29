@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Http\Middleware\TrafficGuard;
 use App\Models\User;
+use App\Support\RobotSurge;
 use App\Support\SecurityAlerts;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -106,12 +107,14 @@ final class SecurityAlertDelivery
             if ($alerts) {
                 // Compare the incident time, not the next scheduler run. A paused
                 // worker must not replay activity already covered by an earlier digest.
+                $lookback = isset($alerts[RobotSurge::KIND]) ? RobotSurge::COOLDOWN_MINUTES : self::COOLDOWN_MINUTES;
                 $recent = DB::table('security_alert_deliveries')->where('user_id', $actor->id)
-                    ->where('created_at', '>=', $since->copy()->subMinutes(self::COOLDOWN_MINUTES))
+                    ->where('created_at', '>=', $since->copy()->subMinutes($lookback))
                     ->get(['kinds', 'created_at']);
                 foreach ($recent as $previous) {
-                    $until = Carbon::parse($previous->created_at, 'UTC')->addMinutes(self::COOLDOWN_MINUTES)->timestamp;
                     foreach (json_decode($previous->kinds, true, flags: JSON_THROW_ON_ERROR) as $kind) {
+                        $delay = $kind === RobotSurge::KIND ? RobotSurge::COOLDOWN_MINUTES : self::COOLDOWN_MINUTES;
+                        $until = Carbon::parse($previous->created_at, 'UTC')->addMinutes($delay)->timestamp;
                         if (isset($alerts[$kind]) && $alerts[$kind]['time'] < $until) {
                             unset($alerts[$kind]);
                         }
@@ -122,14 +125,16 @@ final class SecurityAlertDelivery
                 $alerts = SecurityAlertSimulation::next($actor, $now, $since);
             }
             if ($alerts) {
-                $sms = in_array($row->mode, ['both', 'sms'], true) && SecurityAlertContacts::verified($actor, $row);
+                // Crawling alone never consumes SMS credits or the account-security quota.
+                $sms = array_keys($alerts) !== [RobotSurge::KIND] && in_array($row->mode, ['both', 'sms'], true)
+                    && SecurityAlertContacts::verified($actor, $row);
                 DB::table('security_alert_deliveries')->insert([
                     'user_id' => $actor->id, 'kinds' => json_encode(array_keys($alerts), JSON_THROW_ON_ERROR),
                     'push_status' => isset($alerts[SecurityAlertSimulation::KIND]) ? 'off' : SecurityPush::initialStatus($actor->id),
                     'occurred_at' => Carbon::createFromTimestamp(max(array_column($alerts, 'time')), 'UTC'),
                     'phone_ref' => $sms ? $row->phone_ref : null,
                     'sms_status' => $sms ? 'pending' : 'off',
-                    'mail_status' => $sms && $row->mode === 'sms' ? 'standby' : 'pending',
+                    'mail_status' => $sms && $row->mode === 'sms' && ! isset($alerts[RobotSurge::KIND]) ? 'standby' : 'pending',
                     'created_at' => $now, 'updated_at' => $now, 'due_at' => $now,
                 ]);
             }
@@ -195,6 +200,7 @@ final class SecurityAlertDelivery
 
     private static function sms(array $kinds, string $at): string
     {
+        $kinds = array_values(array_diff($kinds, [RobotSurge::KIND]));
         if ($kinds === [SecurityAlertSimulation::KIND]) {
             return 'Prokejem - TEST AUTOMATIQUE. 5 refus de connexion simules sur un compte de test. Aucun incident reel. Aucune action requise.';
         }
