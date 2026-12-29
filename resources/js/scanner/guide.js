@@ -55,15 +55,20 @@ export function guidance(image) {
         const close = detected || lit>image.data.length/16*.9;
         return { tip:close ? 'Reculez pour voir les quatre bords de la feuille.' : 'Cadrez la feuille sur un fond contrasté.' };
     }
-    if (partial || (!frame.printed && points.flat().some(p => p<.016 || p>.984))) {
-        return { points, partial:true, tip:'Reculez un peu pour voir les quatre coins.' };
+    const tooClose = frame.onColour ? frame.clearance<.012 : points.flat().some(p => p<.016 || p>.984);
+    if (partial || (!frame.printed && tooClose)) {
+        const near = points.map(p => Math.min(...p,...p.map(n => 1-n)));
+        const corner = ['en haut à gauche','en haut à droite','en bas à droite','en bas à gauche'][near.indexOf(Math.min(...near))];
+        const tip = near.filter(v => v<.025).length===1
+            ? 'Reculez un peu pour dégager le coin '+corner+'.'
+            : 'Reculez un peu pour voir les quatre coins.';
+        return { points, partial:true, tip };
     }
     const [a,b,c,d] = points;
     const distance = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
     const ratio = (x,y) => Math.max(x/y,y/x);
-    // The four printed corners provide a second reference for correcting
-    // perspective, even when a support obscures the edge of the paper.
-    const maxRatio = frame.printed ? 1.65 : 1.3;
+    // Four independently supported edges let us correct moderate tilt.
+    const maxRatio = frame.printed || frame.onColour ? 1.65 : 1.3;
     if (ratio(distance(a,b),distance(c,d))>maxRatio || ratio(distance(a,d),distance(b,c))>maxRatio) {
         return { points, tip:'Placez le téléphone à plat, parallèle à la feuille.' };
     }
@@ -72,18 +77,24 @@ export function guidance(image) {
     if (hasGlare(image,points)) return { points, tip:'Reflet détecté. Décalez la lumière ou le document.' };
     const { print, blurred } = pageQuality(image,points);
     if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
-    return { points, print, printed:frame.printed ? frame : null };
+    return { points, print, printed:frame.printed ? frame : null, paper:frame.onColour ? frame : null };
 }
 
 // Do not restart the countdown for small hand tremors. Follow the corners
 // slowly, reject continuous drift and never shoot on a missing observation.
 export function trackPage() {
-    let origin, filtered, since, count, last;
+    let origin, filtered, since, count, last, held;
     const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));
-    function reset() { origin = filtered = null; count = 0; }
-    function update({points,tip}, now) {
+    function reset() { origin = filtered = null; count = 0; held = false; }
+    function update({points,tip,partial}, now) {
+        // A single bad outline must neither flash a frame around the desk
+        // nor release the shutter. Require confirmation on recovery.
+        if (filtered && !held && now-last<350 && (partial || !points || distance(points,filtered)>.08)) {
+            held = true;
+            return { points:filtered, holding:true, ready:false, capture:false };
+        }
         if (tip || !points) {
-            if (!points || now-last>420 || distance(points,filtered || points)>.045) reset();
+            if (held || !points || now-last>420 || distance(points,filtered || points)>.045) reset();
             return { points, ready:false, capture:false };
         }
         if (!origin || now-last>800 || distance(points,filtered)>.047 || distance(points,origin)>.065) {
@@ -94,7 +105,10 @@ export function trackPage() {
         filtered = points.map((point,i) => point.map((n,j) => .45*n+.55*filtered[i][j]));
         count++;
         last = now;
-        return { points:filtered, ready:count>=3 && now-since>=320, capture:count>=4 && now-since>=820 };
+        const confirmed = !held;
+        held = false;
+        return { points:filtered, ready:confirmed && count>=3 && now-since>=320,
+            capture:confirmed && count>=4 && now-since>=820 };
     }
     return { update, reset };
 }

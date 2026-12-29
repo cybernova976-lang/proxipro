@@ -102,6 +102,7 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     const auto = page.framing === 'auto' ? page.found : null;
     const { data, width, height, fold, glare } = await processImage({
         image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
+        onColour:!!auto?.onColour,
         curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
         reduceFold:page.reduceFold !== false,
     });

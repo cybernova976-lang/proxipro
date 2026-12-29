@@ -1,6 +1,7 @@
 import { detect, fullPage, usable } from './geometry.js';
 import { orientation } from './orientation.js';
 import { printFrame } from './print-frame.js';
+import { paperFrame } from './paper-frame.js';
 import { ruledPage } from './ruled.js';
 
 const count = 48;
@@ -416,7 +417,11 @@ function supportedRectangle({data,width:w,height:h},corners,checkSlope = false) 
 
 export function outline(image, hint = null) {
     // This frame was measured on the frozen still before JPEG encoding.
-    if (hint?.printed && usable(hint.corners)) return { frame:hint, detected:4, partial:hint.clipped };
+    if ((hint?.printed || hint?.onColour) && usable(hint.corners)) {
+        return { frame:hint, detected:4, partial:hint.printed ? hint.clipped : hint.clearance<.006 };
+    }
+    const paper = paperFrame(image);
+    if (paper) return { frame:paper, detected:4, partial:paper.clearance<.006 };
     // Keep the frame confirmed on the actual still, provided its edges
     // are still supported after JPEG compression and resizing.
     const guided = Array.isArray(hint) && usable(hint) && supportedRectangle(image,hint);

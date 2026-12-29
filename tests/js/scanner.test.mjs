@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { detect, fullPage, projection, rotate, rotateFrame, usable } from '../../resources/js/scanner/geometry.js';
 import { analyse, outline } from '../../resources/js/scanner/analyse.js';
 import { printFrame } from '../../resources/js/scanner/print-frame.js';
+import { paperFrame } from '../../resources/js/scanner/paper-frame.js';
+import { textSlope } from '../../resources/js/scanner/text-slope.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { guidance } from '../../resources/js/scanner/camera.js';
@@ -16,6 +18,91 @@ function image(width, height, paint) {
     return { data, width, height };
 }
 const gray = n => [n,n,n];
+
+// A pale sheet on a saturated folder. The backing has a stronger outside
+// edge than the sheet, a label at the left, and a metal ring on the right.
+function folder(colour,dx=0,cast=0) {
+    return image(420,560,(x,y) => {
+        const v = (y-78)/378, left = 96-59*v+dx, right = 320+50*v+dx;
+        if (x<left-21 || x>right+16 || y<70 || y>481) return gray((x+y)%23+17);
+        if (x<left || x>right || v<0 || v>1) {
+            if (Math.hypot(x-right-9,y-342)<5) return gray(215);
+            if (x<left-6 && y>180 && y<265) return gray(176);
+            return colour;
+        }
+        if (y>98 && y<112 && x>138+dx && x<164+dx) return x>150+dx ? [136,22,32] : [22,30,118];
+        if (x>118+dx && x<302+dx && y%16<3 && y>150 && y<410 && x%11>3) return gray(38);
+        const level = 195-y*.17;
+        return [level+cast,level,level-cast+9*Math.sin(y/90)];
+    });
+}
+
+test('a sheet on a coloured backing keeps its margins under mixed light, independent of the folder hue', () => {
+    for (const [support,cast] of [[[181,78,101],10],[[52,91,174],-12],[[52,161,85],0]]) {
+        const photo = folder(support,0,cast);
+        const {frame,partial} = analyse(photo,photo);
+        assert.ok(frame?.onColour);
+        assert.equal(partial,false);
+        const expected = [[96,78],[320,78],[370,456],[37,456]];
+        frame.corners.forEach(([x,y],i) => {
+            assert.ok(Math.hypot(x*419-expected[i][0],y*559-expected[i][1])<6);
+        });
+        const shot = guidance(photo);
+        assert.equal(shot.tip,undefined);
+        assert.deepEqual(outline(photo,shot.paper).frame,frame);
+        const {width:w,height:h,data} = render({image:photo,...frame,auto:true,mode:'document'});
+        const inks = [0,0,0];
+        for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
+            const p = (y*w+x)*4;
+            if (x<4 || y<4 || x>=w-4 || y>=h-4) {
+                assert.ok(Math.min(data[p],data[p+1],data[p+2])>230,
+                    'only paper at the edge '+[cast,x,y,w,h,...data.slice(p,p+3)]);
+            }
+            if (data[p]-data[p+2]>65) inks[0]++;
+            if (data[p+2]-data[p]>65) inks[1]++;
+            if (data[p+1]<90) inks[2]++;
+        }
+        assert.ok(inks[0]>50 && inks[1]>50 && inks[2]>500);
+    }
+});
+
+test('a coloured form border is not a sheet and a cut corner never permits hands-free capture', () => {
+    const form = image(420,560,(x,y) => {
+        const d = Math.min(x-63,357-x,y-99,460-y);
+        return d>=0 && d<=7 ? [142,32,89] : gray(y%29<2 && y>490 ? 26 : 188);
+    });
+    assert.equal(paperFrame(form),null);
+    const near = guidance(folder([165,68,95],48));
+    assert.equal(near.partial,true);
+    assert.match(near.tip,/bas à droite/);
+    assert.ok(!near.print);
+});
+
+test('one bad camera observation keeps the overlay stable but requires fresh confirmation', () => {
+    const tracker = trackPage();
+    const good = guidance(folder([170,65,112]));
+    for (const t of [0,180,360,540,720]) tracker.update(good,t);
+    const wrong = {points:fullPage(),partial:true,tip:'Reculez'};
+    const held = tracker.update(wrong,850);
+    assert.ok(held.holding && !held.capture && !held.ready);
+    assert.ok(held.points[0][0]>.2);
+    assert.equal(tracker.update(good,986).capture,false);
+    assert.equal(tracker.update(good,1130).capture,true);
+    tracker.update(wrong,1260);
+    assert.equal(tracker.update(wrong,1400).capture,false);
+    assert.equal(tracker.update(good,1550).ready,false);
+});
+
+test('only repeated, consistently sloped rows of ink justify a residual correction', () => {
+    const lines = (rise,single=false) => image(480,640,(x,y) => {
+        const row = y-Math.round((x/479-.5)*rise);
+        return gray((single ? row===200 : row%18<4) && x%11>2 && x>55 && x<425 ? 38 : 193);
+    });
+    const matrix = projection([[0,0],[479,0],[479,639],[0,639]]);
+    for (const rise of [-8,7]) assert.ok(Math.abs(textSlope(lines(rise),matrix)*640-rise)<=1);
+    assert.equal(textSlope(lines(0),matrix),0);
+    assert.equal(textSlope(lines(7,true),matrix),0);
+});
 
 function notebook(ruled=true) {
     return image(450,780,(x,y) => {

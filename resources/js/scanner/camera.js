@@ -115,7 +115,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 return fallback('Photo trop lourde. Terminez votre document avant d’ajouter des pages.');
             }
             files.push(new File([blob],'photo.jpg',{type:blob.type}));
-            hints.push(shot.tip ? null : shot.printed || shot.points);
+            hints.push(shot.tip ? null : shot.paper || shot.printed || shot.points);
             limits.bytes -= blob.size;
             if (!series.checked || files.length>=limits.slots) return close();
             lastPrint = shot.print;
@@ -149,13 +149,13 @@ export function cameraGuide(dialog, native, accept, capacity) {
             catch { if (id === token) fallback(); return; }
             if (id !== token || taking || !video.srcObject) return;
             if (samePage(lastPrint,result.print)) result.tip = 'Page déjà prise. Présentez la suivante ou touchez Terminer.';
-            const {points,ready,capture} = tracker.update(result,performance.now());
+            const {points,ready,capture,holding} = tracker.update(result,performance.now());
             if (points) outline.setAttribute('points',points.join(' '));
             else outline.removeAttribute('points');
             corners.style.display = points ? 'none' : '';
             dialog.classList.toggle('ready',ready);
-            dialog.classList.toggle('partial',!!result.partial);
-            message(result.tip || (!ready ? 'Gardez le téléphone immobile.' :
+            dialog.classList.toggle('partial',!holding && !!result.partial);
+            if (!holding) message(result.tip || (!ready ? 'Gardez le téléphone immobile.' :
                 auto.checked ? 'Ne bougez plus, prise en cours…' : 'Cadrage stable. Prenez la photo.'));
             if (auto.checked && capture) return take(points);
         }

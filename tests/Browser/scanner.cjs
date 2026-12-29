@@ -197,6 +197,54 @@ async function guidedCamera(p,width,click) {
         assert.match(await p.textContent('#scan-info'),/Zone imprimée détectée/);
         assert.ok(await p.isHidden('#scan-review'));
         await click('#scan-reset');
+
+        // A coloured folder extends further than the four paper edges.
+        // Exercise the real video, worker, still recheck and JPEG import.
+        await p.evaluate(() => {
+            const c = document.createElement('canvas');
+            c.width = 840;
+            c.height = 1120;
+            const ctx = c.getContext('2d');
+            const draw = () => {
+                ctx.fillStyle = '#30302e';
+                ctx.fillRect(0,0,c.width,c.height);
+                ctx.fillStyle = '#c84783';
+                ctx.fill(new Path2D('M144 125 H680 L780 961 H32 Z'));
+                const paper = ctx.createLinearGradient(0,145,0,912);
+                paper.addColorStop(0,'#e6e2de');
+                paper.addColorStop(1,'#96897c');
+                ctx.fillStyle = paper;
+                ctx.fill(new Path2D('M192 156 H640 L740 912 H74 Z'));
+                ctx.fillStyle = '#202020';
+                ctx.font = 'bold 22px Arial';
+                for (let y=285;y<810;y+=52) ctx.fillText('Exemple de document',245,y);
+            };
+            navigator.mediaDevices.getUserMedia = async () => {
+                const stream = c.captureStream(12);
+                window.testTrack = stream.getVideoTracks()[0];
+                requestAnimationFrame(draw);
+                return stream;
+            };
+        });
+        await click('.scan-open [data-camera]');
+        await p.check('#scan-handsfree');
+        await p.locator('#scan-studio').waitFor({timeout:12000});
+        await stopped();
+        await p.locator('#scanner:not([aria-busy])').waitFor();
+        assert.match(await p.textContent('#scan-info'),/Bords détectés/);
+        assert.ok(await p.isHidden('#scan-review'));
+        const margin = await p.evaluate(() => {
+            const c = document.querySelector('#scan-canvas');
+            const pixels = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            let pink = 0, ink = 0;
+            for (let i=0;i<pixels.length;i+=4) {
+                if (pixels[i]-pixels[i+1]>60) pink++;
+                if (pixels[i+1]<90) ink++;
+            }
+            return {pink,ink};
+        });
+        assert.ok(margin.pink<25 && margin.ink>1500,JSON.stringify(margin));
+        await click('#scan-reset');
     }
     await p.evaluate(() => {
         navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied','NotAllowedError'); };
