@@ -356,7 +356,7 @@ async function checkTextPage(p,click,sample,idle) {
     await p.setInputFiles('#document-file',{name:'texte.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
     await idle();
     assert.match(await p.textContent('#scan-info'),/Lignes de texte redressées/);
-    assert.equal(await p.textContent('#scan-fold-label'),'Atténuer les traces de plis');
+    assert.equal(await p.textContent('#scan-fold-label'),'Atténuer les traces de plis par IA');
     assert.ok(await p.isChecked('#scan-fold') && await p.isChecked('#scan-flatten'));
     assert.ok(await p.isVisible('#scan-sharpen') && await p.isChecked('#scan-sharpen'));
     const clean = await sample();

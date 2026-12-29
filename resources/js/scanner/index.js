@@ -86,7 +86,7 @@ function info() {
         : p.found.mesh ? 'Lignes du cahier redressées.' : 'Courbure atténuée.');
     if (p.framing === 'auto' && p.found.stacked) actions.push('Feuille du dessus repérée.');
     $('scan-binding').hidden = !(p.fold || p.crease) || view !== 'result';
-    $('scan-fold-label').textContent = p.crease ? 'Atténuer les traces de plis' : 'Atténuer la pliure centrale';
+    $('scan-fold-label').textContent = p.crease ? 'Atténuer les traces de plis par IA' : 'Atténuer la pliure centrale';
     $('scan-fold').checked = p.reduceFold !== false;
     $('scan-clarity').hidden = !print;
     $('scan-sharpen').checked = p.sharpen !== false;

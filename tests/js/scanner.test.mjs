@@ -415,6 +415,40 @@ test('crease correction lifts a soft diagonal shadow, keeping rules, ink, seals 
     assert.equal(liftCreases(form,true),false);
 });
 
+test('creases on tinted stock lift in both directions without touching a crossing rule or ink', () => {
+    const w=540, h=400;
+    const page=image(w,h,(x,y) => {
+        if (y===180 || y===181) return [59,87,159];
+        if (y>222 && y<236 && x%11<5) return gray(46);
+        if (x>115 && x<165 && y>95 && y<112) return [149,183,224];
+        // Two asymmetric ridges, on paper that never reaches pure white.
+        const d=Math.min(x-142,397-x);
+        const shade=78*Math.max(0,1-Math.abs(d)/(d<0 ? 4 : 15));
+        return [243-shade,236-shade,232-shade];
+    });
+    const before=page.data.slice();
+    assert.equal(liftCreases(page,true),true);
+    for (const x of [142,397]) {
+        const p=4*(w*153+x);
+        assert.ok(page.data[p+1]-before[p+1]>52);
+    }
+    for (let p=0;p<before.length;p+=4) {
+        if (before[p]<155) assert.deepEqual(page.data.slice(p,p+4),before.slice(p,p+4));
+    }
+});
+
+test('downsampling hard edges in a large form does not create false fold shadows', () => {
+    const form=image(1447,1493,(x,y) => {
+        if (x>127 && x<562 && y>185 && y<737) return gray(188);
+        if (x>710 && y<790 && y%44<14 && x%15<7) return gray(150);
+        if (y>892 && (x%73<2 || y%41<2)) return gray(191);
+        return gray(255);
+    });
+    const before=form.data.slice();
+    assert.equal(liftCreases(form,true),false);
+    assert.deepEqual(form.data,before);
+});
+
 function notebook(ruled=true) {
     return image(450,780,(x,y) => {
         if (y<92) return gray(38);

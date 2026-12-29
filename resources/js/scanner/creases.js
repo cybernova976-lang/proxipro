@@ -1,62 +1,156 @@
-// Local paper shadows left after white balance. A crease has a broad
-// neutral core and a gradual transition back to white paper. Fine rules,
-// letters, coloured marks and the edges of solid fills must stay intact.
-export function liftCreases({data,width:w,height:h}, enabled) {
-    const radius = Math.max(1,Math.round(Math.min(w,h)/420));
-    const shade = new Uint8Array(w*h);
-    for (let i=0,p=0;i<shade.length;i++,p+=4) {
-        const r=data[p], g=data[p+1], b=data[p+2];
-        const gray = (r+2*g+b)>>2;
-        if (gray>=253 || gray<150 || Math.max(r,g,b)-Math.min(r,g,b)>18) continue;
-        shade[i] = 255-gray;
+import { offsets, bias, neurons } from './crease-model.js';
+
+// Estimate the shadow in grey levels, independently across and down the page.
+// The model sees only the surrounding paper tones, never text or coordinates.
+function predict(tones, i, stride, before, after, profile) {
+    const centre = tones[i];
+    let low = centre, high = centre;
+    for (let j=0;j<offsets.length;j++) {
+        const d = Math.max(-before,Math.min(after,offsets[j]));
+        const sample = tones[i+d*stride];
+        const tone = sample===255 ? centre : sample;
+        profile[j] = tone;
+        low = Math.min(low,tone);
+        high = Math.max(high,tone);
     }
-    // Sample overlapping windows on large exports to bound work on mobile.
-    const step = Math.max(1,Math.floor(radius/2));
-    const minimum = Math.max(20,w*h*.00008)/(step*step);
-    const paper = enabled && new Uint8Array(shade.length);
-    let count = 0;
-    for (let y=radius;y<h-radius;y+=step) {
-        for (let x=radius;x<w-radius;x+=step) {
-            const i = y*w+x;
-            if (shade[i]<5) continue;
-            // Keep only darkness shared across a neighbourhood wider
-            // than a pen stroke. A nearby stroke cannot set the paper tone.
-            let shared = shade[i];
-            for (let j=i-radius*w;j<=i+radius*w && shared;j+=w) {
-                for (let k=j-radius;k<=j+radius;k++) shared = Math.min(shared,shade[k]);
-            }
-            if (!shared) continue;
-            // Look for both white paper and a gradient. A uniform grey
-            // rectangle next to white has no intermediate paper tones.
-            let peak = shared, pale = shared, white = false;
-            for (let d=radius;d<=16*radius;d*=2) {
-                for (const q of [x>=d ? i-d : i,x+d<w ? i+d : i,y>=d ? i-w*d : i,y+d<h ? i+w*d : i]) {
-                    const value = shade[q];
-                    if (value) {
-                        peak = Math.max(peak,value);
-                        pale = Math.min(pale,value);
-                    } else if (Math.min(data[q*4],data[q*4+1],data[q*4+2])>249) white = true;
+    // A flat panel ending at a hard edge has no intermediate paper tones.
+    if (high-low<9) return 0;
+    let ramp = false;
+    for (let j=0;j<profile.length;j++) {
+        if (profile[j]>low+3 && profile[j]<high-3) ramp=true;
+    }
+    if (!ramp) return 0;
+    // The light can come from either side. Match the ordering and scale
+    // used for training, keeping the input and activation in grey levels.
+    for (let j=1;j<profile.length;j+=2) {
+        const a=profile[j], b=profile[j+1];
+        profile[j]=Math.min(a,b);
+        profile[j+1]=Math.max(a,b);
+    }
+    let lift = 100*bias;
+    for (const row of neurons) {
+        let z = 100*row[0];
+        for (let j=0;j<profile.length;j++) z+=row[j+1]*profile[j];
+        if (z>0) lift+=z*row[profile.length+1];
+    }
+    return Math.max(0,Math.min(centre,lift));
+}
+
+// Mask ink before measuring the brightness of a patch. Keep the full
+// resolution grey plane for stroke protection when applying the correction.
+function samplePaper({data,width:w,height:h}, step, tones, gray) {
+    const samples = new Uint8Array(step*step);
+    let cell=0;
+    for (let y=0;y<h;y+=step) {
+        for (let x=0;x<w;x+=step) {
+            const bottom = Math.min(h,y+step), right = Math.min(w,x+step);
+            let sum=0, count=0, dark=255, pale=0;
+            for (let a=y;a<bottom;a++) {
+                for (let b=x;b<right;b++) {
+                    const i=a*w+b, p=i*4;
+                    const r=data[p], g=data[p+1], blue=data[p+2];
+                    const value=(r+2*g+blue)>>2;
+                    gray[i]=value;
+                    if (value<120 || Math.max(r,g,blue)-Math.min(r,g,blue)>30) continue;
+                    dark=Math.min(dark,value);
+                    pale=Math.max(pale,value);
+                    samples[count++]=255-value;
+                    sum+=255-value;
                 }
             }
-            if (!white || peak-pale<5 || pale>peak*.86) continue;
-            count++;
-            if (!enabled) {
-                if (count>=minimum) return true;
+            // Averaging a hard boundary between white paper and a printed
+            // block invents a gradient that looks like a fold at HD sizes.
+            if (count*2<(bottom-y)*(right-x)) {
+                tones[cell++]=255;
                 continue;
             }
-            for (let j=i-radius*w;j<=i+radius*w;j+=w) {
-                for (let k=j-radius;k<=j+radius;k++) paper[k] = Math.max(paper[k],shared);
+            const mean=Math.round(sum/count);
+            let tone=mean;
+            if (pale-dark>7) {
+                // Pick the actual sample nearest the mean on textured paper.
+                tone=255-pale;
+                for (let k=0;k<count;k++) {
+                    const d=samples[k];
+                    if (Math.abs(d-mean)<Math.abs(tone-mean)) tone=d;
+                }
             }
+            tones[cell++]=tone;
         }
     }
-    if (count<minimum) return false;
-    for (let i=0;i<paper.length;i++) {
-        if (!paper[i]) continue;
-        const lift = Math.min(shade[i]*.94,paper[i]*1.18);
-        const p = i*4;
-        data[p]+=lift;
-        data[p+1]+=lift;
-        data[p+2]+=lift;
+}
+
+function shadowField(tones,cols,rows) {
+    const profile = new Uint8Array(offsets.length);
+    const shadows = new Uint8Array(tones.length);
+    for (let y=0;y<rows;y++) {
+        for (let x=0;x<cols;x++) {
+            const i = y*cols+x;
+            if (tones[i]<6 || tones[i]===255) continue;
+            shadows[i] = Math.max(predict(tones,i,1,x,cols-x-1,profile),
+                predict(tones,i,cols,y,rows-y-1,profile));
+        }
+    }
+    // Require spatial support. An isolated speck or a one-cell line must
+    // neither activate the option nor cause whitening of the adjacent paper.
+    const field = new Uint8Array(tones.length);
+    let count=0;
+    for (let y=1;y<rows-1;y++) {
+        for (let x=1;x<cols-1;x++) {
+            const i=y*cols+x;
+            let peak=0, sum=0;
+            for (let j=i-cols;j<=i+cols;j+=cols) {
+                for (let k=j-1;k<=j+1;k++) {
+                    peak=Math.max(peak,shadows[k]);
+                    sum+=shadows[k];
+                }
+            }
+            if (sum<peak*3.2 || peak<8) continue;
+            field[i]=Math.min(135,peak*.7+sum/11);
+            if (sum>112) count++;
+        }
+    }
+    return count<Math.max(14,tones.length*.00008) ? null : field;
+}
+
+export function liftCreases(image, enabled) {
+    const {data,width:w,height:h}=image;
+    // Limit inference to a small grid even for multi-megapixel exports.
+    const step = Math.max(1,Math.ceil(Math.min(w,h)/720),Math.ceil(Math.sqrt(w*h/900000)));
+    const cols = Math.ceil(w/step), rows = Math.ceil(h/step);
+    const tones = new Uint8Array(cols*rows);
+    const gray = new Uint8Array(w*h);
+    samplePaper(image,step,tones,gray);
+    const field = shadowField(tones,cols,rows);
+    if (!enabled || !field) return !!field;
+
+    // Apply just a bilinearly interpolated exposure lift, no inpainting.
+
+    for (let y=step;y<h-step;y++) {
+        const ty=(y+.5)/step-.5, top=Math.floor(ty)*cols, dy=ty%1;
+        for (let x=step;x<w-step;x++) {
+            const i=y*w+x, p=i*4, value=gray[i];
+            if (value>=252 || value<106) continue;
+            const tx=(x+.5)/step-.5, j=top+Math.floor(tx), dx=tx%1;
+            const light = (field[j]*(1-dx)+field[j+1]*dx)*(1-dy)
+                +(field[j+cols]*(1-dx)+field[j+cols+1]*dx)*dy;
+            if (light<4) continue;
+            const chroma=Math.max(data[p],data[p+1],data[p+2])-Math.min(data[p],data[p+1],data[p+2]);
+            if (chroma>=26) continue;
+            // Keep the excess darkness of narrow strokes. At most lift the
+            // shadow shared with the paper on one side of the ridge.
+            const surround=Math.max(Math.min(gray[i-step],gray[i+step]),
+                Math.min(gray[i-w*step],gray[i+w*step]));
+            const ridge=surround-value;
+            const shade=ridge>12 ? 255-surround : 255-value;
+            if (shade<5 || ridge>80 || (ridge>15 && (shade<35 || light<28))) continue;
+            // Keep pale blue backgrounds and avoid clipping coloured print.
+            const weight=Math.min(1,(26-chroma)/11,(value-106)/24);
+            const lift=Math.min(shade,255-value-chroma*.6,light*1.22)*weight;
+            if (lift<=0) continue;
+            data[p]+=lift;
+            data[p+1]+=lift;
+            data[p+2]+=lift;
+        }
     }
     return true;
 }
