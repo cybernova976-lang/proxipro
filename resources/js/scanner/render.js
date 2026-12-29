@@ -1,6 +1,7 @@
 import { fullPage, projection } from './geometry.js';
 import { foldLight, hasGlare } from './lighting.js';
 import { liftCreases } from './creases.js';
+import { printDetail, clarifyPrint } from './fine-print.js';
 
 // Smooth the residuals along the paper edge. Fade out each displacement
 // towards the opposite edge so a curled foot doesn't distort the heading.
@@ -35,7 +36,7 @@ function meshRow(mesh, v, width, height) {
     ]);
 }
 
-function rectify(image, corners, curves, auto, reliable, mesh, lines) {
+function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd) {
     const { data, width, height } = image;
     const points = corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]);
     const side = i => Math.hypot(points[i][0] - points[(i + 1) % 4][0], points[i][1] - points[(i + 1) % 4][1]) + 1;
@@ -59,7 +60,10 @@ function rectify(image, corners, curves, auto, reliable, mesh, lines) {
         w = Math.round(w / Math.min(1,factor));
         h = Math.round(h * Math.max(1,factor));
     }
-    const scaleLimit = Math.min(1, Math.sqrt(8_000_000/(w*h)));
+    // Sample small originals more densely in the same perspective pass.
+    // Keep larger originals at native scale and respect the mobile pixel cap.
+    const density = fine ? Math.max(1, Math.min(hd ? 2 : 1.5, (hd ? 2200 : 1800)/Math.max(w,h))) : 1;
+    const scaleLimit = Math.min(density, Math.sqrt(8_000_000/(w*h)));
     w = Math.max(2,Math.floor(w*scaleLimit));
     h = Math.max(2,Math.floor(h*scaleLimit));
     const [t,r,s,l] = curves || [];
@@ -111,10 +115,12 @@ function rectify(image, corners, curves, auto, reliable, mesh, lines) {
             const top = 4 * (yi * width + xi), right = xi < width - 1 ? 4 : 0;
             const bottom = top + (yi < height - 1 ? 4 * width : 0);
             const tx = x - xi, ty = y - yi;
+            const detail = fine && xi>0 && yi>0 && xi<width-2 && yi<height-2
+                ? printDetail(data,top,4*width,tx,ty) : 0;
             for (let ch = 0; ch < 3; ch++) {
                 const s = top + ch, t = bottom + ch;
                 output[dst++] = (1 - ty) * (data[s] * (1 - tx) + data[s + right] * tx)
-                    + ty * (data[t] * (1 - tx) + data[t + right] * tx);
+                    + ty * (data[t] * (1 - tx) + data[t + right] * tx) + detail;
             }
             output[dst++] = 255;
         }
@@ -230,10 +236,14 @@ function edges(data, w, h) {
     return strength;
 }
 
-export function render({ image, corners, curves, mode, auto = false, printed = false, onColour = false, mesh, lines, straighten = true, reduceFold = true }) {
+export function render({
+    image, corners, curves, mode, auto = false, printed = false, onColour = false, mesh, lines,
+    straighten = true, reduceFold = true, sharpen = true, hd = false,
+}) {
     const sheet = onColour && mode==='document' && !mesh;
     const text = mode==='document' && auto && !mesh && !curves && lines;
-    const output = rectify(image,corners,curves,auto,printed || onColour,mesh,straighten && text);
+    const fine = text && sharpen;
+    const output = rectify(image,corners,curves,auto,printed || onColour,mesh,straighten && text,fine,hd);
     const { width:w, height:h, data } = output;
     if (mode === 'original') {
         for (let i=3; i<data.length; i+=4) data[i] = 255;
@@ -296,5 +306,6 @@ export function render({ image, corners, curves, mode, auto = false, printed = f
         }
     }
     output.crease = !!text && liftCreases(output,reduceFold);
+    if (fine) clarifyPrint(output);
     return output;
 }

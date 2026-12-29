@@ -286,17 +286,24 @@ async function checkTextPage(p,click,sample,idle) {
     assert.match(await p.textContent('#scan-info'),/Lignes de texte redressées/);
     assert.equal(await p.textContent('#scan-fold-label'),'Atténuer les traces de plis');
     assert.ok(await p.isChecked('#scan-fold') && await p.isChecked('#scan-flatten'));
+    assert.ok(await p.isVisible('#scan-sharpen') && await p.isChecked('#scan-sharpen'));
     const clean = await sample();
+    await click('#scan-sharpen');
+    const standard = await sample();
+    assert.ok(standard.width < clean.width);
     await click('#scan-fold');
     const raw = await sample();
-    assert.ok(raw.gray>clean.gray && raw.ink===clean.ink);
+    assert.ok(raw.gray>standard.gray && raw.ink===standard.ink);
     await click('#scan-flatten');
     await click('[data-mode=original]');
-    assert.ok(await p.isHidden('#scan-curve') && await p.isHidden('#scan-binding'));
+    assert.ok(await p.isHidden('#scan-curve') && await p.isHidden('#scan-binding') && await p.isHidden('#scan-clarity'));
     await click('[data-mode=document]');
     assert.ok(!await p.isChecked('#scan-fold') && !await p.isChecked('#scan-flatten'));
+    assert.ok(!await p.isChecked('#scan-sharpen'));
     await click('#scan-flatten');
     await click('#scan-fold');
+    assert.deepEqual(await sample(),standard);
+    await click('#scan-sharpen');
     assert.deepEqual(await sample(),clean);
     await click('#scan-reset');
 }

@@ -2,6 +2,8 @@ import { inspect, ConversionError } from '../pdf-word/reader.js';
 import { encodeImage } from '../image-export.js';
 import { rotateFrame, fullPage } from './geometry.js';
 
+const hdLimit = 3400;
+
 function canvas(w, h) {
     const node = document.createElement('canvas');
     node.width = w;
@@ -105,7 +107,7 @@ export async function paint(page, target, correct, limit = 1100, original = fals
         onColour:!!auto?.onColour,
         curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
         lines:page.turns === page.autoTurns ? page.lines : null, straighten:page.flatten,
-        reduceFold:page.reduceFold !== false,
+        reduceFold:page.reduceFold !== false, sharpen:page.sharpen !== false, hd:limit === hdLimit,
     });
     page.fold = fold;
     page.crease = crease;
@@ -123,7 +125,7 @@ export async function exportPages(pages, pdf, hd, progress, searchable = false) 
     try {
         for (const [i, page] of pages.entries()) {
             progress(i + 1);
-            await paint(page, node, true, hd ? 3400 : 2100);
+            await paint(page, node, true, hd ? hdLimit : 2100);
             const jpg = await encodeImage(node, 'jpg', hd ? .95 : .90);
             if (!pdf) return { blob:jpg, unreadable };
             const picture = await document.embedJpg(await jpg.arrayBuffer());

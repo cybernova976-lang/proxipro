@@ -5,6 +5,7 @@ import { analyse, outline } from '../../resources/js/scanner/analyse.js';
 import { printFrame } from '../../resources/js/scanner/print-frame.js';
 import { paperFrame } from '../../resources/js/scanner/paper-frame.js';
 import { textLines } from '../../resources/js/scanner/text-slope.js';
+import { clarifyPrint, printDetail } from '../../resources/js/scanner/fine-print.js';
 import { liftCreases } from '../../resources/js/scanner/creases.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
@@ -107,6 +108,53 @@ test('only repeated, consistently sloped rows of ink justify a residual correcti
     assert.equal(textLines(lines(7,true),matrix),null);
 });
 
+test('print interpolation stays within adjacent samples and skips coloured and low-contrast detail', () => {
+    const edge = (left,right) => image(4,4,x=>x<2 ? left : right);
+    const delta = ({data},x) => printDetail(data,20,16,x,.5);
+    const ink = edge(gray(38),gray(220));
+    assert.ok(delta(ink,.25)<0 && delta(ink,.75)>0);
+    for (let t=0;t<=1;t+=.05) {
+        const v = 38+182*t+delta(ink,t);
+        assert.ok(v>=38 && v<=220);
+    }
+    assert.equal(delta(edge(gray(193),gray(205)),.25),0);
+    for (const colour of [[160,30,30],[20,140,20],[30,40,170]]) {
+        assert.equal(delta(edge(colour,gray(220)),.25),0);
+    }
+});
+
+test('fine print keeps an accent, the gap between letters and a coloured mark on clean paper', () => {
+    const page = image(40,40,(x,y) => {
+        if (x===18 && y===20) return [28,48,180];
+        if (x===15 && y===13) return gray(133);
+        if (y>=16 && y<=25 && (x===15 || x===17)) return gray(116);
+        return gray(y===20 && x===16 ? 217 : 245);
+    });
+    clarifyPrint(page);
+    const pixel = (x,y) => Array.from(page.data.slice(4*(y*40+x),4*(y*40+x)+3));
+    assert.ok(pixel(15,13)[0]<=133 && pixel(15,14)[0]>=245);
+    assert.ok(pixel(15,20)[0]<116 && pixel(17,20)[0]<116 && pixel(16,20)[0]>217);
+    assert.deepEqual(pixel(18,20),[28,48,180]);
+    assert.deepEqual(pixel(29,20),gray(245));
+});
+
+test('denser resampling only applies to automatic document pages with detected print', () => {
+    const photo = image(160,220,(x,y) => gray(y%14===0 && x%8<3 ? 68 : 210));
+    const lines = [{v:0,rise:0,bow:0},{v:1,rise:0,bow:0}];
+    const draw = options => render({image:photo,corners:fullPage(),mode:'document',auto:true,lines,...options});
+    assert.equal(draw({}).height,330);
+    assert.equal(draw({hd:true}).height,440);
+    const tall = height => image(256,height,(x,y) => gray(y%18<2 && x%8<3 ? 68 : 210));
+    assert.equal(draw({hd:true,image:tall(1280)}).height,2200);
+    assert.equal(draw({hd:true,image:tall(2400)}).height,2400);
+    for (const options of [{lines:null},{auto:false},{mode:'color'},{mode:'original'},{mode:'mono'}]) {
+        const unchanged = draw(options);
+        assert.equal(unchanged.height,220);
+        assert.deepEqual(unchanged.data,draw({...options,sharpen:false}).data);
+    }
+    assert.equal(draw({sharpen:false}).height,220);
+});
+
 test('repeated bowed lines straighten in one pass without cutting either margin', () => {
     const matrix = projection([[0,0],[719,0],[719,959],[0,959]]);
     for (const sign of [-1,1]) {
@@ -119,7 +167,7 @@ test('repeated bowed lines straighten in one pass without cutting either margin'
         const lines = textLines(photo,matrix);
         assert.ok(lines && lines.every(b=>b.bow*sign>0), JSON.stringify(lines));
         const draw = (straighten,mode='document',auto=true) => render({
-            image:photo,corners:fullPage(),mode,auto,lines,straighten,reduceFold:false,
+            image:photo,corners:fullPage(),mode,auto,lines,straighten,reduceFold:false,sharpen:false,
         });
         const on = draw(true), off = draw(false);
         function spread(page,y) {
