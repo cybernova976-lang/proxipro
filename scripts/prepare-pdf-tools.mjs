@@ -10,7 +10,9 @@ export function preparePdfTools() {
     const deps = join(root, 'node_modules');
     const handwriting = join(root, 'resources/pdf-models/handwriting');
     const cutout = join(root, 'resources/pdf-models/cutout');
+    const scanner = join(root, 'resources/pdf-models/scanner');
     const id = createHash('sha256')
+        .update(readFileSync(join(scanner, 'gate.onnx')))
         .update(readFileSync(join(cutout, 'u2netp.onnx')))
         .update(readFileSync(join(handwriting, 'htr-small-fp32.onnx')))
         .update(readFileSync(join(handwriting, 'codec.json')))
@@ -27,6 +29,7 @@ export function preparePdfTools() {
     copy('pdfjs-dist/legacy/build/pdf.worker.min.mjs', 'pdf.worker.js');
     cpSync(handwriting, join(dir, 'handwriting'), {recursive:true});
     cpSync(cutout, join(dir, 'cutout'), {recursive:true});
+    cpSync(scanner, join(dir, 'scanner'), {recursive:true});
     for (const file of ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
         copy('onnxruntime-web/dist/' + file, file.replace(/\.mjs$/, '.js'));
     }

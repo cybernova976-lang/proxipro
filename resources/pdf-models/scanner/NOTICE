@@ -1,0 +1,6 @@
+Flattener 1.1.0, page region detector (region-context-unet-2.0)
+Author: DevWorld (https://github.com/deveworld/flattener)
+Source: https://huggingface.co/DevWorld/flattener/blob/1.1.0/gate.onnx
+License: Apache License 2.0, see LICENSE
+Unmodified ONNX weights, SHA-256:
+9c2391d02701f59998c6b7f5e878c62e63d714ad9b42e43ccf128108589bf322

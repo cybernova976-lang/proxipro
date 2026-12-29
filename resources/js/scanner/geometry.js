@@ -80,27 +80,12 @@ function boundary(points, gray, w, h) {
     return reliable >= 3 ? strength / 4 : 0;
 }
 
-// Run only on a small preview. Try several exposure levels to cope with shadows.
-export function detect({ data, width: w, height: h }) {
-    const n = w * h, gray = new Uint8Array(n), histogram = new Uint32Array(256);
-    for (let i = 0; i < n; i++) {
-        gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
-        histogram[gray[i]]++;
-    }
-    function percentile(fraction) {
-        let count = 0;
-        for (let i = 0; i < 256; i++) if ((count += histogram[i]) >= n * fraction) return i;
-        return 255;
-    }
-    const low = percentile(.06), high = percentile(.94);
-    if (high - low < 10) return null;
-    const queue = new Int32Array(n), mask = new Uint8Array(n);
+// Reuse the same connected components and convex hull for brightness
+// thresholds and model probabilities. The input mask is consumed in place.
+export function components(w,h) {
+    const n = w*h, queue = new Int32Array(n);
     const left = new Int32Array(h), right = new Int32Array(h);
-    let best = null, score = 0;
-    for (const fraction of [.24, .42, .6, .76, .9, .96]) {
-        const threshold = low + (high - low) * fraction;
-        // A one-pixel inactive border makes the four neighbour reads safe.
-        for (let i = 0; i < n; i++) mask[i] = gray[i] >= threshold ? 1 : 0;
+    return function* regions(mask) {
         mask.fill(0, 0, w);
         mask.fill(0, n - w);
         for (let i = 0; i < n; i += w) { mask[i] = 0; mask[i + w - 1] = 0; }
@@ -131,6 +116,32 @@ export function detect({ data, width: w, height: h }) {
             const points = quadrilateral(rows);
             if (!points) continue;
             const coverage = area(points) / n, density = size / (coverage * n);
+            yield { points, coverage, density, size };
+        }
+    };
+}
+
+// Run only on a small preview. Try several exposure levels to cope with shadows.
+export function detect({ data, width: w, height: h }) {
+    const n = w * h, gray = new Uint8Array(n), histogram = new Uint32Array(256);
+    for (let i = 0; i < n; i++) {
+        gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
+        histogram[gray[i]]++;
+    }
+    function percentile(fraction) {
+        let count = 0;
+        for (let i = 0; i < 256; i++) if ((count += histogram[i]) >= n * fraction) return i;
+        return 255;
+    }
+    const low = percentile(.06), high = percentile(.94);
+    if (high - low < 10) return null;
+    const regions = components(w,h), mask = new Uint8Array(n);
+    let best = null, score = 0;
+    for (const fraction of [.24, .42, .6, .76, .9, .96]) {
+        const threshold = low + (high - low) * fraction;
+        // A one-pixel inactive border makes the four neighbour reads safe.
+        for (let i = 0; i < n; i++) mask[i] = gray[i] >= threshold ? 1 : 0;
+        for (const {points,coverage,density} of regions(mask)) {
             if (coverage < .12 || density < .48 || density > 1.12) continue;
             const edges = boundary(points, gray, w, h);
             const rank = coverage * (.6 + .4 * edges) * Math.min(1, density / .75);

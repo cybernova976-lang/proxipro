@@ -72,6 +72,7 @@ function info() {
         full:'Photo entière conservée.',
         review:'Bords incertains. Photo entière conservée.',
     })[p.framing]];
+    if (p.framing==='auto' && p.found?.assisted) actions.push('Feuille repérée par l’IA sur cet appareil.');
     if (p.turns && p.turns === p.autoTurns) actions.push('Rotation automatique de ' + p.turns*90 + '°.');
     const print = view === 'result' && p.mode === 'document' && p.framing === 'auto'
         && p.turns === p.autoTurns && p.lines;

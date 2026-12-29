@@ -1,4 +1,6 @@
 import { guidance, samePage, trackPage } from './guide.js';
+import { burst, detailSampler } from './burst.js';
+import { livePredictions } from './segmenter.js';
 import { encodeImage } from '../image-export.js';
 
 export { guidance };
@@ -13,16 +15,16 @@ function analyser() {
         worker?.terminate();
         worker = null;
     }
-    function read(image) {
-        if (!worker) return guidance(image);
+    function read(image,seed) {
+        if (!worker) return guidance(image,seed);
         return new Promise(resolve => {
             worker.onmessage = event => resolve(event.data);
             worker.onerror = event => {
                 event.preventDefault();
                 stop();
-                resolve(Promise.resolve().then(() => guidance(image)));
+                resolve(Promise.resolve().then(() => guidance(image,seed)));
             };
-            worker.postMessage({ live:true,image });
+            worker.postMessage({ live:true,image,seed });
         });
     }
     return { read, stop };
@@ -35,11 +37,18 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const auto = dialog.querySelector('#scan-handsfree'), series = dialog.querySelector('#scan-series');
     const finish = dialog.querySelector('#scan-finish'), phone = dialog.querySelector('#scan-native');
     const sample = document.createElement('canvas'), tracker = trackPage();
+    const candidates = burst(), score = detailSampler();
     const context = sample.getContext('2d',{willReadFrequently:true});
     const message = text => { if (text !== status.textContent) status.textContent = text; };
     const stop = stream => stream?.getTracks().forEach(track => track.stop());
-    let token = 0, timer, engine, taking, lastPrint, files, hints, limits, started, armed;
+    let token = 0, timer, engine, taking, lastPrint, files, hints, limits, started, armed, predictions;
+    let sequence = 0, awaitingFrame = null;
     function resetTracking() {
+        sequence++;
+        if (awaitingFrame!==null) video.cancelVideoFrameCallback?.(awaitingFrame);
+        awaitingFrame = null;
+        candidates.clear();
+        predictions?.reset();
         tracker.reset();
         armed = false;
         dialog.classList.remove('ready','partial');
@@ -107,6 +116,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         if (shutter.disabled || taking || (!photo && video.readyState < 2)) return;
         const id = token;
         taking = shutter.disabled = true;
+        candidates.clear();
         clearTimeout(timer);
         try {
             // A manual press always uses a fresh frame, even for an
@@ -123,7 +133,6 @@ export function cameraGuide(dialog, native, accept, capacity) {
             }
             message('Enregistrement de la photo…');
             const blob = await encodeImage(photo,'jpg',.97);
-            photo.width = 0;
             if (id !== token) return;
             if (blob.size>limits.bytes || blob.size>20*1024*1024) {
                 return fallback('Photo trop lourde. Terminez votre document avant d’ajouter des pages.');
@@ -140,6 +149,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         } catch {
             if (id === token) fallback();
         } finally {
+            if (photo) photo.width = 0;
             if (id === token && video.srcObject) {
                 taking = false;
                 resetTracking();
@@ -163,17 +173,39 @@ export function cameraGuide(dialog, native, accept, capacity) {
             // we can actually save. Reading the video again after waiting
             // for the worker used to lose valid shots on slower devices.
             const pageCount = files.length;
-            let result, photo;
+            let result, photo, revision;
             try {
-                if (auto.checked && armed) photo = freeze();
-                result = await engine.read(photo ? thumbnail(photo,photo.width,photo.height) : thumbnail(video,w,h));
+                // A frozen stream must not count the same exposure twice.
+                // The manual button remains available while we wait.
+                if (auto.checked && armed && awaitingFrame===null) {
+                    photo = freeze();
+                    if (video.requestVideoFrameCallback) {
+                        awaitingFrame = video.requestVideoFrameCallback(()=>{ awaitingFrame=null; });
+                    }
+                }
+                const image = photo ? thumbnail(photo,photo.width,photo.height) : thumbnail(video,w,h);
+                revision = sequence;
+                const seed = tracker.guide(predictions.observe(image,start),start);
+                result = await engine.read(image,seed);
+            } catch {
+                if (photo) photo.width = 0;
+                if (id === token) fallback();
+                return;
             }
-            catch { if (id === token) fallback(); return; }
             // A manual press may have completed while the worker was busy.
-            if (id !== token || taking || !video.srcObject || files.length!==pageCount) return;
+            if (id !== token || taking || !video.srcObject || files.length!==pageCount) {
+                if (photo) photo.width = 0;
+                return;
+            }
+            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || performance.now()-start>850) {
+                if (photo) photo.width = 0;
+                resetTracking();
+                timer = setTimeout(()=>tick(id),50);
+                return;
+            }
             if (samePage(lastPrint,result.print)) result.tip = 'Page déjà prise. Présentez la suivante ou touchez Terminer.';
             const now = performance.now();
-            const {points,ready,capture,holding,progress=0} = tracker.update(result,now);
+            const {points,ready,capture,holding,progress=0} = tracker.update(result,start);
             if (points) outline.setAttribute('points',points.join(' '));
             else outline.removeAttribute('points');
             corners.style.display = points ? 'none' : '';
@@ -182,14 +214,23 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (auto.checked && progress) shutter.style.setProperty('--scan-progress',progress*100+'%');
             else shutter.style.removeProperty('--scan-progress');
             if (!holding) {
-                const stable = auto.checked ? 'Feuille détectée. Gardez cette position.' : 'Cadrage stable. Prenez la photo.';
+                const stable = auto.checked ? 'Gardez cette position. Sélection de la photo la plus nette…' : 'Cadrage stable. Prenez la photo.';
                 const slow = auto.checked && !lastPrint && now-started>6000 && !ready;
                 const advice = result.tip || (ready ? stable : 'Gardez le téléphone immobile.');
                 message(slow ? advice+' Vous pouvez aussi toucher le bouton blanc.' : advice);
             }
-            armed = ready && auto.checked;
-            if (armed && capture && photo) return take(points,photo,result);
-            if (photo) photo.width = 0;
+            armed = auto.checked && progress>0 && !holding;
+            if (!armed) candidates.clear();
+            if (armed && photo) {
+                // Give a cold model a short head start without ever making
+                // network access a prerequisite for hands-free capture.
+                const waiting = predictions.waiting && now-started<1350;
+                let focus;
+                try { focus = score(photo,result.points); }
+                catch { focus = 0; } // A failed canvas read must not stop the camera.
+                const winner = candidates.offer(photo,result,focus,start,capture && !waiting);
+                if (winner) return take(points,winner.photo,winner.shot);
+            } else if (photo) photo.width = 0;
         }
         // Include analysis time in the interval on slower phones.
         timer = setTimeout(() => tick(id),Math.max(40,150-(performance.now()-start)));
@@ -205,6 +246,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         series.checked = false;
         series.disabled = limits.slots<2;
         engine = analyser();
+        predictions = livePredictions();
         message('Autorisez la caméra pour afficher le cadrage.');
         dialog.showModal();
         try {
@@ -213,6 +255,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 audio:false,
             });
             if (id !== token) return stop(stream);
+            predictions.prepare();
             video.srcObject = stream;
             stream.getVideoTracks()[0].onended = () => { if (id === token) fallback(); };
             await video.play();

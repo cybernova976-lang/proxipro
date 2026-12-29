@@ -161,6 +161,41 @@ function missingEdge({data,width:w,height:h},edges,side,colourMarks) {
     return edge;
 }
 
+// A curled end can turn back towards the page while an extrapolated line
+// continues onto the folder. Only move inward when the mask AND several
+// successive paper-to-colour transitions support the shorter corner.
+export function refinePageEnds(image,corners,seed) {
+    const tint = paperTint(image);
+    if (!tint) return corners;
+    const refined = corners.map(p=>p.slice());
+    for (const [side,pair] of pairs.entries()) {
+        const axis = side%2, k = 1-axis;
+        const dim = (axis ? image.width : image.height)-1;
+        const inward = side===0 || side===3 ? 1 : -1;
+        let marks;
+        for (const id of pair) {
+            const end = corners[id], other = corners[pair[0]===id ? pair[1] : pair[0]];
+            const delta = other[axis]-end[axis];
+            const gap = (seed[id][k]-end[k])*inward;
+            if (gap<.014 || Math.abs(delta)<.42) continue;
+            marks ??= transitions(image,tint,side);
+            const shifts = [];
+            for (const p of marks) {
+                const u = (p.t-end[axis])/delta;
+                if (!p.strong || p.returns || u<.01 || u>.14) continue;
+                const at = end[k]+u*(other[k]-end[k]);
+                shifts.push((p.offset/dim-at)*inward);
+            }
+            if (shifts.length<4) continue;
+            const shift = median(shifts);
+            if (shift<.012 || shift>.04 || Math.abs(shift-gap)>.018 ||
+                shifts.filter(v=>Math.abs(v-shift)<.01).length<4) continue;
+            refined[id][k] += inward*(shift+1/dim);
+        }
+    }
+    return usable(refined) ? refined : corners;
+}
+
 export function paperFrame(image) {
     const {width:w,height:h} = image;
     if (Math.min(w,h)<120) return null;

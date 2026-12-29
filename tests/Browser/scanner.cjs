@@ -26,6 +26,35 @@ async function fixture(page, blank = false) {
     return { name:'photo.png', mimeType:'image/png', buffer:Buffer.from(data,'base64') };
 }
 
+// Exercise the real packaged model and the same camera-independent fallback.
+async function checkPageModel(p,click,idle,blocked) {
+    const data = await p.evaluate(()=>{
+        const c = document.createElement('canvas');
+        c.width=720;
+        c.height=960;
+        const g=c.getContext('2d');
+        g.fillStyle='#48404d';
+        g.fillRect(0,0,c.width,c.height);
+        g.fillStyle='#ae365e';
+        g.fillRect(52,59,620,834);
+        g.fillStyle='#eeedea';
+        g.fill(new Path2D('M115 96 L606 108 L642 846 L77 858 Z'));
+        g.fillStyle='#282733';
+        g.font='bold 30px Arial';
+        g.fillText('Bon de commande',147,185);
+        g.font='18px Arial';
+        for (let y=250;y<800;y+=44) g.fillText('Article de démonstration                 1 exemplaire',150,y);
+        return c.toDataURL('image/png').split(',')[1];
+    });
+    await p.setInputFiles('#document-file',{name:'feuille.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+    await p.locator('#scan-studio').waitFor();
+    await idle();
+    const info = await p.textContent('#scan-info');
+    assert.match(info,/Bords détectés/);
+    assert.equal(info.includes('IA sur cet appareil'),!blocked,info);
+    await click('#scan-reset');
+}
+
 async function curvedPage(page) {
     const data = await page.evaluate(() => {
         const c = document.createElement('canvas');
@@ -115,7 +144,13 @@ async function guidedCamera(p,width,click) {
             window.calls.push(constraints);
             const stream = c.captureStream(12);
             window.testTrack = stream.getVideoTracks()[0];
-            requestAnimationFrame(window.drawSheet);
+            const track = window.testTrack;
+            const paint = () => {
+                if (track.readyState==='ended') return;
+                if (!window.freezeStream) window.drawSheet();
+                setTimeout(paint,80);
+            };
+            requestAnimationFrame(paint);
             return stream;
         };
     });
@@ -144,7 +179,14 @@ async function guidedCamera(p,width,click) {
     await click('#scan-close');
     await stopped();
     await open();
-    if (width===320) await p.check('#scan-handsfree');
+    if (width===320) {
+        await p.evaluate(()=>{ window.freezeStream=true; });
+        await p.waitForTimeout(300);
+        await p.check('#scan-handsfree');
+        await p.waitForTimeout(1700);
+        assert.ok(await p.isVisible('#scan-guide'),'a stalled stream cannot trigger a burst');
+        await p.evaluate(()=>{ window.freezeStream=false; });
+    }
     else await click('#scan-snap');
     await p.locator('#scan-studio').waitFor({timeout:12000});
     await stopped();
@@ -186,7 +228,13 @@ async function guidedCamera(p,width,click) {
             navigator.mediaDevices.getUserMedia = async () => {
                 const stream = c.captureStream(12);
                 window.testTrack = stream.getVideoTracks()[0];
-                requestAnimationFrame(draw);
+                const track = window.testTrack;
+                const paint = () => {
+                    if (track.readyState==='ended') return;
+                    draw();
+                    setTimeout(paint,80);
+                };
+                requestAnimationFrame(paint);
                 return stream;
             };
         });
@@ -237,7 +285,13 @@ async function guidedCamera(p,width,click) {
             navigator.mediaDevices.getUserMedia = async () => {
                 const stream = c.captureStream(12);
                 window.testTrack = stream.getVideoTracks()[0];
-                requestAnimationFrame(draw);
+                const track = window.testTrack;
+                const paint = () => {
+                    if (track.readyState==='ended') return;
+                    draw();
+                    setTimeout(paint,80);
+                };
+                requestAnimationFrame(paint);
                 return stream;
             };
         });
@@ -366,6 +420,8 @@ async function check(browser, width) {
         locale:'fr-FR', serviceWorkers:'block', extraHTTPHeaders:{DNT:'1'},
     });
     const errors = [];
+    let modelRequests = 0;
+    const blocked = width===320;
     context.on('page', p => p.on('pageerror', e => errors.push(e.message)));
     await context.addInitScript(site => {
         if (location.origin === site) localStorage.setItem('prokejem_usage_disabled','1');
@@ -376,6 +432,10 @@ async function check(browser, width) {
         if (r.method() !== 'GET' || url.origin !== origin) {
             errors.push(r.method() + ' ' + url.pathname);
             return route.abort();
+        }
+        if (url.pathname.endsWith('/scanner/gate.onnx')) {
+            modelRequests++;
+            if (blocked) return route.abort();
         }
         return route.continue();
     });
@@ -406,6 +466,7 @@ async function check(browser, width) {
                 await fits();
             }
         }
+        assert.equal(modelRequests,0);
         await click('#scan-demo');
         await p.locator('#scan-studio').waitFor();
         assert.match(await p.textContent('#scan-info'), /Bords détectés/);
@@ -504,6 +565,10 @@ async function check(browser, width) {
         assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1');
         assert.equal(await p.isVisible('#result'),false);
         await click('#scan-reset');
+        if (mobile) {
+            await checkPageModel(p,click,idle,blocked);
+            assert.ok(modelRequests>0);
+        }
         await p.setInputFiles('#document-file',{name:'bad.jpg',mimeType:'image/jpeg',buffer:Buffer.from('invalid')});
         await p.locator('#notice').waitFor();
         assert.ok(await p.isVisible('#scan-start'));

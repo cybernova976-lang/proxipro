@@ -1,6 +1,7 @@
 import { inspect, ConversionError } from '../pdf-word/reader.js';
 import { encodeImage } from '../image-export.js';
 import { rotateFrame, fullPage } from './geometry.js';
+import { pagePrediction } from './segmenter.js';
 
 const hdLimit = 3400;
 
@@ -55,7 +56,8 @@ export async function pageFrom(file, hint) {
     const image = ctx.getImageData(0, 0, preview.width, preview.height);
     preview.width = 0;
     node.width = 0;
-    const { frame, turns, partial, contrast, lines } = await processImage({image, detail, hint});
+    const seed = hint?.assisted || hint?.printed ? null : await pagePrediction(image);
+    const { frame, turns, partial, contrast, lines } = await processImage({image, detail, hint, seed});
     let found = frame;
     for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
@@ -73,7 +75,7 @@ function processImage(input) {
         catch { worker = null; }
     }
     if (!worker) {
-        if (input.detail) return import('./analyse.js').then(m => m.analyse(input.image,input.detail,input.hint));
+        if (input.detail) return import('./analyse.js').then(m => m.analyse(input.image,input.detail,input.hint,input.seed));
         return import('./render.js').then(module => module.render(input));
     }
     return new Promise((resolve, reject) => {

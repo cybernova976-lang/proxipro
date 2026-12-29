@@ -2,7 +2,7 @@ import { detect, fullPage, projection, usable } from './geometry.js';
 import { textLines } from './text-slope.js';
 import { orientation } from './orientation.js';
 import { printFrame } from './print-frame.js';
-import { paperFrame } from './paper-frame.js';
+import { paperFrame, refinePageEnds } from './paper-frame.js';
 import { ruledPage } from './ruled.js';
 
 const count = 48;
@@ -13,7 +13,7 @@ const line = (a, b, t) => [interpolate(a[0], b[0], t), interpolate(a[1], b[1], t
 // Use parallel strips of pixels. A coloured edge can be strong even when the
 // paper and the background have the same luminance. Average across the edge
 // to ignore fine print and rule out thin lines by looking beyond the step.
-function candidates(image, side, from, to, known, subtle = false) {
+function candidates(image, side, from, to, known, subtle = false, seeded = false) {
     const {width:w, height:h, data} = image;
     const horizontal = side % 2 === 0;
     const size = horizontal ? h : w, span = horizontal ? w : h;
@@ -46,8 +46,8 @@ function candidates(image, side, from, to, known, subtle = false) {
                 light += a-b;
                 inner += a;
             }
-            if (square < 3*(subtle ? 3.5 : 14)**2 || persistence < .28*square) continue;
-            const score = Math.min(1, Math.sqrt(square / 3) / (subtle ? 24 : 80)) * clamp(persistence/square,.5,1)
+            if (square < 3*(subtle || seeded ? 3.5 : 14)**2 || persistence < .28*square) continue;
+            const score = Math.min(1, Math.sqrt(square / 3) / (subtle || seeded ? 24 : 80)) * clamp(persistence/square,.5,1)
                 * (inner < 3*80 ? .4 : 1);
             const edge = { x:i/count, y:j-base, sign:Math.sign(light), score };
             if (edges.length && j - base - edges.at(-1).y < 4) {
@@ -142,14 +142,18 @@ const at = (values,t) => {
     return interpolate(values[Math.floor(i)],values[Math.ceil(i)],i%1);
 };
 
-function sideTrack(image, side, base) {
+function sideTrack(image, side, base, seeded = false) {
     const axis = 1 - side%2, dim = axis ? image.height-1 : image.width-1;
     const sign = side === 0 || side === 3 ? 1 : -1;
     const [a,b] = [[0,1],[1,2],[3,2],[0,3]][side];
     const known = base && [base[a],base[b]].some(v => Math.min(v[axis],1-v[axis]) > .032);
     const guide = known ? base : fullPage(), from = guide[a], to = guide[b];
-    const rows = candidates(image, side, from, to, known);
+    if (seeded && !known) return null;
+    const rows = candidates(image, side, from, to, known, false, seeded);
     const straight = fitLine(rows,0,count,known);
+    // Unlike a manual or measured guide, a mask alone is never evidence
+    // of an edge. Require long, consistent steps on this exact image.
+    if (seeded && (!straight || straight.hits<count*.63 || straight.score<.32)) return null;
     const first = fitLine(rows,0,count/2,known), last = fitLine(rows,count/2,count,known);
     const opposed = first && last && first.m * last.m < 0 && Math.abs(first.m-last.m) > dim*.12;
     const middle = f => f.c+f.m/2;
@@ -418,21 +422,45 @@ function supportedRectangle({data,width:w,height:h},corners,checkSlope = false,v
     return true;
 }
 
-export function outline(image, hint = null) {
+// Compare all four corners, not just the centre. Rounded corners in the
+// 144 x 192 mask may be slightly inside the real page.
+function agrees(points,seed) {
+    const gaps = points.map(([x,y],i) => Math.hypot(x-seed[i][0],y-seed[i][1]));
+    return Math.max(...gaps)<.085 && gaps.reduce((a,b)=>a+b,0)<.16;
+}
+
+function measuredMask(image,seed) {
+    if (seed.flat().some(v=>v<.012 || v>.988)) return null;
+    const tracks = [0,1,2,3].map(i=>sideTrack(image,i,seed,true));
+    if (tracks.some(t=>!t || t.bent)) return null;
+    const frame = shape(tracks);
+    if (!frame || !agrees(frame.corners,seed)) return null;
+    const refined = refinePageEnds(image,frame.corners,seed);
+    if (!supportedRectangle(image,refined,true) && !supportedRectangle(image,frame.corners,true)) return null;
+    frame.corners = refined;
+    return {tracks,frame};
+}
+
+export function outline(image, hint = null, seed = null) {
     // This frame was measured on the frozen still before JPEG encoding.
-    if ((hint?.printed || hint?.onColour) && usable(hint.corners)) {
+    if ((hint?.printed || hint?.assisted) && usable(hint.corners)) {
         return { frame:hint, detected:4, partial:hint.printed ? hint.clipped : hint.clearance<.006 };
     }
-    const paper = paperFrame(image);
+    const paper = hint?.onColour && usable(hint.corners) ? {...hint} : paperFrame(image);
+    if (paper && seed && agrees(paper.corners,seed)) {
+        if (paper.clearance>.012) paper.corners = refinePageEnds(image,paper.corners,seed);
+        paper.assisted = true;
+    }
     if (paper) return { frame:paper, detected:4, partial:paper.clearance<.006 };
     // Keep the frame confirmed on the actual still, provided its edges
     // are still supported after JPEG compression and resizing.
     const guided = Array.isArray(hint) && usable(hint) && supportedRectangle(image,hint);
-    let base = guided ? hint : detect(image);
-    if (!guided && (!base || !supportedRectangle(image,base,true))) {
+    const measured = !guided && seed && measuredMask(image,seed);
+    let base = guided ? hint : measured ? seed : detect(image);
+    if (!guided && !measured && (!base || !supportedRectangle(image,base,true))) {
         base = paperRectangle(image) || base;
     }
-    const tracks = [0,1,2,3].map(side => sideTrack(image,side,base));
+    const tracks = measured?.tracks || [0,1,2,3].map(side => sideTrack(image,side,base));
     if (!base) {
         tracks.forEach((track,i) => {
             // A narrow strip of desk may be too small to sample three times.
@@ -449,8 +477,8 @@ export function outline(image, hint = null) {
     const supported = base || tracks.some(t => t.score > .51 || t.bent) ||
         tracks.filter(t => t.clipped).length >= 2;
     const side = tracks.findIndex(t => t.detected);
-    let frame = detected && supported && (detected > 1 || outsideChanged(image,tracks[side],side))
-        ? shape(tracks) : null;
+    let frame = measured?.frame || (detected && supported && (detected > 1 || outsideChanged(image,tracks[side],side))
+        ? shape(tracks) : null);
     if (frame && detected >= 3 && !tracks.some(t => t.bent)) {
         const inner = tracks.map((track,i) => track.detected && paperEdge(image,frame,i));
         if (inner.some(Boolean)) {
@@ -474,6 +502,10 @@ export function outline(image, hint = null) {
         }
     }
     const clearance = frame ? Math.min(...frame.corners.flat().map(n => Math.min(n,1-n))) : 0;
+    if (frame && !frame.stacked && (measured || (guided && seed && agrees(frame.corners,seed)))) {
+        frame.assisted = true;
+        frame.clearance = clearance;
+    }
     const partial = !frame || detected < 4 || clearance<.006;
     const print = printFrame(image);
     if (print) {
@@ -503,7 +535,7 @@ export function outline(image, hint = null) {
     return { frame, detected, partial };
 }
 
-export function analyse(image, detail, hint) {
+export function analyse(image, detail, hint, seed) {
     const gray = new Uint8Array(detail.width * detail.height);
     let dark = 0, light = 0;
     for (let i = 0; i < gray.length; i++) {
@@ -514,7 +546,7 @@ export function analyse(image, detail, hint) {
         if (v > 145) light++;
     }
     const turns = orientation(gray, detail.width, detail.height);
-    const { frame, partial } = outline(image,hint);
+    const { frame, partial } = outline(image,hint,seed);
     // Measure fine ruling on the still, never on every live video frame.
     // This does not mark a page with missing edges as complete.
     if (frame && partial) frame.mesh = ruledPage(gray,detail,frame);

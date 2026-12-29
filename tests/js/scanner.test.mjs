@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { detect, fullPage, projection, rotate, rotateFrame, usable } from '../../resources/js/scanner/geometry.js';
 import { analyse, outline } from '../../resources/js/scanner/analyse.js';
 import { printFrame } from '../../resources/js/scanner/print-frame.js';
-import { paperFrame } from '../../resources/js/scanner/paper-frame.js';
+import { paperFrame, refinePageEnds } from '../../resources/js/scanner/paper-frame.js';
 import { textLines } from '../../resources/js/scanner/text-slope.js';
 import { clarifyPrint, printDetail } from '../../resources/js/scanner/fine-print.js';
 import { liftCreases } from '../../resources/js/scanner/creases.js';
@@ -11,6 +11,9 @@ import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { guidance } from '../../resources/js/scanner/camera.js';
 import { samePage, trackPage } from '../../resources/js/scanner/guide.js';
+import { burst, focusScore } from '../../resources/js/scanner/burst.js';
+import { modelInput, pageSeed, width as mw, height as mh } from '../../resources/js/scanner/page-mask.js';
+import { livePredictions } from '../../resources/js/scanner/segmenter.js';
 
 function image(width, height, paint) {
     const data = new Uint8ClampedArray(width * height * 4);
@@ -20,6 +23,122 @@ function image(width, height, paint) {
     return { data, width, height };
 }
 const gray = n => [n,n,n];
+
+test('model input is planar RGB and only a confident, dominant page seeds four corners', () => {
+    const tensor = modelInput(image(mw*2,mh*2, x=>[255,x%2 ? 255 : 0,0]));
+    const n = mw*mh;
+    assert.equal(tensor.length,3*n);
+    assert.deepEqual([tensor[0],tensor[n],tensor[2*n]],[1,.5,0]);
+    const mask = new Float32Array(n);
+    for (let y=20;y<172;y++) mask.fill(.96,y*mw+18,y*mw+126);
+    const seed = pageSeed(mask);
+    assert.ok(usable(seed));
+    assert.ok(Math.abs(seed[0][0]-.125)<.01 && Math.abs(seed[2][1]-.895)<.01);
+    assert.equal(pageSeed(mask.map(p=>p*.7)),null);
+    for (let y=0;y<mh;y++) mask.fill(0,y*mw+68,y*mw+76);
+    assert.equal(pageSeed(mask),null);
+    assert.equal(pageSeed(mask.fill(1)),null);
+    assert.equal(pageSeed(mask.fill(NaN)),null);
+});
+
+test('a mask recovers faint edges but cannot give a blank scene or a clipped page permission to shoot', () => {
+    const seed = [[.12,.12],[.88,.12],[.88,.88],[.12,.88]];
+    const soft = image(420,560,(x,y) => {
+        if (x<15 || x>=402 || y<20 || y>=543) return gray(50);
+        if (x<46 || x>373 || y<60 || y>499) return gray(178);
+        return gray(x>95 && x<290 && y>165 && y<380 && y%23<3 && x%14>4 ? 45 : 186);
+    });
+    const result = guidance(soft,seed);
+    assert.ok(result.assisted && !result.tip);
+    assert.ok(Math.abs(result.points[0][0]*419-48)<2);
+    assert.ok(guidance(soft).points[0][0]<.06, 'without a mask the stronger backing wins');
+    assert.ok(guidance(image(420,560,()=>gray(190)),seed).tip);
+    assert.ok(guidance(shadedForm({close:true}),seed).partial);
+    assert.equal(outline(soft,null,fullPage()).frame?.assisted,undefined);
+});
+
+test('a late mask does not follow a switched camera or survive a stale frame', async () => {
+    let done, calls = 0;
+    const live = livePredictions({ready:true,read:()=>new Promise(resolve=>{done=resolve;calls++;})});
+    assert.equal(live.observe({},0),null);
+    assert.equal(live.observe({},500),null);
+    assert.equal(calls,1);
+    live.reset();
+    done(fullPage());
+    await Promise.resolve();
+    assert.equal(live.observe({},600),null);
+    done(fullPage());
+    await Promise.resolve();
+    assert.deepEqual(live.observe({},720),fullPage());
+    assert.equal(live.observe({},1501),null);
+});
+
+test('a folded corner requires repeated colour edges in addition to the model', () => {
+    const corners = [[.1,.1],[.9,.1],[.9,.9],[.1,.9]];
+    const mask = [[.1,.1],[.9,.1],[.875,.9],[.1,.9]];
+    const sheet = curved => image(420,560,(x,y) => {
+        const right = curved && y>430 ? 366 : 378;
+        return x<42 || x>right || y<56 || y>504 ? [181,70,95] : gray(178);
+    });
+    assert.deepEqual(refinePageEnds(sheet(false),corners,mask),corners);
+    assert.deepEqual(refinePageEnds(sheet(true),corners,corners),corners);
+    const checked = refinePageEnds(sheet(true),corners,mask);
+    assert.ok(checked[2][0]<.88 && checked[2][0]>.86);
+    assert.equal(corners[2][0],.9);
+});
+
+test('a late still-image prediction can verify a frozen shot but never replace it with a different sheet', () => {
+    const photo = shadedForm({});
+    const shot = guidance(photo);
+    assert.ok(shot.paper && !shot.assisted);
+    const verified = outline(photo,shot.paper,shot.points);
+    assert.equal(verified.frame.assisted,true);
+    assert.deepEqual(verified.frame.corners,shot.points);
+    const wrong = outline(photo,shot.paper,[[.3,.3],[.7,.3],[.7,.7],[.3,.7]]);
+    assert.equal(wrong.frame.assisted,undefined);
+    assert.deepEqual(wrong.frame.corners,shot.points);
+});
+
+test('the tracker predicts motion only near a fresh mask and restarts on a new page', () => {
+    const tracker = trackPage();
+    const sheet = dx=>[[.15+dx,.1],[.85+dx,.1],[.85+dx,.9],[.15+dx,.9]];
+    const saw = (dx,t,print=[1,0])=>tracker.update({points:sheet(dx),paper:{assisted:true},print},t);
+    saw(0,0);
+    const stable = saw(.01,150);
+    const seed = sheet(0);
+    assert.equal(tracker.guide(seed,200),seed);
+    assert.ok(tracker.guide(seed,300)[0][0]>stable.points[0][0]);
+    assert.deepEqual(tracker.guide(seed,701),sheet(0));
+    assert.deepEqual(tracker.guide(sheet(.12),300),sheet(.12));
+    saw(.015,300);
+    assert.equal(saw(.018,600,[0,1]).progress,0);
+    assert.equal(saw(.018,750,[0,1]).capture,false);
+});
+
+test('a burst keeps the sharpest real exposure and its own perspective, releasing the others', () => {
+    const sharp = focusScore(image(120,120,x=>gray(x<60?185:30)));
+    const soft = focusScore(image(120,120,x=>gray(185-Math.min(155,Math.max(0,x-54)*13))));
+    assert.ok(sharp>soft);
+    const choices = burst(), frame = ()=>({width:2000,height:2600});
+    const shot = {points:fullPage(),print:[.1,.9]};
+    const a=frame(), b=frame(), c=frame();
+    const sharpShot = {...shot,points:[[.01,0],...shot.points.slice(1)]};
+    assert.equal(choices.offer(a,shot,soft,0,false),null);
+    assert.equal(choices.offer(b,sharpShot,sharp,150,false),null);
+    const win = choices.offer(c,shot,soft,300,true);
+    assert.equal(win.photo,b);
+    assert.equal(win.shot,sharpShot);
+    choices.clear();
+    assert.deepEqual([a.width,b.width,c.width],[0,2000,0]);
+    const first=frame(), second=frame(), third=frame();
+    choices.offer(first,shot,sharp,0,false);
+    assert.equal(choices.offer(second,{...shot,print:[1,0]},soft,200,true),null);
+    assert.equal(first.width,0);
+    assert.equal(choices.offer(third,shot,sharp,1800,true),null);
+    assert.equal(second.width,0);
+    choices.clear();
+    assert.equal(third.width,0);
+});
 
 // A pale sheet on a saturated folder. The backing has a stronger outside
 // edge than the sheet, a label at the left, and a metal ring on the right.

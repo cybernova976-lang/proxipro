@@ -45,8 +45,8 @@ export function samePage(a,b) {
     return delta < .46;
 }
 
-export function guidance(image) {
-    const { frame, partial, detected } = outline(image);
+export function guidance(image,seed) {
+    const { frame, partial, detected } = outline(image,null,seed);
     const points = frame?.corners;
     let lit = 0;
     for (let i=1;i<image.data.length;i+=16) if (image.data[i]>108) lit++;
@@ -62,13 +62,13 @@ export function guidance(image) {
         const tip = near.filter(v => v<.025).length===1
             ? 'Reculez un peu pour dégager le coin '+corner+'.'
             : 'Reculez un peu pour voir les quatre coins.';
-        return { points, partial:true, tip };
+        return { points, partial:true, tip, assisted:!!frame.assisted };
     }
     const [a,b,c,d] = points;
     const distance = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
     const ratio = (x,y) => Math.max(x/y,y/x);
     // Four independently supported edges let us correct moderate tilt.
-    const maxRatio = frame.printed || frame.onColour ? 1.65 : 1.3;
+    const maxRatio = frame.printed || frame.onColour || frame.assisted ? 1.65 : 1.3;
     if (ratio(distance(a,b),distance(c,d))>maxRatio || ratio(distance(a,d),distance(b,c))>maxRatio) {
         return { points, tip:'Placez le téléphone à plat, parallèle à la feuille.' };
     }
@@ -77,16 +77,30 @@ export function guidance(image) {
     if (hasGlare(image,points)) return { points, tip:'Reflet détecté. Décalez la lumière ou le document.' };
     const { print, blurred } = pageQuality(image,points);
     if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
-    return { points, print, printed:frame.printed ? frame : null, paper:frame.onColour ? frame : null };
+    return { points, print, assisted:!!frame.assisted, printed:frame.printed ? frame : null,
+        paper:frame.onColour || frame.assisted ? frame : null };
 }
 
-// Do not restart the countdown for small hand tremors. Follow the corners
-// slowly, reject continuous drift and never shoot on a missing observation.
+export const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));
+
+// Predict each corner at the next exposure using bounded velocity. Only
+// measured coordinates count for stability and for the final perspective.
 export function trackPage() {
-    let origin, filtered, since, count, last, held, steadyPaper;
-    const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));
-    function reset() { origin = filtered = null; count = 0; held = false; }
-    function update({points,tip,partial,paper}, now) {
+    let origin, filtered, since, count, last, held, steadyPaper, velocity, layout, assisted, lastSeed;
+    function reset() { origin = filtered = velocity = layout = lastSeed = null; count = 0; held = false; }
+    function predict(now) {
+        const dt = Math.min(220,Math.max(0,now-last));
+        return filtered.map((p,i)=>p.map((x,j)=>Math.max(0,Math.min(1,x+dt*velocity[i][j]))));
+    }
+    function guide(seed,now) {
+        // Always reacquire from the newest mask. Predict only between
+        // model observations so small errors cannot accumulate forever.
+        if (seed!==lastSeed) { lastSeed=seed; return seed; }
+        if (!seed || !filtered || !assisted || held || now-last>350) return seed;
+        const next = predict(now);
+        return distance(next,seed)<.065 ? next : seed;
+    }
+    function update({points,tip,partial,paper,print}, now) {
         // A single bad outline must neither flash a frame around the desk
         // nor release the shutter. Require confirmation on recovery.
         if (filtered && !held && now-last<350 && (partial || !points || distance(points,filtered)>.08)) {
@@ -98,16 +112,28 @@ export function trackPage() {
             reset();
             return { points, ready:false, capture:false };
         }
-        if (!origin || now-last>800 || distance(points,filtered)>.047 || distance(points,origin)>.065) {
+        if (!origin || now-last>650 || distance(points,filtered)>.047 || distance(points,origin)>.065 ||
+            (layout && print && !samePage(layout,print))) {
             origin = filtered = points;
+            layout = print;
+            velocity = points.map(()=>[0,0]);
             since = now;
+            last = now;
             count = 0;
             steadyPaper = !!paper;
         }
         // A short countdown is reserved for consecutive measurements of
         // the sheet itself. Keep the longer delay when the framing drifts.
         steadyPaper = steadyPaper && !!paper && distance(points,origin)<.035;
-        filtered = points.map((point,i) => point.map((n,j) => .45*n+.55*filtered[i][j]));
+        const predicted = predict(now), dt = Math.max(50,now-last);
+        filtered = points.map((point,i) => point.map((n,j) => {
+            const error = n-predicted[i][j];
+            const speed = .6*velocity[i][j]+.2*error/dt;
+            velocity[i][j] = Math.min(.00009,Math.max(-.00009,speed));
+            const gain = Math.abs(error)>.018 ? .75 : .46;
+            return predicted[i][j]+gain*error;
+        }));
+        assisted = !!paper?.assisted;
         count++;
         last = now;
         const confirmed = !held;
@@ -117,5 +143,5 @@ export function trackPage() {
         return { points:filtered, ready:confirmed && count>=3 && now-since>=320,
             progress:confirmed ? progress : 0, capture:confirmed && progress===1 };
     }
-    return { update, reset };
+    return { update, reset, guide };
 }
