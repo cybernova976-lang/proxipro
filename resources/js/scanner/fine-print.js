@@ -28,19 +28,34 @@ export function printDetail(data,top,stride,tx,ty) {
 
 // Boost narrow neutral strokes on light paper, without thresholding.
 // Local white gaps between strokes must remain open.
-export function clarifyPrint({data,width:w,height:h}) {
+export function clarifyPrint({data,width:w,height:h}, form=false) {
     const radius = Math.max(2,Math.min(6,Math.round(Math.min(w,h)/350)));
     const step = Math.max(1,Math.floor(radius/2));
     // Read from a single immutable plane. Otherwise darkening one stroke
     // changes the contrast measured for its neighbour.
     const gray = new Uint8Array(w*h);
-    for (let i=0,p=0;i<gray.length;i++,p+=4) gray[i]=(data[p]+2*data[p+1]+data[p+2])>>2;
+    // Most form pixels belong to pale fields. Skip runs whose padded
+    // neighbourhood has no ink, using exactly the same dark threshold.
+    const pitch=Math.ceil(w/16), tiles=new Uint8Array(pitch*Math.ceil(h/16));
+    for (let i=0,p=0;i<gray.length;i++,p+=4) {
+        gray[i]=(data[p]+2*data[p+1]+data[p+2])>>2;
+        if (gray[i]>184) continue;
+        const x=i%w, y=(i-x)/w;
+        const a=Math.max(0,x-radius)>>4, b=Math.min(w-1,x+radius)>>4;
+        const first=(Math.max(0,y-radius)>>4)*pitch, last=(Math.min(h-1,y+radius)>>4)*pitch;
+        tiles[first+a]=tiles[first+b]=tiles[last+a]=tiles[last+b]=1;
+    }
+    const limit=form ? 17 : 32;
     for (let y=radius;y<h-radius;y++) {
         for (let x=radius;x<w-radius;x++) {
+            if (!tiles[(y>>4)*pitch+(x>>4)]) {
+                x|=15;
+                continue;
+            }
             const i=y*w+x, p=i*4, value=gray[i];
             if (value<26 || value>249) continue;
             const chroma = Math.max(data[p],data[p+1],data[p+2])-Math.min(data[p],data[p+1],data[p+2]);
-            if (chroma>32) continue;
+            if (chroma>limit) continue;
             let white = value, dark = value;
             for (let j=i-radius*w;j<=i+radius*w;j+=w*step) {
                 for (let k=j-radius;k<=j+radius;k+=step) {
@@ -49,7 +64,7 @@ export function clarifyPrint({data,width:w,height:h}) {
                 }
             }
             if (white<216 || dark>184) continue;
-            const strength = Math.min(1,(white-216)/26,(184-dark)/52,(32-chroma)/14);
+            const strength = Math.min(1,(white-216)/26,(184-dark)/52,(limit-chroma)/14);
             // S-curve in local ink coverage, with a floor on the dynamic
             // range to avoid turning the paper grain into tiny black dots.
             const ink = Math.max(130,255-dark);

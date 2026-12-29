@@ -1,3 +1,5 @@
+import { formLight, formPixel, cleanPaper } from './form-light.js';
+import { textOffset, ruleRow } from './form-rules.js';
 import { fullPage, projection } from './geometry.js';
 import { foldLight, hasGlare } from './lighting.js';
 import { liftCreases } from './creases.js';
@@ -36,7 +38,7 @@ function meshRow(mesh, v, width, height) {
     ]);
 }
 
-function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd) {
+function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd, rules) {
     const { data, width, height } = image;
     const points = corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]);
     const side = i => Math.hypot(points[i][0] - points[(i + 1) % 4][0], points[i][1] - points[(i + 1) % 4][1]) + 1;
@@ -74,24 +76,16 @@ function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd) 
     const north = profile(t,w,height-1,tall), south = profile(s,w,height-1,tall);
     const west = profile(l,h,width-1,wide), east = profile(r,h,width-1,wide);
     const output = new Uint8ClampedArray(w * h * 4);
+    const local=rules && new Float32Array(w);
     let dst = 0;
     const falloff = reliable ? 2 : 4;
     for (let row = 0; row < h; row++) {
         const samples = mesh && meshRow(mesh,row/(h-1),width,height);
         const v = row / (h - 1), up = tall ? 1-v : (1-v)**falloff, down = tall ? v : v**falloff;
-        // Fade to zero at the edges so the four margins stay in the scan.
-        let shift = 0, bow = 0;
-        if (lines) {
-            let i = 0;
-            while (i<lines.length-2 && v>lines[i+1].v) i++;
-            const a = lines[i], b = lines[i+1];
-            const t = Math.min(1,Math.max(0,(v-a.v)/(b.v-a.v)));
-            const fade = Math.min(1,10*v,10*(1-v));
-            shift = (a.rise+(b.rise-a.rise)*t)*fade;
-            bow = (a.bow+(b.bow-a.bow)*t)*fade;
-        }
+        const {shift,bow}=lines ? textOffset(lines,v) : {shift:0,bow:0};
+        if (local) ruleRow(rules,v,local);
         for (let col = 0; col < w; col++) {
-            const u = col / (w - 1), z = v+shift*(u-.5)+bow*(4*(u-.5)**2-.25);
+            const u = col / (w - 1), z = v+shift*(u-.5)+bow*(4*(u-.5)**2-.25)+(local ? local[col] : 0);
             const scale = 1 / (1 + g * u + k * z);
             let x = (a * u + b * z + c) * scale, y = (d * u + e * z + f) * scale;
             if (samples) {
@@ -237,25 +231,29 @@ function edges(data, w, h) {
 }
 
 export function render({
-    image, corners, curves, mode, auto = false, printed = false, onColour = false, mesh, lines,
-    straighten = true, reduceFold = true, sharpen = true, hd = false,
+    image, corners, curves, mode, auto = false, printed = false, onColour = false, mesh, lines, rules,
+    straighten = true, reduceFold = true, sharpen = true, restorePaper = true, hd = false,
 }) {
     const sheet = onColour && mode==='document' && !mesh;
     const text = mode==='document' && auto && !mesh && !curves && lines;
     const fine = text && sharpen;
-    const output = rectify(image,corners,curves,auto,printed || onColour,mesh,straighten && text,fine,hd);
+    const output = rectify(image,corners,curves,auto,printed || onColour,mesh,straighten && text,fine,hd,straighten && text && rules);
     const { width:w, height:h, data } = output;
     if (mode === 'original') {
         for (let i=3; i<data.length; i+=4) data[i] = 255;
         return output;
     }
-    const { light, balance, tile, cols, rows, ref, tint } = paperLight(data,w,h,!!mesh,sheet);
+    const form = !!(restorePaper && text && rules?.length);
+    const lighting = paperLight(data,w,h,!!mesh,sheet || form);
+    if (form) formLight(lighting);
+    const { light, balance, tile, cols, rows, ref, tint } = lighting;
     const fold = !mesh && foldLight(output,curves);
     output.fold = !!fold;
     output.glare = hasGlare(output,fullPage());
     const document = mode === 'document';
     const detail = document ? edges(data,w,h) : null;
     const [red,green,blue] = balance.map(b => document ? b : .55 + .45*b);
+    const rgb = new Float32Array(3);
     let i = 0;
     for (let y = 0; y < h; y++) {
         const ty = Math.min(rows-1,Math.max(0,(y+.5)/tile-.5));
@@ -289,8 +287,10 @@ export function render({
                     const local = (t[top+left]*(1-dx)+t[top+right]*dx)*(1-dy)
                         +(t[bottom+left]*(1-dx)+t[bottom+right]*dx)*dy;
                     const value = data[i+ch]*local*gain;
-                    data[i+ch] = sheet ? Math.max(value*.41,value*1.4-92-stroke*.78) : value*1.1-20-stroke*.28;
+                    if (form) rgb[ch]=value;
+                    else data[i+ch] = sheet ? Math.max(value*.41,value*1.4-92-stroke*.78) : value*1.1-20-stroke*.28;
                 }
+                if (form) formPixel(data,i,rgb[0],rgb[1],rgb[2],stroke);
             } else {
                 // Roll off the contrast in dark artwork to preserve detail in
                 // photos and coloured inks. Don't treat these as black text.
@@ -305,7 +305,8 @@ export function render({
             }
         }
     }
-    output.crease = !!text && liftCreases(output,reduceFold);
-    if (fine) clarifyPrint(output);
+    if (form) cleanPaper(output);
+    output.crease = !!text && liftCreases(output,reduceFold,form);
+    if (fine) clarifyPrint(output,form);
     return output;
 }

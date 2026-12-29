@@ -112,7 +112,23 @@ function shadowField(tones,cols,rows) {
     return count<Math.max(14,tones.length*.00008) ? null : field;
 }
 
-export function liftCreases(image, enabled) {
+// A tight crease can have a bright lip on one side and a long, fading
+// shadow on the other. Require both in a region supported by the model.
+// A pencil stroke against uniform paper has no such shoulder.
+function shoulder(gray,i,d) {
+    const sign=gray[i+d]>gray[i-d] ? -d : d;
+    const lip=gray[i-sign], near=gray[i+sign], far=gray[i+3*sign];
+    if (lip<238 || near<146 || near>226 || far<near+5 || near<gray[i]-9) return 0;
+    const middle=gray[i+2*sign];
+    if (middle<near-8 || middle>far+8 || middle>=lip-3) return 0;
+    // Cap the lift at the first shadow sample. A pencil stroke sitting
+    // on that slope must retain its contrast against the surrounding paper.
+    const inner=gray[i+sign/2];
+    if (inner>near+6 || inner<gray[i]-9) return 0;
+    return (lip-inner)*Math.min(1,(far-near)/12,(lip-230)/12);
+}
+
+export function liftCreases(image, enabled, form=false) {
     const {data,width:w,height:h}=image;
     // Limit inference to a small grid even for multi-megapixel exports.
     const step = Math.max(1,Math.ceil(Math.min(w,h)/720),Math.ceil(Math.sqrt(w*h/900000)));
@@ -120,16 +136,21 @@ export function liftCreases(image, enabled) {
     const tones = new Uint8Array(cols*rows);
     const gray = new Uint8Array(w*h);
     samplePaper(image,step,tones,gray);
+    // Printed form stock and pale fields have their own tone. Estimate
+    // shadow below that tone, leaving headroom for the original fill.
+    if (form) {
+        for (let i=0;i<tones.length;i++) if (tones[i]!==255) tones[i]=Math.max(0,tones[i]-12);
+    }
     const field = shadowField(tones,cols,rows);
     if (!enabled || !field) return !!field;
 
-    // Apply just a bilinearly interpolated exposure lift, no inpainting.
-
+    const reach=step*6;
+    // Apply only an exposure lift, never copy or redraw neighbouring marks.
     for (let y=step;y<h-step;y++) {
         const ty=(y+.5)/step-.5, top=Math.floor(ty)*cols, dy=ty%1;
         for (let x=step;x<w-step;x++) {
             const i=y*w+x, p=i*4, value=gray[i];
-            if (value>=252 || value<106) continue;
+            if (value>=(form ? 239 : 252) || value<106) continue;
             const tx=(x+.5)/step-.5, j=top+Math.floor(tx), dx=tx%1;
             const light = (field[j]*(1-dx)+field[j+1]*dx)*(1-dy)
                 +(field[j+cols]*(1-dx)+field[j+cols+1]*dx)*dy;
@@ -142,10 +163,23 @@ export function liftCreases(image, enabled) {
                 Math.min(gray[i-w*step],gray[i+w*step]));
             const ridge=surround-value;
             const shade=ridge>12 ? 255-surround : 255-value;
-            if (shade<5 || ridge>80 || (ridge>15 && (shade<35 || light<28))) continue;
+            const narrow=ridge>15 && (shade<35 || light<28);
+            let amount=shade<5 || ridge>80 || narrow ? 0 : Math.min(shade,light*1.22);
+            if (value<224 && chroma<=18 && x>=reach && x<w-reach && y>=reach && y<h-reach) {
+                const d=step*2;
+                const micro=Math.max(shoulder(gray,i,d),shoulder(gray,i,d*w),
+                    shoulder(gray,i,d*(w-1)),shoulder(gray,i,d*(w+1)));
+                if (micro>0) {
+                    // A sharp lip may be between grid cells. A matching
+                    // shoulder may draw on the nearest supported cell.
+                    const peak=Math.max(field[j],field[j+1],field[j+cols],field[j+cols+1]);
+                    amount=Math.max(amount,Math.min(micro,Math.max(light*2.2,peak*1.4)));
+                }
+            }
             // Keep pale blue backgrounds and avoid clipping coloured print.
             const weight=Math.min(1,(26-chroma)/11,(value-106)/24);
-            const lift=Math.min(shade,255-value-chroma*.6,light*1.22)*weight;
+            const limit=(form ? 243 : 255)-value-chroma*.6;
+            const lift=Math.min(limit,amount)*weight*(form ? .93 : 1);
             if (lift<=0) continue;
             data[p]+=lift;
             data[p+1]+=lift;

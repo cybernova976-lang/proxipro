@@ -76,7 +76,7 @@ function info() {
     if (p.turns && p.turns === p.autoTurns) actions.push('Rotation automatique de ' + p.turns*90 + '°.');
     const print = view === 'result' && p.mode === 'document' && p.framing === 'auto'
         && p.turns === p.autoTurns && p.lines;
-    const text = print && p.lines.some(line => line.rise || line.bow);
+    const text = print && (p.rules || p.lines.some(line => line.rise || line.bow));
     const curved = p.framing === 'auto' && (p.found.curves || p.found.mesh || text);
     $('scan-curve').hidden = !curved;
     $('scan-curve-label').textContent = text ? 'Redresser les lignes de texte'
@@ -88,6 +88,8 @@ function info() {
     $('scan-binding').hidden = !(p.fold || p.crease) || view !== 'result';
     $('scan-fold-label').textContent = p.crease ? 'Atténuer les traces de plis par IA' : 'Atténuer la pliure centrale';
     $('scan-fold').checked = p.reduceFold !== false;
+    $('scan-stock').hidden = !(print && p.rules);
+    $('scan-paper').checked = p.restorePaper !== false;
     $('scan-clarity').hidden = !print;
     $('scan-sharpen').checked = p.sharpen !== false;
     if (view === 'result' && p.glare) actions.push('Reflet possible. Si du texte est illisible, reprenez la photo sans flash, loin de la lumière directe.');
@@ -276,6 +278,11 @@ $('scan-flatten').onchange = () => run(async () => {
 });
 $('scan-fold').onchange = () => run(async () => {
     current().reduceFold = $('scan-fold').checked;
+    invalidate();
+    await preview();
+});
+$('scan-paper').onchange = () => run(async () => {
+    current().restorePaper = $('scan-paper').checked;
     invalidate();
     await preview();
 });

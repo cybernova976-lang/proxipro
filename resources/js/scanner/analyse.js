@@ -1,5 +1,6 @@
 import { detect, fullPage, projection, usable } from './geometry.js';
 import { textLines } from './text-slope.js';
+import { formRules } from './form-rules.js';
 import { orientation } from './orientation.js';
 import { printFrame } from './print-frame.js';
 import { paperFrame, refinePageEnds } from './paper-frame.js';
@@ -552,11 +553,13 @@ export function analyse(image, detail, hint, seed) {
     if (frame && partial) frame.mesh = ruledPage(gray,detail,frame);
     // Measure print only on a single, well-defined sheet. Reorder the
     // source corners to read the upright page without rotating its pixels.
-    let lines = null;
+    let lines = null, rules = null;
     if (frame && (frame.onColour || !partial) && !frame.mesh && !frame.curves && !frame.printed) {
         const points = (frame.bounds || frame.corners).map(([x,y])=>[x*(detail.width-1),y*(detail.height-1)]);
         for (let i=0;i<turns;i++) points.unshift(points.pop());
-        lines = textLines(detail,projection(points));
+        const matrix = projection(points);
+        lines = textLines(detail,matrix);
+        if (lines) rules = formRules(detail,matrix,lines);
     }
-    return { frame, partial, turns, lines, contrast: Math.min(dark,light) > gray.length*.002 };
+    return { frame, partial, turns, lines, rules, contrast: Math.min(dark,light) > gray.length*.002 };
 }

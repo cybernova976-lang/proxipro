@@ -7,6 +7,8 @@ import { paperFrame, refinePageEnds } from '../../resources/js/scanner/paper-fra
 import { textLines } from '../../resources/js/scanner/text-slope.js';
 import { clarifyPrint, printDetail } from '../../resources/js/scanner/fine-print.js';
 import { liftCreases } from '../../resources/js/scanner/creases.js';
+import { formRules } from '../../resources/js/scanner/form-rules.js';
+import { cleanPaper } from '../../resources/js/scanner/form-light.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { guidance } from '../../resources/js/scanner/camera.js';
@@ -447,6 +449,105 @@ test('downsampling hard edges in a large form does not create false fold shadows
     const before=form.data.slice();
     assert.equal(liftCreases(form,true),false);
     assert.deepEqual(form.data,before);
+});
+
+test('long printed separators correct local ripples without moving the page margins', () => {
+    const w=820, h=1280, y0=377, y1=813;
+    const matrix=projection([[0,0],[w-1,0],[w-1,h-1],[0,h-1]]);
+    const lines=[{v:.2,rise:0,bow:0},{v:.8,rise:0,bow:0}];
+    const make=number=>image(w,h,(x,y)=>{
+        const wave=3*Math.sin(x/90)+1.2*Math.sin(x/40);
+        if (x>14 && x<w-14 && (Math.abs(y-y0-wave)<1.5 ||
+            (number===2 && Math.abs(y-y1+wave)<1.5))) return [34,48,100];
+        if (!y || y===h-1) return gray(36);
+        return gray(185);
+    });
+    assert.equal(formRules(make(1),matrix,lines),null);
+    const photo=make(2), rules=formRules(photo,matrix,lines);
+    assert.equal(rules?.length,2);
+    const draw=straighten=>render({image:photo,corners:fullPage(),mode:'document',auto:true,
+        lines,rules,sharpen:false,reduceFold:false,straighten});
+    const flat=draw(true), raw=draw(false);
+    for (const y of [y0,y1]) {
+        const spread=page=>{
+            const centers=[];
+            for (let x=60;x<w-60;x+=15) {
+                let ink=0,total=0;
+                for(let j=y-6;j<=y+6;j++) {
+                    const dark=Math.max(0,200-page.data[4*(j*w+x)+1]);
+                    total+=j*dark;
+                    ink+=dark;
+                }
+                assert.ok(ink>0);
+                centers.push(total/ink);
+            }
+            return Math.max(...centers)-Math.min(...centers);
+        };
+        assert.ok(spread(flat)<spread(raw)*.37);
+    }
+    for (const j of [0,(h-1)*w*4]) {
+        assert.deepEqual(flat.data.slice(j,j+4*w),raw.data.slice(j,j+4*w));
+    }
+});
+
+test('coloured forms retain ink hue, pale fills and neutral print across uneven lighting', () => {
+    const w=560, h=800;
+    const lines=[{v:.2,rise:0,bow:0},{v:.8,rise:0,bow:0}];
+    const rules=[.3,.7].map(v=>({v,offsets:Array(31).fill(0)}));
+    const photo=image(w,h,(x,y)=>{
+        const scale=.54+.32*y/h;
+        const ink=x>90 && x<120 ? [61,72,123] : x>145 && x<175 ? [141,59,64] :
+            x>211 && x<230 ? gray(40) : y%120<13 ? [218,225,230] : gray(242);
+        return ink.map(v=>v*scale);
+    });
+    const draw=opts=>render({image:photo,corners:fullPage(),mode:'document',auto:true,lines,rules,
+        straighten:false,sharpen:false,...opts});
+    const page=draw({}), old=draw({restorePaper:false});
+    const rgb=(x,y,target=page)=>Array.from(target.data.slice(4*(y*w+x),4*(y*w+x)+3));
+    for (const y of [64,425,728]) {
+        const [r,g,b]=rgb(104,y);
+        assert.ok(b>g+42 && g>r && b>rgb(104,y,old)[2]+24);
+        assert.ok(rgb(155,y)[0]>rgb(155,y)[2]+50);
+        assert.ok(Math.max(...rgb(222,y))<75);
+    }
+    for (const y of [120,360,600]) {
+        const bg=rgb(318,y+40), band=rgb(318,y+6);
+        assert.ok(Math.min(...bg)>237 && Math.max(...bg)-Math.min(...bg)<5);
+        assert.ok(band[0]<bg[0]-6 && band[2]>band[0]+4);
+    }
+    for (const opts of [{mode:'original'},{mode:'color'},{mode:'mono'},{auto:false},{lines:null},{rules:null}]) {
+        assert.deepEqual(draw(opts).data,draw({...opts,restorePaper:false}).data);
+    }
+});
+
+test('paper grain is reduced without smearing a faint rule or a coloured stroke', () => {
+    const sheet=image(88,100,(x,y)=>x===25 ? gray(213) : x===53 ? [207,244,251] : gray(243+(x+y)%2*7));
+    const before=sheet.data.slice();
+    cleanPaper(sheet);
+    const a=4*(45*88+12);
+    assert.ok(Math.abs(sheet.data[a]-sheet.data[a+4])<Math.abs(before[a]-before[a+4]));
+    for (const x of [25,53]) {
+        const k=4*(45*88+x);
+        assert.deepEqual(sheet.data.slice(k,k+4),before.slice(k,k+4));
+    }
+});
+
+test('a narrow asymmetric fold is lifted but a pencil line, box, and ink crossing it survive', () => {
+    const w=900, h=1050;
+    const page=image(w,h,(x,y)=>{
+        if (x===500 || (y===190 && x>510 && x<630)) return gray(162);
+        if (y===446) return [52,79,159];
+        if (y>674 && y<688 && x%14<6) return gray(36);
+        const d=x-305;
+        return gray(d<0 || d>18 ? 247 : d<3 ? 153+10*d : 183+4*(d-3));
+    });
+    const before=page.data.slice();
+    assert.ok(liftCreases(page,true,true));
+    assert.ok(page.data[(340*w+305)*4]>184);
+    for(const [x,y] of [[500,240],[568,190],[305,446],[308,680]]) {
+        const i=(y*w+x)*4;
+        assert.deepEqual(page.data.slice(i,i+4),before.slice(i,i+4));
+    }
 });
 
 function notebook(ruled=true) {

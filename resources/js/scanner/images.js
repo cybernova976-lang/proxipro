@@ -57,13 +57,13 @@ export async function pageFrom(file, hint) {
     preview.width = 0;
     node.width = 0;
     const seed = hint?.assisted || hint?.printed ? null : await pagePrediction(image);
-    const { frame, turns, partial, contrast, lines } = await processImage({image, detail, hint, seed});
+    const { frame, turns, partial, contrast, lines, rules } = await processImage({image, detail, hint, seed});
     let found = frame;
     for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
         file, thumb:thumb.toDataURL('image/jpeg', .77), turns, autoTurns:turns, found, partial,
         corners:found?.corners || fullPage(), framing:found ? 'auto' : contrast ? 'full' : 'review',
-        mode:'document', lines, flatten:!!(found?.curves || found?.mesh || lines),
+        mode:'document', lines, rules, flatten:!!(found?.curves || found?.mesh || lines),
     };
 }
 
@@ -108,7 +108,8 @@ export async function paint(page, target, correct, limit = 1100, original = fals
         image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
         onColour:!!auto?.onColour,
         curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
-        lines:page.turns === page.autoTurns ? page.lines : null, straighten:page.flatten,
+        lines:page.turns === page.autoTurns ? page.lines : null, rules:page.rules,
+        straighten:page.flatten, restorePaper:page.restorePaper !== false,
         reduceFold:page.reduceFold !== false, sharpen:page.sharpen !== false, hd:limit === hdLimit,
     });
     page.fold = fold;
