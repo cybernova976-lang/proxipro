@@ -144,6 +144,20 @@ test('repeated bowed lines straighten in one pass without cutting either margin'
     }
 });
 
+test('opposite bends in separate paragraphs are measured independently of the flat header', () => {
+    const matrix = projection([[0,0],[719,0],[719,959],[0,959]]);
+    const photo = image(720,960,(x,y) => {
+        const u = x/719-.5;
+        const bow = y<258 ? 0 : y<490 ? -6 : 6;
+        const row = y-Math.round(bow*(4*u*u-.25));
+        return gray(x>60 && x<660 && x%14>4 && row%22<4 ? 32 : 198);
+    });
+    const lines = textLines(photo,matrix);
+    assert.ok(lines && lines.some(b=>b.v<=.2 && !b.bow));
+    assert.ok(lines.some(b=>b.v<.5 && b.bow<0));
+    assert.ok(lines.some(b=>b.v>.5 && b.bow>0));
+});
+
 test('crease correction lifts a soft diagonal shadow, keeping rules, ink, seals and solid grey intact', () => {
     const page = image(840,640,(x,y) => {
         if (x>100 && x<200 && y>100 && y<240) return gray(215);

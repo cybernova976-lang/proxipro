@@ -78,7 +78,8 @@ function rectify(image, corners, curves, auto, reliable, mesh, lines) {
         // Fade to zero at the edges so the four margins stay in the scan.
         let shift = 0, bow = 0;
         if (lines) {
-            const i = lines.length===3 && v>lines[1].v ? 1 : 0;
+            let i = 0;
+            while (i<lines.length-2 && v>lines[i+1].v) i++;
             const a = lines[i], b = lines[i+1];
             const t = Math.min(1,Math.max(0,(v-a.v)/(b.v-a.v)));
             const fade = Math.min(1,10*v,10*(1-v));

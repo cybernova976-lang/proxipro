@@ -1,11 +1,11 @@
 // Measure residual tilt and bow after perspective correction. The page is
 // sampled at a fixed scale, once, so preview and export use the same model.
-const rows = 960, bandHeight = 270, first = 75;
+const rows = 960, bandHeight = 128, step = 96;
 const maxRise = 21, maxBow = 12;
 
 function fit(ink, pos, arc) {
     // Skip sparse marks and dense photographs.
-    if (ink.length<1500 || ink.length>20500) return null;
+    if (ink.length<800 || ink.length>9800) return null;
     const bins = new Float32Array(bandHeight+48);
     function project(rise, bow) {
         bins.fill(0);
@@ -40,7 +40,7 @@ function fit(ink, pos, arc) {
     const {rise,bow} = best;
     for (let r=rise-2;r<=rise+2;r+=.5) consider(r,bow);
     for (let b=bow-2;b<=bow+2;b+=.5) consider(best.rise,b);
-    if (best.lines<6 || Math.abs(best.rise)>=maxRise || Math.abs(best.bow)>=maxBow) return null;
+    if (best.lines<4 || Math.abs(best.rise)>=maxRise || Math.abs(best.bow)>=maxBow) return null;
     // Noise can make peaks too. Require a stronger concentration of ink
     // than a uniform field with the same number of samples.
     if (best.energy < 1.65*2*ink.length**2/bandHeight) return null;
@@ -52,13 +52,15 @@ export function textLines({data,width,height}, [a,b,c,d,e,f,g,k]) {
     const dy = 4*width*Math.max(1,Math.round(height/640));
     const dx = 4*Math.max(1,Math.round(width/640));
     const bands = [];
-    for (let band=0;band<3;band++) {
+    // Overlap adjacent measurements by a quarter of a band. The text
+    // inside one paragraph may arch while its title stays straight.
+    for (let center=2*step;center<=rows-2*step;center+=step) {
         const pos = [], arc = [], ink = [];
         for (let i=0;i<320;i++) {
             // Stagger the sampling rows to avoid favouring a zero slope.
             const u = .08+i*.84/319, phase = i*.618034%1;
             for (let j=0;j<bandHeight;j++) {
-                const v = (first+band*bandHeight+j+phase)/rows, scale = 1/(1+g*u+k*v);
+                const v = (center-bandHeight/2+j+phase)/rows, scale = 1/(1+g*u+k*v);
                 const x = Math.round((a*u+b*v+c)*scale), y = Math.round((d*u+e*v+f)*scale);
                 const p = 4*(y*width+x)+1;
                 if (Math.max(data[p-dx],data[p+dx],data[p-dy],data[p+dy])-data[p]<34) continue;
@@ -68,18 +70,21 @@ export function textLines({data,width,height}, [a,b,c,d,e,f,g,k]) {
             }
         }
         const model = fit(ink,pos,arc);
-        if (model) bands.push({...model,v:(first+(band+.5)*bandHeight)/rows});
+        if (model) bands.push({...model,v:center/rows});
     }
-    if (bands.length<2) return null;
-    const range = key => Math.max(...bands.map(b=>b[key]))-Math.min(...bands.map(b=>b[key]));
-    if (range('rise')>8 || range('bow')>8) return null;
-    // Require agreement in two different parts of the page. A single
-    // arched heading is not enough to bend the rest of the document.
-    const confirmed = (key,measure,threshold) => [-1,1].find(sign =>
-        bands.filter(b=>b[measure]>threshold && sign*b[key]>=1.5).length>=2) ?? 0;
-    const tilt = confirmed('rise','gain',1.045);
-    const bend = confirmed('bow','curve',1.012);
-    return bands.map(b=>({
-        v:b.v, rise:tilt*b.rise>0 ? b.rise/rows : 0, bow:bend*b.bow>0 ? b.bow/rows : 0,
-    }));
+    // Require agreement locally. A single arched heading is not enough to
+    // bend the rest of the document, and two bends may have opposite signs.
+    const lines = [];
+    for (const b of bands) {
+        const nearby = bands.filter(other=>other!==b && Math.abs(other.v-b.v)<.21
+            && Math.abs(other.rise-b.rise)<=5 && Math.abs(other.bow-b.bow)<=6);
+        if (!nearby.length) continue;
+        const confirmed = (key,measure,threshold) => b[measure]>threshold && Math.abs(b[key])>=1.5
+            && nearby.some(other=>other[measure]>threshold && other[key]*b[key]>0 && Math.abs(other[key])>=1.5);
+        lines.push({
+            v:b.v, rise:confirmed('rise','gain',1.045) ? b.rise/rows : 0,
+            bow:confirmed('bow','curve',1.012) ? b.bow/rows : 0,
+        });
+    }
+    return lines.length>=2 ? lines : null;
 }
