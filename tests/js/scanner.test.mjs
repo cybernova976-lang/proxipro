@@ -9,6 +9,7 @@ import { clarifyPrint, printDetail } from '../../resources/js/scanner/fine-print
 import { liftCreases } from '../../resources/js/scanner/creases.js';
 import { formRules } from '../../resources/js/scanner/form-rules.js';
 import { cleanPaper } from '../../resources/js/scanner/form-light.js';
+import { restoreSurface } from '../../resources/js/scanner/surface.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { guidance } from '../../resources/js/scanner/camera.js';
@@ -547,6 +548,80 @@ test('a narrow asymmetric fold is lifted but a pencil line, box, and ink crossin
     for(const [x,y] of [[500,240],[568,190],[305,446],[308,680]]) {
         const i=(y*w+x)*4;
         assert.deepEqual(page.data.slice(i,i+4),before.slice(i,i+4));
+    }
+});
+
+test('surface model reduces uneven shadows in two dimensions without changing crossing strokes', () => {
+    const w=387,h=431;
+    const distance=(x,y)=>x-145-y*.26-10*Math.sin(y/38);
+    const page=image(w,h,(x,y)=>{
+        if (x%37<4 && y>260 && y<273) return gray(38);
+        if (y===173) return [75,102,201];
+        if (x===196) return gray(207);
+        if (y===58) return [216,235,244];
+        const shade=33*Math.exp(-((distance(x,y)/7)**2)) + 15*Math.exp(-(((y-316)/4)**2));
+        return gray(247-shade+1.5*Math.sin(.28*x+.43*y));
+    });
+    const raw=page.data.slice();
+    restoreSurface(page);
+    let loss=0, baseline=0;
+    for (let y=12;y<h-12;y++) for (let x=12;x<w-12;x++) {
+        const i=4*(y*w+x);
+        if (x===196 || y===173 || y===58 || raw[i]===38) {
+            assert.deepEqual(page.data.slice(i,i+4),raw.slice(i,i+4));
+        } else if (Math.abs(distance(x,y))<6 || Math.abs(y-316)<3) {
+            baseline+=Math.abs(raw[i]-247);
+            loss+=Math.abs(page.data[i]-247);
+        }
+    }
+    assert.ok(loss<baseline*.8,JSON.stringify({loss,baseline}));
+});
+
+test('surface model preserves uniform stocks, greyscale, hard panels and tiny images', () => {
+    for (const page of [image(321,211,(x,y)=>gray(x>=86 && x<226 && y>=70 && y<104 ? 218 : 247)),
+        image(240,320,()=>[229,237,239]), image(128,96,()=>gray(255)),
+        image(51,63,(x,y)=>gray(222+((x+y)%23)))]) {
+        const raw=page.data.slice();
+        restoreSurface(page);
+        assert.ok(Buffer.from(page.data).equals(Buffer.from(raw)));
+    }
+    const page=image(154,203,(x,y)=>gray(242+9*Math.sin(x/12+y/8)));
+    restoreSurface(page);
+    for (let k=0;k<page.data.length;k+=4) {
+        assert.equal(page.data[k],page.data[k+2]);
+        assert.equal(page.data[k],page.data[k+1]);
+        assert.equal(page.data[k+3],255);
+    }
+});
+
+test('recover a broad fill only when both margins agree on the colour lost to white balance', () => {
+    const draw=sides=>{
+        const cols=26,rows=33;
+        const tint=[0,1,2].map(()=>new Float32Array(rows*cols).fill(1));
+        for (let i=0;i<rows*cols;i++) {
+            if (i%cols===0 || (sides===2 && i%cols===cols-1)) {
+                tint[0][i]=.96;
+                tint[2][i]=1.04;
+            }
+        }
+        const page=image(262,336,()=>gray(246));
+        restoreSurface(page,{cols,rows,tint});
+        return page.data.slice(4*(168*262+132),4*(168*262+132)+3);
+    };
+    assert.deepEqual(Array.from(draw(1)),gray(246));
+    const [r,g,b]=draw(2);
+    assert.ok(b>r+3 && b>g && g>r && r>229);
+});
+
+test('surface restoration is optional and limited to automatic printed documents', () => {
+    const photo=image(374,448,(x,y)=>gray(201-31*Math.exp(-(((x-y*.37-110)/6)**2))));
+    const lines=[{v:.2,rise:0,bow:0},{v:.8,rise:0,bow:0}];
+    const draw=opts=>Buffer.from(render({image:photo,corners:fullPage(),mode:'document',auto:true,
+        lines,sharpen:false,reduceFold:false,...opts}).data);
+    assert.ok(!draw({}).equals(draw({surface:false})));
+    for (const opts of [{mode:'color'},{mode:'mono'},{mode:'original'},{auto:false},{lines:null},
+        {restorePaper:false,rules:[{v:.4,offsets:Array(31).fill(0)}]}]) {
+        assert.ok(draw(opts).equals(draw({...opts,surface:false})));
     }
 });
 

@@ -90,6 +90,8 @@ function info() {
     $('scan-fold').checked = p.reduceFold !== false;
     $('scan-stock').hidden = !(print && p.rules);
     $('scan-paper').checked = p.restorePaper !== false;
+    $('scan-surface-option').hidden = !(print && (!p.rules || p.restorePaper !== false));
+    $('scan-surface').checked = p.surface !== false;
     $('scan-clarity').hidden = !print;
     $('scan-sharpen').checked = p.sharpen !== false;
     if (view === 'result' && p.glare) actions.push('Reflet possible. Si du texte est illisible, reprenez la photo sans flash, loin de la lumière directe.');
@@ -283,6 +285,11 @@ $('scan-fold').onchange = () => run(async () => {
 });
 $('scan-paper').onchange = () => run(async () => {
     current().restorePaper = $('scan-paper').checked;
+    invalidate();
+    await preview();
+});
+$('scan-surface').onchange = () => run(async () => {
+    current().surface = $('scan-surface').checked;
     invalidate();
     await preview();
 });

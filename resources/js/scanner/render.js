@@ -1,4 +1,5 @@
 import { formLight, formPixel, cleanPaper } from './form-light.js';
+import { restoreSurface } from './surface.js';
 import { textOffset, ruleRow } from './form-rules.js';
 import { fullPage, projection } from './geometry.js';
 import { foldLight, hasGlare } from './lighting.js';
@@ -232,7 +233,7 @@ function edges(data, w, h) {
 
 export function render({
     image, corners, curves, mode, auto = false, printed = false, onColour = false, mesh, lines, rules,
-    straighten = true, reduceFold = true, sharpen = true, restorePaper = true, hd = false,
+    straighten = true, reduceFold = true, sharpen = true, restorePaper = true, surface = true, hd = false,
 }) {
     const sheet = onColour && mode==='document' && !mesh;
     const text = mode==='document' && auto && !mesh && !curves && lines;
@@ -308,5 +309,6 @@ export function render({
     if (form) cleanPaper(output);
     output.crease = !!text && liftCreases(output,reduceFold,form);
     if (fine) clarifyPrint(output,form);
+    if (surface && text && (form || !rules)) restoreSurface(output,form ? lighting : null);
     return output;
 }

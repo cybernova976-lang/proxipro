@@ -359,6 +359,23 @@ async function checkTextPage(p,click,sample,idle) {
     assert.equal(await p.textContent('#scan-fold-label'),'Atténuer les traces de plis par IA');
     assert.ok(await p.isChecked('#scan-fold') && await p.isChecked('#scan-flatten'));
     assert.ok(await p.isVisible('#scan-sharpen') && await p.isChecked('#scan-sharpen'));
+    assert.ok(await p.isVisible('#scan-surface') && await p.isChecked('#scan-surface'));
+    const preview = () => p.evaluate(() => {
+        const c = document.querySelector('#scan-canvas');
+        const pix = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+        let hash = 0;
+        for (let i=0;i<pix.length;i+=7) hash = Math.imul(hash,31)+pix[i] | 0;
+        return hash;
+    });
+    const restored = await preview();
+    await click('#scan-surface');
+    assert.notEqual(await preview(),restored);
+    await click('[data-mode=original]');
+    assert.ok(await p.isHidden('#scan-surface'));
+    await click('[data-mode=document]');
+    assert.ok(!await p.isChecked('#scan-surface'));
+    await click('#scan-surface');
+    assert.equal(await preview(),restored);
     const clean = await sample();
     await click('#scan-sharpen');
     const standard = await sample();

@@ -109,7 +109,7 @@ export async function paint(page, target, correct, limit = 1100, original = fals
         onColour:!!auto?.onColour,
         curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
         lines:page.turns === page.autoTurns ? page.lines : null, rules:page.rules,
-        straighten:page.flatten, restorePaper:page.restorePaper !== false,
+        straighten:page.flatten, restorePaper:page.restorePaper !== false, surface:page.surface !== false,
         reduceFold:page.reduceFold !== false, sharpen:page.sharpen !== false, hd:limit === hdLimit,
     });
     page.fold = fold;
