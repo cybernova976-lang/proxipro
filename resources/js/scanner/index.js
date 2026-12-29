@@ -44,10 +44,21 @@ function invalidate() {
     $('result').hidden = true;
     output = null;
 }
+function activeMesh(p) {
+    return p.framing === 'auto' && p.flatten && p.found.mesh;
+}
+function visibleCorners() {
+    const mesh = activeMesh(current());
+    if (!mesh) return current().corners;
+    return [mesh[0][0],mesh[0].at(-1),mesh.at(-1).at(-1),mesh.at(-1)[0]]
+        .map(pair => pair.map(clamp));
+}
 function cropOverlay() {
-    const points = current().corners;
-    outline.querySelector('path').setAttribute('d', 'M0 0H1V1H0Z M' + points.join(' L') + 'Z');
-    outline.querySelector('polygon').setAttribute('points', points.join(' '));
+    const points = visibleCorners(), mesh = activeMesh(current());
+    const edge = mesh ? [...mesh[0],...mesh.map(row => row.at(-1)),
+        ...mesh.at(-1).slice().reverse(),...mesh.map(row => row[0]).reverse()] : points;
+    outline.querySelector('path').setAttribute('d', 'M0 0H1V1H0Z M' + edge.join(' L') + 'Z');
+    outline.querySelector('polygon').setAttribute('points', edge.join(' '));
     handles.forEach((handle, i) => {
         handle.style.left = points[i][0] * 100 + '%';
         handle.style.top = points[i][1] * 100 + '%';
@@ -62,15 +73,18 @@ function info() {
         review:'Bords incertains. Photo entière conservée.',
     })[p.framing]];
     if (p.turns && p.turns === p.autoTurns) actions.push('Rotation automatique de ' + p.turns*90 + '°.');
-    const curved = p.framing === 'auto' && p.found.curves;
+    const curved = p.framing === 'auto' && (p.found.curves || p.found.mesh);
     $('scan-curve').hidden = !curved;
+    $('scan-curve-label').textContent = p.found?.mesh ? 'Redresser les lignes du cahier' : 'Atténuer la courbure du papier';
     $('scan-flatten').checked = p.flatten;
-    if (curved && p.flatten) actions.push('Courbure atténuée.');
+    if (curved && p.flatten) actions.push(p.found.mesh ? 'Lignes du cahier redressées.' : 'Courbure atténuée.');
     if (p.framing === 'auto' && p.found.stacked) actions.push('Feuille du dessus repérée.');
     $('scan-binding').hidden = !p.fold || view !== 'result';
     $('scan-fold').checked = p.reduceFold !== false;
     if (view === 'result' && p.glare) actions.push('Reflet possible. Si du texte est illisible, reprenez la photo sans flash, loin de la lumière directe.');
-    if (p.partial) actions.push('Une partie de la feuille peut manquer. Vérifiez les quatre coins avant de télécharger.');
+    if (p.partial) actions.push(activeMesh(p)
+        ? 'La photo ne montre pas toute la page. Vérifiez que toutes vos notes sont visibles.'
+        : 'Une partie de la feuille peut manquer. Vérifiez les quatre coins avant de télécharger.');
     note.textContent = actions.join(' ');
     note.classList.toggle('review', p.partial || (view === 'result' && !!p.glare));
 }
@@ -210,7 +224,7 @@ function adjust(corners, framing) {
 const clamp = x => Math.max(0, Math.min(1, x));
 handles.forEach((handle, i) => {
     function move(x, y) {
-        const corners = current().corners.slice();
+        const corners = visibleCorners().slice();
         corners[i] = [clamp(x), clamp(y)];
         adjust(corners, 'manual');
     }
@@ -219,7 +233,7 @@ handles.forEach((handle, i) => {
         event.preventDefault();
         handle.setPointerCapture(event.pointerId);
         drag = {
-            id:event.pointerId, rect:outline.getBoundingClientRect(), start:current().corners[i],
+            id:event.pointerId, rect:outline.getBoundingClientRect(), start:visibleCorners()[i],
             x:event.clientX, y:event.clientY,
         };
     };
@@ -237,7 +251,8 @@ handles.forEach((handle, i) => {
         const delta = { ArrowLeft:[-step,0], ArrowRight:[step,0], ArrowUp:[0,-step], ArrowDown:[0,step] }[event.key];
         if (!delta || busy) return;
         event.preventDefault();
-        move(current().corners[i][0] + delta[0], current().corners[i][1] + delta[1]);
+        const [x,y] = visibleCorners()[i];
+        move(x + delta[0], y + delta[1]);
     };
 });
 $('scan-auto').onclick = () => run(() => {

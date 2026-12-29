@@ -1,6 +1,7 @@
 import { detect, fullPage, usable } from './geometry.js';
 import { orientation } from './orientation.js';
 import { printFrame } from './print-frame.js';
+import { ruledPage } from './ruled.js';
 
 const count = 48;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -493,5 +494,8 @@ export function analyse(image, detail, hint) {
     }
     const turns = orientation(gray, detail.width, detail.height);
     const { frame, partial } = outline(image,hint);
+    // Measure fine ruling on the still, never on every live video frame.
+    // This does not mark a page with missing edges as complete.
+    if (frame && partial) frame.mesh = ruledPage(gray,detail,frame);
     return { frame, partial, turns, contrast: Math.min(dark,light) > gray.length*.002 };
 }

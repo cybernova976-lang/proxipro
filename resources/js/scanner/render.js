@@ -24,7 +24,17 @@ function profile(values, length, scale, hinge = false) {
     return out;
 }
 
-function rectify({ data, width, height }, corners, curves, auto, printed) {
+// Interpolate the grid on the original photo so straightening the ruling
+// and correcting the perspective take just one resampling pass.
+function meshRow(mesh, v, width, height) {
+    const line = v*(mesh.length-1), a = mesh[Math.floor(line)], b = mesh[Math.ceil(line)];
+    const t = line%1;
+    return a.map(([x,y],i) => [
+        (x+(b[i][0]-x)*t)*(width-1), (y+(b[i][1]-y)*t)*(height-1),
+    ]);
+}
+
+function rectify({ data, width, height }, corners, curves, auto, printed, mesh) {
     const points = corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]);
     const side = i => Math.hypot(points[i][0] - points[(i + 1) % 4][0], points[i][1] - points[(i + 1) % 4][1]) + 1;
     let w = Math.round(Math.max(side(0), side(2))), h = Math.round(Math.max(side(1), side(3)));
@@ -60,11 +70,17 @@ function rectify({ data, width, height }, corners, curves, auto, printed) {
     let dst = 0;
     const falloff = printed ? 2 : 4;
     for (let row = 0; row < h; row++) {
+        const samples = mesh && meshRow(mesh,row/(h-1),width,height);
         const v = row / (h - 1), up = tall ? 1-v : (1-v)**falloff, down = tall ? v : v**falloff;
         for (let col = 0; col < w; col++) {
             const u = col / (w - 1), scale = 1 / (1 + g * u + k * v);
             let x = (a * u + b * v + c) * scale, y = (d * u + e * v + f) * scale;
-            if (curves) {
+            if (samples) {
+                const pos = u*(samples.length-1), j = Math.min(samples.length-2,Math.floor(pos));
+                const p = samples[j], q = samples[j+1];
+                x = p[0]+(q[0]-p[0])*(pos-j);
+                y = p[1]+(q[1]-p[1])*(pos-j);
+            } else if (curves) {
                 x += west[row]*(wide ? 1-u : (1-u)**falloff) + east[row]*(wide ? u : u**falloff);
                 y += north[col]*up + south[col]*down;
             }
@@ -93,12 +109,13 @@ function rectify({ data, width, height }, corners, curves, auto, printed) {
 
 // Sample the paper independently of the ink. Dark illustrations must not
 // become local white points, nor should a coloured stamp set the paper tint.
-function paperLight(data, w, h) {
+function paperLight(data, w, h, ruled) {
     const tile = Math.max(12, Math.ceil(Math.min(w,h) / 25));
     const cols = Math.ceil(w/tile), rows = Math.ceil(h/tile);
     const shades = new Float32Array(cols*rows), bins = new Uint32Array(256);
     const even = new Uint8Array(shades.length);
     const whites = [[],[],[]];
+    const tint = ruled && whites.map(() => new Float32Array(shades.length).fill(1));
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
             bins.fill(0);
@@ -134,6 +151,9 @@ function paperLight(data, w, h) {
             const avg = (r+2*g+b)/4;
             if (!avg || Math.min(r,g,b) < avg*.6 || Math.max(r,g,b) > avg*1.52) continue;
             whites[0].push(avg/r); whites[1].push(avg/g); whites[2].push(avg/b);
+            if (tint) [r,g,b].forEach((value,i) => {
+                tint[i][row*cols+col] = Math.max(.82,Math.min(1.22,avg/value));
+            });
         }
     }
     const balance = whites.map(values => values.length > shades.length*.20
@@ -161,10 +181,11 @@ function paperLight(data, w, h) {
                 }
             }
             const shadow = support>=3 && rising>=2;
-            light[i] = Math.max(78,ref*(shadow ? .46 : .63),shades[i],neighbour*(shadow ? .96 : 1));
+            light[i] = ruled && even[i] ? Math.max(74,shades[i]) :
+                Math.max(78,ref*(shadow ? .46 : .63),shades[i],neighbour*(shadow ? .96 : 1));
         }
     }
-    return {light, balance, tile, cols, rows, ref};
+    return {light, balance, tile, cols, rows, ref, tint};
 }
 
 // A small high-pass on dark strokes makes fine text clearer without
@@ -183,15 +204,15 @@ function edges(data, w, h) {
     return strength;
 }
 
-export function render({ image, corners, curves, mode, auto = false, printed = false, reduceFold = true }) {
-    const output = rectify(image,corners,curves,auto,printed);
+export function render({ image, corners, curves, mode, auto = false, printed = false, mesh, reduceFold = true }) {
+    const output = rectify(image,corners,curves,auto,printed,mesh);
     const { width:w, height:h, data } = output;
     if (mode === 'original') {
         for (let i=3; i<data.length; i+=4) data[i] = 255;
         return output;
     }
-    const { light, balance, tile, cols, rows, ref } = paperLight(data,w,h);
-    const fold = foldLight(output,curves);
+    const { light, balance, tile, cols, rows, ref, tint } = paperLight(data,w,h,!!mesh);
+    const fold = !mesh && foldLight(output,curves);
     output.fold = !!fold;
     output.glare = hasGlare(output,fullPage());
     const document = mode === 'document';
@@ -220,6 +241,17 @@ export function render({ image, corners, curves, mode, auto = false, printed = f
             if (mode === 'mono') {
                 const gray = (data[i]*77+data[i+1]*150+data[i+2]*29)/256;
                 data[i] = data[i+1] = data[i+2] = (gray*gain-195)*5+128;
+            } else if (document && tint) {
+                // In a notebook one side can be in cool shade and the other
+                // under a warm lamp. Balance against the nearby paper. Do
+                // not amplify the printed ruling as much as handwritten ink.
+                for (let ch=0;ch<3;ch++) {
+                    const t = tint[ch];
+                    const local = (t[top+left]*(1-dx)+t[top+right]*dx)*(1-dy)
+                        +(t[bottom+left]*(1-dx)+t[bottom+right]*dx)*dy;
+                    const value = data[i+ch]*local*gain;
+                    data[i+ch] = value*1.1-20-detail[i/4]*.28;
+                }
             } else {
                 // Roll off the contrast in dark artwork to preserve detail in
                 // photos and coloured inks. Don't treat these as black text.

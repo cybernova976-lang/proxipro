@@ -46,6 +46,43 @@ async function curvedPage(page) {
     return {name:'courbe.png', mimeType:'image/png', buffer:Buffer.from(data,'base64')};
 }
 
+async function checkNotebook(p,click,sample,idle) {
+    const data = await p.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 450;
+        c.height = 780;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#363342';
+        ctx.fillRect(0,0,c.width,c.height);
+        ctx.fillStyle = '#f1f0ec';
+        ctx.fillRect(0,92,450,688);
+        ctx.fillStyle = '#999493';
+        for (let x=0;x<c.width;x++) {
+            for (let y=136-Math.round(.074*x);y<c.height;y+=8) ctx.fillRect(x,y,1,1);
+        }
+        ctx.fillStyle = '#163972';
+        ctx.fillRect(19,410,85,8);
+        return c.toDataURL('image/png').split(',')[1];
+    });
+    await p.setInputFiles('#document-file',{name:'lignes.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+    await idle();
+    assert.match(await p.textContent('#scan-info'),/Lignes du cahier redressées/);
+    assert.ok(await p.isVisible('#scan-review'));
+    const flat = await sample();
+    await click('#scan-flatten');
+    assert.notDeepEqual(await sample(),flat);
+    await click('#scan-flatten');
+    assert.deepEqual(await sample(),flat);
+    await click('#scan-rotate');
+    await click('[data-view=crop]');
+    await click('#scan-full');
+    assert.ok(await p.isHidden('#scan-curve'));
+    await click('#scan-auto');
+    await click('#process-file');
+    assert.match(await p.textContent('#scan-info'),/Lignes du cahier redressées/);
+    await click('#scan-reset');
+}
+
 async function guidedCamera(p,width,click) {
     // Test a live stream locally with a synthetic frame. Never access a webcam.
     await p.evaluate(() => {
@@ -384,6 +421,7 @@ async function check(browser, width) {
         await click('#process-file');
         assert.deepEqual(await sample(),flat);
         await click('#scan-reset');
+        if (width===375) await checkNotebook(p,click,sample,idle);
         if (mobile) await guidedCamera(p,width,click);
         await checkBinding(p,click,sample,idle);
         await fits();

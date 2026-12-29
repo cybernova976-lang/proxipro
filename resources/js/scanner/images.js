@@ -59,7 +59,7 @@ export async function pageFrom(file, hint) {
     return {
         file, thumb:thumb.toDataURL('image/jpeg', .77), turns, autoTurns:turns, found, partial,
         corners:found?.corners || fullPage(), framing:found ? 'auto' : contrast ? 'full' : 'review',
-        mode:'document', flatten:!!found?.curves,
+        mode:'document', flatten:!!(found?.curves || found?.mesh),
     };
 }
 
@@ -102,7 +102,8 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     const auto = page.framing === 'auto' ? page.found : null;
     const { data, width, height, fold, glare } = await processImage({
         image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
-        curves:page.flatten ? auto?.curves : null, reduceFold:page.reduceFold !== false,
+        curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
+        reduceFold:page.reduceFold !== false,
     });
     page.fold = fold;
     page.glare = glare;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detect, fullPage, projection, rotate, rotateFrame, usable } from '../../resources/js/scanner/geometry.js';
-import { outline } from '../../resources/js/scanner/analyse.js';
+import { analyse, outline } from '../../resources/js/scanner/analyse.js';
 import { printFrame } from '../../resources/js/scanner/print-frame.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
@@ -16,6 +16,52 @@ function image(width, height, paint) {
     return { data, width, height };
 }
 const gray = n => [n,n,n];
+
+function notebook(ruled=true) {
+    return image(450,780,(x,y) => {
+        if (y<92) return gray(38);
+        if (x<18-y*.038) return [15,64,43];
+        if ((x>413 && x<445 && y>170 && y<192) || (x>15 && x<38 && y>731 && y<748)) {
+            return [18,37,115];
+        }
+        const paper = 221-y*.074;
+        const line = Math.round(y+.074*x)%8 === 0;
+        return gray(ruled && line ? paper-66 : paper);
+    });
+}
+
+test('repeated ruling straightens a partial close-up while retaining both marginal ink samples', () => {
+    const photo = notebook();
+    const { frame, partial } = analyse(photo,photo);
+    assert.equal(partial,true);
+    assert.ok(frame?.mesh);
+    assert.ok(guidance(photo).partial, 'the camera should still request missing edges');
+    const page = render({image:photo,...frame,auto:true,mode:'document'});
+    const {data,width,height} = page;
+    const marks = [0,0];
+    for (let i=0;i<width*height;i++) {
+        if (data[i*4+2]>data[i*4]+60) marks[Number(i>width*height/2)]++;
+    }
+    assert.ok(marks.every(n => n>200));
+    // At least three quarters of each ruled line should be level.
+    let rows = 0;
+    for (let y=80;y<height-80;y++) {
+        let n = 0;
+        for (let x=0;x<width;x++) if (data[(y*width+x)*4]<215) n++;
+        if (n>width*.75) rows++;
+    }
+    assert.ok(rows>30);
+    let rotated = frame;
+    for (let i=0;i<4;i++) rotated = rotateFrame(rotated);
+    assert.equal(rotated.mesh.length,frame.mesh.length);
+    const source = frame.mesh.flat(2);
+    assert.ok(rotated.mesh.flat(2).every((v,i) => Math.abs(v-source[i])<1e-10));
+});
+
+test('a shadow and isolated marks cannot trigger notebook straightening', () => {
+    const plain = notebook(false);
+    assert.ok(!analyse(plain,plain).frame?.mesh);
+});
 
 // A poster resting on an open ruled notebook. The notebook runs out of
 // the picture on two sides, but the four printed corners are visible.
