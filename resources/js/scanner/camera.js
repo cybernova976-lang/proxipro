@@ -115,7 +115,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 return fallback('Photo trop lourde. Terminez votre document avant d’ajouter des pages.');
             }
             files.push(new File([blob],'photo.jpg',{type:blob.type}));
-            hints.push(shot.tip ? null : shot.points);
+            hints.push(shot.tip ? null : shot.printed || shot.points);
             limits.bytes -= blob.size;
             if (!series.checked || files.length>=limits.slots) return close();
             lastPrint = shot.print;

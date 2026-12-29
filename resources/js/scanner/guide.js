@@ -55,13 +55,16 @@ export function guidance(image) {
         const close = detected || lit>image.data.length/16*.9;
         return { tip:close ? 'Reculez pour voir les quatre bords de la feuille.' : 'Cadrez la feuille sur un fond contrasté.' };
     }
-    if (partial || points.flat().some(p => p<.016 || p>.984)) {
+    if (partial || (!frame.printed && points.flat().some(p => p<.016 || p>.984))) {
         return { points, partial:true, tip:'Reculez un peu pour voir les quatre coins.' };
     }
     const [a,b,c,d] = points;
     const distance = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
     const ratio = (x,y) => Math.max(x/y,y/x);
-    if (ratio(distance(a,b),distance(c,d))>1.3 || ratio(distance(a,d),distance(b,c))>1.3) {
+    // The four printed corners provide a second reference for correcting
+    // perspective, even when a support obscures the edge of the paper.
+    const maxRatio = frame.printed ? 1.65 : 1.3;
+    if (ratio(distance(a,b),distance(c,d))>maxRatio || ratio(distance(a,d),distance(b,c))>maxRatio) {
         return { points, tip:'Placez le téléphone à plat, parallèle à la feuille.' };
     }
     const area = Math.abs((a[0]-c[0])*(b[1]-d[1])-(a[1]-c[1])*(b[0]-d[0]))/2;
@@ -69,7 +72,7 @@ export function guidance(image) {
     if (hasGlare(image,points)) return { points, tip:'Reflet détecté. Décalez la lumière ou le document.' };
     const { print, blurred } = pageQuality(image,points);
     if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
-    return { points, print };
+    return { points, print, printed:frame.printed ? frame : null };
 }
 
 // Do not restart the countdown for small hand tremors. Follow the corners

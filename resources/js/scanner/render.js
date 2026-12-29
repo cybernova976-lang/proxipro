@@ -24,22 +24,31 @@ function profile(values, length, scale, hinge = false) {
     return out;
 }
 
-function rectify({ data, width, height }, corners, curves, auto) {
+function rectify({ data, width, height }, corners, curves, auto, printed) {
     const points = corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]);
     const side = i => Math.hypot(points[i][0] - points[(i + 1) % 4][0], points[i][1] - points[(i + 1) % 4][1]) + 1;
     let w = Math.round(Math.max(side(0), side(2))), h = Math.round(Math.max(side(1), side(3)));
+    const [a, b, c, d, e, f, g, k] = projection(points);
     if (auto) {
         // Approximate the original proportions from both ends of a trapezoid.
         // Using only the widest end makes pages photographed obliquely look squat.
-        const ratio = Math.sqrt((side(0)*side(2))/(side(1)*side(3)));
-        const factor = Math.min(1.24, Math.max(.8, w/(h*ratio)));
+        let ratio = Math.sqrt((side(0)*side(2))/(side(1)*side(3)));
+        if (printed) {
+            // Estimate the lengths of the two axes in camera coordinates.
+            // Bound the correction because phone focal lengths vary.
+            const focal = .85*Math.max(width,height);
+            const estimate = Math.hypot(a-g*width/2,d-g*height/2,focal*g)
+                / Math.hypot(b-k*width/2,e-k*height/2,focal*k);
+            ratio = Math.min(ratio*1.2,Math.max(ratio/1.2,estimate));
+        }
+        const limit = printed ? 1.55 : 1.24;
+        const factor = Math.min(limit, Math.max(printed ? 1/limit : .8, w/(h*ratio)));
         w = Math.round(w / Math.min(1,factor));
         h = Math.round(h * Math.max(1,factor));
     }
     const scaleLimit = Math.min(1, Math.sqrt(8_000_000/(w*h)));
     w = Math.max(2,Math.floor(w*scaleLimit));
     h = Math.max(2,Math.floor(h*scaleLimit));
-    const [a, b, c, d, e, f, g, k] = projection(points);
     const [t,r,s,l] = curves || [];
     // If both sides turn in together, a folded spread needs correction
     // all the way through the middle instead of just along the edges.
@@ -49,13 +58,14 @@ function rectify({ data, width, height }, corners, curves, auto) {
     const west = profile(l,h,width-1,wide), east = profile(r,h,width-1,wide);
     const output = new Uint8ClampedArray(w * h * 4);
     let dst = 0;
+    const falloff = printed ? 2 : 4;
     for (let row = 0; row < h; row++) {
-        const v = row / (h - 1), up = tall ? 1-v : (1-v)**4, down = tall ? v : v**4;
+        const v = row / (h - 1), up = tall ? 1-v : (1-v)**falloff, down = tall ? v : v**falloff;
         for (let col = 0; col < w; col++) {
             const u = col / (w - 1), scale = 1 / (1 + g * u + k * v);
             let x = (a * u + b * v + c) * scale, y = (d * u + e * v + f) * scale;
             if (curves) {
-                x += west[row]*(wide ? 1-u : (1-u)**4) + east[row]*(wide ? u : u**4);
+                x += west[row]*(wide ? 1-u : (1-u)**falloff) + east[row]*(wide ? u : u**falloff);
                 y += north[col]*up + south[col]*down;
             }
             if (x < -.5 || x > width-.5 || y < -.5 || y > height-.5) {
@@ -173,8 +183,8 @@ function edges(data, w, h) {
     return strength;
 }
 
-export function render({ image, corners, curves, mode, auto = false, reduceFold = true }) {
-    const output = rectify(image,corners,curves,auto);
+export function render({ image, corners, curves, mode, auto = false, printed = false, reduceFold = true }) {
+    const output = rectify(image,corners,curves,auto,printed);
     const { width:w, height:h, data } = output;
     if (mode === 'original') {
         for (let i=3; i<data.length; i+=4) data[i] = 255;

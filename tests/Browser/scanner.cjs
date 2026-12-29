@@ -128,6 +128,38 @@ async function guidedCamera(p,width,click) {
         await stopped();
         assert.equal(await p.textContent('#scan-position'),'Page 1 sur 2');
         await click('#scan-reset');
+    } else {
+        // The notebook runs right up to the edge of the video. Only the
+        // illustrated sheet has four printed corners within the frame.
+        await p.evaluate(() => {
+            const c = document.createElement('canvas');
+            c.width = 420;
+            c.height = 560;
+            const ctx = c.getContext('2d');
+            const draw = () => {
+                ctx.fillStyle = '#372618';
+                ctx.fillRect(0,0,c.width,c.height);
+                ctx.fillStyle = '#efe9df';
+                ctx.fill(new Path2D('M80 96 H420 V560 H-25 Z'));
+                ctx.fillStyle = '#1c2024';
+                ctx.fill(new Path2D('M88 104 H318 L330 164 H75 Z M26 398 H377 L390 462 H12 Z'));
+                ctx.fillStyle = '#a2221c';
+                ctx.fill(new Path2D('M52 276 H352 L357 298 H47 Z'));
+            };
+            navigator.mediaDevices.getUserMedia = async () => {
+                const stream = c.captureStream(12);
+                window.testTrack = stream.getVideoTracks()[0];
+                requestAnimationFrame(draw);
+                return stream;
+            };
+        });
+        await click('.scan-open [data-camera]');
+        await p.check('#scan-handsfree');
+        await p.locator('#scan-studio').waitFor({timeout:12000});
+        await stopped();
+        assert.match(await p.textContent('#scan-info'),/Zone imprimée détectée/);
+        assert.ok(await p.isHidden('#scan-review'));
+        await click('#scan-reset');
     }
     await p.evaluate(() => {
         navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied','NotAllowedError'); };

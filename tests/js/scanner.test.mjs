@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detect, fullPage, projection, rotate, rotateFrame, usable } from '../../resources/js/scanner/geometry.js';
 import { outline } from '../../resources/js/scanner/analyse.js';
+import { printFrame } from '../../resources/js/scanner/print-frame.js';
 import { orientation } from '../../resources/js/scanner/orientation.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { guidance } from '../../resources/js/scanner/camera.js';
@@ -15,6 +16,69 @@ function image(width, height, paint) {
     return { data, width, height };
 }
 const gray = n => [n,n,n];
+
+// A poster resting on an open ruled notebook. The notebook runs out of
+// the picture on two sides, but the four printed corners are visible.
+function poster({caption=false, shift=0}={}) {
+    return image(420,560,(x,y) => {
+        const v = (y-104)/358;
+        const left = Math.round(88-76*v)+shift, right = Math.round(318+72*v)+shift;
+        if (x<left-7 || y<96) return gray(38);
+        if (caption && y>=469 && y<=477 && x>91 && x<200 && x%8<5) return gray(29);
+        if (x>right+6 || y>480) return gray(x%12===0 || y%12===0 ? 148 : 224);
+        if (x>=left && x<=right && v>=0 && v<=1) {
+            if (y<164 || y>=398) return gray(27);
+            if (y>275 && y<300) return [158,28,16];
+            if (y%18<4 && x%13<3) return gray(55);
+        }
+        return gray(226);
+    });
+}
+
+test('dense print on a notebook is framed in perspective for both import and hands-free capture', () => {
+    const photo = poster();
+    const { frame, partial } = outline(photo);
+    assert.equal(frame?.printed,true);
+    assert.equal(partial,false);
+    const expected = [[88,104],[318,104],[390,462],[12,462]];
+    frame.corners.forEach(([x,y],i) => {
+        assert.ok(Math.abs(x*419-expected[i][0])<6 && Math.abs(y*559-expected[i][1])<6);
+    });
+    const shot = guidance(photo);
+    assert.equal(shot.tip,undefined);
+    assert.deepEqual(shot.printed,frame);
+    assert.deepEqual(outline(photo,shot.printed).frame,frame);
+    const scan = render({ image:photo, auto:true, mode:'original', ...frame });
+    assert.ok(scan.height>scan.width);
+    for (const y of [.05,.95]) {
+        for (const x of [.05,.95]) {
+            assert.ok(scan.data[4*(Math.floor(scan.height*y)*scan.width+Math.floor(scan.width*x))]<60);
+        }
+    }
+});
+
+test('a complete backing is distinguished from a page with regular white margins', () => {
+    const sheet = (x0,y0) => image(420,560,(x,y) => {
+        if (x<37 || x>382 || y<40 || y>520) return gray(38);
+        const banner = x>=x0 && x<=x0+273 && (y>=y0 && y<y0+61 || y>y0+322 && y<=y0+396);
+        return gray(banner ? 28 : 230);
+    });
+    const centred = sheet(73,82);
+    assert.ok(printFrame(centred));
+    const paper = outline(centred).frame;
+    assert.ok(!paper.printed && paper.corners[0][0]<.10 && paper.corners[2][1]>.90);
+    const offset = outline(sheet(46,55)).frame;
+    assert.ok(offset.printed && offset.corners[2][0]<.80 && offset.corners[2][1]<.84);
+});
+
+test('a caption outside the graphic prevents cropping and print at the edge blocks automatic capture', () => {
+    assert.equal(printFrame(poster({caption:true})),null);
+    assert.equal(guidance(poster({shift:-11})).partial,true);
+    // Only the optional padding is cut, not the printed portion.
+    assert.equal(guidance(poster({shift:-8})).tip,undefined);
+    assert.equal(printFrame(image(320,400,(x,y) =>
+        gray(x>40 && x<280 && y>45 && y<350 ? 36 : 215))),null);
+});
 
 test('sparse sharp print can trigger a shot while severely defocused text cannot', () => {
     const sparse = image(420,560,(x,y) => {

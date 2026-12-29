@@ -56,7 +56,7 @@ function cropOverlay() {
 function info() {
     const note = $('scan-info'), p = current();
     const actions = [({
-        auto:p.partial ? 'Cadrage partiel.' : 'Bords détectés.',
+        auto:p.partial ? 'Cadrage partiel.' : p.found?.printed ? 'Zone imprimée détectée.' : 'Bords détectés.',
         manual:'Cadrage personnalisé.',
         full:'Photo entière conservée.',
         review:'Bords incertains. Photo entière conservée.',
@@ -225,6 +225,9 @@ handles.forEach((handle, i) => {
     };
     handle.onpointermove = event => {
         if (drag?.id !== event.pointerId) return;
+        // A tap on a corner should not disable the automatic correction.
+        if (!drag.moving && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<3) return;
+        drag.moving = true;
         move(drag.start[0] + (event.clientX - drag.x) / drag.rect.width,
             drag.start[1] + (event.clientY - drag.y) / drag.rect.height);
     };

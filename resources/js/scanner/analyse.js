@@ -1,5 +1,6 @@
 import { detect, fullPage, usable } from './geometry.js';
 import { orientation } from './orientation.js';
+import { printFrame } from './print-frame.js';
 
 const count = 48;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -413,9 +414,11 @@ function supportedRectangle({data,width:w,height:h},corners,checkSlope = false) 
 }
 
 export function outline(image, hint = null) {
+    // This frame was measured on the frozen still before JPEG encoding.
+    if (hint?.printed && usable(hint.corners)) return { frame:hint, detected:4, partial:hint.clipped };
     // Keep the frame confirmed on the actual still, provided its edges
     // are still supported after JPEG compression and resizing.
-    const guided = hint && usable(hint) && supportedRectangle(image,hint);
+    const guided = Array.isArray(hint) && usable(hint) && supportedRectangle(image,hint);
     let base = guided ? hint : detect(image);
     if (!guided && (!base || !supportedRectangle(image,base,true))) {
         base = paperRectangle(image) || base;
@@ -461,8 +464,21 @@ export function outline(image, hint = null) {
             frame.bounds[d][k] = start+t+delta;
         }
     }
-    return { frame, detected, partial:!frame || detected < 4 || frame.corners.some(([x,y]) =>
-        x < .006 || x > .994 || y < .006 || y > .994) };
+    const clearance = frame ? Math.min(...frame.corners.flat().map(n => Math.min(n,1-n))) : 0;
+    const partial = !frame || detected < 4 || clearance<.006;
+    const print = printFrame(image);
+    if (print) {
+        // Even a complete outline can belong to a larger notebook. Prefer
+        // the print if one corner agrees but an opposite edge extends away.
+        // Keep ordinary pages with consistent white margins intact.
+        const gaps = frame?.corners.map(([x,y],i) =>
+            Math.hypot(x-print.corners[i][0],y-print.corners[i][1]));
+        const backing = gaps && Math.min(...gaps)<.04 && Math.max(...gaps)>.09;
+        if (partial || frame.stacked || clearance<.016 || backing) {
+            return { frame:print, detected:4, partial:print.clipped };
+        }
+    }
+    return { frame, detected, partial };
 }
 
 export function analyse(image, detail, hint) {
