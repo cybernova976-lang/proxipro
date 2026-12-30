@@ -14,11 +14,12 @@ export async function searchLayer(pdf) {
     async function add(page, canvas, box, progress, source) {
         let words;
         try {
-            words = await reader.scanWords(canvas,box,progress);
+            words = await reader.scanWords(canvas,box,progress,{sparse:source.framing==='auto' && !!source.found?.printed});
         } catch {
             throw new ConversionError('Reconnaissance du texte indisponible. Réessayez ou décochez « Texte sélectionnable » pour télécharger le PDF.');
         }
-        source.kind = documentKind(words.map(word=>word.text).join(' '));
+        source.kind = source.framing==='auto' && source.found?.mesh
+            ? 'Page lignée' : documentKind(words.map(word=>word.text).join(' '));
         const key = page.node.newFontDictionary(font.name,font.ref);
         page.pushOperators(pushGraphicsState(),beginText(),
             setTextRenderingMode(TextRenderingMode.Invisible),setFontAndSize(key,1));

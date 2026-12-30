@@ -97,6 +97,8 @@ async function checkNotebook(p,click,sample,idle) {
     await idle();
     assert.match(await p.textContent('#scan-info'),/Lignes du cahier redressées/);
     assert.ok(await p.isVisible('#scan-review'));
+    await click('#scan-read');
+    assert.match(await p.textContent('#scan-kind'),/Page lignée/);
     const flat = await sample();
     await click('#scan-flatten');
     assert.notDeepEqual(await sample(),flat);

@@ -2,7 +2,7 @@
 // text near the heading. A lone keyword in a list of attachments is weak.
 const headings = [
     ['Carte d’identité', /\bcarte (?:nationale )?d identite\b|\bidentity card\b/, /\bnationalite\b|\bnom\b|\bsurname\b|\bnaissance\b/],
-    ['Passeport', /\bpasseport\b|\bpassport\b/, /\bsurname\b|\bnationalite\b|\bnationality\b|\bprenom/],
+    ['Passeport', /\bpasseport\b|\bpassport\b/, /\bsurname\b|\bnationalite\b|\bnationality\b|\bprenom|\bautorites\b.{0,32}\bdelivrer\b.{0,20}\bpasseport\b.*\belectronique\b/],
     ['Permis de conduire', /\bpermis de conduire\b|\bdriving licen[cs]e\b/, /\brepublique\b|\bnom\b|\bpermis de conduire driving\b/],
     ['Titre de séjour', /\btitre de sejour\b|\bcarte de sejour\b/, /\bnationalite\b|\bnom\b|\bnaissance\b/],
     ['Acte de naissance', /\bacte de naissance\b/, /\betat civil\b|\bne e\b|\bfils\b|\bfille\b|\bprenom/],
@@ -13,6 +13,7 @@ const headings = [
     ['Avis d’impôt', /\bavis d (?:impot|imposition)\b/, /\brevenus?\b|\bfiscal\b/],
     ['Devis', /\bdevis\b/, /\btotal\b|\bttc\b|\bvalidite\b/],
     ['Facture', /\bfacture\b|\binvoice\b/, /\btotal\b|\bttc\b|\bfacturation\b|\bmontant\b/],
+    ['Fiche de procédure', /\bprocedure\b.{0,36}\b(?:service|intervention|urgence|securite)\b/, /\b(?:vigilance|prevention|consignes?|protection|securite)\b/],
     ['Formulaire Cerfa', /\bcerfa\b/, /\b\d{5}\b/],
 ];
 

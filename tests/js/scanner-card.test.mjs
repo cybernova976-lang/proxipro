@@ -69,6 +69,10 @@ test('document type needs matching clues in addition to the heading',()=>{
     for (const [text,kind] of [
         ['CARTE NATIONALE D’IDENTITÉ\nNom et prénoms','Carte d’identité'],
         ['PASSEPORT Passport Nom Surname','Passeport'],
+        ['Page réservée aux autorités compétentes pour délivrer le passeport. Composant électronique.','Passeport'],
+        ['Pièces nécessaires pour délivrer le passeport sur demande électronique',null],
+        ['Procédure de service. Consignes et prévention.','Fiche de procédure'],
+        ['Procédure de remboursement et accès au service client',null],
         ['ACTE DE NAISSANCE Centre d’État civil','Acte de naissance'],
         ['Déclaration préremplie REVENUS 2025','Déclaration de revenus'],
         ['Cerfa 12345 Déclaration pré-remplie 25 REVENUS 2025','Déclaration de revenus'],

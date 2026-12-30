@@ -122,7 +122,7 @@ function info() {
     note.textContent = actions.join(' ');
     $('scan-type').hidden = p.example || view!=='result';
     $('scan-kind').textContent = p.kind === undefined ? 'Lecture facultative du texte sur cet appareil.' :
-        p.kind ? 'Type probable · '+p.kind : 'Type non reconnu. Vérifiez le cadrage et la netteté du texte.';
+        p.kind ? 'Type probable · '+p.kind : 'Type indéterminé. Vous pouvez quand même télécharger votre scan.';
     note.classList.toggle('review', p.partial || (view === 'result' && !!p.glare));
 }
 function faceControls(demo) {

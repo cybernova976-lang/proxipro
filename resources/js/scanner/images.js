@@ -123,14 +123,18 @@ export async function paint(page, target, correct, limit = 1100, original = fals
 }
 
 export async function identify(page, progress) {
+    // Ruling is measured from the page itself, even if the handwriting
+    // cannot be transcribed. No need to load OCR for this hint.
+    if (page.framing==='auto' && page.found?.mesh) return 'Page lignée';
     const node = canvas(1,1);
     const reader = new Reader();
     try {
         await paint(page,node,true,1800);
         // On tall pages the heading and nearby clues suffice. Keep both
         // halves of short cards and reserve full-page OCR for PDF export.
-        const height = node.height>node.width*1.18 ? Math.ceil(node.height*.52) : node.height;
-        const words = await reader.scanWords(node,node,progress,height);
+        const sourceHeight = node.height>node.width*1.18 ? Math.ceil(node.height*.52) : node.height;
+        const sparse = page.framing==='auto' && !!page.found?.printed;
+        const words = await reader.scanWords(node,node,progress,{sourceHeight,sparse});
         return documentKind(words.map(word=>word.text).join(' '));
     } catch {
         throw new ConversionError('Lecture indisponible sur cet appareil. Vous pouvez toujours télécharger votre scan.');
