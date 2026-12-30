@@ -57,8 +57,17 @@
                 <div class="text-start">
                     <p class="mb-2">
                         <i class="fas fa-calendar text-muted me-2"></i>
-                        Inscrit le {{ $user->created_at->format('d/m/Y à H:i') }}
+                        Inscrit le {{ $user->created_at->copy()->timezone('Indian/Mayotte')->format('d/m/Y à H:i') }} (Mayotte)
                     </p>
+                    <p class="mb-2"><i class="fas fa-envelope text-muted me-2" aria-hidden="true"></i>
+                        {{ $user->email_verified_at ? 'E-mail confirmé' : 'E-mail non confirmé' }}
+                    </p>
+                    @if($showSecurity)
+                        <a class="btn btn-outline-primary btn-sm mb-2" href="{{ route('admin.security-activity', ['account' => $user->id]) }}#member-guard">
+                            <i class="fas fa-shield-halved me-1" aria-hidden="true"></i>
+                            {{ \App\Services\MemberSignals::watch($user->id) ? 'Sous observation · Voir le suivi' : 'Sécurité et observation' }}
+                        </a>
+                    @endif
                     @if($user->phone)
                     <p class="mb-2">
                         <i class="fas fa-phone text-muted me-2"></i>

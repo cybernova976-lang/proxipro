@@ -10,8 +10,10 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserService;
 use App\Rules\EmailNotBlocked;
+use App\Services\MemberSignals;
 use App\Services\ProviderSkills;
 use App\Services\ReferralService;
+use App\Services\SignupGuard;
 use App\Support\AccountSecurityActivity;
 use App\Support\MarketplaceCategoryRegistry;
 use App\Support\PhoneNumber;
@@ -55,50 +57,15 @@ class RegisterController extends Controller
     public function __construct(protected ReferralService $referralService)
     {
         $this->middleware('guest');
-        $this->middleware('throttle:5,1,register.form:'); // Max 5 registration attempts per minute
     }
 
-    /**
-     * Handle a registration request for the application.
-     * Overridden to add honeypot & timing checks.
-     */
     public function register(Request $request)
     {
-        // ── Honeypot check: if the hidden field is filled, it's a bot ──
         if ($request->filled('website_url')) {
-            Log::warning('Bot registration blocked (honeypot)', [
-                'ip' => $request->ip(),
-                'email' => $request->input('email'),
-                'user_agent' => $request->userAgent(),
-            ]);
+            MemberSignals::record(null, 'signup_trap');
 
-            // Return a fake success to confuse bots
-            return redirect($this->redirectPath())
-                ->with('status', 'Inscription réussie !');
-        }
-
-        // ── Timing check: form filled too fast = bot ──
-        $formRenderedAt = $request->input('_form_token');
-        if ($formRenderedAt) {
-            try {
-                $renderedTime = (int) decrypt($formRenderedAt);
-                $elapsed = time() - $renderedTime;
-                if ($elapsed < 3) { // Less than 3 seconds = bot
-                    Log::warning('Bot registration blocked (timing)', [
-                        'ip' => $request->ip(),
-                        'elapsed_seconds' => $elapsed,
-                        'email' => $request->input('email'),
-                    ]);
-
-                    return redirect($this->redirectPath())
-                        ->with('status', 'Inscription réussie !');
-                }
-            } catch (\Exception $e) {
-                // Invalid token - might be tampered
-                Log::warning('Invalid form token during registration', [
-                    'ip' => $request->ip(),
-                ]);
-            }
+            return back()->withErrors(['email' => 'Vérifiez les champs préremplis ou rechargez le formulaire.'])
+                ->withInput($request->except(['password', 'password_confirmation', '_form_token', 'website_url']));
         }
 
         if ($request->input('city') === '__other__' && $request->filled('city_manual')) {
@@ -111,12 +78,17 @@ class RegisterController extends Controller
 
         // Proceed with normal registration (from RegistersUsers trait)
         $this->validator($request->all())->validate();
+        if ($warning = SignupGuard::admit($request)) {
+            return back()->withErrors(['email' => $warning])
+                ->withInput($request->except(['password', 'password_confirmation', '_form_token', 'website_url']));
+        }
 
         // Le compte et le métier d'un professionnel sont créés ensemble, ou pas du tout :
         // un compte prestataire sans métier n'apparaît sur aucune page Services et
         // ne reçoit aucune demande.
         $user = DB::transaction(fn () => $this->create($request->all()));
         AccountSecurityActivity::record('signup', 'email', 'success', $user->id);
+        SignupGuard::registered($request, $user);
 
         event(new \Illuminate\Auth\Events\Registered($user));
         app(\App\Services\CampaignTracker::class)->recordSignup($user, $request);
@@ -146,22 +118,13 @@ class RegisterController extends Controller
             // Send verification code email synchronously (critical — must not be queued)
             $emailSent = false;
             try {
-                Log::info('Sending verification code email', [
-                    'user_id' => $user->id,
-                    'email' => $user->email,
-                    'mail_driver' => config('mail.default'),
-                    'mail_host' => config('mail.mailers.smtp.host'),
-                    'queue_driver' => config('queue.default'),
-                ]);
                 Mail::to($user->email)->send(new EmailVerificationCode($code, $user->name));
                 $emailSent = true;
-                Log::info('Verification code email sent successfully', ['email' => $user->email]);
+                Log::info('Verification code email sent successfully', ['user_id' => $user->id]);
             } catch (\Exception $e) {
-                Log::error('Verification code email FAILED: '.$e->getMessage(), [
+                Log::error('Verification code email failed', [
                     'user_id' => $user->id,
-                    'email' => $user->email,
                     'exception' => get_class($e),
-                    'trace' => $e->getTraceAsString(),
                 ]);
             }
 
@@ -173,11 +136,6 @@ class RegisterController extends Controller
 
             // Email failed: still redirect to verification page so user can request a resend
             // Do NOT auto-verify — the code stays in DB for when email is resent
-            Log::warning('Email send failed, redirecting to verification page for manual resend', [
-                'user_id' => $user->id,
-                'email' => $user->email,
-            ]);
-
             return redirect()->route('verification.code.show', ['email' => $user->email])
                 ->with('warning', 'L\'envoi du code a échoué. Veuillez cliquer sur "Renvoyer le code" pour réessayer.');
         } else {
@@ -190,9 +148,9 @@ class RegisterController extends Controller
         try {
             Mail::to($user->email)->send(new WelcomeMail($user));
         } catch (\Exception $e) {
-            Log::warning('Welcome email failed: '.$e->getMessage(), [
+            Log::warning('Welcome email failed', [
                 'user_id' => $user->id,
-                'email' => $user->email,
+                'exception' => get_class($e),
             ]);
         }
 
@@ -371,7 +329,6 @@ class RegisterController extends Controller
         if ($trashedUser) {
             Log::info('Libération de l’adresse pour réinscription', [
                 'old_user_id' => $trashedUser->id,
-                'email' => $data['email'],
             ]);
             if ($trashedUser->hasKeptServiceOrders() || \App\Services\ProfessionalArchive::hasDocuments($trashedUser)) {
                 // Ne pas rattacher les archives de l’ancien compte à la nouvelle inscription.

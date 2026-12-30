@@ -26,6 +26,11 @@
     function updateMembers(data) {
         const count = panel.querySelector('[data-online-count]');
         count.textContent = data.online;
+        if (data.memberBreakdown) {
+            panel.querySelectorAll('[data-guard-count]').forEach(node => {
+                node.textContent = data.memberBreakdown[node.dataset.guardCount];
+            });
+        }
         count.hidden = data.online === 0 && !count.closest('[data-counter]');
         if (typeof data.profilesHtml === 'string' && data.profilesHtml !== previousHtml) {
             const focusedLink = profiles.contains(document.activeElement) ? document.activeElement.href : null;

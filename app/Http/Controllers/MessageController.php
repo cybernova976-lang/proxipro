@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\MemberProtection;
 use App\Models\Ad;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use App\Notifications\NewMessageNotification;
+use App\Services\MemberSignals;
 use App\Services\UserPresence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -203,6 +205,9 @@ class MessageController extends Controller
             }
         }
 
+        $firstContact = ! $request->boolean('existing_contact')
+            && MemberProtection::admitConversation($request, $otherUser);
+
         DB::beginTransaction();
 
         try {
@@ -222,8 +227,11 @@ class MessageController extends Controller
                 'content' => $content,
             ]);
 
-            // Notifier le destinataire par email et notification interne
             DB::commit();
+            if ($firstContact) {
+                MemberSignals::activity($request, 'contact');
+            }
+            // Notifier le destinataire par email et notification interne
             $this->notifyRecipient($message, $conversation, $currentUser);
 
             return redirect()->route('messages.show', $conversation->id);

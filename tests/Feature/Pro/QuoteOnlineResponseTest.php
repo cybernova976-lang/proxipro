@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Pro;
 
+use App\Http\Middleware\MemberProtection;
 use App\Models\ProQuote;
 use App\Models\User;
 use App\Notifications\QuoteAnsweredNotification;
@@ -17,6 +18,28 @@ use Tests\TestCase;
 class QuoteOnlineResponseTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_a_quote_to_a_new_contact_shares_the_inbox_limit_before_issuing(): void
+    {
+        Notification::fake();
+        $pro = $this->professional();
+        $this->actingAs($pro);
+        $contacts = User::factory()->count(MemberProtection::LIMITS['contact'])->create(['is_active' => true]);
+        foreach ($contacts as $recipient) {
+            $this->post(route('messages.create.conversation'), [
+                'recipient_id' => $recipient->id, 'message' => 'Bonjour',
+            ])->assertRedirect();
+        }
+        $draft = $this->quote($pro, ['status' => 'draft', 'issued_at' => null]);
+        $this->post(route('pro.quotes.sendMessage', $draft), [
+            'recipient_id' => User::factory()->create(['is_active' => true])->id,
+        ])->assertStatus(429);
+        $this->assertSame('draft', $draft->fresh()->status);
+        $this->post(route('pro.quotes.sendMessage', $this->quote($pro)), [
+            'recipient_id' => $contacts->first()->id,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseCount('messages', $contacts->count() + 1);
+    }
 
     public function test_client_reads_the_quote_and_accepts_it_without_an_account(): void
     {

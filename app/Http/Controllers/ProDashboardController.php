@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\MemberProtection;
 use App\Models\Ad;
 use App\Models\ProClient;
 use App\Models\ProDocument;
@@ -12,6 +13,7 @@ use App\Models\ServiceProposal;
 use App\Models\User;
 use App\Services\CommercialDashboard;
 use App\Services\DocumentAccess;
+use App\Services\MemberSignals;
 use App\Services\ToolUsage;
 use App\Services\ProviderSubscriptionService;
 use App\Models\ProfessionalFile;
@@ -959,8 +961,9 @@ class ProDashboardController extends Controller
             'message' => 'nullable|string|max:2000',
         ]);
 
-        $recipient = User::withoutInvisibleAdmins()->findOrFail($request->recipient_id);
+        $recipient = User::withoutInvisibleAdmins()->where('is_active', true)->findOrFail($request->recipient_id);
         abort_if($recipient->id === $user->id, 422, 'Vous ne pouvez pas vous envoyer un devis à vous-même.');
+        $firstContact = MemberProtection::admitConversation($request, $recipient);
 
         $this->issueQuote($quote, $user);
         $quote->refresh();
@@ -999,6 +1002,9 @@ class ProDashboardController extends Controller
             'content' => $content,
         ]);
 
+        if ($firstContact) {
+            MemberSignals::activity($request, 'contact');
+        }
         \App\Support\SafeNotifier::send($recipient, new \App\Notifications\NewMessageNotification($message, $conversation, $user));
 
         // Mark as sent

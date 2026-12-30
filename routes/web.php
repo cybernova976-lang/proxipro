@@ -601,13 +601,14 @@ Route::middleware(['auth'])->group(function () {
 });
 
 // Recherche d'utilisateurs (AJAX)
-Route::middleware(['auth', 'throttle:20,1,users.search:'])->get('/api/users/search', function (\Illuminate\Http\Request $request) {
-    $q = $request->query('q', '');
-    if (strlen($q) < 2) {
+Route::middleware('auth')->get('/api/users/search', function (\Illuminate\Http\Request $request) {
+    $q = trim($request->validate(['q' => 'nullable|string|max:80'])['q'] ?? '');
+    if (mb_strlen(str_replace(['%', '_'], '', $q)) < 2) {
         return response()->json([]);
     }
 
     $users = \App\Models\User::withoutInvisibleAdmins()->where('id', '!=', auth()->id())
+        ->where('is_active', true)->where('profile_public', true)
         ->where(function ($query) use ($q) {
             $query->where('name', 'LIKE', '%'.$q.'%')
                 ->orWhere('profession', 'LIKE', '%'.$q.'%');
@@ -616,7 +617,7 @@ Route::middleware(['auth', 'throttle:20,1,users.search:'])->get('/api/users/sear
         ->limit(10)
         ->get();
 
-    return response()->json($users);
+    return response()->json($users)->header('Cache-Control', 'private, no-store');
 })->name('users.search');
 
 // Routes de tarification (page unifiée)
@@ -925,6 +926,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::get('/export', [AdminController::class, 'exportData'])->name('admin.export');
     Route::get('/operations', OperationsQueueController::class)->name('admin.operations');
     Route::get('/activite-securite', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity');
+    // Principal only. No delegation through either account management or security read access.
+    Route::post('/activite-securite/comptes/{member}/observation', [\App\Http\Controllers\Admin\AccountSecurityController::class, 'observe'])
+        ->whereNumber('member')->middleware('throttle:10,1,admin.member-observation:')->name('admin.security-activity.observe');
     Route::get('/activite-securite/journal', \App\Http\Controllers\Admin\AccountSecurityController::class)->name('admin.security-activity.journal');
     Route::get('/activite-securite/incidents', [\App\Http\Controllers\Admin\TrafficIncidentController::class, 'index'])
         ->name('admin.security-activity.incidents');

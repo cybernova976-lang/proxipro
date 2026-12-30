@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\TermsAcceptanceController;
 use App\Models\BlockedEmail;
 use App\Models\User;
+use App\Services\SignupGuard;
 use App\Support\AccountSecurityActivity;
 use App\Support\AutomatedTraffic;
 use App\Support\UserLoginHistory;
@@ -171,6 +172,9 @@ class SocialAuthController extends Controller
             }
 
             // ── 5. Nouvel utilisateur → Création du compte ──
+            if ($warning = SignupGuard::admit($request, true)) {
+                return redirect()->route('login')->with('error', $warning);
+            }
             $user = User::create([
                 'name' => $socialUser->getName() ?? $socialUser->getNickname() ?? 'Utilisateur',
                 'email' => $socialEmail,
@@ -189,6 +193,7 @@ class SocialAuthController extends Controller
 
             app(\App\Services\CampaignTracker::class)->recordSignup($user, request());
             AccountSecurityActivity::record('signup', 'google', 'success', $user->id);
+            SignupGuard::registered($request, $user);
 
             // Connecter l'utilisateur, puis lui faire accepter les conditions (aucune case cochée chez Google).
             $this->loginWithGoogle($user);

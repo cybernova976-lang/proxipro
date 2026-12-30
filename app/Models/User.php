@@ -196,6 +196,10 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        // Expose private fields only through an explicit, authorised response.
+        'email', 'phone', 'address', 'latitude', 'longitude', 'pro_phone_sms',
+        'id_document', 'kbis_document', 'email_verification_code', 'email_verification_code_expires_at',
+        'provider_id', 'admin_privileges',
         'admin_profile_visible',
     ];
 

@@ -38,6 +38,7 @@
         @include('admin.security.activity-journal')
     @elseif($account)
         <div data-security-alerts aria-live="polite">@include('admin.security.alerts')</div>
+        @include('admin.security.member-guard')
         <h2 class="security-section-title">Activité des comptes</h2>
         @include('admin.security.account-activity')
     @else
@@ -45,7 +46,7 @@
             $startPanel = match (true) {
                 $errors->hasAny(['factor', 'export']) || session('security_delivery_result') || session('factor_message') => 'security-settings',
                 session('security_lookup_message') || $errors->has('lookup_email') ||
-                    request()->hasAny(['action', 'outcome', 'method', 'page', 'login_page', 'recovery_page']) => 'comptes',
+                    request()->hasAny(['action', 'outcome', 'method', 'page', 'login_page', 'recovery_page', 'guard_page']) => 'comptes',
                 request()->hasAny(['origine', 'etat', 'groupe', 'incident_page', 'debut']) || session('review_message') => 'sources',
                 default => 'apercu',
             };
@@ -92,6 +93,13 @@
                     </a>
                 </p>
                 <div data-counter-overview>
+                    <div class="guard-presence">
+                        <span>Membres en ligne</span>
+                        <span><b data-guard-count="ordinary">{{ $breakdown['ordinary'] }}</b> sans signal</span>
+                        <span><b data-guard-count="isolated">{{ $breakdown['isolated'] }}</b> avec signal isolé</span>
+                        <span><b data-guard-count="multiple">{{ $breakdown['multiple'] }}</b> avec indices concordants</span>
+                        <a href="#member-guard">Examiner les comptes</a>
+                    </div>
                     @include('admin.security.incident-summary', $incidents)
                     <div data-security-alerts aria-live="polite" aria-atomic="true">@include('admin.security.alerts')</div>
                     <a class="security-open-journal" href="#sources">
@@ -130,6 +138,7 @@
             </div>
             <div class="security-tab-panel" id="comptes">
                 <h2 class="security-section-title">Activité des comptes</h2>
+                @include('admin.security.member-guard')
                 @include('admin.security.account-activity')
             </div>
             <div class="security-tab-panel" id="security-settings">

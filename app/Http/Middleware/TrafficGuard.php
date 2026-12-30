@@ -22,19 +22,24 @@ final class TrafficGuard
         return storage_path('framework/cache/traffic-peak');
     }
 
-    public function handle(Request $request, Closure $next): Response
+    public static function networkKey(Request $request): string
     {
-        if (! config('admin.guard_traffic', app()->isProduction()) || $request->is('up')) {
-            return $next($request);
-        }
-
         // Only Railway's edge can supply the client IP here. Ignore arbitrary forwarded chains.
         $ip = config('admin.railway_edge') ? $request->header('X-Real-IP') : null;
         if (! filter_var($ip, FILTER_VALIDATE_IP)) {
             $ip = (string) $request->server('REMOTE_ADDR');
         }
         $bytes = filter_var($ip, FILTER_VALIDATE_IP) ? inet_pton($ip) : '';
-        $key = hash_hmac('sha256', substr($bytes, 0, 8), config('app.key'));
+        return hash_hmac('sha256', substr($bytes, 0, 8), config('app.key'));
+    }
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! config('admin.guard_traffic', app()->isProduction()) || $request->is('up')) {
+            return $next($request);
+        }
+
+        $key = self::networkKey($request);
         // The same limits apply even if a client changes its declared name on each request.
         $type = match (true) {
             (bool) preg_match('~(?:^|/)(?:\.git|\.env(?:\.[^/]*)?|wp-login\.php|xmlrpc\.php|wp-admin|phpmyadmin)(?:/|$)~i', $request->decodedPath()) => 'probe',

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\MemberProtection;
 use App\Models\Ad;
 use App\Models\ServiceOrder;
 use App\Models\ServiceProposal;
 use App\Notifications\ServiceProposalReceivedNotification;
 use App\Notifications\ServiceProposalStatusNotification;
+use App\Services\MemberSignals;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -100,6 +102,10 @@ class ServiceProposalController extends Controller
             return back()->with('error', 'Cette proposition a déjà été traitée et ne peut plus être modifiée.');
         }
 
+        if (! $existing) {
+            MemberProtection::admit($request, 'proposal');
+        }
+
         $proposal = ServiceProposal::updateOrCreate(
             ['ad_id' => $ad->id, 'provider_id' => $provider->id],
             [
@@ -110,6 +116,9 @@ class ServiceProposalController extends Controller
             ]
         );
 
+        if ($proposal->wasRecentlyCreated) {
+            MemberSignals::activity($request, 'proposal');
+        }
         $proposal->load(['ad', 'provider']);
         \App\Support\SafeNotifier::send($ad->user, new ServiceProposalReceivedNotification($proposal));
 

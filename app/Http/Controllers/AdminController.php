@@ -243,7 +243,8 @@ class AdminController extends Controller
     {
         $user = User::with('ads')->findOrFail($id);
 
-        return view('admin.users.show', [
+        return response()->view('admin.users.show', [
+            'showSecurity' => \App\Support\AdminAccess::allows(request()->user(), 'admin.security-activity') && ! $user->isAdmin(),
             'user' => $user,
             'providerSubscription' => $user->subscriptionForManagement()
                 ?? $user->proSubscriptions()->latest('id')->first(),
@@ -259,7 +260,7 @@ class AdminController extends Controller
                 ->whereIn('type', self::USER_PAYMENT_TYPES)->sum('amount'),
             'ordersPlacedCount' => $user->serviceOrdersPlaced()->count(),
             'ordersReceivedCount' => $user->serviceOrdersReceived()->count(),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     // Mettre à jour un utilisateur

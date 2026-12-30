@@ -459,6 +459,8 @@
                 
                 <form method="POST" action="{{ route('register') }}" id="registerForm">
                     @csrf
+                    <input type="hidden" name="_form_token" value="{{ \App\Services\SignupGuard::formToken() }}">
+                    <input type="text" name="website_url" hidden tabindex="-1" autocomplete="off">
                     
                     <div class="form-floating position-relative">
                         <i class="fas fa-user input-icon"></i>

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\BackgroundSignal;
 use App\Models\User;
 use App\Services\GuestPresence;
+use App\Services\MemberSecurityReport;
+use App\Services\MemberSignals;
 use App\Services\SecurityAlertContacts;
 use App\Services\SecurityIncidentReport;
 use App\Services\SecurityPush;
@@ -81,6 +83,17 @@ final class AccountSecurityController extends Controller
             ->with('security_delivery_result', compact('message', 'ok'));
     }
 
+    public function observe(Request $request, User $member)
+    {
+        abort_unless($request->user()->isPrincipalAdmin() && ! $member->isAdmin(), 403);
+        $request->validate(['observe' => 'required|boolean']);
+        $enabled = $request->boolean('observe');
+        MemberSignals::observe($member, $enabled, $request->user()->id);
+
+        return redirect()->to(route('admin.security-activity', ['account' => $member->id]).'#member-guard')
+            ->with('guard_message', $enabled ? 'Observation activée. Accès du membre inchangés.' : 'Observation arrêtée.');
+    }
+
     public function lookup(Request $request)
     {
         // Keep the address out of URLs and never reassign historical events to a new owner.
@@ -149,15 +162,21 @@ final class AccountSecurityController extends Controller
         // Use the same principal for every reader, including delegated administrators.
         $principalId = $request->user()->isPrincipalAdmin() ? $request->user()->id
             : User::where('role', 'admin')->where('email', config('admin.principal_admin.email'))->value('id');
-        $onlineProfiles = UserPresence::onlineMembers($principalId)
+        $members = UserPresence::onlineMembers($principalId);
+        $breakdown = $livePanel || (! $detail && ! $request->expectsJson() && empty($filters['account']))
+            ? MemberSecurityReport::online($members) : null;
+        // Use the partition's total so a lease expiring mid-refresh cannot skew the header.
+        $onlineProfiles = $members
             ->paginate(12, ['users.id', 'users.name', 'users.email', 'users.avatar', 'users.deleted_at',
-                'presence.page_key', 'presence.page_state', 'presence.online_since'], 'presence_page')
+                'presence.page_key', 'presence.page_state', 'presence.online_since'], 'presence_page',
+                total: $breakdown === null ? null : array_sum($breakdown))
             ->withQueryString()->fragment('presence-title');
 
         if ($livePanel) {
             $activeRobots = $this->activeRobots($now);
             return response()->json($live + [
                 'online' => $onlineProfiles->total(),
+                'memberBreakdown' => $breakdown,
                 'onlineRobots' => count($activeRobots),
                 'activeRobots' => $activeRobots,
                 'profilesHtml' => view('admin.security.online-profiles', compact('onlineProfiles'))->render(),
@@ -167,7 +186,7 @@ final class AccountSecurityController extends Controller
         $window = DB::table('account_security_events')->whereBetween('occurred_at', [$now->copy()->subHours(48), $now]);
         $account = null;
         if (! empty($filters['account'])) {
-            $account = User::withTrashed()->findOrFail($filters['account'], ['id', 'name', 'email', 'deleted_at']);
+            $account = User::withTrashed()->findOrFail($filters['account'], ['id', 'name', 'email', 'role', 'deleted_at']);
             $window->where('user_id', $account->id);
         }
         $activity = $filters['activity'] ?? null;
@@ -287,6 +306,7 @@ final class AccountSecurityController extends Controller
 
         $activeRobots = ! $detail && ! $account ? $this->activeRobots($now) : [];
         $onlineRobots = count($activeRobots);
+        $guard = $detail ? null : ($account ? MemberSecurityReport::member($account->id) : MemberSecurityReport::overview());
         $incidents = ! $detail && ! $account ? $incidentReport->build($request, $incidentSlot) : null;
         $delivery = ! $detail && ! $account && $request->user()->isPrincipalAdmin()
             ? SecurityAlertContacts::panel($request->user()) : null;
@@ -298,7 +318,7 @@ final class AccountSecurityController extends Controller
         }
 
         return response()->view('admin.account-security', compact('onlineProfiles', 'guestSessions', 'visitors', 'onlineRobots', 'activeRobots', 'loginProfiles', 'loginHistory', 'recoveries', 'summary', 'events', 'eventCount', 'account', 'filters', 'now',
-            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend', 'blockedTrend', 'visitorChart', 'robotHistory', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents'))
+            'technical', 'technicalEvents', 'byAgent', 'activity', 'activityCounts', 'distribution', 'trend', 'blockedTrend', 'visitorChart', 'robotHistory', 'alerts', 'delivery', 'loginBreakdown', 'detail', 'incidents', 'guard', 'breakdown'))
             ->header('Cache-Control', 'private, no-store');
     }
 

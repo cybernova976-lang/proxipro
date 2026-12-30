@@ -100,8 +100,7 @@
                 @csrf
                 <input type="hidden" name="account_type" id="account_type" value="{{ old('account_type', (request('account_type') === 'professionnel' || (request('account_type') === null && session(\App\Models\ToolDocument::RESUME) === 'e-invoicing')) ? 'professionnel' : 'particulier') }}">
                 
-                <!-- Anti-bot: Token de timing (chiffré) -->
-                <input type="hidden" name="_form_token" value="{{ encrypt(time()) }}">
+                <input type="hidden" name="_form_token" value="{{ \App\Services\SignupGuard::formToken() }}">
                 
                 <!-- Anti-bot: Honeypot (invisible pour les vrais utilisateurs) -->
                 <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true" tabindex="-1">
