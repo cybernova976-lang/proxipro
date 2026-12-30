@@ -135,3 +135,67 @@ test('flat pages use the higher-resolution image to refine all four corners',()=
         assert.ok(after.reduce((a,b)=>a+b)<before.reduce((a,b)=>a+b));
     }
 });
+
+// A softly lit desk, a transparent outer rim and a patterned card with
+// dark print running closer to the top edge than the usual search radius.
+function sleevedCard({width=360,angle=-.04,clip=false,flat=false}={}) {
+    const height=Math.round(width*4/3), data=new Uint8ClampedArray(width*height*4);
+    const cos=Math.cos(angle), sin=Math.sin(angle);
+    const ox=clip ? 75 : 180, oy=242;
+    const corners=[[-131,-83],[131,-83],[131,83],[-131,83]]
+        .map(([u,v])=>[(u*cos-v*sin+ox)/360,(v*cos+u*sin+oy)/480]);
+    for(let j=0;j<height;j++) for(let i=0;i<width;i++) {
+        const x=(i+.5)*360/width-ox, y=(j+.5)*480/height-oy;
+        const u=x*cos+y*sin, v=y*cos-x*sin;
+        const d=Math.hypot(Math.max(0,Math.abs(u)-123),Math.max(0,Math.abs(v)-75));
+        const light=x*.21+y*.04+Math.sin(y*.17)*2;
+        const base=165+light;
+        let colour=[base+26,base,base-15];
+        if (!flat && d<16) colour=[base-7,base-22,base-29];
+        if (!flat && d<8) {
+            const paper=base+Math.cos(u*.3+v*.17)*5;
+            const bars=(v<-62 || v>54 || u<-102 || u>111) && Math.abs(u)<124 && Math.abs(v)<76;
+            const ink=bars || (Math.abs(v)<60 && (u<-53 || (v+90)%16<4));
+            colour=ink ? [39,54,93] : [paper-19,paper,paper+35];
+        }
+        const pos=(j*width+i)*4;
+        data.set(colour,pos);
+        data[pos+3]=255;
+    }
+    return {image:{data,width,height},corners};
+}
+
+test('sleeved cards on shaded desks keep the four edges on import, in the viewfinder and after capture',()=>{
+    for (const opts of [{},{width:280},{width:420},{angle:.18},{angle:-.22}]) {
+        const {image,corners}=sleevedCard(opts);
+        const detail=sleevedCard({...opts,width:720}).image;
+        const live=guidance(image,null,true);
+        assert.equal(live.tip,undefined);
+        for (const hint of [null,live.paper]) {
+            const {frame,partial}=analyse(image,detail,hint,null,true);
+            assert.ok(!partial && frame?.card);
+            for (let i=0;i<4;i++) {
+                const [x,y]=corners[i];
+                for (const [u,v] of [live.points[i],frame.corners[i]]) {
+                    assert.ok(Math.hypot((u-x)*360,(v-y)*480)<3,'wrong side of sleeve or printed stripe');
+                }
+            }
+        }
+    }
+});
+
+test('a shaded desk or a clipped sleeve never supplies the missing boundaries',()=>{
+    for (const options of [{clip:true},{flat:true}]) {
+        const {image}=sleevedCard(options);
+        assert.equal(cardFrame(image),null);
+        assert.ok(guidance(image,null,true).tip);
+        assert.equal(analyse(image,image,null,null,true).partial,true);
+    }
+});
+
+test('the general guide also accepts a broad landscape card centred on the desk',()=>{
+    const {image}=sleevedCard();
+    const shot=guidance(image);
+    assert.ok(shot.points && !shot.tip);
+    assert.equal(guidance(sleevedCard({flat:true}).image).points,undefined);
+});

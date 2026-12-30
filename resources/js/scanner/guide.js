@@ -74,7 +74,12 @@ export function guidance(image,seed,card = false) {
     const area = Math.abs((a[0]-c[0])*(b[1]-d[1])-(a[1]-c[1])*(b[0]-d[0]))/2;
     // A horizontal card fills less than 28% of a tall phone preview even
     // when it is nearly touching the edges. Judge its long side as well.
-    const tooSmall = card ? area<.12 || Math.max(distance(a,b),distance(a,d))<.61*Math.min(image.width,image.height) : area<.28;
+    const horizontal=distance(a,b)+distance(c,d), vertical=distance(a,d)+distance(b,c);
+    const aspect=ratio(horizontal,vertical);
+    const wideCard=frame.onColour && aspect>=1.42 && aspect<=1.8 && area>=.17 &&
+        Math.max(horizontal,vertical)>=1.34*Math.min(image.width,image.height);
+    const tooSmall = card ? area<.12 || Math.max(distance(a,b),distance(a,d))<.61*Math.min(image.width,image.height)
+        : area<.28 && !wideCard;
     if (tooSmall) return { points, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
     const spot = glareSpot(image,points);
     if (spot) return { points, tip:'Reflet '+spot+'. Décalez la lumière ou le document.' };

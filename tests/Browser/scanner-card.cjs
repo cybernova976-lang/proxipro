@@ -69,10 +69,22 @@ async function check(browser,width) {
             const ctx=c.getContext('2d');
             window.paintCard = back => {
                 ctx.fillStyle=back ? '#f5f2e8' : '#28334b';
+                if (window.shaded) {
+                    const gradient=ctx.createLinearGradient(0,0,960,1280);
+                    gradient.addColorStop(0,'#967c6a');
+                    gradient.addColorStop(1,'#eed5c3');
+                    ctx.fillStyle=gradient;
+                }
                 ctx.fillRect(0,0,960,1280);
                 ctx.save();
                 ctx.translate(480,640);
                 ctx.rotate(back ? -.07 : .06);
+                if (window.shaded) {
+                    ctx.fillStyle='#987f6e';
+                    ctx.beginPath();
+                    ctx.roundRect(-412,-266,824,532,32);
+                    ctx.fill();
+                }
                 ctx.fillStyle=back ? '#bce6d5' : '#d7e5ff';
                 ctx.beginPath();
                 ctx.roundRect(-390,-246,780,492,26);
@@ -156,8 +168,35 @@ async function check(browser,width) {
         assert.ok(await p.isVisible('#scan-duplicate'));
         await click('#scan-reset');
         assert.equal(await p.getAttribute('#scan-document','aria-pressed'),'true');
+        if (width===375) {
+            await click('#scan-identity');
+            const blank=await p.evaluate(()=>{
+                const send=Worker.prototype.postMessage;
+                window.analysisSizes=[];
+                Worker.prototype.postMessage=function(data,...args) {
+                    if (data?.detail) window.analysisSizes.push(Math.max(data.image.width,data.image.height));
+                    return send.call(this,data,...args);
+                };
+                const c=document.createElement('canvas');
+                c.width=960; c.height=1280;
+                return c.toDataURL().split(',')[1];
+            });
+            await select({name:'blank.png',mimeType:'image/png',buffer:Buffer.from(blank,'base64')});
+            assert.match(await p.textContent('#scan-info'),/Bords incertains/);
+            const outline=()=>p.getAttribute('#scan-outline polygon','points');
+            const initial=await outline();
+            await p.locator('.scan-handle').first().press('ArrowRight');
+            const manual=await outline();
+            assert.notEqual(manual,initial);
+            await click('#scan-auto');
+            assert.match(await p.textContent('#scan-help'),/après la nouvelle recherche/);
+            assert.deepEqual(await p.evaluate(()=>window.analysisSizes),[560,920]);
+            assert.equal(await outline(),manual);
+            await click('#scan-reset');
+        }
         if (mobile) {
-            await p.evaluate(()=>{
+            await p.evaluate(shaded=>{
+                window.shaded=shaded;
                 window.back=false;
                 navigator.mediaDevices.getUserMedia=async()=>{
                     const stream=window.paintCard(false).captureStream(12);
@@ -170,7 +209,7 @@ async function check(browser,width) {
                     tick();
                     return stream;
                 };
-            });
+            },width===375);
             await click('#scan-identity');
             await click('.scan-open [data-camera]');
             await p.waitForFunction(()=>document.querySelector('#scan-guide-title').textContent.includes('Verso'));

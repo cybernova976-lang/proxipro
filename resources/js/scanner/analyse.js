@@ -6,7 +6,7 @@ import { printFrame } from './print-frame.js';
 import { paperFrame, refinePageEnds, visibleRim } from './paper-frame.js';
 import { printProfile } from './profiles.js';
 import { ruledPage } from './ruled.js';
-import { cardFrame, refineSheet } from './card.js';
+import { cardFrame, looseCard, refineSheet } from './card.js';
 
 const count = 48;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -536,6 +536,10 @@ export function outline(image, hint = null, seed = null) {
             !supportedRectangle(image,frame.corners,true,true)) {
             return { frame:null, detected:0, partial:true };
         }
+    }
+    if (!frame && !detected) {
+        const small = looseCard(image);
+        if (small) return { frame:small, detected:4, partial:false };
     }
     return { frame, detected, partial };
 }

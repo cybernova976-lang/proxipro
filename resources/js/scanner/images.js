@@ -43,12 +43,16 @@ async function source(file, limit, turns) {
     }
 }
 
-export async function pageFrom(file, hint, card = false) {
+export async function pageFrom(file, hint, card = false, retry = false) {
     if (file.size > 20 * 1024 * 1024) throw new ConversionError('La photo dépasse la limite de 20 Mo.');
     const type = await inspect(file, true).catch(() => null);
     if (!type || type === 'pdf') throw new ConversionError('Choisissez un JPG, PNG ou WebP. Pour une photo HEIC, exportez-la en JPG avant de l’importer.');
     const node = await source(file, 1240, 0);
-    const scale = Math.min(1, 560 / Math.max(node.width, node.height));
+    // At a different scale, thin plastic rims and JPEG artifacts no longer
+    // fall on the same samples. Only do this extra pass on an explicit retry.
+    const length = Math.max(node.width, node.height);
+    const scale = retry ? (length>720 ? Math.min(1,920/length) : Math.min(.82,420/length))
+        : Math.min(1,560/length);
     const preview = canvas(Math.round(node.width*scale), Math.round(node.height*scale));
     const ctx = preview.getContext('2d');
     ctx.imageSmoothingQuality = 'high';

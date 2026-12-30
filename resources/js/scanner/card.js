@@ -3,17 +3,24 @@ import { components, detect, usable } from './geometry.js';
 // On a desk a small card can be darker than the background, or differ
 // only in colour. Estimate the background from the outer rim, not the
 // centre where portraits, printing and holograms occupy most of the card.
-function* silhouettes({data, width:w, height:h}) {
+function rimColour({data, width:w, height:h}, inset=0) {
     const rim = [[],[],[]];
+    const pad = Math.round(Math.min(w,h)*inset);
     for (let i=0;i<32;i++) {
         const x = Math.floor((i+.5)*w/32), y = Math.floor((i+.5)*h/32);
-        for (const p of [x, (h-1)*w+x, y*w, (y+1)*w-1]) {
+        for (const p of [pad*w+x, (h-1-pad)*w+x, y*w+pad, (y+1)*w-1-pad]) {
             for (let c=0;c<3;c++) rim[c].push(data[p*4+c]);
         }
     }
-    const [r,g,b] = rim.map(values=>values.sort((a,b)=>a-b)[64]);
+    for (const channel of rim) channel.sort((a,b)=>a-b);
+    return {
+        rgb:rim.map(channel=>channel[64]),
+        uneven:rim.some(channel=>channel[108]-channel[20]>24),
+    };
+}
+
+function* silhouettes({data,width:w,height:h},[r,g,b],regions) {
     const n = w*h, distance = new Uint8Array(n), mask = new Uint8Array(n);
-    const regions = components(w,h);
     for (let i=0;i<n;i++) {
         distance[i] = Math.max(Math.abs(data[4*i]-r), Math.abs(data[4*i+1]-g), Math.abs(data[4*i+2]-b));
     }
@@ -26,9 +33,63 @@ function* silhouettes({data, width:w, height:h}) {
     }
 }
 
+// On tinted desks the card can be almost as bright as the desk, with a
+// transparent sleeve or a shadow around it. Subtract the colour of the
+// rim, then ignore a common shift of all three channels (lighting).
+function colourDistance(image) {
+    const {data,width,height}=image;
+    const [r,g,b]=rimColour(image,.024).rgb;
+    const distance = new Uint8ClampedArray(width*height);
+    for (let i=0;i<distance.length;i++) {
+        const x=data[4*i]-r, y=data[4*i+1]-g, z=data[4*i+2]-b;
+        distance[i]=Math.max(x,y,z)-Math.min(x,y,z);
+    }
+    return distance;
+}
+
+function colourFrame(image,regions) {
+    const {width:w,height:h}=image;
+    const distance=colourDistance(image);
+    const mask=new Uint8Array(w*h);
+    for (const threshold of [36,18,60]) {
+        let count=0;
+        for (let i=0;i<mask.length;i++) {
+            mask[i]=distance[i]>=threshold;
+            count+=mask[i];
+        }
+        if (count<mask.length*.075) continue;
+        regions ??= components(w,h);
+        for (const {points,coverage,density} of regions(mask)) {
+            if (coverage<.09 || density<.6) continue;
+            const corners=points.map(([x,y])=>[x/(w-1),y/(h-1)]);
+            const frame=fit(image,corners,false,false,{distance,threshold});
+            if (frame) return frame;
+        }
+    }
+    return null;
+}
+
+// In the general scanner a small rectangle could also be a photo or logo
+// printed on a sheet. Only accept a centred, card-shaped object when no
+// page boundary was found and the colour change is supported on all sides.
+export function looseCard(image) {
+    const frame=colourFrame(image);
+    if (!frame || frame.clearance<.018) return null;
+    const {corners,clearance}=frame;
+    const lengths=corners.map(([x,y],i)=>{
+        const [u,v]=corners[(i+1)%4];
+        return Math.hypot((u-x)*image.width,(v-y)*image.height);
+    });
+    const a=lengths[0]+lengths[2], b=lengths[1]+lengths[3];
+    const aspect=Math.max(a/b,b/a);
+    if (aspect<1.42 || aspect>1.8 || Math.max(a,b)<1.24*Math.min(image.width,image.height)) return null;
+    if ([0,1].some(k=>Math.abs(corners.reduce((s,p)=>s+p[k]/4,0)-.5)>.18)) return null;
+    return {corners,clearance,onColour:true};
+}
+
 // Fit the straight parts of the four sides, not the rounded tips. Search
 // along the normal so the result works in portrait and landscape alike.
-function side({data,width:w,height:h}, [x,y], [u,v], radius) {
+function side({data,width:w,height:h}, [x,y], [u,v], radius, colour) {
     const length = Math.hypot(u-x,v-y);
     const nx = (y-v)/length, ny = (u-x)/length;
     const samples = [];
@@ -43,6 +104,15 @@ function side({data,width:w,height:h}, [x,y], [u,v], radius) {
             const q = 4*(Math.round(cy-ny)*w+Math.round(cx-nx));
             const inside = 4*(Math.round(cy+3*ny)*w+Math.round(cx+3*nx));
             const outside = 4*(Math.round(cy-3*ny)*w+Math.round(cx-3*nx));
+            if (colour) {
+                // Follow a sustained transition from the support into the
+                // card. A stronger printed line further in is not its edge.
+                const {distance:d,threshold:t}=colour;
+                if (d[outside/4]>t-4 || d[inside/4]<t+4 || d[q/4]>=t || d[p/4]<t) continue;
+                const score=(d[p/4]-d[q/4])/(1+Math.abs(k)*.06);
+                if (score>best) { best=score; offset=k; }
+                continue;
+            }
             let strength=0, step=0;
             for (let c=0;c<3;c++) {
                 const d = data[p+c]-data[q+c];
@@ -84,12 +154,12 @@ function intersection([x,y,a,b],[u,v,c,d]) {
     return [x+t*a,y+t*b];
 }
 
-function fit(image,points,precise=false,sheet=false) {
+function fit(image,points,precise=false,sheet=false,colour=null) {
     if (!points || !usable(points)) return null;
     const {width:w, height:h} = image;
     const px = points.map(([x,y])=>[x*(w-1),y*(h-1)]);
     const radius = Math.max(4,Math.round(Math.min(w,h)*(precise ? .009 : .038)));
-    const sides = px.map((a,i)=>side(image,a,px[(i+1)%4],radius));
+    const sides = px.map((a,i)=>side(image,a,px[(i+1)%4],radius,colour));
     if (sides.some(s=>!s)) return null;
     const actual = sides.map((s,i)=>intersection(sides.at(i-1),s));
     if (sheet) {
@@ -109,7 +179,7 @@ function fit(image,points,precise=false,sheet=false) {
     const aspect = Math.max(ratio,1/ratio);
     if (aspect<1.17 || aspect>2.05) return null;
     const clearance = Math.min(...corners.flat().map(n=>Math.min(n,1-n)));
-    return { corners, clearance, card:true, portrait:ratio<1 };
+    return { corners, clearance, card:true, portrait:ratio<1, colourThreshold:colour?.threshold };
 }
 
 // Refine an already complete, flat page on the detail image. Never let
@@ -130,15 +200,25 @@ export function refineSheet(detail,points) {
 
 export function cardFrame(image, hint, detail) {
     if (Math.min(image.width,image.height)<48) return null;
-    let frame = hint?.card ? fit(image,hint.corners) : null;
+    const refine=(photo,frame,precise)=>fit(photo,frame.corners,precise,false,frame.colourThreshold
+        ? {distance:colourDistance(photo),threshold:frame.colourThreshold} : null);
+    let frame = hint?.card ? refine(image,hint,false) : null;
     if (!frame) {
-        for (const points of silhouettes(image)) {
-            frame = fit(image,points);
-            if (frame) break;
+        const regions=components(image.width,image.height);
+        const {rgb,uneven}=rimColour(image);
+        // Prefer the lighting-independent boundary on shaded backgrounds
+        // before a highlight or an interior ink band can win the RGB fit.
+        if (uneven) frame=colourFrame(image,regions);
+        if (!frame) {
+            for (const points of silhouettes(image,rgb,regions)) {
+                frame = fit(image,points);
+                if (frame) break;
+            }
         }
+        if (!frame && !uneven) frame=colourFrame(image,regions);
     }
     if (!frame) frame = fit(image,detect(image));
-    if (frame && detail) return fit(detail,frame.corners,true) || frame;
+    if (frame && detail) return refine(detail,frame,true) || frame;
     return frame;
 }
 

@@ -328,9 +328,25 @@ handles.forEach((handle, i) => {
         move(x + delta[0], y + delta[1]);
     };
 });
-$('scan-auto').onclick = () => run(() => {
-    if (current().found) adjust(current().found.corners, 'auto');
-    else $('scan-help').textContent = 'Bords introuvables. Ajustez les quatre points à la main ou gardez la photo entière.';
+$('scan-auto').onclick = () => run(async () => {
+    const p=current();
+    if (p.found) return adjust(p.found.corners, 'auto');
+    progress('Nouvelle recherche des bords…');
+    const retry=await pageFrom(p.file,null,identity,true);
+    if (!retry.found) {
+        $('scan-help').textContent = 'Aucun contour fiable après la nouvelle recherche. Ajustez les quatre points ou gardez la photo entière.';
+        return;
+    }
+    // Preserve the user's rotation relative to automatic orientation, face,
+    // layout and filter. Never replace a manual crop with an empty result.
+    const rotation=(p.turns-p.autoTurns+4)%4;
+    let found=retry.found;
+    for (let i=0;i<rotation;i++) found=rotateFrame(found);
+    const {autoTurns,partial,profile,lines,rules,flatten}=retry;
+    Object.assign(p,{found,autoTurns,turns:(autoTurns+rotation)%4,partial,profile,lines,rules,flatten});
+    adjust(found.corners,'auto');
+    await preview('crop');
+    updateStrip();
 });
 $('scan-full').onclick = () => run(() => adjust(fullPage(), 'full'));
 $('scan-flatten').onchange = () => run(async () => {
