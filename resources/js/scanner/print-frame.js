@@ -111,6 +111,11 @@ export function printFrame({data,width:w,height:h}) {
     let white = 255, limit = w*h*.26;
     while (white && (limit -= hist[white])>0) white--;
     if (white<105) return null;
+    // A dense poster needs at least this much ink even before rejecting
+    // exterior regions. Avoid the full component map on sparse pages.
+    let dark = 0;
+    for (let i=0;i<white*.5;i++) dark+=hist[i];
+    if (dark<w*h*.08) return null;
     const print = printExtents(gray,w,h,white*.5);
     if (!print) return null;
     const { edges, fragments } = print;

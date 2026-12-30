@@ -270,3 +270,43 @@ function fromEdges(edges,w,h,lightSide = -1) {
     const inset = bounds.map(p => p.map(n => Math.min(1,Math.max(0,n))));
     return { corners:inset, onColour:true, clearance, bounds:clearance<0 ? bounds : undefined };
 }
+
+// Distinguish a very narrow but visible border from a projected corner
+// outside the image. Require a continuous band of coloured backing and a
+// real transition to paper along BOTH sides of that corner. Never promote
+// a missing edge or trust an extrapolation on a neutral background.
+export function visibleRim({data,width:w,height:h},frame) {
+    if (Math.min(w,h)<600 || frame.clearance<-.008) return false;
+    const gaps = frame.corners.map(p=>Math.min(...p,...p.map(n=>1-n)));
+    const id = gaps.indexOf(Math.min(...gaps));
+    if (gaps.some((n,i)=>i!==id && n<.01)) return false;
+    const [x,y] = frame.corners[id];
+    for (const other of [frame.corners.at(id-1),frame.corners[(id+1)%4]]) {
+        const vertical = Math.abs(x-other[0])<Math.abs(y-other[1]);
+        const depth = vertical ? w : h;
+        const sign = (vertical ? x : y)>.5 ? 1 : -1;
+        const stride = 4*(vertical ? 1 : w)*sign;
+        const tint = p=>Math.max(Math.abs(data[p]-data[p+1]),Math.abs(data[p+2]-data[p+1]));
+        let confirmed=0;
+        for (let i=0;i<24;i++) {
+            const t=.014+i*.007;
+            const a = Math.round((x+(other[0]-x)*t)*(w-1));
+            const b = Math.round((y+(other[1]-y)*t)*(h-1));
+            const pos = (vertical ? a : b);
+            const end = sign===1 ? depth-1-pos : pos;
+            const p = 4*(b*w+a);
+            const inside = p-Math.round(.012*depth)*stride;
+            if (data[inside+1]<64 || tint(inside)>24) continue;
+            const limit = Math.min(end,Math.round(.027*depth));
+            let hit=false;
+            for (let k=-Math.round(.005*depth);k<limit;k++) {
+                const q = p+stride*k;
+                if (tint(q)>35 && tint(q+stride)>35 && Math.abs(data[q+1]-data[inside+1])>20) {hit=true;break;}
+            }
+            if (!hit) return false;
+            confirmed++;
+        }
+        if (confirmed<21) return false;
+    }
+    return true;
+}

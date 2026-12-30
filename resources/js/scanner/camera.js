@@ -1,9 +1,25 @@
 import { guidance, samePage, trackPage } from './guide.js';
 import { burst, detailSampler } from './burst.js';
+import { cornerMarks } from './framing.js';
 import { livePredictions } from './segmenter.js';
 import { encodeImage } from '../image-export.js';
 
 export { guidance };
+
+// Only ask for continuous focus and exposure when the active camera offers
+// them. Some mobile browsers expose capabilities but reject changes.
+export async function tuneCamera(track) {
+    try {
+        const caps = track.getCapabilities?.(), settings = track.getSettings?.();
+        const advanced = [];
+        for (const key of ['focusMode','exposureMode']) {
+            if (caps?.[key]?.includes('continuous') && settings?.[key]!=='continuous') {
+                advanced.push({[key]:'continuous'});
+            }
+        }
+        if (advanced.length) await track.applyConstraints({advanced});
+    } catch { /* Continue with the device defaults. */ }
+}
 
 // Only one analysis in flight. Drop intervening video frames on slower
 // phones rather than showing coordinates for a scene that is already gone.
@@ -38,6 +54,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const finish = dialog.querySelector('#scan-finish'), phone = dialog.querySelector('#scan-native');
     const title = dialog.querySelector('#scan-guide-title');
     const sheetGuide = corners.getAttribute('d');
+    const warning = dialog.querySelector('#scan-alert-corners');
     const sample = document.createElement('canvas'), tracker = trackPage();
     const candidates = burst(), score = detailSampler();
     const context = sample.getContext('2d',{willReadFrequently:true});
@@ -54,6 +71,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         tracker.reset();
         armed = false;
         dialog.classList.remove('ready','partial');
+        warning.removeAttribute('d');
         shutter.style.removeProperty('--scan-progress');
         started = performance.now();
     }
@@ -219,6 +237,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (points) outline.setAttribute('points',points.join(' '));
             else outline.removeAttribute('points');
             corners.style.display = points ? 'none' : '';
+            if (!holding) warning.setAttribute('d',cornerMarks(points,result.warning));
             dialog.classList.toggle('ready',ready);
             dialog.classList.toggle('partial',!holding && !!result.partial);
             if (auto.checked && progress) shutter.style.setProperty('--scan-progress',progress*100+'%');
@@ -270,8 +289,11 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (id !== token) return stop(stream);
             predictions?.prepare();
             video.srcObject = stream;
-            stream.getVideoTracks()[0].onended = () => { if (id === token) fallback(); };
+            const track = stream.getVideoTracks()[0];
+            track.onended = () => { if (id === token) fallback(); };
             await video.play();
+            if (id !== token) return;
+            tuneCamera(track);
             tick(id);
         } catch {
             if (id === token) fallback();

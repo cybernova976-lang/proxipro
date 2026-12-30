@@ -3,7 +3,8 @@ import { textLines } from './text-slope.js';
 import { formRules } from './form-rules.js';
 import { orientation } from './orientation.js';
 import { printFrame } from './print-frame.js';
-import { paperFrame, refinePageEnds } from './paper-frame.js';
+import { paperFrame, refinePageEnds, visibleRim } from './paper-frame.js';
+import { printProfile } from './profiles.js';
 import { ruledPage } from './ruled.js';
 import { cardFrame, refineSheet } from './card.js';
 
@@ -83,7 +84,10 @@ function fitLine(rows, lo, hi, known, maxSlope = known ? 45 : 148) {
                 if (Math.abs(m) > maxSlope) continue;
                 const c = a.y - m * a.x, sign = a.sign;
                 let score = 0, hits = 0;
+                const penalty = 1+Math.abs(c+m*.5)*(known ? .12 : .002);
+                const required = rank*penalty*(length+1);
                 for (let k = lo; k <= hi; k++) {
+                    if (score+hi-k+1<required || hits+hi-k+1<length*.51) break;
                     const value = m * k/count + c;
                     for (const edge of rows[k]) {
                         const dist = Math.abs(edge.y - value);
@@ -95,8 +99,7 @@ function fitLine(rows, lo, hi, known, maxSlope = known ? 45 : 148) {
                 }
                 if (hits < length * .51) continue;
                 score /= length+1;
-                const proximity = Math.abs(c + m * .5);
-                const weight = score / (1 + proximity * (known ? .12 : .002));
+                const weight = score / penalty;
                 if (weight > rank) {
                     rank = weight;
                     best = { m, c, score, sign, hits };
@@ -554,8 +557,13 @@ export function analyse(image, detail, hint, seed, card = false) {
         if (v > 145) light++;
     }
     const turns = orientation(gray, detail.width, detail.height);
-    const { frame, partial } = outline(image,hint,seed);
-    if (frame && !partial && !frame.curves && !frame.bounds && !frame.printed && !frame.stacked &&
+    const { frame, partial:uncertain } = outline(image,hint,seed);
+    // This second check is for imported stills only. Leave more safety
+    // room in the viewfinder, where the photographer may still move.
+    const tight = uncertain && frame?.onColour && visibleRim(detail,frame);
+    const partial = uncertain && !tight;
+    if (tight) frame.tight = true;
+    if (frame && !uncertain && !frame.curves && !frame.bounds && !frame.printed && !frame.stacked &&
         detail.width>image.width && detail.height>image.height) {
         frame.corners = refineSheet(detail,frame.corners);
     }
@@ -572,5 +580,6 @@ export function analyse(image, detail, hint, seed, card = false) {
         lines = textLines(detail,matrix);
         if (lines) rules = formRules(detail,matrix,lines);
     }
-    return { frame, partial, turns, lines, rules, contrast: Math.min(dark,light) > gray.length*.002 };
+    const profile = printProfile(detail,frame,lines,rules);
+    return { frame, partial, turns, lines, rules, profile, contrast: Math.min(dark,light) > gray.length*.002 };
 }

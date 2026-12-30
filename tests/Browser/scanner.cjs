@@ -100,6 +100,16 @@ async function checkNotebook(p,click,sample,idle) {
     await click('#scan-read');
     assert.match(await p.textContent('#scan-kind'),/Page lignée/);
     const flat = await sample();
+    assert.match(await p.textContent('#scan-profile'),/Cahier/);
+    assert.ok(await p.isChecked('#scan-paper'));
+    await click('#scan-paper');
+    assert.ok(!await p.isChecked('#scan-paper'));
+    await click('[data-mode=original]');
+    assert.ok(await p.isHidden('#scan-stock'));
+    await click('[data-mode=document]');
+    assert.ok(!await p.isChecked('#scan-paper'));
+    await click('#scan-paper');
+    assert.deepEqual(await sample(),flat);
     await click('#scan-flatten');
     assert.notDeepEqual(await sample(),flat);
     await click('#scan-flatten');
@@ -125,7 +135,7 @@ async function guidedCamera(p,width,click) {
             ctx.fillStyle = '#363342';
             ctx.fillRect(0,0,c.width,c.height);
             ctx.fillStyle = '#fff9f3';
-            ctx.fillRect(68,80,464,640);
+            ctx.fillRect(68,80,window.cutRight ? 550 : 464,640);
             ctx.fillStyle = '#192c55';
             ctx.font = 'bold 42px Arial';
             ctx.fillText('Bon de livraison',108,165);
@@ -172,6 +182,13 @@ async function guidedCamera(p,width,click) {
     };
     await open();
     if (width === 375) {
+        await p.evaluate(()=>{ window.cutRight=true; });
+        await p.locator('#scan-guide.partial #scan-alert-corners[d^=M]').waitFor({timeout:8000});
+        assert.match(await p.textContent('#scan-advice'),/Reculez/);
+        assert.equal(await p.isVisible('#scan-guide.ready'),false);
+        await p.evaluate(()=>{ window.cutRight=false; });
+        await p.locator('#scan-guide.ready').waitFor({timeout:8000});
+        assert.equal(await p.getAttribute('#scan-alert-corners','d'),'');
         await p.setViewportSize({width:840,height:375});
         await p.waitForFunction(() => document.querySelector('.scan-live svg').clientHeight < 375);
         const shutter = await p.locator('#scan-snap').boundingBox();

@@ -18,8 +18,10 @@ export async function searchLayer(pdf) {
         } catch {
             throw new ConversionError('Reconnaissance du texte indisponible. Réessayez ou décochez « Texte sélectionnable » pour télécharger le PDF.');
         }
+        // A successful reading of the heading on a higher contrast copy
+        // still applies when the softer full-page scan yields no type.
         source.kind = source.framing==='auto' && source.found?.mesh
-            ? 'Page lignée' : documentKind(words.map(word=>word.text).join(' '));
+            ? 'Page lignée' : documentKind(words.map(word=>word.text).join(' ')) ?? source.kind ?? null;
         const key = page.node.newFontDictionary(font.name,font.ref);
         page.pushOperators(pushGraphicsState(),beginText(),
             setTextRenderingMode(TextRenderingMode.Invisible),setFontAndSize(key,1));

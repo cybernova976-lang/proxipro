@@ -6,6 +6,7 @@ import { foldLight, hasGlare } from './lighting.js';
 import { liftCreases } from './creases.js';
 import { printDetail, clarifyPrint } from './fine-print.js';
 import { trimCardBackground } from './card.js';
+import { folded } from './profiles.js';
 
 // Smooth the residuals along the paper edge. Fade out each displacement
 // towards the opposite edge so a curled foot doesn't distort the heading.
@@ -73,7 +74,6 @@ function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd, 
     const [t,r,s,l] = curves || [];
     // If both sides turn in together, a folded spread needs correction
     // all the way through the middle instead of just along the edges.
-    const folded = (a,b) => a && b && Math.min(Math.max(...a),-Math.min(...b)) > .024;
     const wide = folded(l,r), tall = folded(t,s);
     const north = profile(t,w,height-1,tall), south = profile(s,w,height-1,tall);
     const west = profile(l,h,width-1,wide), east = profile(r,h,width-1,wide);
@@ -219,22 +219,29 @@ function paperLight(data, w, h, ruled, sheet) {
 // A small high-pass on dark strokes makes fine text clearer without
 // thresholding away the light ink of a signature or watermark.
 function edges(data, w, h) {
-    const gray = new Uint8Array(w*h);
-    for (let i=0; i<gray.length; i++) gray[i] = (data[4*i]+2*data[4*i+1]+data[4*i+2]) >> 2;
-    const strength = new Uint8Array(gray.length);
-    for (let y=1; y<h-1; y++) {
-        for (let x=1; x<w-1; x++) {
-            const p = y*w+x;
-            const mean = (gray[p-1]+gray[p+1]+gray[p-w]+gray[p+w])/4;
-            strength[p] = Math.max(0,mean-gray[p]-2);
+    // Keep only the three source rows needed by the cross-shaped kernel.
+    const strength = new Uint8Array(w*h);
+    let up = new Uint8Array(w), row = new Uint8Array(w), down = new Uint8Array(w);
+    for (let y=0; y<h; y++) {
+        const start = y*w;
+        for (let x=0, j=start*4; x<w; x++, j+=4) down[x] = (data[j]+2*data[j+1]+data[j+2]) >> 2;
+        if (y>=2) {
+            for (let x=1; x<w-1; x++) {
+                const mean = (row[x-1]+row[x+1]+up[x]+down[x])/4;
+                strength[start-w+x] = Math.max(0,mean-row[x]-2);
+            }
         }
+        const next = up;
+        up=row;
+        row=down;
+        down=next;
     }
     return strength;
 }
 
 export function render({
     image, corners, curves, mode, auto = false, printed = false, onColour = false, card = false, mesh, lines, rules,
-    straighten = true, reduceFold = true, sharpen = true, restorePaper = true, surface = true, hd = false,
+    straighten = true, reduceFold = true, sharpen = true, restorePaper = true, surface = true, hd = false, profile,
 }) {
     const sheet = onColour && mode==='document' && !mesh;
     const text = mode==='document' && auto && !mesh && !curves && lines;
@@ -248,7 +255,9 @@ export function render({
         return output;
     }
     const form = !!(restorePaper && text && rules?.length);
-    const lighting = paperLight(data,w,h,!!mesh,sheet || form);
+    const style = mode==='document' && auto && !card && restorePaper ? profile : null;
+    const letter = style==='text', notes = style==='notes';
+    const lighting = paperLight(data,w,h,!!mesh || notes,sheet || form || letter);
     if (form) formLight(lighting);
     const { light, balance, tile, cols, rows, ref, tint } = lighting;
     const fold = !mesh && foldLight(output,curves);
@@ -256,16 +265,29 @@ export function render({
     output.glare = hasGlare(output,fullPage());
     const document = mode === 'document';
     const detail = document ? edges(data,w,h) : null;
-    const [red,green,blue] = balance.map(b => document ? b : .55 + .45*b);
+    // Preserve more shadow detail in portraits than on an illustrated
+    // sheet. Leave colour and monochrome modes completely independent.
+    const book = style==='book', poster = style==='poster';
+    const boost = book ? .12 : poster ? .23 : .4;
+    const minimum = book ? .78 : poster ? .65 : .41;
+    const emphasis = book ? .34 : poster ? .56 : .78;
+    const neutral = !document ? .45 : book ? .62 : poster ? .85 : 1;
+    const [red,green,blue] = balance.map(b => 1+(b-1)*neutral);
     const rgb = new Float32Array(3);
+    // Horizontal interpolation is identical on every row.
+    const columns = new Uint16Array(w), weights = new Float64Array(w);
+    for (let x=0; x<w; x++) {
+        const position = Math.min(cols-1,Math.max(0,(x+.5)/tile-.5));
+        columns[x] = Math.floor(position);
+        weights[x] = position-columns[x];
+    }
     let i = 0;
     for (let y = 0; y < h; y++) {
         const ty = Math.min(rows-1,Math.max(0,(y+.5)/tile-.5));
         const top = Math.floor(ty)*cols, bottom = Math.ceil(ty)*cols, dy = ty % 1;
         for (let x = 0; x < w; x++, i += 4) {
             if (!data[i+3]) { data[i+3] = 255; continue; }
-            const tx = Math.min(cols-1,Math.max(0,(x+.5)/tile-.5));
-            const left = Math.floor(tx), right = Math.ceil(tx), dx = tx % 1;
+            const left = columns[x], right = Math.min(left+1,cols-1), dx = weights[x];
             let shade = (light[top+left]*(1-dx)+light[top+right]*dx)*(1-dy)
                 + (light[bottom+left]*(1-dx)+light[bottom+right]*dx)*dy;
             if (fold && reduceFold) {
@@ -286,12 +308,16 @@ export function render({
                 // lamp. Balance against the nearby paper. Keep a softer
                 // response for notebook rulings than for printed text.
                 const stroke = detail[i/4];
+                // Reinforce pen strokes without darkening every grey grid line.
+                const pen = notes ? Math.min(1,Math.max(0,(Math.abs(data[i+2]-data[i])-10)/30)) : 0;
                 for (let ch=0;ch<3;ch++) {
                     const t = tint[ch];
                     const local = (t[top+left]*(1-dx)+t[top+right]*dx)*(1-dy)
                         +(t[bottom+left]*(1-dx)+t[bottom+right]*dx)*dy;
                     const value = data[i+ch]*local*gain;
                     if (form) rgb[ch]=value;
+                    else if (letter) data[i+ch] = Math.max(value*.48,value*1.35-83-stroke*.62);
+                    else if (notes) data[i+ch] = value*1.1-20-stroke*.28-pen*Math.min(20,stroke*.6+6);
                     else data[i+ch] = sheet ? Math.max(value*.41,value*1.4-92-stroke*.78) : value*1.1-20-stroke*.28;
                 }
                 if (form) formPixel(data,i,rgb[0],rgb[1],rgb[2],stroke);
@@ -300,9 +326,9 @@ export function render({
                 // photos and coloured inks. Don't treat these as black text.
                 const contrast = Math.min(1,Math.max(0,5*(shade/ref-.74)));
                 const highlight = output.glare ? Math.max(0, (shade-220)/35) : 0;
-                const factor = (document ? gain*(1+.4*contrast) : (1+.67*(gain-1))*1.07) + highlight*.25;
-                const offset = (document ? 98*contrast+detail[i/4]*.78 : 10) + highlight*72;
-                const floor = document ? gain*.41 : 0;
+                const factor = (document ? gain*(1+boost*contrast) : (1+.67*(gain-1))*1.07) + highlight*.25;
+                const offset = (document ? 245*boost*contrast+detail[i/4]*emphasis : 10) + highlight*72;
+                const floor = document ? gain*minimum : 0;
                 data[i] = Math.max(data[i]*red*floor,data[i]*red*factor-offset);
                 data[i+1] = Math.max(data[i+1]*green*floor,data[i+1]*green*factor-offset);
                 data[i+2] = Math.max(data[i+2]*blue*floor,data[i+2]*blue*factor-offset);

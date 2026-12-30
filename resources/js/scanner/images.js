@@ -4,6 +4,7 @@ import { encodeImage } from '../image-export.js';
 import { rotateFrame, fullPage } from './geometry.js';
 import { pagePrediction } from './segmenter.js';
 import { a4, faceBox } from './sheet.js';
+import { availableProfile } from './profiles.js';
 
 const hdLimit = 3400;
 
@@ -59,13 +60,13 @@ export async function pageFrom(file, hint, card = false) {
     preview.width = 0;
     node.width = 0;
     const seed = card || hint?.assisted || hint?.printed ? null : await pagePrediction(image);
-    const { frame, turns, partial, contrast, lines, rules } = await processImage({image, detail, hint, seed, card});
+    const { frame, turns, partial, contrast, lines, rules, profile } = await processImage({image, detail, hint, seed, card});
     let found = frame;
     for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
         file, thumb:thumb.toDataURL('image/jpeg', .77), turns, autoTurns:turns, found, partial,
         corners:found?.corners || fullPage(), framing:found ? 'auto' : contrast ? 'full' : 'review',
-        mode:card ? 'original' : 'document', lines, rules, flatten:!!(found?.curves || found?.mesh || lines),
+        mode:card ? 'original' : 'document', lines, rules, profile, flatten:!!(found?.curves || found?.mesh || lines),
     };
 }
 
@@ -109,6 +110,7 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     const { data, width, height, fold, crease, glare } = await processImage({
         image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
         onColour:!!auto?.onColour, card:!!auto?.card,
+        profile:page.restorePaper!==false ? availableProfile(page) : null,
         curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
         lines:page.turns === page.autoTurns ? page.lines : null, rules:page.rules,
         straighten:page.flatten, restorePaper:page.restorePaper !== false, surface:page.surface !== false,
@@ -129,7 +131,10 @@ export async function identify(page, progress) {
     const node = canvas(1,1);
     const reader = new Reader();
     try {
-        await paint(page,node,true,1800);
+        // The soft portrait tone curve can hide small headings from OCR.
+        // Use the print contrast for identification only. Keep preview
+        // flags and the document prepared for export untouched.
+        await paint({...page,profile:null},node,true,1800);
         // On tall pages the heading and nearby clues suffice. Keep both
         // halves of short cards and reserve full-page OCR for PDF export.
         const sourceHeight = node.height>node.width*1.18 ? Math.ceil(node.height*.52) : node.height;

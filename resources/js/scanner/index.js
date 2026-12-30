@@ -3,6 +3,8 @@ import { fullPage, rotate, rotateFrame, usable } from './geometry.js';
 import { pageFrom, paint, exportPages, identify, previewSheet } from './images.js';
 import { example } from './example.js';
 import { cameraGuide } from './camera.js';
+import { edgeIssue } from './framing.js';
+import { availableProfile, profileLabels } from './profiles.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => $('scanner').querySelectorAll(selector);
@@ -91,6 +93,8 @@ function info() {
         full:'Photo entière conservée.',
         review:'Bords incertains. Photo entière conservée.',
     })[p.framing]];
+    const tight = p.framing==='auto' && p.found.tight;
+    if (tight) actions[0] = 'Cadrage serré. '+edgeIssue(p.found).detail;
     if (identity && p.framing==='auto') actions[0] = 'Bords de la carte détectés.';
     if (p.framing==='auto' && p.found?.assisted) actions.push('Feuille repérée par l’IA sur cet appareil.');
     if (p.turns && p.turns === p.autoTurns) actions.push('Rotation automatique de ' + p.turns*90 + '°.');
@@ -108,7 +112,9 @@ function info() {
     $('scan-binding').hidden = !(p.fold || p.crease) || view !== 'result';
     $('scan-fold-label').textContent = p.crease ? 'Atténuer les traces de plis par IA' : 'Atténuer la pliure centrale';
     $('scan-fold').checked = p.reduceFold !== false;
-    $('scan-stock').hidden = !(print && p.rules);
+    const profile = view==='result' && availableProfile(p);
+    $('scan-stock').hidden = !profile;
+    $('scan-profile').textContent = profileLabels[profile] || '';
     $('scan-paper').checked = p.restorePaper !== false;
     $('scan-surface-option').hidden = !(print && (!p.rules || p.restorePaper !== false));
     $('scan-surface').checked = p.surface !== false;
@@ -118,12 +124,13 @@ function info() {
     if (identity && p.partial) actions.push('Vérifiez les quatre coins de la carte dans Cadrage.');
     else if (p.partial) actions.push(activeMesh(p)
         ? 'La photo ne montre pas toute la page. Vérifiez que toutes vos notes sont visibles.'
-        : 'Une partie de la feuille peut manquer. Vérifiez les quatre coins avant de télécharger.');
+        : 'Une partie de la feuille peut manquer. '+(p.framing==='auto'
+            ? edgeIssue(p.found).detail : 'Vérifiez les quatre coins avant de télécharger.'));
     note.textContent = actions.join(' ');
     $('scan-type').hidden = p.example || view!=='result';
     $('scan-kind').textContent = p.kind === undefined ? 'Lecture facultative du texte sur cet appareil.' :
         p.kind ? 'Type probable · '+p.kind : 'Type indéterminé. Vous pouvez quand même télécharger votre scan.';
-    note.classList.toggle('review', p.partial || (view === 'result' && !!p.glare));
+    note.classList.toggle('review', !!tight || p.partial || (view === 'result' && !!p.glare));
 }
 function faceControls(demo) {
     const need = missing()[0];

@@ -91,7 +91,11 @@ export function foldLight(image, curves) {
 
 // Look for a local patch of blown highlights on otherwise dimmer paper.
 // Ignore a white sheet lit evenly, and reflections outside the selected page.
-export function hasGlare({data,width,height}, corners) {
+export function hasGlare(image,corners) {
+    return !!glareSpot(image,corners);
+}
+
+export function glareSpot({data,width,height}, corners) {
     const n = 20, grid = new Uint8Array(n*n);
     const [[ax,ay],[bx,by],[cx,cy],[dx,dy]] = corners;
     for (let y=0; y<n; y++) {
@@ -107,12 +111,19 @@ export function hasGlare({data,width,height}, corners) {
             grid[y*n+x] = value/16;
         }
     }
-    if (grid.slice().sort()[300] > 232) return false;
+    if (grid.slice().sort()[300] > 232) return null;
+    let best=0, spot=null;
     for (let y=1; y<n-1; y++) {
         for (let x=1; x<n-1; x++) {
             const i = y*n+x;
-            if (grid[i] >= 249 && [i-1,i+1,i-n,i+n].filter(k => grid[k] > 242).length >= 2) return true;
+            if (grid[i]<249) continue;
+            const count = [i-1,i+1,i-n,i+n].filter(k => grid[k] > 242).length;
+            if (count<2 || count<=best) continue;
+            best=count;
+            const row = y<7 ? 'en haut' : y>12 ? 'en bas' : '';
+            const col = x<7 ? 'à gauche' : x>12 ? 'à droite' : '';
+            spot=[row,col].filter(Boolean).join(' ') || 'au centre';
         }
     }
-    return false;
+    return spot;
 }

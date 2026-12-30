@@ -32,6 +32,7 @@
             <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M.08 .2V.07H.2M.8 .07H.92V.2M.92 .8V.93H.8M.2 .93H.08V.8" vector-effect="non-scaling-stroke"/>
                 <polygon vector-effect="non-scaling-stroke"/>
+                <path id="scan-alert-corners" vector-effect="non-scaling-stroke"/>
             </svg>
         </div>
         <p id="scan-advice" role="status"></p>
@@ -129,7 +130,7 @@
                 </div>
                 <label id="scan-curve" hidden><input type="checkbox" id="scan-flatten"><span id="scan-curve-label">Atténuer la courbure du papier</span></label>
                 <label id="scan-binding" hidden><input type="checkbox" id="scan-fold"><span id="scan-fold-label">Atténuer la pliure centrale</span></label>
-                <label id="scan-stock" hidden><input type="checkbox" id="scan-paper">Préserver les couleurs du formulaire</label>
+                <label id="scan-stock" hidden><input type="checkbox" id="scan-paper"><span id="scan-profile"></span></label>
                 <label id="scan-surface-option" hidden><input type="checkbox" id="scan-surface">Restaurer la surface du papier par IA</label>
                 <label id="scan-clarity" hidden><input type="checkbox" id="scan-sharpen">Renforcer les petits caractères</label>
                 <div class="scan-filters" role="group" aria-label="Rendu de la page">

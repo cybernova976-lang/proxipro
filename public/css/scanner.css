@@ -116,6 +116,7 @@ body:has(#scan-guide[open]) { overflow:hidden; }
 .scan-live svg { position:absolute; width:100%; height:100%; stroke-linecap:round; stroke-width:3; stroke:#fff; fill:none; }
 .scan-live polygon { fill:#ffbd3812; stroke:#ffc759; stroke-linejoin:round; }
 .partial .scan-live polygon { stroke-dasharray:8 6; }
+#scan-alert-corners { stroke:#ff593a; stroke-width:6; stroke-linejoin:round; filter:drop-shadow(0 1px 2px #331305); }
 .scan-stack { margin-left:auto; margin-right:12px; font-size:14px; min-height:44px; display:flex; align-items:center; gap:7px; cursor:pointer; }
 #scan-series { width:18px; height:18px; margin:0; accent-color:#10836e; }
 #scan-guide #scan-finish { background:#126c60; padding:9px; border-radius:12px; }

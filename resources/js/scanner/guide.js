@@ -1,6 +1,7 @@
 import { outline } from './analyse.js';
-import { hasGlare } from './lighting.js';
+import { glareSpot } from './lighting.js';
 import { cardFrame } from './card.js';
+import { edgeIssue } from './framing.js';
 
 // Measure detail and the layout of the ink inside the sheet. Use an
 // exposure-independent thumbnail to recognise the same page in a stack.
@@ -59,12 +60,8 @@ export function guidance(image,seed,card = false) {
     }
     const tooClose = frame.onColour ? frame.clearance<.012 : points.flat().some(p => p<.016 || p>.984);
     if (partial || (!frame.printed && tooClose)) {
-        const near = points.map(p => Math.min(...p,...p.map(n => 1-n)));
-        const corner = ['en haut à gauche','en haut à droite','en bas à droite','en bas à gauche'][near.indexOf(Math.min(...near))];
-        const tip = near.filter(v => v<.025).length===1
-            ? 'Reculez un peu pour dégager le coin '+corner+'.'
-            : 'Reculez un peu pour voir les quatre coins.';
-        return { points, partial:true, tip, assisted:!!frame.assisted };
+        const {tip,corners} = edgeIssue(frame);
+        return { points, partial:true, tip, warning:corners, assisted:!!frame.assisted };
     }
     const [a,b,c,d] = points;
     const distance = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
@@ -72,14 +69,15 @@ export function guidance(image,seed,card = false) {
     // Four independently supported edges let us correct moderate tilt.
     const maxRatio = card ? 1.4 : (frame.printed || frame.onColour || frame.assisted ? 1.65 : 1.3);
     if (ratio(distance(a,b),distance(c,d))>maxRatio || ratio(distance(a,d),distance(b,c))>maxRatio) {
-        return { points, tip:'Placez le téléphone à plat, parallèle à la feuille.' };
+        return { points, tip:'Placez le téléphone à plat, parallèle au document.' };
     }
     const area = Math.abs((a[0]-c[0])*(b[1]-d[1])-(a[1]-c[1])*(b[0]-d[0]))/2;
     // A horizontal card fills less than 28% of a tall phone preview even
     // when it is nearly touching the edges. Judge its long side as well.
     const tooSmall = card ? area<.12 || Math.max(distance(a,b),distance(a,d))<.61*Math.min(image.width,image.height) : area<.28;
     if (tooSmall) return { points, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
-    if (hasGlare(image,points)) return { points, tip:'Reflet détecté. Décalez la lumière ou le document.' };
+    const spot = glareSpot(image,points);
+    if (spot) return { points, tip:'Reflet '+spot+'. Décalez la lumière ou le document.' };
     const { print, blurred } = pageQuality(image,points);
     if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
     return { points, print, assisted:!!frame.assisted, printed:frame.printed ? frame : null,
