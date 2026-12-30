@@ -5,6 +5,7 @@ import { orientation } from './orientation.js';
 import { printFrame } from './print-frame.js';
 import { paperFrame, refinePageEnds } from './paper-frame.js';
 import { ruledPage } from './ruled.js';
+import { cardFrame, refineSheet } from './card.js';
 
 const count = 48;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -536,7 +537,13 @@ export function outline(image, hint = null, seed = null) {
     return { frame, detected, partial };
 }
 
-export function analyse(image, detail, hint, seed) {
+export function analyse(image, detail, hint, seed, card = false) {
+    if (card) {
+        const frame = cardFrame(image,hint,detail);
+        // Never apply page dewarping or text-driven rotations to a portrait.
+        // Keep the entire photograph when even a single edge is in doubt.
+        return { frame, turns:frame?.portrait ? 1 : 0, partial:!frame || frame.clearance<.012 };
+    }
     const gray = new Uint8Array(detail.width * detail.height);
     let dark = 0, light = 0;
     for (let i = 0; i < gray.length; i++) {
@@ -548,6 +555,10 @@ export function analyse(image, detail, hint, seed) {
     }
     const turns = orientation(gray, detail.width, detail.height);
     const { frame, partial } = outline(image,hint,seed);
+    if (frame && !partial && !frame.curves && !frame.bounds && !frame.printed && !frame.stacked &&
+        detail.width>image.width && detail.height>image.height) {
+        frame.corners = refineSheet(detail,frame.corners);
+    }
     // Measure fine ruling on the still, never on every live video frame.
     // This does not mark a page with missing edges as complete.
     if (frame && partial) frame.mesh = ruledPage(gray,detail,frame);

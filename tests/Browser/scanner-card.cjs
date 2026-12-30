@@ -1,0 +1,217 @@
+// Run with node tests/Browser/scanner-card.cjs <origin>. Synthetic images only.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { chromium } = require('playwright');
+const { PDFDocument, PDFName } = require('pdf-lib');
+const { inflateSync } = require('node:zlib');
+const origin = new URL(process.argv[2] || 'http://127.0.0.1:8000').origin;
+
+async function checkPdf(bytes,mm,searchable) {
+    const pdf = await PDFDocument.load(bytes);
+    assert.equal(pdf.getPageCount(),1);
+    const page = pdf.getPage(0);
+    assert.equal(page.getWidth(),595.28);
+    assert.equal(page.getHeight(),841.89);
+    const images = page.node.Resources().lookup(PDFName.of('XObject'));
+    assert.equal(images.keys().length,2);
+    const streams = page.node.Contents();
+    const instructions = Array.from({length:streams.size()},(_,i)=>inflateSync(streams.lookup(i).contents).toString()).join('\n');
+    const operations = instructions.split('\n').filter(op=>op.endsWith(' cm')).map(op=>op.split(' ').slice(0,6).map(Number));
+    const sizes = operations.filter(([w])=>w>2), positions = operations.filter(m=>m[4]>1);
+    assert.equal(sizes.length,2);
+    assert.equal(positions.length,2);
+    for (const [i,[width,,,height]] of sizes.entries()) {
+        assert.ok(Math.abs(width*210/595.28-mm)<.1);
+        assert.ok(Math.abs(width/height-1.585)<.05);
+        assert.ok(Math.abs(positions[i][5]+height/2-841.89*(i===0 ? .75 : .25))<.1);
+    }
+    const lines = instructions.split('\n').filter(op=>op.endsWith(' Tm')).map(op=>Number(op.split(' ')[5]));
+    if (searchable) {
+        assert.ok(lines.some(y=>y>500) && lines.some(y=>y<350),'both OCR layers must follow their image');
+    } else assert.equal(lines.length,0);
+}
+
+async function check(browser,width) {
+    const mobile = width<600;
+    const context = await browser.newContext({viewport:{width,height:820},hasTouch:mobile,isMobile:mobile,
+        locale:'fr-FR',serviceWorkers:'block',extraHTTPHeaders:{DNT:'1'}});
+    const errors = [], resources = [];
+    await context.addInitScript(()=>localStorage.setItem('prokejem_usage_disabled','1'));
+    await context.route('**/*',route=>{
+        const req=route.request(), url=new URL(req.url());
+        if (url.hostname==='static.cloudflareinsights.com' || url.pathname.startsWith('/cdn-cgi/')) return route.abort();
+        if (req.method()!=='GET' || url.origin!==origin) {
+            errors.push(req.method()+' '+url.pathname);
+            return route.abort();
+        }
+        resources.push(url.pathname);
+        return route.continue();
+    });
+    const p = await context.newPage();
+    p.on('dialog',d=>d.accept());
+    p.on('pageerror',e=>errors.push(e.message));
+    const fits = async () => assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    const idle = async () => {
+        await p.locator('#scanner:not([aria-busy])').waitFor();
+        assert.equal(await p.isVisible('#notice'),false,await p.textContent('#notice'));
+    };
+    const click = async id => { await p.click(id); await idle(); };
+    const select = async files => { await p.setInputFiles('#document-file',files); await idle(); };
+    const save = async () => {
+        const [file] = await Promise.all([p.waitForEvent('download'),click('#file-save')]);
+        return fs.readFile(await file.path());
+    };
+    try {
+        await p.goto(origin+'/outils/scanner-document',{timeout:60000});
+        const data = await p.evaluate(()=>{
+            const c = document.createElement('canvas');
+            c.width=960; c.height=1280;
+            const ctx=c.getContext('2d');
+            window.paintCard = back => {
+                ctx.fillStyle=back ? '#f5f2e8' : '#28334b';
+                ctx.fillRect(0,0,960,1280);
+                ctx.save();
+                ctx.translate(480,640);
+                ctx.rotate(back ? -.07 : .06);
+                ctx.fillStyle=back ? '#bce6d5' : '#d7e5ff';
+                ctx.beginPath();
+                ctx.roundRect(-390,-246,780,492,26);
+                ctx.fill();
+                ctx.fillStyle=back ? '#007263' : '#2350a0';
+                ctx.fillRect(-342,-198,684,12);
+                ctx.font='bold 34px Arial';
+                ctx.fillText(back?'VERSO   /   CARTE DE TEST':'RECTO   /   CARTE DE TEST',-340,-119);
+                ctx.fillStyle='#192e46';
+                ctx.font='30px Arial';
+                if (back) {
+                    ctx.fillText('Exemple sans valeur officielle',-340,-14);
+                    ctx.fillText('Vérification du verso',-340,44);
+                    ctx.fillStyle='#007263';
+                    for(let i=0;i<10;i++) ctx.fillRect(-340,90+i*10,540-i*20,5);
+                } else {
+                    ctx.fillStyle='#2350a0';
+                    ctx.fillRect(-338,-63,180,244);
+                    ctx.fillText('Spécimen Prokejem',-114,8);
+                    ctx.fillText('Document fictif',-114,68);
+                }
+                ctx.restore();
+                return c;
+            };
+            const front=window.paintCard(false).toDataURL();
+            const back=window.paintCard(true).toDataURL();
+            return [front,back];
+        });
+        const [front,back]=data.map((d,i)=>({name:'sample'+i+'.png',mimeType:'image/png',buffer:Buffer.from(d.split(',')[1],'base64')}));
+        await click('#scan-identity');
+        await fits();
+        await select(front);
+        assert.match(await p.textContent('#scan-face'),/Recto · Ajoutez le verso/);
+        assert.ok(await p.isDisabled('#file-save'));
+        assert.ok(await p.isVisible('#scan-second'));
+        assert.match(await p.textContent('#scan-info'),/carte détectés/);
+        assert.equal(await p.getAttribute('[data-mode=original]','aria-pressed'),'true');
+        await fits();
+        await select(back);
+        await fits();
+        assert.ok(await p.isHidden('#scan-second'));
+        assert.ok(await p.isEnabled('#file-save'));
+        await click('#scan-sheet');
+        await p.locator('#scan-sheet-view[open]').waitFor();
+        const sample = ()=>p.evaluate(()=>{
+            const c=document.querySelector('#scan-sheet-canvas'), g=c.getContext('2d');
+            return [.25,.75].map(y=>g.getImageData(c.width*.65,c.height*y,1,1).data[2]);
+        });
+        const before=await sample();
+        assert.ok(before[0]>before[1]);
+        await click('#scan-sheet-close');
+        await checkPdf(await save(),85.6,false);
+        assert.ok(!resources.some(s=>/gate\.onnx|ort-wasm|tesseract|traineddata|ocr.worker/.test(s)));
+        await click('#scan-swap');
+        assert.ok(await p.isHidden('#result'));
+        await click('#scan-sheet');
+        assert.deepEqual(await sample(),before.reverse());
+        const [fromPreview]=await Promise.all([p.waitForEvent('download'),click('#scan-sheet-save')]);
+        await checkPdf(await fs.readFile(await fromPreview.path()),85.6,false);
+        await click('#scan-swap');
+        await p.selectOption('#scan-size','130');
+        if (!mobile) await p.check('#scan-ocr');
+        await checkPdf(await save(),130,!mobile);
+        if (!mobile) {
+            await p.uncheck('#scan-ocr');
+            await click('#scan-switch');
+            assert.equal((await PDFDocument.load(await save())).getPageCount(),2);
+            await click('#scan-switch');
+        }
+        await p.setInputFiles('#document-file',front);
+        await p.locator('#notice').waitFor();
+        assert.match(await p.textContent('#notice'),/Deux photos/);
+        await click('#scan-strip button:first-child');
+        await click('#scan-remove');
+        assert.match(await p.textContent('#scan-face'),/Verso · Ajoutez le recto/);
+        await select(front);
+        assert.match(await p.textContent('#scan-face'),/^Recto/);
+        assert.ok(await p.isHidden('#scan-duplicate'));
+        await click('#scan-remove');
+        await select(back);
+        assert.ok(await p.isVisible('#scan-duplicate'));
+        await click('#scan-reset');
+        assert.equal(await p.getAttribute('#scan-document','aria-pressed'),'true');
+        if (mobile) {
+            await p.evaluate(()=>{
+                window.back=false;
+                navigator.mediaDevices.getUserMedia=async()=>{
+                    const stream=window.paintCard(false).captureStream(12);
+                    window.track=stream.getVideoTracks()[0];
+                    const tick=()=>{
+                        if (window.track.readyState==='ended') return;
+                        window.paintCard(window.back);
+                        setTimeout(tick,85);
+                    };
+                    tick();
+                    return stream;
+                };
+            });
+            await click('#scan-identity');
+            await click('.scan-open [data-camera]');
+            await p.waitForFunction(()=>document.querySelector('#scan-guide-title').textContent.includes('Verso'));
+            await p.waitForTimeout(1400);
+            assert.ok(await p.isVisible('#scan-guide'),'same face must not be captured twice');
+            await p.evaluate(()=>{window.back=true;});
+            await p.locator('#scan-studio').waitFor();
+            await idle();
+            assert.equal(await p.locator('#scan-strip button').count(),2);
+            assert.equal(await p.evaluate(()=>window.track.readyState),'ended');
+            await checkPdf(await save(),85.6,false);
+        } else {
+            const image=await p.evaluate(()=>{
+                const c=document.createElement('canvas');
+                c.width=960; c.height=1260;
+                const g=c.getContext('2d');
+                g.fillStyle='white'; g.fillRect(0,0,c.width,c.height);
+                g.fillStyle='black'; g.font='42px Arial';
+                ['FACTURE','Société de démonstration','Prestation de service','Total TTC 120 euros']
+                    .forEach((line,i)=>g.fillText(line,80,150+i*110));
+                return c.toDataURL();
+            });
+            const invoice={name:'sample.png',mimeType:'image/png',buffer:Buffer.from(image.split(',')[1],'base64')};
+            await select(invoice);
+            if (await p.isVisible('#scan-outline')) await click('[data-view=result]');
+            await click('#scan-read');
+            assert.match(await p.textContent('#scan-kind'),/Facture/);
+            await p.goto(origin+'/outils/pdf-en-word',{timeout:60000});
+            await p.setInputFiles('#document-file',invoice);
+            await p.click('#convert');
+            await p.locator('#review-title').waitFor();
+            assert.match(await p.textContent('#review-title'),/Facture/);
+            await p.fill('#transcript','Autre document');
+            assert.equal(await p.textContent('#review-title'),'Texte modifiable');
+        }
+        assert.deepEqual(errors,[]);
+        console.log('OK',width,'px · A4, deux faces, ordre, remplacement, confidentialité,',mobile?'caméra auto simulée':'OCR recto-verso et retour multipage');
+    } finally {await context.close();}
+}
+(async()=>{
+    const browser=await chromium.launch({channel:'chrome',headless:true});
+    try { for(const w of [1280,375,320]) await check(browser,w); }
+    finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,7 +1,9 @@
-import { inspect, ConversionError } from '../pdf-word/reader.js';
+import { inspect, ConversionError, Reader } from '../pdf-word/reader.js';
+import { documentKind } from '../document-kind.js';
 import { encodeImage } from '../image-export.js';
 import { rotateFrame, fullPage } from './geometry.js';
 import { pagePrediction } from './segmenter.js';
+import { a4, faceBox } from './sheet.js';
 
 const hdLimit = 3400;
 
@@ -40,7 +42,7 @@ async function source(file, limit, turns) {
     }
 }
 
-export async function pageFrom(file, hint) {
+export async function pageFrom(file, hint, card = false) {
     if (file.size > 20 * 1024 * 1024) throw new ConversionError('La photo dépasse la limite de 20 Mo.');
     const type = await inspect(file, true).catch(() => null);
     if (!type || type === 'pdf') throw new ConversionError('Choisissez un JPG, PNG ou WebP. Pour une photo HEIC, exportez-la en JPG avant de l’importer.');
@@ -56,14 +58,14 @@ export async function pageFrom(file, hint) {
     const image = ctx.getImageData(0, 0, preview.width, preview.height);
     preview.width = 0;
     node.width = 0;
-    const seed = hint?.assisted || hint?.printed ? null : await pagePrediction(image);
-    const { frame, turns, partial, contrast, lines, rules } = await processImage({image, detail, hint, seed});
+    const seed = card || hint?.assisted || hint?.printed ? null : await pagePrediction(image);
+    const { frame, turns, partial, contrast, lines, rules } = await processImage({image, detail, hint, seed, card});
     let found = frame;
     for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
         file, thumb:thumb.toDataURL('image/jpeg', .77), turns, autoTurns:turns, found, partial,
         corners:found?.corners || fullPage(), framing:found ? 'auto' : contrast ? 'full' : 'review',
-        mode:'document', lines, rules, flatten:!!(found?.curves || found?.mesh || lines),
+        mode:card ? 'original' : 'document', lines, rules, flatten:!!(found?.curves || found?.mesh || lines),
     };
 }
 
@@ -75,7 +77,7 @@ function processImage(input) {
         catch { worker = null; }
     }
     if (!worker) {
-        if (input.detail) return import('./analyse.js').then(m => m.analyse(input.image,input.detail,input.hint,input.seed));
+        if (input.detail) return import('./analyse.js').then(m => m.analyse(input.image,input.detail,input.hint,input.seed,input.card));
         return import('./render.js').then(module => module.render(input));
     }
     return new Promise((resolve, reject) => {
@@ -106,7 +108,7 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     const auto = page.framing === 'auto' ? page.found : null;
     const { data, width, height, fold, crease, glare } = await processImage({
         image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
-        onColour:!!auto?.onColour,
+        onColour:!!auto?.onColour, card:!!auto?.card,
         curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
         lines:page.turns === page.autoTurns ? page.lines : null, rules:page.rules,
         straighten:page.flatten, restorePaper:page.restorePaper !== false, surface:page.surface !== false,
@@ -120,8 +122,45 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     ctx.putImageData(new ImageData(data, width, height), 0, 0);
 }
 
-export async function exportPages(pages, pdf, hd, progress, searchable = false) {
+export async function identify(page, progress) {
+    const node = canvas(1,1);
+    const reader = new Reader();
+    try {
+        await paint(page,node,true,1800);
+        // On tall pages the heading and nearby clues suffice. Keep both
+        // halves of short cards and reserve full-page OCR for PDF export.
+        const height = node.height>node.width*1.18 ? Math.ceil(node.height*.52) : node.height;
+        const words = await reader.scanWords(node,node,progress,height);
+        return documentKind(words.map(word=>word.text).join(' '));
+    } catch {
+        throw new ConversionError('Lecture indisponible sur cet appareil. Vous pouvez toujours télécharger votre scan.');
+    } finally { node.width=0; reader.close(); }
+}
+
+export async function previewSheet(pages, target, cardSize) {
+    const node = canvas(1,1);
+    const [w,h] = a4;
+    target.width = Math.round(w*1.6);
+    target.height = Math.round(h*1.6);
+    const ctx = target.getContext('2d');
+    ctx.scale(target.width/w,target.height/h);
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0,0,w,h);
+    ctx.imageSmoothingQuality = 'high';
+    try {
+        for (const [i,page] of pages.entries()) {
+            await paint(page,node,true,1100);
+            const box = faceBox(node.width,node.height,i,cardSize);
+            ctx.drawImage(node,box.x,h-box.y-box.height,box.width,box.height);
+            node.width = 0;
+        }
+    } finally { node.width=0; }
+}
+
+export async function exportPages(pages, pdf, hd, progress, searchable = false, cardSize = 0) {
+    if (cardSize && (!pdf || pages.length!==2)) throw new ConversionError('Ajoutez le recto et le verso pour créer la feuille A4.');
     const document = pdf ? await (await import('pdf-lib')).PDFDocument.create() : null;
+    const sheet = cardSize ? document.addPage(a4) : null;
     const node = canvas(1, 1);
     const ocr = searchable && pdf ? await (await import('./searchable.js')).searchLayer(document) : null;
     const unreadable = [];
@@ -132,14 +171,15 @@ export async function exportPages(pages, pdf, hd, progress, searchable = false) 
             const jpg = await encodeImage(node, 'jpg', hd ? .95 : .90);
             if (!pdf) return { blob:jpg, unreadable };
             const picture = await document.embedJpg(await jpg.arrayBuffer());
-            const [width, height] = picture.width > picture.height ? [841.89,595.28] : [595.28,841.89];
+            const [width, height] = picture.width > picture.height ? [a4[1],a4[0]] : a4;
             const size = picture.scaleToFit(width, height);
-            const box = { x:(width - size.width) / 2, y:(height - size.height) / 2, ...size };
-            const target = document.addPage([width, height]);
+            const box = sheet ? faceBox(picture.width,picture.height,i,cardSize) :
+                { x:(width - size.width) / 2, y:(height - size.height) / 2, ...size };
+            const target = sheet || document.addPage([width, height]);
             target.drawImage(picture,box);
             if (ocr) {
                 progress(i + 1,0);
-                const words = await ocr.add(target,node,box,value => progress(i + 1,value));
+                const words = await ocr.add(target,node,box,value => progress(i + 1,value),page);
                 if (!words) unreadable.push(i + 1);
             }
             node.width = 0;

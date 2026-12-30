@@ -55,7 +55,7 @@ jobs:
         run: npm ci
 
       - name: Test invoices, supplier statements, search analytics and document scanning
-        run: node --test tests/js/purchase-fields.test.mjs tests/js/invoice-lab.test.mjs tests/js/partner-statement.test.mjs tests/js/search-visibility.test.mjs tests/js/scanner.test.mjs
+        run: node --test tests/js/purchase-fields.test.mjs tests/js/invoice-lab.test.mjs tests/js/partner-statement.test.mjs tests/js/search-visibility.test.mjs tests/js/scanner*.test.mjs
 
       - name: Build assets for Blade views
         run: npm run build

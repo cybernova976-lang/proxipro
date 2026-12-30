@@ -4,11 +4,11 @@ import { guidance } from './guide.js';
 
 self.onmessage = ({ data }) => {
     if (data.live) {
-        self.postMessage(guidance(data.image,data.seed));
+        self.postMessage(guidance(data.image,data.seed,data.card));
         return;
     }
     if (data.detail) {
-        self.postMessage(analyse(data.image, data.detail, data.hint, data.seed));
+        self.postMessage(analyse(data.image, data.detail, data.hint, data.seed, data.card));
         return;
     }
     const output = render(data);

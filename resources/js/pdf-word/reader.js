@@ -218,17 +218,17 @@ export class Reader {
     }
 
     // The scanner reuses one local worker across all pages in a PDF.
-    async scanWords(canvas, viewport, progress) {
+    async scanWords(canvas, viewport, progress, sourceHeight = canvas.height) {
         this.#progress=progress;
         const image=document.createElement('canvas');
         const ratio=Math.min(1,2400/Math.max(canvas.width,canvas.height));
         image.width=Math.max(1,Math.round(canvas.width*ratio));
-        image.height=Math.max(1,Math.round(canvas.height*ratio));
-        image.getContext('2d').drawImage(canvas,0,0,image.width,image.height);
+        image.height=Math.max(1,Math.round(sourceHeight*ratio));
+        image.getContext('2d').drawImage(canvas,0,0,canvas.width,sourceHeight,0,0,image.width,image.height);
         try {
             const worker=await this.#ocr('fra');
             const result=await worker.recognize(image,{}, {tsv:true});
-            const dx=viewport.width/image.width, dy=viewport.height/image.height;
+            const dx=viewport.width/image.width, dy=viewport.height*sourceHeight/canvas.height/image.height;
             return tsvWords(result.data.tsv).filter(t=>t.confidence>=25).map(t=>({
                 text:t.text,x:t.x*dx,y:(t.y+t.h)*dy,w:t.w*dx,h:t.h*dy,ascent:1,angle:0,
             }));

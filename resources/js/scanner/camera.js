@@ -7,7 +7,7 @@ export { guidance };
 
 // Only one analysis in flight. Drop intervening video frames on slower
 // phones rather than showing coordinates for a scene that is already gone.
-function analyser() {
+function analyser(card) {
     let worker;
     try { worker = new Worker(new URL('./worker.js',import.meta.url),{type:'module'}); }
     catch { /* Restricted browsers can still scan synchronously. */ }
@@ -16,15 +16,15 @@ function analyser() {
         worker = null;
     }
     function read(image,seed) {
-        if (!worker) return guidance(image,seed);
+        if (!worker) return guidance(image,seed,card);
         return new Promise(resolve => {
             worker.onmessage = event => resolve(event.data);
             worker.onerror = event => {
                 event.preventDefault();
                 stop();
-                resolve(Promise.resolve().then(() => guidance(image,seed)));
+                resolve(Promise.resolve().then(() => guidance(image,seed,card)));
             };
-            worker.postMessage({ live:true,image,seed });
+            worker.postMessage({ live:true,image,seed,card });
         });
     }
     return { read, stop };
@@ -36,6 +36,8 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const status = dialog.querySelector('#scan-advice'), shutter = dialog.querySelector('#scan-snap');
     const auto = dialog.querySelector('#scan-handsfree'), series = dialog.querySelector('#scan-series');
     const finish = dialog.querySelector('#scan-finish'), phone = dialog.querySelector('#scan-native');
+    const title = dialog.querySelector('#scan-guide-title');
+    const sheetGuide = corners.getAttribute('d');
     const sample = document.createElement('canvas'), tracker = trackPage();
     const candidates = burst(), score = detailSampler();
     const context = sample.getContext('2d',{willReadFrequently:true});
@@ -123,7 +125,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             // incomplete page. Auto has already analysed this exact still.
             if (!expected) {
                 photo = freeze();
-                shot = guidance(thumbnail(photo,photo.width,photo.height));
+                shot = guidance(thumbnail(photo,photo.width,photo.height),null,!!limits.faces);
             }
             if (expected && (shot.tip || !auto.checked || samePage(shot.print,lastPrint) ||
                 expected.some(([x,y],i) => Math.hypot(x-shot.points[i][0],y-shot.points[i][1])>.05))) {
@@ -145,7 +147,8 @@ export function cameraGuide(dialog, native, accept, capacity) {
             phone.hidden = true;
             finish.hidden = false;
             finish.textContent = 'Terminer (' + files.length + ')';
-            message('Page ajoutée. Présentez la suivante.');
+            if (limits.faces) title.textContent = 'Verso · 2/2';
+            message(limits.faces ? 'Recto pris. Retournez la carte.' : 'Page ajoutée. Présentez la suivante.');
         } catch {
             if (id === token) fallback();
         } finally {
@@ -166,6 +169,12 @@ export function cameraGuide(dialog, native, accept, capacity) {
         if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
             const w = video.videoWidth, h = video.videoHeight;
             const size = Math.min(video.clientWidth/w,video.clientHeight/h);
+            if (limits.faces) {
+                const dx = Math.min(.42,.42*1.58*h/w), dy = dx*w/(1.58*h);
+                const path = [[-1,-1],[1,-1],[-1,1],[1,1]].map(([x,y]) =>
+                    'M'+(.5+x*(dx-.08))+' '+(.5+y*dy)+'h'+(x*.08)+'v'+(-y*.06)).join('');
+                corners.setAttribute('d',path);
+            }
             overlay.style.width = w*size+'px';
             overlay.style.height = h*size+'px';
             shutter.disabled = false;
@@ -185,7 +194,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 }
                 const image = photo ? thumbnail(photo,photo.width,photo.height) : thumbnail(video,w,h);
                 revision = sequence;
-                const seed = tracker.guide(predictions.observe(image,start),start);
+                const seed = predictions && tracker.guide(predictions.observe(image,start),start);
                 result = await engine.read(image,seed);
             } catch {
                 if (photo) photo.width = 0;
@@ -203,7 +212,8 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 timer = setTimeout(()=>tick(id),50);
                 return;
             }
-            if (samePage(lastPrint,result.print)) result.tip = 'Page déjà prise. Présentez la suivante ou touchez Terminer.';
+            if (samePage(lastPrint,result.print)) result.tip = limits.faces ? 'Recto pris. Retournez la carte pour le verso.' :
+                'Page déjà prise. Présentez la suivante ou touchez Terminer.';
             const now = performance.now();
             const {points,ready,capture,holding,progress=0} = tracker.update(result,start);
             if (points) outline.setAttribute('points',points.join(' '));
@@ -224,7 +234,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (armed && photo) {
                 // Give a cold model a short head start without ever making
                 // network access a prerequisite for hands-free capture.
-                const waiting = predictions.waiting && now-started<1350;
+                const waiting = predictions?.waiting && now-started<1350;
                 let focus;
                 try { focus = score(photo,result.points); }
                 catch { focus = 0; } // A failed canvas read must not stop the camera.
@@ -243,10 +253,13 @@ export function cameraGuide(dialog, native, accept, capacity) {
         limits = capacity();
         finish.hidden = true;
         phone.hidden = false;
-        series.checked = false;
+        title.textContent = limits.faces ? limits.faces[0]+' · '+(limits.faces[0]==='Recto' ? 1 : 2)+'/2' : 'Photo guidée';
+        corners.setAttribute('d',sheetGuide);
+        series.closest('label').hidden = !!limits.faces;
+        series.checked = !!limits.faces;
         series.disabled = limits.slots<2;
-        engine = analyser();
-        predictions = livePredictions();
+        engine = analyser(!!limits.faces);
+        predictions = limits.faces ? null : livePredictions();
         message('Autorisez la caméra pour afficher le cadrage.');
         dialog.showModal();
         try {
@@ -255,7 +268,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 audio:false,
             });
             if (id !== token) return stop(stream);
-            predictions.prepare();
+            predictions?.prepare();
             video.srcObject = stream;
             stream.getVideoTracks()[0].onended = () => { if (id === token) fallback(); };
             await video.play();

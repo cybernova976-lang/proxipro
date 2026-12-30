@@ -5,6 +5,7 @@ import { fullPage, projection } from './geometry.js';
 import { foldLight, hasGlare } from './lighting.js';
 import { liftCreases } from './creases.js';
 import { printDetail, clarifyPrint } from './fine-print.js';
+import { trimCardBackground } from './card.js';
 
 // Smooth the residuals along the paper edge. Fade out each displacement
 // towards the opposite edge so a curled foot doesn't distort the heading.
@@ -232,16 +233,18 @@ function edges(data, w, h) {
 }
 
 export function render({
-    image, corners, curves, mode, auto = false, printed = false, onColour = false, mesh, lines, rules,
+    image, corners, curves, mode, auto = false, printed = false, onColour = false, card = false, mesh, lines, rules,
     straighten = true, reduceFold = true, sharpen = true, restorePaper = true, surface = true, hd = false,
 }) {
     const sheet = onColour && mode==='document' && !mesh;
     const text = mode==='document' && auto && !mesh && !curves && lines;
     const fine = text && sharpen;
-    const output = rectify(image,corners,curves,auto,printed || onColour,mesh,straighten && text,fine,hd,straighten && text && rules);
+    const output = rectify(image,corners,curves,auto,card || printed || onColour,mesh,straighten && text,fine,hd,straighten && text && rules);
     const { width:w, height:h, data } = output;
+    if (auto && card) trimCardBackground(image,output,corners);
     if (mode === 'original') {
         for (let i=3; i<data.length; i+=4) data[i] = 255;
+        if (card) output.glare = hasGlare(output,fullPage());
         return output;
     }
     const form = !!(restorePaper && text && rules?.length);

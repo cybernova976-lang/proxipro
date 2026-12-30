@@ -1,5 +1,6 @@
 import { outline } from './analyse.js';
 import { hasGlare } from './lighting.js';
+import { cardFrame } from './card.js';
 
 // Measure detail and the layout of the ink inside the sheet. Use an
 // exposure-independent thumbnail to recognise the same page in a stack.
@@ -45,13 +46,14 @@ export function samePage(a,b) {
     return delta < .46;
 }
 
-export function guidance(image,seed) {
-    const { frame, partial, detected } = outline(image,null,seed);
+export function guidance(image,seed,card = false) {
+    const { frame, partial, detected } = card ? { frame:cardFrame(image) } : outline(image,null,seed);
     const points = frame?.corners;
     let lit = 0;
     for (let i=1;i<image.data.length;i+=16) if (image.data[i]>108) lit++;
-    if (lit<image.data.length/16*.08) return { points, tip:'Ajoutez de la lumière sans utiliser le flash.' };
+    if (lit<image.data.length/16*.08 && !(card && points)) return { points, tip:'Ajoutez de la lumière sans utiliser le flash.' };
     if (!points) {
+        if (card) return { tip:'Centrez la carte sur un fond uni et contrasté. Laissez les quatre coins visibles.' };
         const close = detected || lit>image.data.length/16*.9;
         return { tip:close ? 'Reculez pour voir les quatre bords de la feuille.' : 'Cadrez la feuille sur un fond contrasté.' };
     }
@@ -68,17 +70,20 @@ export function guidance(image,seed) {
     const distance = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
     const ratio = (x,y) => Math.max(x/y,y/x);
     // Four independently supported edges let us correct moderate tilt.
-    const maxRatio = frame.printed || frame.onColour || frame.assisted ? 1.65 : 1.3;
+    const maxRatio = card ? 1.4 : (frame.printed || frame.onColour || frame.assisted ? 1.65 : 1.3);
     if (ratio(distance(a,b),distance(c,d))>maxRatio || ratio(distance(a,d),distance(b,c))>maxRatio) {
         return { points, tip:'Placez le téléphone à plat, parallèle à la feuille.' };
     }
     const area = Math.abs((a[0]-c[0])*(b[1]-d[1])-(a[1]-c[1])*(b[0]-d[0]))/2;
-    if (area<.28) return { points, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
+    // A horizontal card fills less than 28% of a tall phone preview even
+    // when it is nearly touching the edges. Judge its long side as well.
+    const tooSmall = card ? area<.12 || Math.max(distance(a,b),distance(a,d))<.61*Math.min(image.width,image.height) : area<.28;
+    if (tooSmall) return { points, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
     if (hasGlare(image,points)) return { points, tip:'Reflet détecté. Décalez la lumière ou le document.' };
     const { print, blurred } = pageQuality(image,points);
     if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
     return { points, print, assisted:!!frame.assisted, printed:frame.printed ? frame : null,
-        paper:frame.onColour || frame.assisted ? frame : null };
+        paper:(card || frame.onColour || frame.assisted) ? frame : null };
 }
 
 export const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));

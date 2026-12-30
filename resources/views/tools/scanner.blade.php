@@ -15,6 +15,8 @@
             <path id="sc-rotate" d="M21 11a9 9 0 1 0-3 8M21 4v7h-7"/>
             <path id="sc-delete" d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/>
             <path id="sc-down" d="M12 3v13m-5-5 5 5 5-5M3 16v5h18v-5"/>
+            <path id="sc-card" d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm6 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM5 16c0-4 6-4 6 0m3-6h5m-5 4h3"/>
+            <path id="sc-page" d="M14 2H5v20h14V7ZM14 2v5h5m-10 5h6m-6 4h5"/>
         </defs>
     </svg>
     <input type="file" id="document-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
@@ -48,28 +50,41 @@
             <div class="scan-intro">
                 <p class="category">Gratuit · Sans inscription</p>
                 <h1>Scanner un <span>document</span></h1>
-                <p>Photographiez vos feuilles ou un livret ouvert. Prokejem redresse les pages et atténue les ombres de pliure. Téléchargez le tout en un seul PDF.</p>
+                <p id="scan-intro">Photographiez vos feuilles ou un livret ouvert. Prokejem redresse les pages et atténue les ombres de pliure. Téléchargez le tout en un seul PDF.</p>
             </div>
             <div class="scan-art">@include('tools.scanner-illustration')</div>
             <div class="scan-open">
+                <div class="scan-kinds" role="group" aria-label="Type de numérisation">
+                    <button id="scan-document" aria-pressed="true"><svg class="sc-i"><use href="#sc-page"/></svg><span>Document<small>1 à 10 pages</small></span></button>
+                    <button id="scan-identity" aria-pressed="false"><svg class="sc-i"><use href="#sc-card"/></svg><span>Pièce d’identité<small>Recto et verso sur A4</small></span></button>
+                </div>
                 <button class="primary scan-camera" data-camera><svg class="sc-i"><use href="#sc-camera"/></svg>Prendre une photo guidée</button>
                 <button class="primary scan-gallery" data-gallery><svg class="sc-i"><use href="#sc-import"/></svg>Importer des photos</button>
                 <small class="scan-drop">Vous pouvez aussi glisser ou coller vos photos ici.</small>
-                <small>JPG, PNG ou WebP · 10 pages · 20 Mo par photo</small>
+                <small id="scan-limits">JPG, PNG ou WebP · 10 pages · 20 Mo par photo</small>
                 <button id="scan-demo">Essayer avec un exemple <span aria-hidden="true">→</span></button>
             </div>
         </div>
         <p class="scan-local"><svg class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>
-        <div class="scan-steps">
+        <div class="scan-steps" id="scan-steps">
             <div><b>1</b><h2>Cadrez la feuille</h2><p>Laissez les quatre coins visibles. En photo guidée, le cadre passe au vert avant la prise automatique. Activez « En série » pour enchaîner les pages.</p></div>
             <div><b>2</b><h2>Vérifiez le résultat</h2><p>Comparez la photo au scan. Vérifiez les pages signalées en orange et ajustez les coins si besoin.</p></div>
             <div><b>3</b><h2>Gardez votre copie</h2><p>Téléchargez toutes les pages en PDF ou la page de votre choix en JPG, sans filigrane.</p></div>
+        </div>
+        <div class="scan-steps" id="scan-id-steps" hidden>
+            <div><b>1</b><h2>Cadrez le recto</h2><p>Posez la carte sur un fond uni et contrasté. Gardez les quatre coins visibles et évitez les reflets.</p></div>
+            <div><b>2</b><h2>Retournez la carte</h2><p>Après la première prise, présentez le verso. Vous pouvez aussi importer les deux photos ensemble.</p></div>
+            <div><b>3</b><h2>Vérifiez la feuille A4</h2><p>Contrôlez chaque face et leur ordre avant de télécharger le PDF. Le recto apparaît en haut et le verso en bas.</p></div>
         </div>
     </section>
     <section id="scan-studio" class="card" hidden aria-labelledby="scan-title">
         <div class="scan-top">
             <h2 id="scan-title" tabindex="-1">Mon document</h2>
             <button id="scan-reset">Recommencer</button>
+        </div>
+        <div id="scan-faces" hidden>
+            <strong id="scan-face" role="status"></strong>
+            <button id="scan-swap" hidden>Inverser les faces</button>
         </div>
         <div class="scan-grid">
             <div class="scan-preview">
@@ -107,6 +122,11 @@
             </div>
             <div class="scan-options">
                 <p id="scan-info" role="status"></p>
+                <p id="scan-duplicate" role="status" hidden>Les deux photos semblent identiques. Vérifiez le verso avant de télécharger.</p>
+                <div class="scan-add" id="scan-second" hidden>
+                    <button data-camera class="primary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg><span></span></button>
+                    <button data-gallery class="secondary"></button>
+                </div>
                 <label id="scan-curve" hidden><input type="checkbox" id="scan-flatten"><span id="scan-curve-label">Atténuer la courbure du papier</span></label>
                 <label id="scan-binding" hidden><input type="checkbox" id="scan-fold"><span id="scan-fold-label">Atténuer la pliure centrale</span></label>
                 <label id="scan-stock" hidden><input type="checkbox" id="scan-paper">Préserver les couleurs du formulaire</label>
@@ -127,12 +147,25 @@
                         <button id="scan-prev">← Avancer</button>
                         <button id="scan-next">Reculer →</button>
                     </div>
-                    <div class="scan-add">
+                    <div class="scan-add" id="scan-more">
                         <button data-camera class="secondary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg>Photo</button>
                         <button data-gallery class="secondary">+ Ajouter une page</button>
                     </div>
                 </div>
+                <div id="scan-type" hidden>
+                    <button id="scan-read">Identifier le document</button>
+                    <small id="scan-kind" role="status"></small>
+                </div>
+                <button id="scan-switch" hidden>Réunir recto et verso sur A4</button>
                 <div class="scan-exports">
+                    <div id="scan-layout" hidden>
+                        <label for="scan-size">Grand côté de chaque face</label>
+                        <select id="scan-size">
+                            <option value="85.6">Format carte · 85,6 mm</option>
+                            <option value="130">Agrandissement · 130 mm</option>
+                        </select>
+                        <button class="secondary" id="scan-sheet">Aperçu de la feuille A4</button>
+                    </div>
                     <label><input id="scan-hd" type="checkbox">Haute définition</label>
                     <label><input id="scan-ocr" type="checkbox" aria-describedby="scan-ocr-help">Texte sélectionnable</label>
                     <small id="scan-ocr-help">Recherchez et copiez le texte imprimé en français dans le PDF. La lecture sur votre appareil prend plus de temps et peut faire des erreurs.</small>
@@ -154,5 +187,14 @@
             </div>
         </div>
     </section>
+    <dialog id="scan-sheet-view" aria-labelledby="scan-sheet-title">
+        <div class="scan-top">
+            <h2 id="scan-sheet-title">Aperçu A4</h2>
+            <button id="scan-sheet-close" autofocus>Fermer</button>
+        </div>
+        <canvas id="scan-sheet-canvas" aria-label="Recto en haut, verso en bas"></canvas>
+        <small>Recto en haut, verso en bas. Imprimez à 100 % pour conserver la taille choisie.</small>
+        <button class="primary" id="scan-sheet-save">Télécharger le PDF A4</button>
+    </dialog>
 </div>
 @endsection

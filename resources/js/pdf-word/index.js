@@ -1,6 +1,7 @@
 import { Reader, ConversionError } from './reader.js';
 import { allowDownload, exampleFile } from '../tool-download.js';
 import { matchLines } from './layout.js';
+import { documentKind } from '../document-kind.js';
 
 const el = id => document.getElementById(id);
 let reader, count, index, language, source;
@@ -125,6 +126,8 @@ function displayPage(number) {
 
 function updateReview() {
     const page = pages[index];
+    const kind = documentKind(page.text);
+    el('review-title').textContent = kind ? 'Texte modifiable · '+kind+' probable' : 'Texte modifiable';
     const rows = page.text.split('\n');
     page.check = [];
     for (const [i,line] of matchLines(page, rows).entries()) {

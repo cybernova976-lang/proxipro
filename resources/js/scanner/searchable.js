@@ -2,6 +2,7 @@ import {
     StandardFonts, TextRenderingMode, beginText, endText, pushGraphicsState, popGraphicsState,
     setFontAndSize, setTextMatrix, setTextRenderingMode, showText,
 } from 'pdf-lib';
+import { documentKind } from '../document-kind.js';
 import { Reader, ConversionError } from '../pdf-word/reader.js';
 
 // Keep the exact scan as the visible layer. Position each recognised word
@@ -10,13 +11,14 @@ export async function searchLayer(pdf) {
     const reader = new Reader();
     const font = await pdf.embedFont(StandardFonts.Helvetica);
     const characters = new Set(font.getCharacterSet());
-    async function add(page, canvas, box, progress) {
+    async function add(page, canvas, box, progress, source) {
         let words;
         try {
             words = await reader.scanWords(canvas,box,progress);
         } catch {
             throw new ConversionError('Reconnaissance du texte indisponible. Réessayez ou décochez « Texte sélectionnable » pour télécharger le PDF.');
         }
+        source.kind = documentKind(words.map(word=>word.text).join(' '));
         const key = page.node.newFontDictionary(font.name,font.ref);
         page.pushOperators(pushGraphicsState(),beginText(),
             setTextRenderingMode(TextRenderingMode.Invisible),setFontAndSize(key,1));
