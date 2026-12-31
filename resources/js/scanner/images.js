@@ -2,7 +2,7 @@ import { inspect, ConversionError, Reader } from '../pdf-word/reader.js';
 import { documentKind } from '../document-kind.js';
 import { encodeImage } from '../image-export.js';
 import { rotateFrame, fullPage } from './geometry.js';
-import { pagePrediction } from './segmenter.js';
+import { pagePrediction, preparePrediction } from './segmenter.js';
 import { a4, faceBox } from './sheet.js';
 import { availableProfile } from './profiles.js';
 
@@ -47,6 +47,8 @@ export async function pageFrom(file, hint, card = false, retry = false) {
     if (file.size > 20 * 1024 * 1024) throw new ConversionError('La photo dépasse la limite de 20 Mo.');
     const type = await inspect(file, true).catch(() => null);
     if (!type || type === 'pdf') throw new ConversionError('Choisissez un JPG, PNG ou WebP. Pour une photo HEIC, exportez-la en JPG avant de l’importer.');
+    const predict = !(card || hint?.assisted || hint?.printed || hint?.verified);
+    if (predict) preparePrediction();
     const node = await source(file, 1240, 0);
     // At a different scale, thin plastic rims and JPEG artifacts no longer
     // fall on the same samples. Only do this extra pass on an explicit retry.
@@ -63,8 +65,15 @@ export async function pageFrom(file, hint, card = false, retry = false) {
     const image = ctx.getImageData(0, 0, preview.width, preview.height);
     preview.width = 0;
     node.width = 0;
-    const seed = card || hint?.assisted || hint?.printed ? null : await pagePrediction(image);
-    const { frame, turns, partial, contrast, lines, rules, profile } = await processImage({image, detail, hint, seed, card});
+    const seed = predict ? await pagePrediction(image,retry) : null;
+    let result = await processImage({image, detail, hint, seed, card});
+    // Keep the dedicated, lightweight card path. Only pay for the model
+    // if it failed, and verify all four sides again on the saved image.
+    if (card && !result.frame) {
+        const proposal = await pagePrediction(image,retry);
+        if (proposal) result = await processImage({image, detail, hint, seed:proposal, card});
+    }
+    const { frame, turns, partial, contrast, lines, rules, profile } = result;
     let found = frame;
     for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
@@ -74,12 +83,24 @@ export async function pageFrom(file, hint, card = false, retry = false) {
     };
 }
 
-let worker;
-function processImage(input) {
-    // When workers are unavailable (e.g. restricted webviews), process one page on the main thread.
-    if (!worker && window.Worker) {
-        try { worker = new Worker(new URL('./worker.js', import.meta.url), { type:'module' }); }
-        catch { worker = null; }
+let worker, unavailable=false;
+async function processImage(input) {
+    // Wait for the module to actually load before transferring large buffers.
+    // A worker blocked after construction should not cost us the photograph.
+    if (!worker && !unavailable && window.Worker) {
+        try {
+            worker = new Worker(new URL('./worker.js', import.meta.url), { type:'module' });
+            await new Promise((resolve,reject)=>{
+                const timer=setTimeout(reject,6000);
+                worker.onerror=event=>{ event.preventDefault(); clearTimeout(timer); reject(); };
+                worker.onmessage=()=>{ clearTimeout(timer); resolve(); };
+                worker.postMessage({boot:true});
+            });
+        } catch {
+            worker?.terminate();
+            worker=null;
+            unavailable=true;
+        }
     }
     if (!worker) {
         if (input.detail) return import('./analyse.js').then(m => m.analyse(input.image,input.detail,input.hint,input.seed,input.card));
@@ -87,13 +108,13 @@ function processImage(input) {
     }
     return new Promise((resolve, reject) => {
         worker.onmessage = event => resolve(event.data);
-        worker.onerror = () => {
+        worker.onmessageerror = worker.onerror = () => {
             worker.terminate();
             worker = null;
             reject(new Error('Traitement interrompu.'));
         };
-        const buffers = [input.image.data.buffer];
-        if (input.detail) buffers.push(input.detail.data.buffer);
+        const buffers = input.card && input.detail ? [] : [input.image.data.buffer];
+        if (input.detail && !input.card) buffers.push(input.detail.data.buffer);
         worker.postMessage(input, buffers);
     });
 }
@@ -134,20 +155,34 @@ export async function identify(page, progress) {
     if (page.framing==='auto' && page.found?.mesh) return 'Page lignée';
     const node = canvas(1,1);
     const reader = new Reader();
+    let timer;
     try {
         // The soft portrait tone curve can hide small headings from OCR.
         // Use the print contrast for identification only. Keep preview
         // flags and the document prepared for export untouched.
-        await paint({...page,profile:null},node,true,1800);
-        // On tall pages the heading and nearby clues suffice. Keep both
-        // halves of short cards and reserve full-page OCR for PDF export.
-        const sourceHeight = node.height>node.width*1.18 ? Math.ceil(node.height*.52) : node.height;
+        await paint({...page,profile:null,mode:page.found?.card ? 'original' : 'document'},node,true,1800);
+        const tall = node.height>node.width*1.18;
         const sparse = page.framing==='auto' && !!page.found?.printed;
-        const words = await reader.scanWords(node,node,progress,{sourceHeight,sparse});
-        return documentKind(words.map(word=>word.text).join(' '));
-    } catch {
-        throw new ConversionError('Lecture indisponible sur cet appareil. Vous pouvez toujours télécharger votre scan.');
-    } finally { node.width=0; reader.close(); }
+        const timeout = new Promise((_,reject)=>{
+            timer=setTimeout(()=>reject(new ConversionError('La lecture prend trop de temps. Vérifiez la connexion puis réessayez.')),60000);
+        });
+        const read = async (second=false)=>{
+            const words = await Promise.race([timeout,reader.scanWords(node,node,n=>progress(n,second),{
+                sourceHeight:tall && !second ? Math.ceil(node.height*.52) : node.height,
+                sparse:second ? !sparse : sparse,
+            })]);
+            return words.map(word=>word.text).join(' ');
+        };
+        const first=await read();
+        const kind=documentKind(first);
+        if (kind && kind!=='Formulaire Cerfa') return kind;
+        progress(0,true);
+        const full=await read(true);
+        return documentKind(full) || (tall && documentKind(first+' '+full)) || kind;
+    } catch (error) {
+        if (error instanceof ConversionError) throw error;
+        throw new ConversionError('Lecture indisponible. Vérifiez votre connexion et réessayez. Le téléchargement reste possible.');
+    } finally { clearTimeout(timer); node.width=0; reader.close(); }
 }
 
 export async function previewSheet(pages, target, cardSize) {

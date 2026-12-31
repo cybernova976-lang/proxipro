@@ -57,11 +57,12 @@ export function segmenter() {
 }
 
 const model = segmenter();
+export const preparePrediction = model.prepare;
 
-export async function pagePrediction(image) {
+export async function pagePrediction(image,retry=false) {
     let timer;
     try {
-        const end = new Promise(resolve=>{ timer=setTimeout(()=>resolve(null),3000); });
+        const end = new Promise(resolve=>{ timer=setTimeout(()=>resolve(null),retry ? 12000 : 6000); });
         if (!await Promise.race([model.prepare(),end])) return null;
         // A live request may still be running when the shutter closes.
         // Ignore its coordinates and inspect only the actual saved photo.

@@ -79,6 +79,24 @@ function samplePaper({data,width:w,height:h}, step, tones, gray) {
     }
 }
 
+// A broad crumple can look nearly flat at the normal sampling distance.
+// Reuse the regressor at a wider scale only when paper gets lighter on
+// both sides, through intermediate tones. A ruled line or a flat panel
+// ending at a hard boundary must never qualify by itself.
+function broadShadow(tones,i,d,before,after,profile) {
+    if (before<32 || after<32) return 0;
+    const centre=tones[i];
+    let depth=centre, slope=false;
+    for (const sign of [-1,1]) {
+        const near=tones[i+sign*d*8], mid=tones[i+sign*d*16], far=tones[i+sign*d*32];
+        if (near===255 || mid===255 || far>centre-10) return 0;
+        if (near<=centre-2 && mid<=near-2 && far<=mid-2) slope=true;
+        depth=Math.min(depth,centre-far);
+    }
+    if (!slope) return 0;
+    return Math.min(depth,predict(tones,i,d*4,Math.floor(before/4),Math.floor(after/4),profile));
+}
+
 function shadowField(tones,cols,rows) {
     const profile = new Uint8Array(offsets.length);
     const shadows = new Uint8Array(tones.length);
@@ -88,6 +106,11 @@ function shadowField(tones,cols,rows) {
             if (tones[i]<6 || tones[i]===255) continue;
             shadows[i] = Math.max(predict(tones,i,1,x,cols-x-1,profile),
                 predict(tones,i,cols,y,rows-y-1,profile));
+            if (tones[i]>=12 && shadows[i]<tones[i]*.85) {
+                shadows[i]=Math.max(shadows[i],
+                    broadShadow(tones,i,1,x,cols-x-1,profile),
+                    broadShadow(tones,i,cols,y,rows-y-1,profile));
+            }
         }
     }
     // Require spatial support. An isolated speck or a one-cell line must

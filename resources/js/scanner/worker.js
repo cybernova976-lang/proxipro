@@ -3,6 +3,7 @@ import { analyse } from './analyse.js';
 import { guidance } from './guide.js';
 
 self.onmessage = ({ data }) => {
+    if (data.boot) return self.postMessage({ready:true});
     if (data.live) {
         self.postMessage(guidance(data.image,data.seed,data.card));
         return;

@@ -24,23 +24,33 @@ export async function tuneCamera(track) {
 // Only one analysis in flight. Drop intervening video frames on slower
 // phones rather than showing coordinates for a scene that is already gone.
 function analyser(card) {
-    let worker;
-    try { worker = new Worker(new URL('./worker.js',import.meta.url),{type:'module'}); }
+    let worker, pending;
+    try {
+        worker = new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
+        // The script can fail while permission is still being requested,
+        // before there is a first frame to resolve.
+        worker.onerror = event => { event.preventDefault(); stop(); };
+        worker.onmessageerror = stop;
+    }
     catch { /* Restricted browsers can still scan synchronously. */ }
     function stop() {
         worker?.terminate();
         worker = null;
+        pending?.();
     }
     function read(image,seed) {
         if (!worker) return guidance(image,seed,card);
-        return new Promise(resolve => {
-            worker.onmessage = event => resolve(event.data);
-            worker.onerror = event => {
-                event.preventDefault();
-                stop();
-                resolve(Promise.resolve().then(() => guidance(image,seed,card)));
+        return new Promise((resolve,reject) => {
+            const timer=setTimeout(stop,2500);
+            pending = result => {
+                pending = null;
+                clearTimeout(timer);
+                try { resolve(result || guidance(image,seed,card)); }
+                catch (error) { reject(error); }
             };
-            worker.postMessage({ live:true,image,seed,card });
+            worker.onmessage = event => pending?.(event.data);
+            try { worker.postMessage({ live:true,image,seed,card }); }
+            catch { stop(); }
         });
     }
     return { read, stop };
@@ -61,7 +71,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const message = text => { if (text !== status.textContent) status.textContent = text; };
     const stop = stream => stream?.getTracks().forEach(track => track.stop());
     let token = 0, timer, engine, taking, lastPrint, files, hints, limits, started, armed, predictions;
-    let sequence = 0, awaitingFrame = null;
+    let sequence = 0, awaitingFrame = null, previewLimit=560;
     function resetTracking() {
         sequence++;
         if (awaitingFrame!==null) video.cancelVideoFrameCallback?.(awaitingFrame);
@@ -111,7 +121,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
     auto.onchange = series.onchange = resetTracking;
 
     function thumbnail(source,w,h) {
-        const scale = Math.min(1,560/Math.max(w,h));
+        const scale = Math.min(1,previewLimit/Math.max(w,h));
         const width = Math.round(w*scale), height = Math.round(h*scale);
         if (sample.width !== width || sample.height !== height) {
             sample.width = width;
@@ -224,7 +234,11 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 if (photo) photo.width = 0;
                 return;
             }
-            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || performance.now()-start>850) {
+            const elapsed=performance.now()-start;
+            // A costly live pass used to miss every stability window on
+            // slower phones. Reduce preview work only, never the saved still.
+            if (elapsed>480 && previewLimit>320) previewLimit=previewLimit===560 ? 416 : 320;
+            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || elapsed>850) {
                 if (photo) photo.width = 0;
                 resetTracking();
                 timer = setTimeout(()=>tick(id),50);
@@ -233,6 +247,10 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (samePage(lastPrint,result.print)) result.tip = limits.faces ? 'Recto pris. Retournez la carte pour le verso.' :
                 'Page déjà prise. Présentez la suivante ou touchez Terminer.';
             const now = performance.now();
+            if (limits.faces && !predictions && !result.points && now-started>700) {
+                predictions = livePredictions();
+                predictions.prepare();
+            }
             const {points,ready,capture,holding,progress=0} = tracker.update(result,start);
             if (points) outline.setAttribute('points',points.join(' '));
             else outline.removeAttribute('points');
@@ -278,6 +296,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         series.checked = !!limits.faces;
         series.disabled = limits.slots<2;
         engine = analyser(!!limits.faces);
+        previewLimit = 560;
         predictions = limits.faces ? null : livePredictions();
         message('Autorisez la caméra pour afficher le cadrage.');
         dialog.showModal();

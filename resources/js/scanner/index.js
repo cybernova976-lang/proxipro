@@ -116,7 +116,8 @@ function info() {
     $('scan-stock').hidden = !profile;
     $('scan-profile').textContent = profileLabels[profile] || '';
     $('scan-paper').checked = p.restorePaper !== false;
-    $('scan-surface-option').hidden = !(print && (!p.rules || p.restorePaper !== false));
+    const sparse = profile==='text' && p.restorePaper!==false && !p.found?.curves;
+    $('scan-surface-option').hidden = !(sparse || (print && (!p.rules || p.restorePaper !== false)));
     $('scan-surface').checked = p.surface !== false;
     $('scan-clarity').hidden = !print;
     $('scan-sharpen').checked = p.sharpen !== false;
@@ -129,7 +130,7 @@ function info() {
     note.textContent = actions.join(' ');
     $('scan-type').hidden = p.example || view!=='result';
     $('scan-kind').textContent = p.kind === undefined ? 'Lecture facultative du texte sur cet appareil.' :
-        p.kind ? 'Type probable · '+p.kind : 'Type indéterminé. Vous pouvez quand même télécharger votre scan.';
+        p.kind ? 'Type probable · '+p.kind : 'Type indéterminé. Vérifiez le cadrage et le sens du texte. Le téléchargement reste possible.';
     note.classList.toggle('review', !!tight || p.partial || (view === 'result' && !!p.glare));
 }
 function faceControls(demo) {
@@ -330,11 +331,14 @@ handles.forEach((handle, i) => {
 });
 $('scan-auto').onclick = () => run(async () => {
     const p=current();
-    if (p.found) return adjust(p.found.corners, 'auto');
+    // Undoing a deliberate full-photo view restores the original result.
+    // A second click while in auto mode always performs a fresh measurement.
+    if (p.framing==='full' && p.found) return adjust(p.found.corners,'auto');
     progress('Nouvelle recherche des bords…');
+    $('scan-help').textContent = 'Nouvelle recherche des bords…';
     const retry=await pageFrom(p.file,null,identity,true);
-    if (!retry.found) {
-        $('scan-help').textContent = 'Aucun contour fiable après la nouvelle recherche. Ajustez les quatre points ou gardez la photo entière.';
+    if (!retry.found || (retry.partial && p.found && !p.partial)) {
+        $('scan-help').textContent = 'Aucun contour plus fiable après la nouvelle recherche. Cadrage conservé.';
         return;
     }
     // Preserve the user's rotation relative to automatic orientation, face,
@@ -444,9 +448,17 @@ $('scan-switch').onclick = () => run(async () => {
     }
 });
 $('scan-read').onclick = () => run(async () => {
-    progress('Lecture sur cet appareil…');
-    current().kind = await identify(current(),n=>progress('Lecture du texte · '+Math.round(100*n)+' %'));
-    info();
+    const button=$('scan-read'), status=$('scan-kind');
+    button.disabled=true;
+    status.textContent='Préparation de la lecture sur cet appareil…';
+    try {
+        current().kind = await identify(current(),(n,second)=>{
+            status.textContent=(second ? 'Vérification de la page entière' : 'Lecture du texte')+' · '+Math.round(100*n)+' %';
+        });
+        info();
+    } catch (error) {
+        status.textContent=error instanceof ConversionError ? error.message : 'Lecture interrompue. Réessayez.';
+    } finally { button.disabled=false; }
 });
 $('scan-sheet').onclick = () => run(async () => {
     if (!identity || pages.length!==2) return;

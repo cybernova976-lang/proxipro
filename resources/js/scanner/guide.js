@@ -2,6 +2,7 @@ import { outline } from './analyse.js';
 import { glareSpot } from './lighting.js';
 import { cardFrame } from './card.js';
 import { edgeIssue } from './framing.js';
+import { edgeEvidence } from './edge-evidence.js';
 
 // Measure detail and the layout of the ink inside the sheet. Use an
 // exposure-independent thumbnail to recognise the same page in a stack.
@@ -48,7 +49,7 @@ export function samePage(a,b) {
 }
 
 export function guidance(image,seed,card = false) {
-    const { frame, partial, detected } = card ? { frame:cardFrame(image) } : outline(image,null,seed);
+    const { frame, partial, detected } = card ? { frame:cardFrame(image,null,null,seed) } : outline(image,null,seed);
     const points = frame?.corners;
     let lit = 0;
     for (let i=1;i<image.data.length;i+=16) if (image.data[i]>108) lit++;
@@ -78,15 +79,31 @@ export function guidance(image,seed,card = false) {
     const aspect=ratio(horizontal,vertical);
     const wideCard=frame.onColour && aspect>=1.42 && aspect<=1.8 && area>=.17 &&
         Math.max(horizontal,vertical)>=1.34*Math.min(image.width,image.height);
+    // A portrait sheet on a widescreen preview can fill most of the
+    // available height and still cover less than a fifth of the frame.
+    const short=Math.min(image.width,image.height);
+    const widePreview=Math.max(image.width,image.height)>=1.5*short;
+    const wellFramed=widePreview && (frame.verified || frame.assisted) && area>=.13 &&
+        Math.max(horizontal,vertical)>=1.2*short && Math.min(horizontal,vertical)>=.76*short;
     const tooSmall = card ? area<.12 || Math.max(distance(a,b),distance(a,d))<.61*Math.min(image.width,image.height)
-        : area<.28 && !wideCard;
+        : area<.28 && !wideCard && !wellFramed;
     if (tooSmall) return { points, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
+    // A competing background or a printed panel can look like a page.
+    // Require a persistent transition on every side of an unconfirmed
+    // rectangle. Partial framing advice must never disable manual capture.
+    if (!card && !frame.printed && !frame.onColour && !frame.assisted && !frame.verified) {
+        const evidence=edgeEvidence(image,points);
+        const minimum=seed && distance(points,seed)>.085 ? .5 : .25;
+        if (evidence && evidence[0]<minimum && evidence[2]<minimum) {
+            return { points, tip:'Plusieurs contours possibles. Isolez la feuille sur un fond uni.' };
+        }
+    }
     const spot = glareSpot(image,points);
     if (spot) return { points, tip:'Reflet '+spot+'. Décalez la lumière ou le document.' };
     const { print, blurred } = pageQuality(image,points);
     if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
     return { points, print, assisted:!!frame.assisted, printed:frame.printed ? frame : null,
-        paper:(card || frame.onColour || frame.assisted) ? frame : null };
+        paper:(card || frame.onColour || frame.assisted || frame.verified) ? frame : null };
 }
 
 export const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));

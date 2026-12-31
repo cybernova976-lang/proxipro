@@ -229,7 +229,7 @@ async function check(browser,width) {
                 g.fillStyle='white'; g.fillRect(0,0,c.width,c.height);
                 g.fillStyle='black'; g.font='42px Arial';
                 ['FACTURE','Société de démonstration','Prestation de service','Total TTC 120 euros']
-                    .forEach((line,i)=>g.fillText(line,80,150+i*110));
+                    .forEach((line,i)=>g.fillText(line,80,i===3 ? 1150 : 150+i*110));
                 return c.toDataURL();
             });
             const invoice={name:'sample.png',mimeType:'image/png',buffer:Buffer.from(image.split(',')[1],'base64')};

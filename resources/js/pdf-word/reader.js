@@ -262,14 +262,19 @@ export class Reader {
         const { createWorker, OEM, PSM } = await import('tesseract.js');
         this.signal.throwIfAborted();
         const assets = this.#assets;
-        const worker = await createWorker(language, OEM.LSTM_ONLY, {
+        // Some Tesseract versions report a failed language download only
+        // through errorHandler. Never leave the UI waiting for initialization.
+        let fail;
+        const failed = new Promise((_,reject)=>{ fail=reject; });
+        const initializing = createWorker(language, OEM.LSTM_ONLY, {
             workerPath: assets + '/ocr.worker.js', corePath: assets, langPath: assets,
             workerBlobURL: false, cacheMethod: 'none',
             logger: ({status, progress}) => {
                 if (!this.signal.aborted && status === 'recognizing text') this.#progress(progress);
             },
-            errorHandler: () => {}, // The rejected operation is handled by the UI.
+            errorHandler: () => fail(new ConversionError('Impossible de charger la lecture de texte.')),
         });
+        const worker = await Promise.race([initializing,failed]);
         if (this.signal.aborted) {
             await worker.terminate();
             this.signal.throwIfAborted();

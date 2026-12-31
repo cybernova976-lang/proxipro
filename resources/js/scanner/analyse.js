@@ -7,6 +7,7 @@ import { paperFrame, refinePageEnds, visibleRim } from './paper-frame.js';
 import { printProfile } from './profiles.js';
 import { ruledPage } from './ruled.js';
 import { cardFrame, looseCard, refineSheet } from './card.js';
+import { recoverSheet } from './edge-recovery.js';
 
 const count = 48;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -448,7 +449,7 @@ function measuredMask(image,seed) {
 
 export function outline(image, hint = null, seed = null) {
     // This frame was measured on the frozen still before JPEG encoding.
-    if ((hint?.printed || hint?.assisted) && usable(hint.corners)) {
+    if ((hint?.printed || hint?.assisted || hint?.verified) && usable(hint.corners)) {
         return { frame:hint, detected:4, partial:hint.printed ? hint.clipped : hint.clearance<.006 };
     }
     const paper = hint?.onColour && usable(hint.corners) ? {...hint} : paperFrame(image);
@@ -537,6 +538,12 @@ export function outline(image, hint = null, seed = null) {
             return { frame:null, detected:0, partial:true };
         }
     }
+    // Keep book curvature, the upper page of a stack, and clipped pages.
+    // Recover a complete rectangle only when normal fitting was inconclusive.
+    if (partial && !frame?.bounds && !frame?.curves && !frame?.stacked && !guided) {
+        const recovered = recoverSheet(image,seed,base);
+        if (recovered) return { frame:recovered, detected:4, partial:false };
+    }
     if (!frame && !detected) {
         const small = looseCard(image);
         if (small) return { frame:small, detected:4, partial:false };
@@ -546,7 +553,7 @@ export function outline(image, hint = null, seed = null) {
 
 export function analyse(image, detail, hint, seed, card = false) {
     if (card) {
-        const frame = cardFrame(image,hint,detail);
+        const frame = cardFrame(image,hint,detail,seed);
         // Never apply page dewarping or text-driven rotations to a portrait.
         // Keep the entire photograph when even a single edge is in doubt.
         return { frame, turns:frame?.portrait ? 1 : 0, partial:!frame || frame.clearance<.012 };

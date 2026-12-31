@@ -82,7 +82,7 @@ function boundary(points, gray, w, h) {
 
 // Reuse the same connected components and convex hull for brightness
 // thresholds and model probabilities. The input mask is consumed in place.
-export function components(w,h) {
+export function components(w,h,minimum=.075) {
     const n = w*h, queue = new Int32Array(n);
     const left = new Int32Array(h), right = new Int32Array(h);
     return function* regions(mask) {
@@ -101,7 +101,7 @@ export function components(w,h) {
                 if (mask[p - w]) { mask[p - w] = 0; queue[size++] = p - w; }
                 if (mask[p + w]) { mask[p + w] = 0; queue[size++] = p + w; }
             }
-            if (size < n * .075 || size > n * .965) continue;
+            if (size < n * minimum || size > n * .965) continue;
             left.fill(w);
             right.fill(-1);
             for (let i = 0; i < size; i++) {

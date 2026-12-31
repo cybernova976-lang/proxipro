@@ -198,7 +198,7 @@ export function refineSheet(detail,points) {
     return measured;
 }
 
-export function cardFrame(image, hint, detail) {
+export function cardFrame(image, hint, detail, seed) {
     if (Math.min(image.width,image.height)<48) return null;
     const refine=(photo,frame,precise)=>fit(photo,frame.corners,precise,false,frame.colourThreshold
         ? {distance:colourDistance(photo),threshold:frame.colourThreshold} : null);
@@ -218,6 +218,7 @@ export function cardFrame(image, hint, detail) {
         if (!frame && !uneven) frame=colourFrame(image,regions);
     }
     if (!frame) frame = fit(image,detect(image));
+    if (!frame && seed) frame = fit(image,seed);
     if (frame && detail) return refine(detail,frame,true) || frame;
     return frame;
 }

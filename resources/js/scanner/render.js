@@ -336,8 +336,11 @@ export function render({
         }
     }
     if (form) cleanPaper(output);
-    output.crease = !!text && liftCreases(output,reduceFold,form);
+    // Sparse printed pages may have no continuous text baselines. Their
+    // paper can still carry folds. Keep photos, cards and manual crops out.
+    const paper = text || (letter && !curves && !mesh && !printed);
+    output.crease = !!paper && liftCreases(output,reduceFold,form);
     if (fine) clarifyPrint(output,form);
-    if (surface && text && (form || !rules)) restoreSurface(output,form ? lighting : null);
+    if (surface && paper && (form || !rules)) restoreSurface(output,form ? lighting : null);
     return output;
 }
