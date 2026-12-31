@@ -71,11 +71,12 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const message = text => { if (text !== status.textContent) status.textContent = text; };
     const stop = stream => stream?.getTracks().forEach(track => track.stop());
     let token = 0, timer, engine, taking, lastPrint, files, hints, limits, started, armed, predictions;
-    let sequence = 0, awaitingFrame = null, previewLimit=560;
+    let sequence = 0, awaitingFrame = null, previewLimit=560, lastTime;
     function resetTracking() {
         sequence++;
         if (awaitingFrame!==null) video.cancelVideoFrameCallback?.(awaitingFrame);
         awaitingFrame = null;
+        lastTime = undefined;
         candidates.clear();
         predictions?.reset();
         tracker.reset();
@@ -214,8 +215,16 @@ export function cameraGuide(dialog, native, accept, capacity) {
             try {
                 // A frozen stream must not count the same exposure twice.
                 // The manual button remains available while we wait.
-                if (auto.checked && armed && awaitingFrame===null) {
+                if (auto.checked && armed && (awaitingFrame!==null ||
+                    (!video.requestVideoFrameCallback && Number.isFinite(lastTime) && lastTime===video.currentTime))) {
+                    // A suspended stream is not another stability vote. Do not copy
+                    // the large canvas repeatedly while waiting for the camera.
+                    timer=setTimeout(()=>tick(id),80);
+                    return;
+                }
+                if (auto.checked && armed) {
                     photo = freeze();
+                    lastTime=video.currentTime;
                     if (video.requestVideoFrameCallback) {
                         awaitingFrame = video.requestVideoFrameCallback(()=>{ awaitingFrame=null; });
                     }
@@ -266,7 +275,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 const advice = result.tip || (ready ? stable : 'Gardez le téléphone immobile.');
                 message(slow ? advice+' Vous pouvez aussi toucher le bouton blanc.' : advice);
             }
-            armed = auto.checked && progress>0 && !holding;
+            armed = auto.checked && progress>=1/3 && !holding;
             if (!armed) candidates.clear();
             if (armed && photo) {
                 // Give a cold model a short head start without ever making

@@ -6,13 +6,14 @@ import io
 import json
 import sys
 import tarfile
+import zlib
 from collections import defaultdict
 from pathlib import Path
 
 from PIL import Image
 
 
-def prepare(archive, target):
+def prepare(archive, target, sequence=False):
     with archive.open('rb') as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if digest != '3acb8be143fc86c507d90d298097cba762e91a3abf7e2d35ccd5303e13a79eae':
@@ -27,6 +28,10 @@ def prepare(archive, target):
     frames = {}
     for clip in clips.values():
         clip.sort(key=lambda row: int(row['frame_index']))
+        if sequence:
+            for index, row in enumerate(clip[::3]):
+                frames[row['image_path']] = dict(row, step=index, count=len(clip))
+            continue
         for i in range(12):
             row = clip[(2*i+1)*len(clip)//24]
             frames[row['image_path']] = row
@@ -38,19 +43,27 @@ def prepare(archive, target):
             row = frames.pop(member.name, None)
             if not row:
                 continue
+            size = (320, 180) if sequence else (400, 225)
             with Image.open(io.BytesIO(tar.extractfile(member).read())) as photo:
                 w, h = photo.size
-                photo.draft('RGB', (400, 225))
-                rgba = photo.resize((400, 225), Image.Resampling.LANCZOS).convert('RGBA')
-            name = f'{len(samples)}.rgba'
-            (target / name).write_bytes(rgba.tobytes())
+                photo.draft('RGB', size)
+                rgba = photo.resize(size, Image.Resampling.LANCZOS).convert('RGBA')
+            name = f'{len(samples)}.rgba' + ('.z' if sequence else '')
+            payload = rgba.tobytes()
+            (target / name).write_bytes(zlib.compress(payload, 1) if sequence else payload)
             corners = [[float(row[p+'_x'])/w, float(row[p+'_y'])/h] for p in ('tl', 'tr', 'br', 'bl')]
-            samples.append(dict(file=name, width=400, height=225, corners=corners, source=member.name,
+            samples.append(dict(file=name, width=size[0], height=size[1], corners=corners, source=member.name,
                                 split=['train', 'train', 'train', 'dev', 'test'][int(row['model_subid'])]))
+            if sequence:
+                # The archive has frame indices, not the original variable timestamps.
+                samples[-1].update(clip=member.name.rsplit('/',1)[0], step=row['step'],
+                                   time=round(30000*row['step']/row['count']))
+                if len(samples)%1500 == 0:
+                    print(len(samples), 'frames prepared', flush=True)
     if frames or not samples:
         raise ValueError('Incomplete SmartDoc archive')
     (target / 'frames.json').write_text(json.dumps(samples), encoding='utf-8')
 
 
 if __name__ == '__main__':
-    prepare(Path(sys.argv[1]), Path(sys.argv[2]))
+    prepare(Path(sys.argv[1]), Path(sys.argv[2]), '--sequence' in sys.argv[3:])

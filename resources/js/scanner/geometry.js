@@ -83,35 +83,55 @@ function boundary(points, gray, w, h) {
 // Reuse the same connected components and convex hull for brightness
 // thresholds and model probabilities. The input mask is consumed in place.
 export function components(w,h,minimum=.075) {
-    const n = w*h, queue = new Int32Array(n);
-    const left = new Int32Array(h), right = new Int32Array(h);
+    const n = w*h;
+    // Queue one seed per run instead of every pixel. A sheet covering
+    // most of a large preview needs only a few rows of scratch memory.
+    let stack = new Int32Array(2*(w+h));
+    const left = new Int32Array(h), right = new Int32Array(h), tag=new Int32Array(h);
     return function* regions(mask) {
         mask.fill(0, 0, w);
         mask.fill(0, n - w);
+        tag.fill(0);
         for (let i = 0; i < n; i += w) { mask[i] = 0; mask[i + w - 1] = 0; }
         for (let start = w; start < n - w; start++) {
             if (!mask[start]) continue;
-            let size = 1;
-            queue[0] = start;
-            mask[start] = 0;
-            for (let i = 0; i < size; i++) {
-                const p = queue[i];
-                if (mask[p - 1]) { mask[p - 1] = 0; queue[size++] = p - 1; }
-                if (mask[p + 1]) { mask[p + 1] = 0; queue[size++] = p + 1; }
-                if (mask[p - w]) { mask[p - w] = 0; queue[size++] = p - w; }
-                if (mask[p + w]) { mask[p + w] = 0; queue[size++] = p + w; }
+            let size=0, pending=1;
+            stack[0]=start;
+            while (pending) {
+                let first=stack[--pending];
+                if (!mask[first]) continue;
+                while (mask[first-1]) first--;
+                const y=Math.floor(first/w);
+                let end=first, above=false, below=false;
+                while (mask[end]) {
+                    mask[end]=0;
+                    const up=mask[end-w],down=mask[end+w];
+                    if (pending+2>stack.length) {
+                        const next=new Int32Array(stack.length*2);
+                        next.set(stack);
+                        stack=next;
+                    }
+                    if (up && !above) stack[pending++]=end-w;
+                    if (down && !below) stack[pending++]=end+w;
+                    above=up;
+                    below=down;
+                    end++;
+                }
+                size+=end-first;
+                const x=first-y*w, last=end-y*w-1;
+                if (tag[y]!==start) {
+                    tag[y]=start;
+                    left[y]=x;
+                    right[y]=last;
+                } else {
+                    left[y]=Math.min(left[y],x);
+                    right[y]=Math.max(right[y],last);
+                }
             }
             if (size < n * minimum || size > n * .965) continue;
-            left.fill(w);
-            right.fill(-1);
-            for (let i = 0; i < size; i++) {
-                const x = queue[i] % w, y = Math.floor(queue[i] / w);
-                left[y] = Math.min(left[y], x);
-                right[y] = Math.max(right[y], x);
-            }
             const rows = [];
             for (let y = 0; y < h; y++) {
-                if (right[y] >= 0) rows.push([left[y], y], [right[y], y]);
+                if (tag[y]===start) rows.push([left[y], y], [right[y], y]);
             }
             const points = quadrilateral(rows);
             if (!points) continue;

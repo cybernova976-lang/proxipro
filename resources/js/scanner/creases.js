@@ -87,6 +87,24 @@ function broadShadow(tones,i,d,before,after,profile) {
     if (before<32 || after<32) return 0;
     const centre=tones[i];
     let depth=centre, slope=false;
+    // Wide, softly lit folds can extend past the first shoulder. Estimate
+    // their base from both sides only if the transition is gradual. Avoid
+    // evaluating another network on a flat fill or a hard printed edge.
+    if (before>=64 && after>=64 && centre>=16) {
+        const left=tones[i-64*d],right=tones[i+64*d];
+        const base=Math.max(left,right);
+        if (base<centre-10 && Math.abs(left-right)<18) {
+            let rising=0,falling=0,previous=left;
+            for (let u=-56;u<=64;u+=8) {
+                const next=tones[i+u*d],delta=next-previous;
+                if (next===255 || Math.abs(delta)>(centre-base)*.54+4) {rising=0;break;}
+                if (delta>2) rising++;
+                if (delta< -2) falling++;
+                previous=next;
+            }
+            if (rising>=3 && falling>=3) return .82*(centre-base);
+        }
+    }
     for (const sign of [-1,1]) {
         const near=tones[i+sign*d*8], mid=tones[i+sign*d*16], far=tones[i+sign*d*32];
         if (near===255 || mid===255 || far>centre-10) return 0;

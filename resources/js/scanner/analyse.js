@@ -8,6 +8,7 @@ import { printProfile } from './profiles.js';
 import { ruledPage } from './ruled.js';
 import { cardFrame, looseCard, refineSheet } from './card.js';
 import { recoverSheet } from './edge-recovery.js';
+import { findSheet } from './corners.js';
 
 const count = 48;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -458,11 +459,17 @@ export function outline(image, hint = null, seed = null) {
         paper.assisted = true;
     }
     if (paper) return { frame:paper, detected:4, partial:paper.clearance<.006 };
+    // Let a confirmed outline bypass the expensive profile scans. Never
+    // replace a frozen camera crop or contradict an independent mask.
     // Keep the frame confirmed on the actual still, provided its edges
     // are still supported after JPEG compression and resizing.
     const guided = Array.isArray(hint) && usable(hint) && supportedRectangle(image,hint);
     const measured = !guided && seed && measuredMask(image,seed);
-    let base = guided ? hint : measured ? seed : detect(image);
+    const sheet=!hint && !measured && findSheet(image);
+    const confident=sheet && sheet.score>=.84 && sheet.support>=.70 && (!seed || agrees(sheet.corners,seed));
+    // At close range keep the high resolution stack and curve checks.
+    if (confident && sheet.area<.32) return {frame:sheet,detected:4,partial:false};
+    let base = guided ? hint : measured ? seed : confident ? sheet.corners : detect(image);
     if (!guided && !measured && (!base || !supportedRectangle(image,base,true))) {
         base = paperRectangle(image) || base;
     }
@@ -541,6 +548,7 @@ export function outline(image, hint = null, seed = null) {
     // Keep book curvature, the upper page of a stack, and clipped pages.
     // Recover a complete rectangle only when normal fitting was inconclusive.
     if (partial && !frame?.bounds && !frame?.curves && !frame?.stacked && !guided) {
+        if (confident) return {frame:sheet,detected:4,partial:false};
         const recovered = recoverSheet(image,seed,base);
         if (recovered) return { frame:recovered, detected:4, partial:false };
     }

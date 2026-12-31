@@ -3,6 +3,7 @@ import { glareSpot } from './lighting.js';
 import { cardFrame } from './card.js';
 import { edgeIssue } from './framing.js';
 import { edgeEvidence } from './edge-evidence.js';
+import { gains } from './motion-model.js';
 
 // Measure detail and the layout of the ink inside the sheet. Use an
 // exposure-independent thumbnail to recognise the same page in a stack.
@@ -65,17 +66,17 @@ export function guidance(image,seed,card = false) {
         return { points, partial:true, tip, warning:corners, assisted:!!frame.assisted };
     }
     const [a,b,c,d] = points;
-    const distance = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
+    const length = (p,q) => Math.hypot((p[0]-q[0])*image.width,(p[1]-q[1])*image.height);
     const ratio = (x,y) => Math.max(x/y,y/x);
     // Four independently supported edges let us correct moderate tilt.
     const maxRatio = card ? 1.4 : (frame.printed || frame.onColour || frame.assisted ? 1.65 : 1.3);
-    if (ratio(distance(a,b),distance(c,d))>maxRatio || ratio(distance(a,d),distance(b,c))>maxRatio) {
+    if (ratio(length(a,b),length(c,d))>maxRatio || ratio(length(a,d),length(b,c))>maxRatio) {
         return { points, tip:'Placez le téléphone à plat, parallèle au document.' };
     }
     const area = Math.abs((a[0]-c[0])*(b[1]-d[1])-(a[1]-c[1])*(b[0]-d[0]))/2;
     // A horizontal card fills less than 28% of a tall phone preview even
     // when it is nearly touching the edges. Judge its long side as well.
-    const horizontal=distance(a,b)+distance(c,d), vertical=distance(a,d)+distance(b,c);
+    const horizontal=length(a,b)+length(c,d), vertical=length(a,d)+length(b,c);
     const aspect=ratio(horizontal,vertical);
     const wideCard=frame.onColour && aspect>=1.42 && aspect<=1.8 && area>=.17 &&
         Math.max(horizontal,vertical)>=1.34*Math.min(image.width,image.height);
@@ -85,9 +86,12 @@ export function guidance(image,seed,card = false) {
     const widePreview=Math.max(image.width,image.height)>=1.5*short;
     const wellFramed=widePreview && (frame.verified || frame.assisted) && area>=.13 &&
         Math.max(horizontal,vertical)>=1.2*short && Math.min(horizontal,vertical)>=.76*short;
-    const tooSmall = card ? area<.12 || Math.max(distance(a,b),distance(a,d))<.61*Math.min(image.width,image.height)
+    const tooSmall = card ? area<.12 || Math.max(length(a,b),length(a,d))<.61*Math.min(image.width,image.height)
         : area<.28 && !wideCard && !wellFramed;
-    if (tooSmall) return { points, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
+    if (tooSmall) return { points, distant:!!frame.neural, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
+    if (frame.neural && (frame.score<.90 || frame.support<.75)) {
+        return {points,tip:'Dégagez les bords de la feuille ou prenez la photo manuellement.'};
+    }
     // A competing background or a printed panel can look like a page.
     // Require a persistent transition on every side of an unconfirmed
     // rectangle. Partial framing advice must never disable manual capture.
@@ -108,11 +112,21 @@ export function guidance(image,seed,card = false) {
 
 export const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));
 
+// Reduce corner jitter at rest and respond quickly during a pan. Use the
+// measured frame for export. The overlay never authorises capture by itself.
+function follow(points,previous) {
+    return points.map((point,i)=>point.map((v,j)=>{
+        const x=previous[i][j], delta=Math.abs(v-x);
+        const gain=gains[delta<.006 ? 0 : delta<.018 ? 1 : 2];
+        return x+(v-x)*gain;
+    }));
+}
+
 // Predict each corner at the next exposure using bounded velocity. Only
 // measured coordinates count for stability and for the final perspective.
 export function trackPage() {
-    let origin, filtered, since, count, last, held, steadyPaper, velocity, layout, assisted, lastSeed;
-    function reset() { origin = filtered = velocity = layout = lastSeed = null; count = 0; held = false; }
+    let origin, filtered, since, count, last, held, steadyPaper, velocity, layout, assisted, lastSeed,preview,seen;
+    function reset() { origin = filtered = velocity = layout = lastSeed = preview = null; count = 0; held = false; }
     function predict(now) {
         const dt = Math.min(220,Math.max(0,now-last));
         return filtered.map((p,i)=>p.map((x,j)=>Math.max(0,Math.min(1,x+dt*velocity[i][j]))));
@@ -125,7 +139,15 @@ export function trackPage() {
         const next = predict(now);
         return distance(next,seed)<.065 ? next : seed;
     }
-    function update({points,tip,partial,paper,print}, now) {
+    function update({points,tip,partial,paper,print,distant}, now) {
+        if (distant && tip && points && !partial) {
+            const previous=preview;
+            reset();
+            preview=previous && now-seen<350 && distance(points,previous)<.08 ? follow(points,previous) : points;
+            seen=now;
+            return {points:preview,ready:false,capture:false};
+        }
+        preview=null;
         // A single bad outline must neither flash a frame around the desk
         // nor release the shutter. Require confirmation on recovery.
         if (filtered && !held && now-last<350 && (partial || !points || distance(points,filtered)>.08)) {
@@ -151,7 +173,7 @@ export function trackPage() {
         // the sheet itself. Keep the longer delay when the framing drifts.
         steadyPaper = steadyPaper && !!paper && distance(points,origin)<.035;
         const predicted = predict(now), dt = Math.max(50,now-last);
-        filtered = points.map((point,i) => point.map((n,j) => {
+        filtered = paper?.neural ? follow(points,filtered) : points.map((point,i) => point.map((n,j) => {
             const error = n-predicted[i][j];
             const speed = .6*velocity[i][j]+.2*error/dt;
             velocity[i][j] = Math.min(.00009,Math.max(-.00009,speed));

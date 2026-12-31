@@ -34,7 +34,7 @@ node scripts/scanner-crease-benchmark.mjs
 
 Le script d’entraînement régénère `resources/js/scanner/edge-model.js` à partir de 5 334 propositions, dont 1 146 positives. Pour mesurer la version de référence, copier les deux scripts de mesure dans un dossier de travail de la révision `3dafbec3` et les exécuter avec les mêmes miniatures et dépendances. Les dimensions du guide et la disponibilité du modèle sont fixées pour cette comparaison.
 
-## Résultats et limites
+## Première version du classifieur de contours, de `3dafbec3` à `77273898`
 
 Une vue est classée correcte si le guide restitue les quatre coins, sans avertissement de cadrage partiel, et si le coin le moins précis se situe à 3 % de la diagonale de l’image ou moins de son annotation. Les permutations circulaires sont permises. Une vue admissible est une vue sans consigne corrective, avant les contrôles de stabilité et de netteté sur plusieurs images. Ces mesures sur images fixes ne donnent pas un taux de réussite de la prise de vue sur téléphone.
 
@@ -46,3 +46,61 @@ Une vue est classée correcte si le guide restitue les quatre coins, sans averti
 Les séquences SmartDoc ont des vues corrélées et beaucoup de feuilles éloignées. Les occultations, les objets sur la feuille et les documents à fond illustré restent difficiles. Le cadre manuel reste disponible. Les essais reproductibles du navigateur sont dans `tests/Browser/scanner.cjs`, `scanner-card.cjs` et `scanner-recovery.cjs`. Les cas privés se rejouent uniquement sur la boucle locale en suivant [le protocole de référence](../tests/Browser/scanner-reference.md).
 
 Le contrôle des plis utilise 36 feuilles synthétiques, avec six largeurs d’ombre, trois inclinaisons et deux teintes de papier. L’écart absolu moyen sur les pixels d’ombre, exprimé sur 255 niveaux de gris, passe de 17,33 à 13,67 après ajout d’une seconde échelle au modèle de restauration. Le test vérifie les traits colorés et l’encre sombre pixel par pixel. Les images SmartDoc et Mendeley ne fournissent pas de vérité terrain de restauration. Cette mesure ne prédit donc pas l’écart à un scanner physique sur une vraie feuille froissée.
+
+## Détection des coins, suivi et redressement des formulaires
+
+La référence pour cette série est la version `77273898`. Les données restent sur le poste de développement. Seuls les paramètres appris et le code d’analyse sont intégrés au scanner. L’entraînement s’exécute hors ligne sur un seul fil de calcul. Il n’y a aucun entraînement à l’ouverture du scanner.
+
+### 1. Coins de la feuille
+
+Un réseau de huit neurones cachés estime la fiabilité de chaque intersection de deux côtés. Il utilise douze mesures sur les deux branches du coin, notamment le contraste, la continuité et la texture. Les 1 080 vues SmartDoc d’entraînement donnent 30 240 exemples de coins, dont 8 640 positifs. Les autres sont déplacés ou situés à l’intérieur de la page. Les quatre scores sont combinés avec la géométrie et les mesures de bord. Un cadrage déjà confirmé par la caméra reste prioritaire.
+
+Avec la segmentation ONNX disponible et la même tolérance de 3 % sur le pire coin, les résultats du guide sur image fixe sont les suivants.
+
+| Série | Cadrages corrects avant | Après | Vues correctes admissibles avant | Après | Vues hors tolérance admissibles après |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SmartDoc, 360 vues de contrôle | 187 | 239 | 23 | 40 | 0 |
+| Mendeley, 38 vues complémentaires | 13 | 16 | 6 | 7 | 0 |
+
+### 2. Suivi pendant le déplacement du téléphone
+
+Sur les 150 séquences SmartDoc, le script prend une vue sur trois du début à la fin, à 320 × 180 pixels. Les 8 346 vues se répartissent en 5 007 pour l’apprentissage sur 90 séquences, 1 645 pour le réglage sur 30 séquences et 1 694 pour le contrôle sur 30 séquences. Les documents restent répartis comme dans le test sur images fixes. Le filtre apprend trois coefficients de lissage à partir des déplacements observés et de leur version stabilisée à l’aide des annotations. Un cadre suivi à distance ou maintenu pendant une perte de détection ne peut pas déclencher seul la prise de vue.
+
+La relecture principale teste le guide avant la disponibilité du modèle de segmentation. L’archive indique l’ordre des vues. Pour comparer les versions, chaque séquence est ramenée à dix secondes sur une horloge simulée. La sélection de la photo utilise la netteté de la miniature et autorise une prise par séquence.
+
+| Mesure de contrôle | Avant | Après |
+| --- | ---: | ---: |
+| Vues avec quatre coins corrects | 983 | 1 251 |
+| Vues avec cadre affiché correct après suivi | 992 | 1 252 |
+| Vues correctes admissibles avant stabilisation | 70 | 164 |
+| Vues hors tolérance admissibles | 0 | 0 |
+| Séquences avec déclenchement dans la tolérance | 0 | 6 |
+| Séquences avec déclenchement hors tolérance | 0 | 0 |
+
+Les autres séquences ne déclenchent pas. Une feuille trop éloignée, masquée ou en mouvement peut être localisée sans réunir les conditions pour une photo nette. Ces résultats ne mesurent pas la fréquence de réussite sur un téléphone physique. L’option `--model` active la segmentation à la cadence du guide avec une vue de retard. L’option `--document=datasheet005` limite le test aux cinq arrière-plans d’un document. Les chronométrages couvrent le guide et le suivi, hors décodage et inférence ONNX. La mémoire maximale est celle du processus Node complet.
+
+### 3. Déformation et ombres des plis
+
+Un second réseau, avec dix neurones cachés, apprend sur 1 600 paires de profils de lignes simulés, soit 49 600 positions. À partir de la mesure bruitée, il estime la position de la ligne déformée pour construire la correction vers la grille plane. Le déplacement reste borné, s’annule aux marges et exige au moins deux séparateurs continus. Les ombres larges et progressives sont traitées séparément en contrôlant les deux côtés du pli.
+
+Sur 48 formulaires synthétiques déformés, les quatre séparateurs sont retrouvés sur 44 pages contre 40 auparavant. L’écart absolu moyen à l’horizontale après application de la carte de correction passe de 1,01 à 0,53 pixel à 1 280 pixels de haut. Les douze témoins plats restent plats. Sur les 36 essais d’éclairage décrits plus haut, l’écart moyen sur l’ombre passe de 13,67 à 9,42 sur 255 et les 110 664 pixels d’encre contrôlés restent identiques. Les gains portent sur l’ensemble de la correction, détection et filtrage compris.
+
+Les originaux privés sont réservés au contrôle local et ne participent à aucun apprentissage. Sur deux formulaires réels, la variation moyenne de rectitude mesurée sur les quatre séparateurs à la même échelle est inférieure à 0,01 pixel. L’effet sur des feuilles très froissées reste à confirmer par des paires réelles de photographies et de scans à plat.
+
+### Reproduction
+
+Utiliser les miniatures et les archives préparées plus haut. La préparation des séquences est distincte de celle des images fixes. Les scripts d’apprentissage régénèrent respectivement `corner-model.js`, `motion-model.js` et `fold-model.js`.
+
+```sh
+python scripts/prepare-smartdoc.py tmp/doc-corpora/frames.tar.gz tmp/scan-lab/video --sequence
+node scripts/train-scanner-corners.mjs tmp/doc-corpora/smart
+node scripts/train-scanner-tracking.mjs tmp/scan-lab/video
+node scripts/train-scanner-folds.mjs
+node scripts/scanner-benchmark.mjs tmp/doc-corpora/smart test tmp/scan-lab/released.json
+node scripts/scanner-benchmark.mjs tmp/doc-corpora/mendeley external tmp/scan-lab/released-external.json
+node scripts/scanner-sequence-benchmark.mjs tmp/scan-lab/video test tmp/scan-lab/current.json
+node scripts/scanner-fold-benchmark.mjs
+node scripts/scanner-crease-benchmark.mjs
+```
+
+Pour la comparaison, extraire `resources/js/scanner` à la révision `77273898` dans `tmp/scan-lab/old`. Copier les scripts de mesure dans `tmp/scan-lab/old/scripts` et lancer ces copies depuis la racine du dépôt en choisissant des fichiers de résultats distincts. Ajouter `--legacy` au test vidéo de référence pour reproduire le moment où l’ancienne caméra commençait à mémoriser les prises.
