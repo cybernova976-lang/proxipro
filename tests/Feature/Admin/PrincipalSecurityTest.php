@@ -306,9 +306,10 @@ final class PrincipalSecurityTest extends TestCase
         $this->get(route('principal.devices'))->assertOk()->assertViewHas('sessions', fn ($list) => count($list) === 2);
         foreach (['trust' => $id, 'close' => $first, 'revoke' => $id] as $action => $reference) {
             $this->travel(1)->minute();
-            $this->post(route('principal.manage'), ['action' => $action, 'id' => $reference, 'factor' => $this->code()])->assertRedirect();
+            $response = $this->post(route('principal.manage'), ['action' => $action, 'id' => $reference, 'factor' => $this->code()])->assertRedirect();
             if ($action === 'trust') {
                 $this->assertNotNull(DB::table('principal_devices')->where('id', $id)->value('trusted_until'));
+                $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
             } elseif ($action === 'close') {
                 $this->assertNotNull(DB::table('principal_sessions')->where('id', $first)->value('closed_at'));
             }
@@ -660,7 +661,8 @@ final class PrincipalSecurityTest extends TestCase
         $mode = ['action' => 'mode', 'protection' => 'smart', 'trust' => '1', 'security_password' => 'password'];
         $this->post(route('principal.manage'), $mode)->assertSessionHasErrors('factor');
         $this->assertFalse((bool) PrincipalFactor::state($this->owner)->smart);
-        $this->post(route('principal.manage'), $mode + ['factor' => $this->code()])->assertRedirect(route('principal.devices'));
+        $response = $this->post(route('principal.manage'), $mode + ['factor' => $this->code()])->assertRedirect(route('principal.devices'));
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
         $this->assertDatabaseHas('principal_notices', ['event' => 'smart_on']);
         $before = DB::table('principal_devices')->sole();
         $this->post('/logout');
@@ -678,14 +680,174 @@ final class PrincipalSecurityTest extends TestCase
         $this->begin();
     }
 
-    public function test_network_browser_country_or_recent_failures_reinstate_the_challenge(): void
+    public function test_smart_login_survives_ip_changes_only_until_the_original_deadline(): void
     {
+        config(['admin.railway_edge' => true]);
+        $this->withHeader('User-Agent', 'Chrome/134 Windows')->withHeader('X-Real-IP', '8.8.8.8');
+        $this->smartLogin();
+        $original = DB::table('principal_devices')->sole();
+        $until = now('UTC')->startOfSecond()->subMinute()->addDays(30);
+        $this->assertSame($until->toDateTimeString(), $original->trusted_until);
+        $last = $original;
+        foreach (['8.8.4.4', '2001:4860:4860::8888', '8.8.8.8'] as $i => $ip) {
+            $this->travelTo($i === 2 ? $until->copy()->subSecond() : now()->addDay());
+            $response = $this->withHeader('X-Real-IP', $ip)
+                ->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+                ->assertRedirect(route('admin.dashboard'));
+            $this->assertAuthenticatedAs($this->owner);
+            $device = DB::table('principal_devices')->sole();
+            $this->assertSame($original->id, $device->id);
+            $this->assertSame($original->trusted_until, $device->trusted_until);
+            $this->assertNotSame($last->ip_hash, $device->ip_hash);
+            $this->assertNotSame($last->fingerprint, $device->fingerprint);
+            $this->assertDatabaseHas('principal_sessions', [
+                'id' => session(PrincipalDevices::SESSION.'.id'), 'verification_reason' => 'ip_changed',
+            ]);
+            $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+            $this->get(route('principal.devices'))->assertOk()->assertDontSee($ip)
+                ->assertSee('Appareil reconnu malgré le changement d’adresse IP')->assertSee('Temps restant');
+            $this->post('/logout');
+            $last = $device;
+        }
+        $this->assertSame(3, DB::table('principal_notices')->where('event', 'recognized_ip')->count());
+        $this->assertSame(1, DB::table('principal_notices')->where('event', 'password_seen')->count());
+        $this->travelTo($until);
+        $this->begin();
+        $this->assertSame('expired', session('principal_challenge.reason'));
+        $this->get(route('principal.challenge'))->assertOk()->assertSee('Les 30 jours de reconnaissance');
+    }
+
+    public function test_device_names_need_fresh_verification_and_never_change_trust_or_leak_to_guests(): void
+    {
+        $this->enrolled();
+        DB::table('principal_factors')->update(['smart' => true]);
+        $this->enter(true);
+        $device = DB::table('principal_devices')->sole();
+        $url = route('principal.manage');
+        $input = ['action' => 'rename', 'id' => $device->id];
+        $this->travel(1)->minute();
+        foreach (['<script>', str_repeat('a', 49), "abc\u{202e}def", ['oops']] as $invalid) {
+            $this->post($url, $input + ['label' => $invalid])->assertSessionHasErrors('label');
+        }
+        $this->post($url, $input + ['label' => 'Bureau'])->assertSessionHasErrors('factor');
+        $this->assertNull(DB::table('principal_devices')->value('label'));
+        $this->post($url, $input + ['label' => 'PC du bureau', 'factor' => $this->code()])->assertRedirect(route('principal.devices'));
+        $this->get(route('principal.devices'))->assertOk()->assertSee('PC du bureau')->assertSee('Renommer')
+            ->assertSee('Reconnu jusqu’au')->assertSee('Cet appareil')->assertSee('Connexions récentes')
+            ->assertDontSee($device->fingerprint)->assertDontSee($device->ip_hash);
+        $after = DB::table('principal_devices')->sole();
+        $this->assertSame($device->trusted_until, $after->trusted_until);
+        $this->assertSame($device->fingerprint, $after->fingerprint);
+        $this->assertSame($device->updated_at, $after->updated_at);
+        $this->post('/logout');
+        $this->withCookie(PrincipalDevices::COOKIE, 'another-browser');
+        $this->begin();
+        $this->get(route('principal.challenge'))->assertOk()->assertSee('Ce navigateur n’est pas reconnu')
+            ->assertDontSee('PC du bureau');
+    }
+
+    public function test_revoking_one_device_blocks_its_return_and_leaves_the_other_one_recognized(): void
+    {
+        $this->enrolled();
+        DB::table('principal_factors')->update(['smart' => true]);
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])->withHeader('User-Agent', 'Chrome/134 Windows');
+        $original = $this->enter(true)->getCookie(PrincipalDevices::COOKIE)->getValue();
+        $other = DB::table('principal_devices')->sole();
+        Auth::logoutCurrentDevice();
+        session()->invalidate();
+        $this->withCookie(PrincipalDevices::COOKIE, 'different-browser');
+        $this->travel(1)->minute();
+        $current = $this->enter(true)->getCookie(PrincipalDevices::COOKIE)->getValue();
+        $this->travel(1)->minute();
+        $this->post(route('principal.manage'), ['action' => 'revoke', 'id' => $other->id, 'factor' => $this->code()])
+            ->assertRedirect(route('principal.devices'));
+        $this->assertDatabaseMissing('principal_devices', ['id' => $other->id]);
+        $this->assertDatabaseMissing('principal_sessions', ['device_id' => $other->id]);
+        $this->get(route('principal.devices'))->assertOk();
+        $this->post('/logout');
+        $this->withCookie(PrincipalDevices::COOKIE, $original)->withServerVariables(['REMOTE_ADDR' => '8.8.4.4']);
+        $this->begin();
+        $this->assertSame('unknown', session('principal_challenge.reason'));
+        $this->withCookie(PrincipalDevices::COOKIE, $current)
+            ->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertDatabaseCount('principal_devices', 1);
+    }
+
+    public function test_trust_from_settings_rotates_the_cookie_and_uses_the_current_network(): void
+    {
+        $this->enrolled();
+        DB::table('principal_factors')->update(['smart' => true]);
+        $this->withHeader('User-Agent', 'Chrome/134 Windows');
+        $old = $this->enter()->getCookie(PrincipalDevices::COOKIE)->getValue();
+        $this->travel(45)->minutes();
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8']);
+        $response = $this->post(route('principal.manage'), [
+            'action' => 'trust', 'id' => DB::table('principal_devices')->value('id'), 'factor' => $this->code(),
+        ])->assertRedirect(route('principal.devices'));
+        $token = $response->getCookie(PrincipalDevices::COOKIE)->getValue();
+        $this->assertNotSame($old, $token);
+        $this->assertDatabaseHas('principal_devices', ['trusted_until' => now('UTC')->addDays(30), 'country' => 'US']);
+        $this->withCookie(PrincipalDevices::COOKIE, $token)->post('/logout');
+        $this->withCookie(PrincipalDevices::COOKIE, $old);
+        $this->begin();
+        $this->withCookie(PrincipalDevices::COOKIE, $token)->withServerVariables(['REMOTE_ADDR' => '8.8.4.4'])
+            ->post('/login', ['email' => $this->owner->email, 'password' => 'password'])
+            ->assertRedirect(route('admin.dashboard'));
+    }
+
+    public function test_changed_ip_does_not_override_origin_browser_country_or_failure_checks(): void
+    {
+        config(['admin.railway_edge' => true]);
+        $this->withHeader('User-Agent', 'Chrome/134 Windows')->withHeader('X-Real-IP', '8.8.8.8');
+        $this->smartLogin();
+        $this->flushHeaders();
+        $this->withHeader('User-Agent', 'Chrome/134 Windows')->withServerVariables(['REMOTE_ADDR' => '8.8.8.8']);
+        $this->begin();
+        $this->assertSame('source', session('principal_challenge.reason'));
+        $this->withHeader('X-Real-IP', '192.0.2.31');
+        $this->begin();
+        $this->assertSame('location', session('principal_challenge.reason'));
+        $this->withHeader('X-Real-IP', '8.8.4.4')->withHeader('User-Agent', 'Chrome/134 Android');
+        $this->begin();
+        $this->assertSame('browser', session('principal_challenge.reason'));
+        $this->withHeader('User-Agent', 'Chrome/134 Windows');
+        DB::table('principal_devices')->update(['country' => 'FR']);
+        $this->begin();
+        $this->assertSame('country', session('principal_challenge.reason'));
+        $this->get(route('principal.challenge'))->assertOk()->assertSee('Le pays estimé a changé')
+            ->assertDontSee('8.8.4.4')->assertDontSee('8.8.8.8');
+        DB::table('principal_devices')->update(['country' => 'US']);
+        for ($i = 0; $i < 3; $i++) {
+            $this->post('/login', ['email' => $this->owner->email, 'password' => 'incorrect'])->assertSessionHasErrors('email');
+        }
+        $this->begin();
+        $this->assertSame('failures', session('principal_challenge.reason'));
+        $this->assertDatabaseCount('principal_sessions', 1);
+        $this->assertDatabaseMissing('principal_notices', ['event' => 'recognized_ip']);
+    }
+
+    public function test_switching_networks_with_an_unidentifiable_browser_still_requires_verification(): void
+    {
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])->withHeader('User-Agent', 'Unknown');
+        $this->smartLogin();
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.4.4']);
+        $this->begin();
+        $this->assertSame('browser_unknown', session('principal_challenge.reason'));
+        $this->get(route('principal.challenge'))->assertOk()->assertSee('confirmer le navigateur');
+    }
+
+    public function test_unknown_location_browser_country_or_recent_failures_reinstate_the_challenge(): void
+    {
+        $this->withHeader('User-Agent', 'Chrome/134 Windows');
         $this->smartLogin();
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.57']);
         $this->begin();
+        $this->assertSame('location', session('principal_challenge.reason'));
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->withHeader('User-Agent', 'Firefox Windows');
         $this->begin();
-        $this->flushHeaders();
+        $this->assertSame('browser', session('principal_challenge.reason'));
+        $this->withHeader('User-Agent', 'Chrome/134 Windows');
         DB::table('principal_devices')->update(['country' => 'FR']);
         $this->begin();
         DB::table('principal_devices')->update(['country' => null]);
@@ -693,7 +855,7 @@ final class PrincipalSecurityTest extends TestCase
             $this->post('/login', ['email' => $this->owner->email, 'password' => 'incorrect'])->assertSessionHasErrors('email');
         }
         $this->begin();
-        $this->get(route('principal.challenge'))->assertOk()->assertSee('connexion inhabituelle');
+        $this->get(route('principal.challenge'))->assertOk()->assertSee('ont échoué récemment');
         $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
     }
 
@@ -717,6 +879,7 @@ final class PrincipalSecurityTest extends TestCase
 
     public function test_verified_google_respects_the_same_browser_and_network_rules(): void
     {
+        $this->withHeader('User-Agent', 'Chrome/134 Windows')->withServerVariables(['REMOTE_ADDR' => '8.8.8.8']);
         $this->smartLogin();
         $driver = \Mockery::mock();
         Socialite::shouldReceive('driver')->with('google')->andReturn($driver);
@@ -726,6 +889,10 @@ final class PrincipalSecurityTest extends TestCase
         $url = route('social.callback', 'google');
         $response = $this->get($url)->assertRedirect(route('admin.dashboard'));
         $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->post('/logout');
+        $response = $this->withServerVariables(['REMOTE_ADDR' => '8.8.4.4'])->get($url)->assertRedirect(route('admin.dashboard'));
+        $this->withCookie(PrincipalDevices::COOKIE, $response->getCookie(PrincipalDevices::COOKIE)->getValue());
+        $this->assertDatabaseHas('principal_sessions', ['method' => 'google', 'verification_reason' => 'ip_changed']);
         $this->post('/logout');
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.31'])->get($url)->assertRedirect(route('principal.challenge'));
         $this->assertGuest();

@@ -2,7 +2,7 @@
     <small>Connexion rapide</small>
     <h2>Empreinte et clés d’accès</h2>
     <p>Utilisez l’empreinte, la reconnaissance faciale ou le code de déverrouillage de votre appareil à la place du mot de passe. Prokejem ne reçoit aucune donnée biométrique.</p>
-    <p>{{ $smart ? 'Sur un appareil inconnu ou si la connexion change, confirmez aussi avec votre application. Vous pouvez également utiliser votre clé après votre mot de passe.' : 'En mode systématique, le code de votre application reste obligatoire après la clé.' }}</p>
+    <p>{{ $smart ? 'Sur un appareil inconnu ou en cas de risque, confirmez aussi avec votre application. Vous pouvez également utiliser votre clé après votre mot de passe.' : 'En mode systématique, le code de votre application reste obligatoire après la clé.' }}</p>
     @foreach($keys as $key)
         <article>
             <strong>{{ $key->label }}</strong>

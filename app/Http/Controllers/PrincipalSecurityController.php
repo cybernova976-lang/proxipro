@@ -32,6 +32,7 @@ final class PrincipalSecurityController extends Controller
         $data = [
             'mode' => $mode, 'mail' => SecurityAlertContacts::panel($user)['email'],
             'smart' => (bool) ($pending['smart'] ?? false),
+            'reason' => $pending['reason'] ?? 'other',
             'offerKey' => $mode === 'challenge' && $state->smart && $pending['method'] !== 'passkey'
                 && DB::table('principal_passkeys')->where('user_id', $user->id)->exists(),
         ];
@@ -78,7 +79,8 @@ final class PrincipalSecurityController extends Controller
                 }
                 $recovery = $factor === 'recovery';
                 PrincipalDevices::open($user, $request, $recovery ? 'recovery' : $pending['method'],
-                    ! $recovery && $request->boolean('trust'), $generation, (bool) $setup, $pending['warning'] ?? null);
+                    ! $recovery && $request->boolean('trust'), $generation, (bool) $setup, $pending['warning'] ?? null,
+                    $pending['reason'] ?? null);
             });
         PrincipalFactor::finish($request, $user, $pending['method']);
         if ($codes) {
@@ -105,15 +107,20 @@ final class PrincipalSecurityController extends Controller
             ->orderByDesc('last_seen_at')->get();
         $currentDevice = $sessions->firstWhere('id', $current)?->device_id;
         $devices = DB::table('principal_devices')->where('user_id', $owner->id)
-            ->where(function ($query) use ($currentDevice) {
-                $query->where('trusted_until', '>', now('UTC'))->orWhere('id', $currentDevice);
-            })->orderByDesc('updated_at')->get();
+            ->where(function ($query) use ($sessions) {
+                $query->where('trusted_until', '>', now('UTC'))->orWhereIn('id', $sessions->pluck('device_id'));
+            })->orderByDesc('updated_at')
+            ->get(['id', 'label', 'browser', 'country', 'network', 'updated_at', 'trusted_until'])
+            ->sortByDesc(fn ($device) => $device->id === $currentDevice)->keyBy('id');
+        $recent = DB::table('principal_sessions')->where('user_id', $owner->id)
+            ->where('started_at', '>=', now('UTC')->subHours(48))->whereNotNull('verification_reason')
+            ->latest('started_at')->limit(12)->get(['device_id', 'browser', 'started_at', 'verification_reason']);
         $history = DB::table('principal_notices')->where('user_id', $owner->id)->latest('created_at')
             ->limit(12)->get(['created_at', 'event', 'mail_status', 'sms_status', 'push_status']);
 
         return view('principal.security', [
             'mode' => 'devices', 'current' => $current, 'currentDevice' => $currentDevice,
-            'sessions' => $sessions, 'devices' => $devices, 'history' => $history,
+            'sessions' => $sessions, 'devices' => $devices, 'history' => $history, 'recent' => $recent,
             'enabled' => $factor->secret !== null,
             'smart' => (bool) $factor->smart,
             'keys' => DB::table('principal_passkeys')->where('user_id', $owner->id)->latest('created_at')
@@ -128,11 +135,16 @@ final class PrincipalSecurityController extends Controller
         $action = $request->input('action');
         $id = $request->input('id');
         $access = $request->session()->get(PrincipalDevices::SESSION);
-        abort_unless(in_array($action, ['trust', 'revoke', 'close', 'all', 'replace', 'codes', 'block', 'enable', 'disable', 'mode', 'remove_key'], true), 422);
+        abort_unless(in_array($action, ['trust', 'rename', 'revoke', 'close', 'all', 'replace', 'codes', 'block', 'enable', 'disable', 'mode', 'remove_key'], true), 422);
         $enabled = PrincipalFactor::enabled($owner);
         abort_if(($enabled && $action === 'enable') || (! $enabled && in_array($action, ['disable', 'replace', 'codes', 'mode', 'remove_key'], true)), 409);
-        if (in_array($action, ['trust', 'close', 'revoke', 'remove_key'], true)) {
+        if (in_array($action, ['trust', 'rename', 'close', 'revoke', 'remove_key'], true)) {
             abort_unless(is_string($id) && Str::isUuid($id), 422);
+        }
+        if ($action === 'rename') {
+            $request->validate([
+                'label' => ['present', 'nullable', 'string', 'max:48', 'not_regex:/[\p{C}<>]/u'],
+            ], ['label.not_regex' => 'Utilisez un nom sans balises ni caractères de contrôle.'], ['label' => 'nom de l’appareil']);
         }
         if ($action === 'mode') {
             $request->validate(['protection' => 'required|in:smart,always']);
@@ -173,8 +185,7 @@ final class PrincipalSecurityController extends Controller
                 // Never promote historical alert-only devices into a second factor.
                 DB::table('principal_devices')->where('user_id', $owner->id)->update(['trusted_until' => null]);
                 if ($smart && $request->boolean('trust')) {
-                    DB::table('principal_devices')->where('id', $current->device_id)->where('user_id', $owner->id)
-                        ->update(['trusted_until' => now('UTC')->addDays(30)]);
+                    PrincipalDevices::trustCurrent($owner, $request, $current->device_id);
                 }
                 PrincipalNotices::record($owner, $smart ? 'smart_on' : 'smart_off');
             } elseif ($action === 'remove_key') {
@@ -199,13 +210,16 @@ final class PrincipalSecurityController extends Controller
                 PrincipalDevices::close($owner, $id);
 
                 return $access['id'] === $id;
-            } elseif ($action === 'trust' || $action === 'revoke') {
+            } elseif (in_array($action, ['trust', 'rename', 'revoke'], true)) {
                 $device = DB::table('principal_devices')->where('user_id', $owner->id)->where('id', $id);
                 if ($action === 'trust') {
                     abort_unless($current->device_id === $id, 403);
-                    $device->update(['trusted_until' => now('UTC')->addDays(30)]);
+                    PrincipalDevices::trustCurrent($owner, $request, $id);
+                } elseif ($action === 'rename') {
+                    abort_unless($device->exists(), 404);
+                    $device->update(['label' => $request->input('label')]);
                 } else {
-                    $device->delete();
+                    abort_unless($device->delete(), 404);
 
                     return $current->device_id === $id;
                 }
@@ -232,7 +246,14 @@ final class PrincipalSecurityController extends Controller
             return view('principal.security', ['mode' => 'codes', 'codes' => $codes]);
         }
 
-        return redirect()->route('principal.devices')->with('status', 'Modification enregistrée.');
+        $status = match ($action) {
+            'rename' => 'Nom de l’appareil mis à jour.',
+            'revoke' => 'Appareil retiré et sessions associées fermées.',
+            'trust' => 'Ce navigateur est reconnu pendant 30 jours.',
+            default => 'Modification enregistrée.',
+        };
+
+        return redirect()->route('principal.devices')->with('status', $status);
     }
 
     private function incident(string $id, bool $lock = false): User

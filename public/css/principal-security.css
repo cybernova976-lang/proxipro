@@ -41,6 +41,16 @@ code { padding:8px; border-radius:6px; background:#f0f3ff; color:#191e42; displa
 article { padding:16px 0; border-top:1px solid #e1e6f4; overflow-wrap:anywhere }
 article strong { display:block }
 article p,.columns p { font-size:.94rem; margin:.4rem 0 .7rem }
+.verification-reason { padding:12px 14px; border-left:3px solid #4942cf; background:#f3f5ff; color:#303f63 }
+.device .here { display:inline-block; margin-bottom:8px; padding:4px 9px; background:#eef0ff; border-radius:6px }
+.device>strong { font-size:1.07rem }
+.trust-period { padding:10px 12px; margin:12px 0 6px; border-radius:10px; background:#e9f8f2; color:#075847; font-size:.92rem }
+.device .action summary { padding:10px 0 }
+.device .action + .action { border-top:1px solid #edf0f7 }
+.device .action:last-child summary { color:#a02138 }
+.device input[name=label] { font:inherit; letter-spacing:normal; text-align:left }
+#connexions article { padding:12px 0 }
+#connexions article p { margin-bottom:0 }
 .action form { margin-top:0; padding:12px; background:#f6f7fd; border-radius:10px }
 b { padding:3px 10px; font-size:.94rem; color:#37359f; background:#eef0ff; border-radius:10px }
 .risk { border-color:#f5c2c7 }

@@ -132,7 +132,8 @@ final class PrincipalPasskeyController extends Controller
             if ($purpose === 'second') {
                 $this->candidate($request, 'second');
                 $pending = PrincipalFactor::pending($request);
-                PrincipalDevices::open($owner, $request, 'passkey', $request->boolean('trust'), $state->generation, warning: $pending[2]['warning'] ?? null);
+                PrincipalDevices::open($owner, $request, 'passkey', $request->boolean('trust'), $state->generation,
+                    warning: $pending[2]['warning'] ?? null, reason: $pending[2]['reason'] ?? null);
                 PrincipalFactor::finish($request, $owner, 'passkey');
 
                 return response()->json(['next' => PrincipalFactor::afterLogin($request, $pending[2]['tool'] ?? null)->getTargetUrl()]);

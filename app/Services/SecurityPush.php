@@ -100,6 +100,7 @@ final class SecurityPush
             'test' => 'Test réussi sur cet appareil. Vos alertes de sécurité sont activées.',
             'password_seen' => 'Mot de passe accepté. Une vérification supplémentaire a été demandée.',
             'login' => 'Nouvelle connexion à vérifier. Consultez vos appareils.',
+            'recognized_ip' => 'Nouvelle adresse IP sur un appareil reconnu. Consultez vos appareils.',
             'attempt' => 'Code de sécurité refusé. Vérifiez cette tentative.',
             'incident', 'attack' => 'Activité inhabituelle détectée. Consultez le journal de sécurité.',
             default => 'Une opération de sécurité est à vérifier dans votre espace.',

@@ -3,7 +3,7 @@
     <h2 class="h5 mt-1 fw-bold">Double authentification</h2>
     @if($enabled)
         <p><strong>{{ $smart ? 'Protection intelligente' : 'Vérification systématique' }}</strong><br>
-            {{ $smart ? 'Sur un appareil personnel reconnu, connectez-vous sans code supplémentaire pendant 30 jours. Un nouvel appareil, un changement de navigateur, d’adresse IP ou de pays estimé, ou des échecs récents déclenchent une vérification.' : 'Un code est demandé à chaque connexion, même avec une clé d’accès ou un appareil reconnu.' }}</p>
+            {{ $smart ? 'Pendant 30 jours, votre adresse IP peut changer dans le même pays. Une vérification reste nécessaire si le navigateur, le système ou le pays change, si le nouveau réseau ne peut pas être situé ou après des échecs récents.' : 'Un code est demandé à chaque connexion, même avec une clé d’accès ou un appareil reconnu.' }}</p>
         <details class="action mb-2" @if(old('action') === 'mode' && $errors->any()) open @endif>
             <summary class="fw-semibold">{{ $smart ? 'Demander un code à chaque connexion' : 'Activer la protection intelligente' }}</summary>
             <form method="post" action="{{ route('principal.manage') }}" class="mt-2">

@@ -15,6 +15,10 @@ final class PrincipalDevices
 
     public const SESSION = 'principal_access';
 
+    private const UNKNOWN_BROWSER = 'Autre navigateur';
+
+    private const UNKNOWN_OS = 'Système inconnu';
+
     public static function ip(Request $request): string
     {
         $ip = config('admin.railway_edge') ? $request->header('X-Real-IP') : null;
@@ -64,7 +68,7 @@ final class PrincipalDevices
             str_contains($ua, 'Windows') => 'Windows',
             str_contains($ua, 'Macintosh') => 'macOS',
             str_contains($ua, 'Linux') => 'Linux',
-            default => 'Système inconnu',
+            default => self::UNKNOWN_OS,
         };
         $browser = match (true) {
             str_contains($ua, 'Edg') => 'Edge',
@@ -73,7 +77,7 @@ final class PrincipalDevices
             preg_match('/Firefox|FxiOS/', $ua) === 1 => 'Firefox',
             preg_match('/Chrome|CriOS/', $ua) === 1 => 'Chrome',
             str_contains($ua, 'Safari') => 'Safari',
-            default => 'Autre navigateur',
+            default => self::UNKNOWN_BROWSER,
         };
 
         return $browser.' · '.$platform;
@@ -87,55 +91,39 @@ final class PrincipalDevices
             ->where('fingerprint', hash('sha256', $token))->lockForUpdate()->first() : null;
     }
 
-    /** Called under the factor lock. A network or location alone never grants trust. */
-    public static function familiar(User $actor, Request $request): bool
+    public static function inspect(User $actor, Request $request): PrincipalDeviceCheck
     {
-        $device = self::find($actor, $request);
-        if (! $device?->trusted_until || now('UTC')->gte($device->trusted_until)) {
-            return false;
-        }
         $ip = self::ip($request);
-        if (! filter_var($ip, FILTER_VALIDATE_IP)
-            || (config('admin.railway_edge') && $request->header('X-Real-IP') !== $ip)) {
-            return false;
-        }
         $info = self::context($request);
 
-        return $device->browser === $info['browser']
-            && $device->country === $info['country']
-            && hash_equals($device->ip_hash, hash_hmac('sha256', $ip, config('app.key')));
+        return new PrincipalDeviceCheck(
+            self::find($actor, $request),
+            $info,
+            hash_hmac('sha256', $ip, config('app.key')),
+            filter_var($ip, FILTER_VALIDATE_IP) && (! config('admin.railway_edge') || $request->header('X-Real-IP') === $ip),
+            ! str_starts_with($info['browser'], self::UNKNOWN_BROWSER) && ! str_ends_with($info['browser'], self::UNKNOWN_OS),
+        );
     }
 
-    public static function open(User $actor, Request $request, string $method, bool $trust, int $generation, bool $setup = false, ?string $warning = null): void
+    public static function open(
+        User $actor, Request $request, string $method, bool $trust, int $generation,
+        bool $setup = false, ?string $warning = null, ?string $reason = null, ?PrincipalDeviceCheck $check = null,
+    ): void
     {
         $now = now('UTC');
-        $device = self::find($actor, $request);
-        $info = self::context($request);
-        $ipHash = hash_hmac('sha256', self::ip($request), config('app.key'));
-        $reasons = [];
-        $trusted = $device && $device->trusted_until && $now->lt($device->trusted_until);
-        if (! $trusted) {
-            $reasons[] = 'Appareil non reconnu';
-        }
-        if ($device && $device->browser !== $info['browser']) {
-            $reasons[] = 'Navigateur ou système différent';
-            $trusted = false;
-        }
-        if ($device && $device->country !== $info['country']) {
-            $reasons[] = 'Changement de pays';
-            $trusted = false;
-        }
-        if ($device && ! hash_equals($device->ip_hash, $ipHash)) {
-            $reasons[] = 'Adresse IP différente';
-            $trusted = false;
-        }
+        $check ??= self::inspect($actor, $request);
+        $device = $check->device;
+        $info = $check->context;
+        $reasons = $check->alertReasons();
+        $trusted = $check->challengeReason() === null;
         if ($method === 'recovery') {
             $trusted = false;
             $trust = false;
+            $reason = 'recovery';
         }
         $deviceId = $device->id ?? (string) Str::uuid();
         $token = Str::random(64);
-        $data = $info + ['ip_hash' => $ipHash, 'updated_at' => $now, 'fingerprint' => hash('sha256', $token),
+        $data = $info + ['ip_hash' => $check->ipHash, 'updated_at' => $now, 'fingerprint' => hash('sha256', $token),
             'trusted_until' => $trust ? $now->copy()->addDays(30) : ($trusted ? $device->trusted_until : null)];
         if ($device) {
             DB::table('principal_sessions')->where('device_id', $deviceId)->whereNull('closed_at')->update(['closed_at' => $now]);
@@ -143,20 +131,45 @@ final class PrincipalDevices
         } else {
             DB::table('principal_devices')->insert($data + ['id' => $deviceId, 'user_id' => $actor->id, 'created_at' => $now]);
         }
-        Cookie::queue(cookie(self::COOKIE, $token, 60 * 24 * 30, '/', null, app()->isProduction() || $request->isSecure(), true, false, 'lax'));
+        self::issueCookie($request, $token);
         $session = (string) Str::uuid();
         DB::table('principal_sessions')->insert($info + [
             'id' => $session, 'device_id' => $deviceId, 'method' => $method, 'user_id' => $actor->id,
+            'verification_reason' => $setup ? 'setup' : $reason,
             'started_at' => $now, 'last_seen_at' => $now,
         ]);
         if (! $device) {
             $request->attributes->set(TrafficIncidentJournal::DEVICE, true);
         }
         $request->session()->put(self::SESSION, ['id' => $session, 'generation' => $generation]);
+        if ($reason === 'failures') {
+            $reasons[] = 'Échecs de vérification récents';
+        }
         if ($reasons || $method === 'recovery') {
-            PrincipalNotices::record($actor, $setup ? 'factor' : 'login', $info + ['method' => $method, 'reasons' => $reasons]);
+            $event = $setup ? 'factor' : ($reason === 'ip_changed' ? 'recognized_ip' : 'login');
+            PrincipalNotices::record($actor, $event, $info + ['method' => $method, 'reasons' => $reasons]);
             PrincipalNotices::combine($actor, $warning, $request, $info['browser']);
         }
+    }
+
+    private static function issueCookie(Request $request, string $token): void
+    {
+        Cookie::queue(cookie(self::COOKIE, $token, 60 * 24 * 30, '/', null, app()->isProduction() || $request->isSecure(), true, false, 'lax'));
+    }
+
+    /** After fresh verification in settings, never promote a previously issued token. */
+    public static function trustCurrent(User $actor, Request $request, string $deviceId): void
+    {
+        $check = self::inspect($actor, $request);
+        abort_unless($check->device?->id === $deviceId, 403);
+        $token = Str::random(64);
+        $now = now('UTC');
+        DB::table('principal_devices')->where('user_id', $actor->id)->where('id', $deviceId)
+            ->update($check->context + [
+                'fingerprint' => hash('sha256', $token), 'ip_hash' => $check->ipHash,
+                'trusted_until' => $now->copy()->addDays(30), 'updated_at' => $now,
+            ]);
+        self::issueCookie($request, $token);
     }
 
     public static function valid(Request $request, User $actor): bool

@@ -76,34 +76,47 @@ final class PrincipalFactor
         if ($state->reset_required) {
             return redirect()->route('password.request')->with('status', 'Compte protégé. Réinitialisez votre mot de passe avant de vous reconnecter.');
         }
-        if (! $enroll && ($state->secret === null || $state->smart)) {
-            $accepted = DB::transaction(function () use ($request, $user, $state, $method) {
+        $reason = $warning = null;
+        if (! $enroll) {
+            [$reason, $warn] = DB::transaction(function () use ($request, $user, $state, $method) {
                 $current = self::state($user, true);
                 $fresh = $user->fresh();
                 abort_unless(SecurityAlertContacts::eligible($fresh) && ! $current->reset_required
                     && hash_equals(self::stamp($user, $state), self::stamp($fresh, $current)), 403);
                 abort_if($method === 'passkey' && ! $current->secret, 403);
-                if ($current->secret && (! $current->smart || ! PrincipalDevices::familiar($fresh, $request)
-                    || self::recentFailures($fresh))) {
-                    return false;
+                $check = PrincipalDevices::inspect($fresh, $request);
+                $decision = null;
+                if ($current->secret) {
+                    $reason = $check->challengeReason();
+                    if (! $current->smart) {
+                        return ['always', $reason !== null];
+                    }
+                    if (self::recentFailures($fresh)) {
+                        return ['failures', true];
+                    }
+                    if ($reason !== null) {
+                        return [$reason, true];
+                    }
+                    $decision = $check->ipChanged ? 'ip_changed' : 'recognized';
                 }
-                PrincipalDevices::open($user, $request, $method, false, $current->generation);
+                // Consume the same locked token we inspected, preserving its original expiry.
+                PrincipalDevices::open($fresh, $request, $method, false, $current->generation, reason: $decision, check: $check);
 
-                return true;
+                return [null, false];
             });
-            if ($accepted) {
+            if ($reason === null) {
                 self::finish($request, $user, $method);
 
                 return self::afterLogin($request, $tool);
             }
+            // A visitor with the correct password may abandon the second step.
+            if ($method === 'password' && $warn) {
+                $warning = PrincipalNotices::passwordAccepted($user, $request);
+            }
         }
-        // Only a verified password can reach this point. Do not wait for a second request:
-        // the visitor may abandon the challenge altogether.
-        $warning = ! $enroll && $state->secret && $method === 'password' && ! PrincipalDevices::familiar($user, $request)
-            ? PrincipalNotices::passwordAccepted($user, $request) : null;
         $request->session()->put(self::PENDING, [
             'id' => $user->id, 'method' => $method, 'stamp' => self::stamp($user, $state),
-            'warning' => $warning,
+            'warning' => $warning, 'reason' => $reason,
             'tool' => $tool,
             'until' => now()->addMinutes(15)->timestamp, 'nonce' => Str::random(48),
             'smart' => $enroll ? $smart : (bool) $state->smart,

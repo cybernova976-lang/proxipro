@@ -48,11 +48,9 @@
                 @else
                     <small>Connexion administrateur</small>
                     <h1>Vérifiez votre identité</h1>
-                    @if($smart)
-                        <p>Appareil non reconnu ou connexion inhabituelle. Confirmez votre identité pour continuer.</p>
-                    @endif
+                    <p class="verification-reason">{{ __('principal.challenge.'.$reason) }}</p>
                     @if($offerKey)
-                        <label class="check"><input type="checkbox" name="trust" value="1" form="principal-code">Reconnaître cet appareil personnel pendant 30 jours</label>
+                        <label class="check"><input type="checkbox" name="trust" value="1" form="principal-code" @checked(old('trust'))>Reconnaître cet appareil personnel pendant 30 jours</label>
                         @include('principal.key-button', ['purpose' => 'second'])
                         <p class="note">Vous pouvez aussi utiliser le code de votre application.</p>
                     @else
@@ -63,10 +61,12 @@
                     <label>Code de l’application
                         <input name="factor" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
                     </label>
-                    @unless($offerKey)
-                        <label class="check"><input type="checkbox" name="trust" value="1">Reconnaître cet appareil personnel pendant 30 jours</label>
-                    @endunless
-                    <p class="note">{{ $smart ? 'Protection intelligente. Cochez cette case uniquement sur un appareil personnel pour éviter un code à chaque connexion habituelle.' : 'Le code reste obligatoire à chaque connexion.' }}</p>
+                    @if($smart && !$offerKey)
+                        <label class="check"><input type="checkbox" name="trust" value="1" @checked(old('trust'))>Reconnaître cet appareil personnel pendant 30 jours</label>
+                    @endif
+                    @if($smart)
+                        <p class="note">Gardez les cookies de ce navigateur. Si le pays reste confirmé, un simple changement d’adresse IP ne déclenche pas de nouvelle vérification.</p>
+                    @endif
                     <button>{{ $mode === 'setup' ? 'Activer la double authentification' : 'Me connecter' }}</button>
                 </form>
                 @if($mode === 'challenge')
