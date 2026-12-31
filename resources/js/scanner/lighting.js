@@ -95,7 +95,13 @@ export function hasGlare(image,corners) {
     return !!glareSpot(image,corners);
 }
 
-export function glareSpot({data,width,height}, corners) {
+export function glareSpot(image,corners) {
+    return reflection(image,corners)?.spot ?? null;
+}
+
+// Keep the affected area as well as the location. A laminated card can
+// have a small persistent highlight even when the rest is in focus.
+export function reflection({data,width,height}, corners, card=false) {
     const n = 20, grid = new Uint8Array(n*n);
     const [[ax,ay],[bx,by],[cx,cy],[dx,dy]] = corners;
     for (let y=0; y<n; y++) {
@@ -111,13 +117,19 @@ export function glareSpot({data,width,height}, corners) {
             grid[y*n+x] = value/16;
         }
     }
-    if (grid.slice().sort()[300] > 232) return null;
-    let best=0, spot=null;
+    const levels=grid.slice().sort();
+    // A broad reflection can cover more than a quarter of a dark card.
+    // Keep rejecting uniformly bright stock and white document backgrounds.
+    if (levels[card ? 220 : 300] > 232) return null;
+    // Warm indoor light can clip one channel before the other two.
+    const peak=card && levels[300]<221 ? 240 : 249;
+    let best=0, spot=null, area=0;
     for (let y=1; y<n-1; y++) {
         for (let x=1; x<n-1; x++) {
             const i = y*n+x;
-            if (grid[i]<249) continue;
-            const count = [i-1,i+1,i-n,i+n].filter(k => grid[k] > 242).length;
+            if (grid[i]<peak) continue;
+            const count = [i-1,i+1,i-n,i+n].filter(k => grid[k] > peak-7).length;
+            if (count>=2) area++;
             if (count<2 || count<=best) continue;
             best=count;
             const row = y<7 ? 'en haut' : y>12 ? 'en bas' : '';
@@ -125,5 +137,5 @@ export function glareSpot({data,width,height}, corners) {
             spot=[row,col].filter(Boolean).join(' ') || 'au centre';
         }
     }
-    return spot;
+    return spot ? {spot, fraction:area/(n*n)} : null;
 }

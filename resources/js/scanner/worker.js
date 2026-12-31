@@ -5,7 +5,7 @@ import { guidance } from './guide.js';
 self.onmessage = ({ data }) => {
     if (data.boot) return self.postMessage({ready:true});
     if (data.live) {
-        self.postMessage(guidance(data.image,data.seed,data.card));
+        self.postMessage(guidance(data.image,data.seed,data.card,data.source));
         return;
     }
     if (data.detail) {

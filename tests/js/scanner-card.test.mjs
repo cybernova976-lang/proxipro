@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cardFrame, trimCardBackground } from '../../resources/js/scanner/card.js';
-import { guidance } from '../../resources/js/scanner/guide.js';
+import { guidance,trackPage } from '../../resources/js/scanner/guide.js';
+import { burst } from '../../resources/js/scanner/burst.js';
 import { analyse, outline } from '../../resources/js/scanner/analyse.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { a4,faceBox } from '../../resources/js/scanner/sheet.js';
@@ -51,6 +52,46 @@ test('missing sides, flat scenes and tiny cards do not trigger the shutter',()=>
     assert.equal(cardFrame({width:4,height:4,data:new Uint8Array(64)}),null);
     const vertical=photo({portrait:true}).image;
     assert.equal(analyse(vertical,vertical,null,null,true).turns,1);
+});
+
+test('a medium card uses saved pixels, still requires four real sides and does not inherit stale corners',()=>{
+    const source={width:1080,height:1920};
+    const medium=photo({length:209,bg:[213,65,136],angle:.02});
+    const small=guidance(medium.image,null,true,{width:480,height:854});
+    assert.match(small.tip,/Rapprochez/);
+    const good=guidance(medium.image,null,true,source);
+    assert.equal(good.tip,undefined);
+    source.hint=good.paper;
+    for (const k of [{x:52},{fg:[43,55,61]},{length:137}]) {
+        assert.ok(guidance(photo(k).image,null,true,source).tip);
+    }
+    const moved=photo({length:209,bg:[213,65,136],x:220});
+    const after=guidance(moved.image,null,true,source);
+    assert.ok(after.points.every(([x,y],j)=>Math.hypot(x-moved.corners[j][0],y-moved.corners[j][1])<.014));
+});
+
+test('card highlights allow a provisional capture, favour a clear shot and block a washed out card',()=>{
+    const take=radius=>{
+        const {image}=photo({length:209,bg:[213,65,136],fg:[192,201,214],angle:0});
+        for(let y=240;y<410;y++)for(let x=90;x<285;x++) {
+            if(Math.hypot(x-232,y-297)<radius) image.data.fill(255,4*(y*image.width+x),4*(y*image.width+x)+3);
+        }
+        return guidance(image,null,true,{width:1080,height:1920});
+    };
+    const clear=take(0),glint=take(17),blocked=take(51);
+    assert.equal(clear.glare,null);
+    assert.ok(glint.glare?.spot);
+    assert.ok(!glint.tip);
+    assert.match(blocked.tip,/Reflet/);
+    const tracker=trackPage();
+    for(const now of [0,200,400,600,800]) assert.equal(tracker.update(glint,now).capture,false);
+    assert.equal(tracker.update(glint,1000).capture,true);
+    assert.equal(tracker.update(blocked,1200).capture,false);
+    const picks=burst(),a={width:1080,height:1920},b={...a};
+    picks.offer(a,clear,.69,0,false);
+    const winner=picks.offer(b,glint,.75,140,true);
+    assert.equal(winner?.photo,a);
+    assert.equal(b.width,0);
 });
 
 test('A4 front and back use the same physical long side, no stretching or overlap',()=>{

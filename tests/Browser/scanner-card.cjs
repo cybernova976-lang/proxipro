@@ -194,6 +194,76 @@ async function check(browser,width) {
             assert.equal(await outline(),manual);
             await click('#scan-reset');
         }
+        if (width===375) {
+            // Glossy ID on a coloured desk. The card covers about 58% of
+            // the frame width, with enough actual detail to trigger.
+            await p.evaluate(()=>{
+                window.shaded=false;
+                window.highlight=true;
+                navigator.mediaDevices.getUserMedia=async()=>{
+                    const sensor=document.createElement('canvas');
+                    sensor.width=720; sensor.height=960;
+                    const g=sensor.getContext('2d');
+                    const stream=sensor.captureStream(12);
+                    window.glossTrack=stream.getVideoTracks()[0];
+                    const tick=()=>{
+                        if (glossTrack.readyState==='ended') return;
+                        const card=window.paintCard(false);
+                        g.fillStyle='#cc4387';
+                        g.fillRect(0,0,720,960);
+                        g.save();
+                        g.translate(360,480);
+                        g.rotate(.06);
+                        g.beginPath();
+                        g.roundRect(-209,-132,418,264,16);
+                        g.clip();
+                        g.rotate(-.06);
+                        g.drawImage(card,-257,-343,514,686);
+                        if (window.highlight) {
+                            g.fillStyle='#fff';
+                            g.beginPath();g.arc(114,-66,40,0,2*Math.PI);g.fill();
+                        }
+                        g.restore();
+                        setTimeout(tick,85);
+                    };
+                    tick();
+                    return stream;
+                };
+            });
+            await click('#scan-identity');
+            await click('.scan-open [data-camera]');
+            await p.locator('#scan-keep').waitFor();
+            assert.equal(await p.textContent('#scan-keep'),'Garder le recto');
+            assert.match(await p.textContent('#scan-advice'),/Reflet/);
+            assert.ok(await p.isVisible('#scan-check-image'));
+            assert.ok(await p.isHidden('#scan-snap'));
+            const previewFits=()=>p.locator('#scan-check-image').evaluate(canvas=>{
+                const image=canvas.getBoundingClientRect(), view=canvas.parentElement.getBoundingClientRect();
+                return image.left>=view.left && image.right<=view.right && image.top>=view.top && image.bottom<=view.bottom;
+            });
+            assert.ok(await previewFits(),'the full card must be visible before accepting the shot');
+            await p.setViewportSize({width:740,height:360});
+            assert.ok(await previewFits());
+            await p.locator('#scan-close').click({trial:true});
+            await p.setViewportSize({width,height:820});
+            await fits();
+            await p.click('#scan-retake');
+            await p.locator('#scan-keep').waitFor();
+            assert.equal(await p.textContent('#scan-keep'),'Garder le recto');
+            await p.click('#scan-keep');
+            await p.waitForFunction(()=>document.querySelector('#scan-guide-title').textContent.includes('Verso'));
+            await p.evaluate(()=>{window.highlight=false;});
+            await p.waitForTimeout(1700);
+            assert.ok(await p.isHidden('#scan-keep'));
+            assert.ok(await p.isVisible('#scan-finish'),'same card without glare cannot be the back');
+            await p.click('#scan-finish');
+            await p.locator('#scan-studio').waitFor();
+            await idle();
+            assert.equal(await p.locator('#scan-strip button').count(),1);
+            assert.match(await p.textContent('#scan-info'),/carte détectés/);
+            assert.equal(await p.evaluate(()=>window.glossTrack.readyState),'ended');
+            await click('#scan-reset');
+        }
         if (mobile) {
             await p.evaluate(shaded=>{
                 window.shaded=shaded;

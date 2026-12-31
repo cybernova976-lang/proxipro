@@ -16,6 +16,8 @@ class PublicPdfToolTest extends TestCase
         $this->get(route('tools.scanner'))->assertOk()
             ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self), payment=(self)')
             ->assertSee('id="scan-guide"', false)
+            ->assertSee('id="scan-retake"', false)
+            ->assertSee('id="scan-keep"', false)
             ->assertSee('id="scan-identity"', false)
             ->assertSee('id="scan-sheet-view"', false)
             ->assertSee('id="scan-read"', false)

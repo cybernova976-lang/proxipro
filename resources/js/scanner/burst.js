@@ -60,6 +60,8 @@ export function burst() {
         if (best && (now-first>1100 || best.photo.width!==photo.width || best.photo.height!==photo.height ||
             distance(best.shot.points,shot.points)>.04 || !samePage(best.shot.print,shot.print))) clear();
         if (!best) first = now;
+        // Prefer a clear exposure over a specular highlight with a sharp rim.
+        if (shot.paper?.card && shot.glare) score -= .25 + 4*shot.glare.fraction;
         if (!best || score>=best.score) {
             if (best) best.photo.width = 0;
             best = {photo,shot,score};

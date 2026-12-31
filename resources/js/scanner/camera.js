@@ -38,18 +38,18 @@ function analyser(card) {
         worker = null;
         pending?.();
     }
-    function read(image,seed) {
-        if (!worker) return guidance(image,seed,card);
+    function read(image,seed,source) {
+        if (!worker) return guidance(image,seed,card,source);
         return new Promise((resolve,reject) => {
             const timer=setTimeout(stop,2500);
             pending = result => {
                 pending = null;
                 clearTimeout(timer);
-                try { resolve(result || guidance(image,seed,card)); }
+                try { resolve(result || guidance(image,seed,card,source)); }
                 catch (error) { reject(error); }
             };
             worker.onmessage = event => pending?.(event.data);
-            try { worker.postMessage({ live:true,image,seed,card }); }
+            try { worker.postMessage({ live:true,image,seed,card,source }); }
             catch { stop(); }
         });
     }
@@ -65,6 +65,8 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const title = dialog.querySelector('#scan-guide-title');
     const sheetGuide = corners.getAttribute('d');
     const warning = dialog.querySelector('#scan-alert-corners');
+    const check = dialog.querySelector('#scan-check-image'), actions = dialog.querySelector('.scan-check-actions');
+    const keep = dialog.querySelector('#scan-keep'), retake = dialog.querySelector('#scan-retake');
     const sample = document.createElement('canvas'), tracker = trackPage();
     const candidates = burst(), score = detailSampler();
     const context = sample.getContext('2d',{willReadFrequently:true});
@@ -72,23 +74,60 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const stop = stream => stream?.getTracks().forEach(track => track.stop());
     let token = 0, timer, engine, taking, lastPrint, files, hints, limits, started, armed, predictions;
     let sequence = 0, awaitingFrame = null, previewLimit=560, lastTime;
+    let lastCard, lastCardTime, missingSince, outlineTimer, decide;
+    function clearOutline() {
+        clearTimeout(outlineTimer);
+        outline.removeAttribute('points');
+        corners.style.display = '';
+        dialog.classList.remove('ready','partial');
+        warning.removeAttribute('d');
+        shutter.style.removeProperty('--scan-progress');
+    }
     function resetTracking() {
         sequence++;
         if (awaitingFrame!==null) video.cancelVideoFrameCallback?.(awaitingFrame);
         awaitingFrame = null;
         lastTime = undefined;
+        lastCard = null;
+        missingSince = null;
         candidates.clear();
         predictions?.reset();
         tracker.reset();
         armed = false;
-        dialog.classList.remove('ready','partial');
-        warning.removeAttribute('d');
-        shutter.style.removeProperty('--scan-progress');
+        clearOutline();
         started = performance.now();
     }
+    // The preview and the JPEG come from the same frozen exposure. Never
+    // substitute pixels from a different shot under a reflective area.
+    function reviewCard(photo,shot) {
+        const xs=shot.points.map(p=>p[0]), ys=shot.points.map(p=>p[1]);
+        const left=Math.max(0,Math.min(...xs)-.02),top=Math.max(0,Math.min(...ys)-.02);
+        const w=(Math.min(1,Math.max(...xs)+.02)-left)*photo.width;
+        const h=(Math.min(1,Math.max(...ys)+.02)-top)*photo.height;
+        const scale=Math.min(1,1240/Math.max(w,h));
+        check.width=Math.round(w*scale);
+        check.height=Math.round(h*scale);
+        check.getContext('2d').drawImage(photo,left*photo.width,top*photo.height,w,h,0,0,check.width,check.height);
+        clearOutline();
+        keep.textContent='Garder le '+limits.faces[files.length].toLowerCase();
+        message('Reflet '+shot.glare.spot+'. Vérifiez que toutes les mentions sont lisibles.');
+        check.hidden=actions.hidden=false;
+        retake.focus({preventScroll:true});
+        return new Promise(resolve=>{
+            decide=accepted=>{
+                check.hidden=actions.hidden=true;
+                check.width=0;
+                decide=null;
+                resolve(accepted);
+            };
+        });
+    }
+    retake.onclick=()=>decide?.(false);
+    keep.onclick=()=>decide?.(true);
     function close() {
         const captured = files, guides = hints;
         token++;
+        decide?.(false);
         clearTimeout(timer);
         engine?.stop();
         stop(video.srcObject);
@@ -99,13 +138,12 @@ export function cameraGuide(dialog, native, accept, capacity) {
         files = hints = null;
         sample.width = 0;
         shutter.disabled = true;
-        outline.removeAttribute('points');
-        corners.style.display = '';
         dialog.close();
         if (captured?.length) accept(captured,guides);
     }
     function fallback(reason = 'Caméra indisponible. Utilisez la caméra du téléphone ou fermez pour importer une photo.') {
         if (files.length) return close();
+        decide?.(false);
         clearTimeout(timer);
         engine.stop();
         stop(video.srcObject);
@@ -154,13 +192,22 @@ export function cameraGuide(dialog, native, accept, capacity) {
             // incomplete page. Auto has already analysed this exact still.
             if (!expected) {
                 photo = freeze();
-                shot = guidance(thumbnail(photo,photo.width,photo.height),null,!!limits.faces);
+                shot = guidance(thumbnail(photo,photo.width,photo.height),null,!!limits.faces,
+                    limits.faces ? {width:photo.width,height:photo.height} : null);
             }
             if (expected && (shot.tip || !auto.checked || samePage(shot.print,lastPrint) ||
                 expected.some(([x,y],i) => Math.hypot(x-shot.points[i][0],y-shot.points[i][1])>.05))) {
                 photo.width = 0;
                 message(shot.tip || 'Cadrage modifié. Stabilisez le téléphone.');
                 return;
+            }
+            if (expected && limits.faces && shot.glare) {
+                const accepted=await reviewCard(photo,shot);
+                if (id!==token || !video.srcObject) return;
+                if (!accepted) {
+                    message('Inclinez légèrement la carte pour déplacer le reflet.');
+                    return;
+                }
             }
             message('Enregistrement de la photo…');
             const blob = await encodeImage(photo,'jpg',.97);
@@ -232,7 +279,10 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 const image = photo ? thumbnail(photo,photo.width,photo.height) : thumbnail(video,w,h);
                 revision = sequence;
                 const seed = predictions && tracker.guide(predictions.observe(image,start),start);
-                result = await engine.read(image,seed);
+                const scale=Math.min(1,Math.sqrt(8_000_000/(w*h)));
+                const source=limits.faces ? {width:w*scale,height:h*scale,
+                    hint:start-lastCardTime<300 ? lastCard : null} : null;
+                result = await engine.read(image,seed,source);
             } catch {
                 if (photo) photo.width = 0;
                 if (id === token) fallback();
@@ -246,21 +296,37 @@ export function cameraGuide(dialog, native, accept, capacity) {
             const elapsed=performance.now()-start;
             // A costly live pass used to miss every stability window on
             // slower phones. Reduce preview work only, never the saved still.
-            if (elapsed>480 && previewLimit>320) previewLimit=previewLimit===560 ? 416 : 320;
-            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || elapsed>850) {
+            if (limits.faces) {
+                if (elapsed>240 && previewLimit>256) previewLimit=previewLimit>320 ? 320 : 256;
+            } else if (elapsed>480 && previewLimit>320) previewLimit=previewLimit===560 ? 416 : 320;
+            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || elapsed>(limits.faces ? 480 : 850)) {
                 if (photo) photo.width = 0;
                 resetTracking();
                 timer = setTimeout(()=>tick(id),50);
                 return;
             }
+            if (limits.faces) {
+                lastCard=result.paper;
+                lastCardTime=start;
+            }
             if (samePage(lastPrint,result.print)) result.tip = limits.faces ? 'Recto pris. Retournez la carte pour le verso.' :
                 'Page déjà prise. Présentez la suivante ou touchez Terminer.';
             const now = performance.now();
-            if (limits.faces && !predictions && !result.points && now-started>700) {
-                predictions = livePredictions();
-                predictions.prepare();
+            if (limits.faces && !predictions) {
+                // A single missed frame while turning a card does not
+                // warrant loading the neural fallback on a phone.
+                missingSince = result.points ? null : missingSince ?? start;
+                if (missingSince!==null && now-missingSince>700) {
+                    predictions = livePredictions();
+                    predictions.prepare();
+                }
             }
             const {points,ready,capture,holding,progress=0} = tracker.update(result,start);
+            if (limits.faces) {
+                // Expire old geometry even if the stream or worker stalls.
+                clearTimeout(outlineTimer);
+                if (points) outlineTimer=setTimeout(clearOutline,480-elapsed);
+            }
             if (points) outline.setAttribute('points',points.join(' '));
             else outline.removeAttribute('points');
             corners.style.display = points ? 'none' : '';
@@ -272,10 +338,11 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (!holding) {
                 const stable = auto.checked ? 'Gardez cette position. Sélection de la photo la plus nette…' : 'Cadrage stable. Prenez la photo.';
                 const slow = auto.checked && !lastPrint && now-started>6000 && !ready;
-                const advice = result.tip || (ready ? stable : 'Gardez le téléphone immobile.');
-                message(slow ? advice+' Vous pouvez aussi toucher le bouton blanc.' : advice);
+                const advice = result.tip || (result.glare ? 'Reflet '+result.glare.spot+'. Inclinez légèrement la carte.' :
+                    ready ? stable : 'Gardez le téléphone immobile.');
+                message(slow && !limits.faces ? advice+' Vous pouvez aussi toucher le bouton blanc.' : advice);
             }
-            armed = auto.checked && progress>=1/3 && !holding;
+            armed = auto.checked && progress>=(limits.faces ? .5 : 1/3) && !holding;
             if (!armed) candidates.clear();
             if (armed && photo) {
                 // Give a cold model a short head start without ever making
@@ -289,7 +356,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             } else if (photo) photo.width = 0;
         }
         // Include analysis time in the interval on slower phones.
-        timer = setTimeout(() => tick(id),Math.max(40,150-(performance.now()-start)));
+        timer = setTimeout(() => tick(id),Math.max(40,(limits.faces ? 120 : 150)-(performance.now()-start)));
     }
     return async () => {
         if (!navigator.mediaDevices?.getUserMedia || !dialog.showModal) return native();
@@ -305,7 +372,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         series.checked = !!limits.faces;
         series.disabled = limits.slots<2;
         engine = analyser(!!limits.faces);
-        previewLimit = 560;
+        previewLimit = limits.faces ? 384 : 560;
         predictions = limits.faces ? null : livePredictions();
         message('Autorisez la caméra pour afficher le cadrage.');
         dialog.showModal();
@@ -315,6 +382,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 audio:false,
             });
             if (id !== token) return stop(stream);
+            message(limits.faces ? 'Cadrez les quatre coins de la carte.' : 'Cadrez les quatre coins de la feuille.');
             predictions?.prepare();
             video.srcObject = stream;
             const track = stream.getVideoTracks()[0];

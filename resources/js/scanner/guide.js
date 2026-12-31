@@ -1,5 +1,5 @@
 import { outline } from './analyse.js';
-import { glareSpot } from './lighting.js';
+import { reflection } from './lighting.js';
 import { cardFrame } from './card.js';
 import { edgeIssue } from './framing.js';
 import { edgeEvidence } from './edge-evidence.js';
@@ -49,8 +49,10 @@ export function samePage(a,b) {
     return delta < .46;
 }
 
-export function guidance(image,seed,card = false) {
-    const { frame, partial, detected } = card ? { frame:cardFrame(image,null,null,seed) } : outline(image,null,seed);
+export function guidance(image,seed,card = false,source=null) {
+    // The last card is only a search origin. cardFrame re-fits all four
+    // sides on this exposure, then tries a full search if any fit failed.
+    const { frame, partial, detected } = card ? { frame:cardFrame(image,source?.hint,null,seed) } : outline(image,null,seed);
     const points = frame?.corners;
     let lit = 0;
     for (let i=1;i<image.data.length;i+=16) if (image.data[i]>108) lit++;
@@ -86,7 +88,14 @@ export function guidance(image,seed,card = false) {
     const widePreview=Math.max(image.width,image.height)>=1.5*short;
     const wellFramed=widePreview && (frame.verified || frame.assisted) && area>=.13 &&
         Math.max(horizontal,vertical)>=1.2*short && Math.min(horizontal,vertical)>=.76*short;
-    const tooSmall = card ? area<.12 || Math.max(length(a,b),length(a,d))<.61*Math.min(image.width,image.height)
+    // Measure both projected edges at the resolution we will actually save.
+    // A card at 55% of a 1080px preview has more detail than one at 80% of 480px.
+    const span=Math.max(horizontal,vertical)/2;
+    const nativeScale=source ? Math.min(source.width/image.width,source.height/image.height) : 0;
+    const usableCard=card && span>=.50*short && area>=.085 && aspect>=1.30 && aspect<=1.94 &&
+        Math.min(length(a,b),length(c,d))*nativeScale>=(horizontal>vertical ? 380 : 230) &&
+        Math.min(length(a,d),length(b,c))*nativeScale>=(horizontal>vertical ? 230 : 380);
+    const tooSmall = card ? !usableCard && (area<.12 || Math.max(length(a,b),length(a,d))<.61*short)
         : area<.28 && !wideCard && !wellFramed;
     if (tooSmall) return { points, distant:!!frame.neural, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
     if (frame.neural && (frame.score<.90 || frame.support<.75)) {
@@ -102,11 +111,13 @@ export function guidance(image,seed,card = false) {
             return { points, tip:'Plusieurs contours possibles. Isolez la feuille sur un fond uni.' };
         }
     }
-    const spot = glareSpot(image,points);
-    if (spot) return { points, tip:'Reflet '+spot+'. Décalez la lumière ou le document.' };
+    const glare = reflection(image,points,card);
+    if (glare && (!card || glare.fraction>.12)) {
+        return { points, tip:'Reflet '+glare.spot+'. '+(card ? 'Inclinez légèrement la carte.' : 'Décalez la lumière ou le document.') };
+    }
     const { print, blurred } = pageQuality(image,points);
     if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
-    return { points, print, assisted:!!frame.assisted, printed:frame.printed ? frame : null,
+    return { points, print, glare, assisted:!!frame.assisted, printed:frame.printed ? frame : null,
         paper:(card || frame.onColour || frame.assisted || frame.verified) ? frame : null };
 }
 
@@ -139,7 +150,7 @@ export function trackPage() {
         const next = predict(now);
         return distance(next,seed)<.065 ? next : seed;
     }
-    function update({points,tip,partial,paper,print,distant}, now) {
+    function update({points,tip,partial,paper,print,distant,glare}, now) {
         if (distant && tip && points && !partial) {
             const previous=preview;
             reset();
@@ -185,7 +196,8 @@ export function trackPage() {
         last = now;
         const confirmed = !held;
         held = false;
-        const delay = steadyPaper ? 600 : 820;
+        // Give the user a moment to move the highlight off the card.
+        const delay = paper?.card && glare ? 1000 : steadyPaper ? 600 : 820;
         const progress = Math.min(1,(now-since)/delay,(count-1)/3);
         return { points:filtered, ready:confirmed && count>=3 && now-since>=320,
             progress:confirmed ? progress : 0, capture:confirmed && progress===1 };

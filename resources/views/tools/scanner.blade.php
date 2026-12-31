@@ -29,6 +29,7 @@
         </div>
         <div class="scan-live">
             <video muted playsinline aria-label="Aperçu de la caméra"></video>
+            <canvas id="scan-check-image" aria-label="Photo prise à vérifier" hidden></canvas>
             <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M.08 .2V.07H.2M.8 .07H.92V.2M.92 .8V.93H.8M.2 .93H.08V.8" vector-effect="non-scaling-stroke"/>
                 <polygon vector-effect="non-scaling-stroke"/>
@@ -36,6 +37,10 @@
             </svg>
         </div>
         <p id="scan-advice" role="status"></p>
+        <div class="scan-check-actions" hidden>
+            <button type="button" id="scan-retake">Reprendre</button>
+            <button type="button" id="scan-keep">Garder la photo</button>
+        </div>
         <div class="scan-shutter">
             <button type="button" id="scan-native">Caméra du téléphone</button>
             <button type="button" id="scan-finish" hidden>Terminer</button>
