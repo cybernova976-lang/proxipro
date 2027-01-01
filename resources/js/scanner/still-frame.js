@@ -145,7 +145,7 @@ export function crossesCorners(image,corners) {
 // A poster or illustration printed on another page can itself have four
 // perfect edges. Rows of dark strokes on pale paper beyond such an edge
 // are a reason to keep the wider view rather than discard printed text.
-function printOutside({data,width:w,height:h},corners) {
+export function printOutside({data,width:w,height:h},corners) {
     const unit=Math.max(1,Math.min(w,h)/300);
     for (let i=0;i<4;i++) {
         const [x,y]=corners[i], [u,v]=corners[(i+1)%4];

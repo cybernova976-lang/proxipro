@@ -294,6 +294,8 @@ async function check(browser,width) {
                     Worker.prototype.postMessage=function(data,...args) {
                         if (!data?.live || !data.card) return send.call(this,data,...args);
                         if (data.source?.hint?.card) window.slowHints++;
+                        // Continuously slow device on the second face.
+                        if (window.back) return setTimeout(()=>send.call(this,data,...args),495);
                         // One late reading must not release the shutter.
                         // Then resume the normal slow-phone cadence.
                         const late = data.source?.hint?.card && window.slowHints===3;

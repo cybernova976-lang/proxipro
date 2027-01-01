@@ -7,7 +7,7 @@ import { paperFrame, refinePageEnds, visibleRim } from './paper-frame.js';
 import { printProfile } from './profiles.js';
 import { ruledPage } from './ruled.js';
 import { cardFrame, looseCard, refineSheet } from './card.js';
-import { recoverSheet } from './edge-recovery.js';
+import { recoverSheet, recoverRim } from './edge-recovery.js';
 import { findSheet } from './corners.js';
 import { crossesCorners, stillFrame } from './still-frame.js';
 import { edgeEvidence } from './edge-evidence.js';
@@ -450,7 +450,7 @@ function measuredMask(image,seed) {
     return {tracks,frame};
 }
 
-export function outline(image, hint = null, seed = null) {
+export function outline(image, hint = null, seed = null, detail = null) {
     // This frame was measured on the frozen still before JPEG encoding.
     if ((hint?.printed || hint?.assisted || hint?.verified) && usable(hint.corners)) {
         return { frame:hint, detected:4, partial:hint.printed ? hint.clipped : hint.clearance<.006 };
@@ -558,6 +558,12 @@ export function outline(image, hint = null, seed = null) {
         const small = looseCard(image);
         if (small) return { frame:small, detected:4, partial:false };
     }
+    if (partial && !frame?.curves && !frame?.stacked && !frame?.bounds && !guided) {
+        const rim=recoverRim(image,detail || image);
+        if (rim && !cutsPage(rim.corners,seed) && !cutsPage(rim.corners,sheet?.corners)) {
+            return {frame:rim,detected:4,partial:false};
+        }
+    }
     return { frame, detected, partial, proposal:sheet };
 }
 
@@ -573,7 +579,7 @@ function cutsPage(points,alternative) {
 // saved pixels first. A previous outline may only rescue a failed search
 // when all four sides can also be found on this photograph.
 function savedPage(image, detail, hint, seed) {
-    const result=outline(image,null,seed);
+    const result=outline(image,null,seed,detail);
     const {frame,partial,proposal}=result;
     if (frame?.onColour || frame?.printed || frame?.stacked) return result;
     if (!partial) {
@@ -645,6 +651,15 @@ export function analyse(image, detail, hint, seed, card = false) {
         const matrix = projection(points);
         lines = textLines(detail,matrix);
         if (lines) rules = formRules(detail,matrix,lines);
+    }
+    // Keep an editable suggestion when the mask and the physical edges
+    // disagree. Never describe a speculative crop as confirmed.
+    if (frame && !partial && !frame.onColour && !frame.stacked && !frame.printed &&
+        (!seed || !agrees(frame.corners,seed))) {
+        if (frame.curves) {
+            const evidence=edgeEvidence(detail,frame.corners,frame.curves);
+            if (!evidence || evidence[0]<.35 || evidence[1]<.65) frame.checkEdges=true;
+        } else if (frame.neural && frame.score<.9 && frame.support<.75) frame.checkEdges=true;
     }
     const profile = printProfile(detail,frame,lines,rules);
     return { frame, partial, turns, lines, rules, profile, contrast: Math.min(dark,light) > gray.length*.002 };

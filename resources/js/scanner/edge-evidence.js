@@ -2,7 +2,7 @@ import { usable } from './geometry.js';
 
 // Compare bands on both sides of each proposed edge. All distances are
 // relative to the preview, independent of the page's orientation or position.
-export function edgeEvidence({width:w,height:h,data},corners) {
+export function edgeEvidence({width:w,height:h,data},corners,curves=null) {
     if (!corners || !usable(corners) || corners.flat().some(p=>!(p>.008 && p<.992))) return null;
     const px=corners.map(([x,y])=>[x*(w-1),y*(h-1)]);
     const scale=Math.max(1,Math.min(w,h)/240);
@@ -15,7 +15,16 @@ export function edgeEvidence({width:w,height:h,data},corners) {
         const nx=(y-v)*scale/length, ny=(u-x)*scale/length;
         let support=0, light=0, even=0, jump=0, count=0;
         for (let j=1;j<=24;j++) {
-            const a=x+(u-x)*j/25, b=y+(v-y)*j/25;
+            let a=x+(u-x)*j/25, b=y+(v-y)*j/25;
+            // Curve samples run left-to-right and top-to-bottom, unlike
+            // the clockwise traversal of the corners.
+            const curve=curves?.[i];
+            if (curve) {
+                const t=(i<2 ? j : 25-j)*(curve.length-1)/25, k=Math.floor(t);
+                const offset=curve[k]+(curve[k+1]-curve[k])*(t-k);
+                if (i%2) a+=offset*(w-1);
+                else b+=offset*(h-1);
+            }
             const at=k=>4*(Math.round(b+k*ny)*w+Math.round(a+k*nx));
             if (a<5*scale || a>=w-5*scale || b<5*scale || b>=h-5*scale) continue;
             const l=at(-4), r=at(4), p=at(-2), q=at(2);

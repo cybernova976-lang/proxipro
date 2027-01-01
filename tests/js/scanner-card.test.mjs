@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cardFrame, trimCardBackground } from '../../resources/js/scanner/card.js';
-import { guidance,trackPage } from '../../resources/js/scanner/guide.js';
+import { guidance,stillPresent,trackPage } from '../../resources/js/scanner/guide.js';
 import { burst } from '../../resources/js/scanner/burst.js';
 import { analyse, outline } from '../../resources/js/scanner/analyse.js';
 import { render } from '../../resources/js/scanner/render.js';
@@ -68,6 +68,22 @@ test('a medium card uses saved pixels, still requires four real sides and does n
     const moved=photo({length:209,bg:[213,65,136],x:220});
     const after=guidance(moved.image,null,true,source);
     assert.ok(after.points.every(([x,y],j)=>Math.hypot(x-moved.corners[j][0],y-moved.corners[j][1])<.014));
+});
+
+test('a late reading needs the same live scene and two matching shots, with the newest saved',()=>{
+    const {image}=photo();
+    const result=guidance(image,null,true);
+    assert.ok(stillPresent(image,photo().image,result));
+    for (const options of [{x:127},{angle:-.22},{fg:[48,115,142]}, {x:-200}]) {
+        assert.equal(stillPresent(image,photo(options).image,result),false);
+    }
+    const tracker=trackPage();
+    assert.deepEqual([0,750,1500,2250].map(t=>tracker.update(result,t,true).capture),[false,false,false,true]);
+    assert.equal(tracker.update(result,3400,true).capture,false);
+    const buffer=burst(), old={width:400,height:600}, latest={...old};
+    assert.equal(buffer.offer(old,result,.95,0,true,true),null);
+    assert.equal(buffer.offer(latest,result,.85,720,true,true).photo,latest);
+    assert.equal(old.width,0);
 });
 
 test('slow card frames keep a search hint across one miss, never an old capture',()=>{

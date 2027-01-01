@@ -51,7 +51,7 @@ export function burst() {
         best = null;
         count = 0;
     }
-    function offer(photo,shot,score,now,capture) {
+    function offer(photo,shot,score,now,capture,preferLatest=false) {
         if (!shot.print || shot.tip || shot.partial) {
             clear();
             photo.width = 0;
@@ -62,9 +62,9 @@ export function burst() {
         if (!best) first = now;
         // Prefer a clear exposure over a specular highlight with a sharp rim.
         if (shot.paper?.card && shot.glare) score -= .25 + 4*shot.glare.fraction;
-        if (!best || score>=best.score) {
+        if (!best || preferLatest || best.rechecked || score>=best.score) {
             if (best) best.photo.width = 0;
-            best = {photo,shot,score};
+            best = {photo,shot,score,rechecked:preferLatest};
         } else photo.width = 0;
         count++;
         if (!capture || count<2) return null;

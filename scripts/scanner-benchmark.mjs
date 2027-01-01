@@ -35,7 +35,8 @@ for (const row of samples) {
     if (still) {
         // Compare the actual saved crop, with no live hint or manual retry.
         const {frame,partial}=analyse(image,image,null,seed);
-        results.push({file,source:row.source,seed:error(seed),error:error(frame?.corners),partial,assisted:frame?.assisted});
+        results.push({file,source:row.source,seed:error(seed),error:error(frame?.corners),partial,
+            checkEdges:frame?.checkEdges,assisted:frame?.assisted});
         continue;
     }
     const {points,tip,partial,assisted} = guidance(image,seed);

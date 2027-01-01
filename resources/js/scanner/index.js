@@ -86,6 +86,8 @@ function cropOverlay() {
         handle.style.top = points[i][1] * 100 + '%';
     });
 }
+const needsReview = p => p.partial || (p.framing==='auto' && !!p.found?.checkEdges);
+
 function info() {
     const note = $('scan-info'), p = current();
     const actions = [({
@@ -96,6 +98,9 @@ function info() {
     })[p.framing]];
     const tight = p.framing==='auto' && p.found.tight;
     if (tight) actions[0] = 'Cadrage serré. '+edgeIssue(p.found).detail;
+    if (p.framing==='auto' && p.found.checkEdges) {
+        actions[0] = 'Contour incertain. Vérifiez les quatre coins dans Cadrage.';
+    }
     if (identity && p.framing==='auto') actions[0] = 'Bords de la carte détectés.';
     if (p.framing==='auto' && p.found?.assisted) actions.push('Feuille repérée par l’IA sur cet appareil.');
     if (p.turns && p.turns === p.autoTurns) actions.push('Rotation automatique de ' + p.turns*90 + '°.');
@@ -132,7 +137,7 @@ function info() {
     $('scan-type').hidden = p.example || view!=='result';
     $('scan-kind').textContent = p.kind === undefined ? 'Lecture facultative du texte sur cet appareil.' :
         p.kind ? 'Type probable · '+p.kind : 'Type indéterminé. Vérifiez le cadrage et le sens du texte. Le téléchargement reste possible.';
-    note.classList.toggle('review', !!tight || p.partial || (view === 'result' && !!p.glare));
+    note.classList.toggle('review', !!tight || needsReview(p) || (view === 'result' && !!p.glare));
 }
 function faceControls(demo) {
     const need = missing()[0];
@@ -169,7 +174,8 @@ function updateStrip() {
     $('scan-more').querySelector('[data-gallery]').textContent = demo ? 'Importer mes photos' : '+ Ajouter une page';
     faceControls(demo);
     strip.replaceChildren();
-    pages.forEach(({ thumb, turns, partial, face }, i) => {
+    pages.forEach((page,i) => {
+        const {thumb,turns,face}=page, partial=needsReview(page);
         const button = document.createElement('button');
         const image = new Image();
         image.src = thumb;
@@ -184,7 +190,7 @@ function updateStrip() {
         button.onclick = () => run(() => selectPage(i));
         strip.append(button);
     });
-    const review = pages.map((p,i) => p.partial ? i+1 : null).filter(Boolean);
+    const review = pages.map((p,i) => needsReview(p) ? i+1 : null).filter(Boolean);
     $('scan-review').hidden = !review.length;
     $('scan-review').textContent = (review.length === 1 ? 'Vérifier la page ' : 'Vérifier les pages ') + review.join(', ');
     const button = strip.children[index];
@@ -294,7 +300,9 @@ document.addEventListener('drop', event => {
 
 function adjust(corners, framing) {
     if (!usable(corners)) return;
+    const review=needsReview(current());
     Object.assign(current(), { corners, framing, kind:undefined });
+    if (review!==needsReview(current())) updateStrip();
     invalidate();
     cropOverlay();
     info();
@@ -383,8 +391,9 @@ $('scan-sharpen').onchange = () => run(async () => {
     await preview();
 });
 $('scan-review').onclick = () => run(() => {
-    const next = pages.findIndex((p,i) => i > index && p.partial);
-    return selectPage(next < 0 ? pages.findIndex(p => p.partial) : next);
+    const next = pages.findIndex((p,i) => i > index && needsReview(p));
+    const target = next < 0 ? pages.findIndex(needsReview) : next;
+    if (target>=0) return selectPage(target);
 });
 $('process-file').onclick = () => run(async () => {
     if (current().framing === 'review') current().framing = 'full';

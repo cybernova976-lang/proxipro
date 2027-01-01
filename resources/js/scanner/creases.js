@@ -169,6 +169,45 @@ function shoulder(gray,i,d) {
     return (lip-inner)*Math.min(1,(far-near)/12,(lip-230)/12);
 }
 
+// Complete the flanks of a broad model-detected fold. A fixed radius
+// leaves two dark bands on a wide valley. Trace each flank until it
+// becomes flat, stopping at ink, a hard panel edge or another valley.
+function flanks(tones,field,start,stride,length) {
+    for (let x=10;x<length-10;x++) {
+        const i=start+x*stride, peak=tones[i];
+        if (peak===255 || peak<22 || field[i]<9 ||
+            peak<tones[i-4*stride] || peak<=tones[i+4*stride]) continue;
+        let left=0,right=0;
+        for (const sign of [-1,1]) {
+            const step=sign*stride, reach=Math.min(108,sign===1 ? length-1-x : x);
+            let best=peak, at=0, drops=0, prev=peak;
+            for (let k=1;k<=reach;k++) {
+                const v=tones[i+k*step];
+                if (v>best+4 || prev-v>Math.max(7,peak*.18) || k-at>12) break;
+                if (v<best) {
+                    if (best-v<=6) drops++;
+                    best=v;
+                    at=k;
+                }
+                prev=v;
+            }
+            if (drops<8 || at<10 || peak-best<16) break;
+            if (sign<0) left=at;
+            else right=at;
+        }
+        if (!left || !right) continue;
+        const a=tones[i-left*stride],b=tones[i+right*stride];
+        if (Math.abs(a-b)>11 || Math.min(left,right)*3<Math.max(left,right)) continue;
+        for (let j=-left;j<=right;j++) {
+            const k=i+j*stride;
+            const base=a+(b-a)*(j+left)/(left+right);
+            const lift=(tones[k]-base)*.84;
+            if (lift>field[k]) field[k]=lift;
+        }
+        x+=right-1;
+    }
+}
+
 export function liftCreases(image, enabled, form=false) {
     const {data,width:w,height:h}=image;
     // Limit inference to a small grid even for multi-megapixel exports.
@@ -184,6 +223,8 @@ export function liftCreases(image, enabled, form=false) {
     }
     const field = shadowField(tones,cols,rows);
     if (!enabled || !field) return !!field;
+    for (let y=0;y<rows;y++) flanks(tones,field,y*cols,1,cols);
+    for (let x=0;x<cols;x++) flanks(tones,field,x,cols,rows);
 
     const reach=step*6;
     // Apply only an exposure lift, never copy or redraw neighbouring marks.

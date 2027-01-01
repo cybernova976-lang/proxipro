@@ -84,8 +84,12 @@ export function formRules({data,width,height},[a,b,c,d,e,f,g,k],lines) {
                 if (score>best) { best=score; peak=q; }
             }
             continuous+=strong[peak];
-            const weight=mass[peak-1]+mass[peak]+mass[peak+1];
-            path.push(mass[peak]<16 ? null : peak-p+(mass[peak+1]-mass[peak-1])/weight);
+            // A broad flat top can put the peak on the last pixel of a
+            // rule. Centre the continuous stroke, ignoring separated ink.
+            const left=mass[peak-1] ? mass[peak-2] : 0;
+            const right=mass[peak+1] ? mass[peak+2] : 0;
+            const weight=mass[peak-1]+mass[peak]+mass[peak+1]+left+right;
+            path.push(mass[peak]<16 ? null : peak-p+(mass[peak+1]-mass[peak-1]+2*(right-left))/weight);
         }
         // Reject unrelated fragments and isolated lines. Fill small gaps
         // from the two neighbours before smoothing subpixel jitter.
@@ -101,8 +105,11 @@ export function formRules({data,width,height},[a,b,c,d,e,f,g,k],lines) {
             return v;
         });
         const offsets=safe.map((_,j)=>(smooth(safe,j)-center)/rows);
-        // Discard large corrections and sudden jumps between strips.
-        if (offsets.some((v,i)=>Math.abs(v)>.012 || (i && Math.abs(v-offsets[i-1])>.003))) continue;
+        // A smooth fold can rise by four pixels between strips. Allow
+        // that slope only if the neighbouring slopes agree.
+        const steep=offsets.some((v,i)=>i && Math.abs(v-offsets[i-1])>.003);
+        if (offsets.some((v,i)=>Math.abs(v)>.012 || (i && Math.abs(v-offsets[i-1])>.00365) ||
+            (steep && i>1 && Math.abs(v-2*offsets[i-1]+offsets[i-2])>.0028))) continue;
         rules.push({v:(y+center)/rows,offsets});
     }
     if (rules.length<2) return null;

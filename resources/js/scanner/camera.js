@@ -1,4 +1,4 @@
-import { cardMemoryMs, guidance, samePage, trackPage } from './guide.js';
+import { cardMemoryMs, guidance, samePage, stillPresent, trackPage } from './guide.js';
 import { burst, detailSampler } from './burst.js';
 import { cornerMarks } from './framing.js';
 import { livePredictions } from './segmenter.js';
@@ -76,6 +76,16 @@ export function cameraGuide(dialog, native, accept, capacity) {
     let token = 0, timer, engine, taking, lastPrint, files, hints, limits, started, armed, predictions;
     let sequence = 0, awaitingFrame = null, previewLimit=560, lastTime;
     let missingSince, outlineTimer, decide, sensorWidth, sensorHeight;
+    let lateRun=0, helpTimer, offerManual=false;
+    function startFace() {
+        clearTimeout(helpTimer);
+        offerManual=false;
+        if (!auto.checked) return;
+        helpTimer=setTimeout(()=>{
+            offerManual=true;
+            if (!taking && !shutter.disabled && !lastPrint) message('Prise lente. Touchez le bouton blanc pour photographier.');
+        },4200);
+    }
     function clearOutline() {
         clearTimeout(outlineTimer);
         outline.removeAttribute('points');
@@ -90,6 +100,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         awaitingFrame = null;
         lastTime = undefined;
         missingSince = null;
+        lateRun=0;
         candidates.clear();
         predictions?.reset();
         tracker.reset();
@@ -129,6 +140,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         token++;
         decide?.(false);
         clearTimeout(timer);
+        clearTimeout(helpTimer);
         engine?.stop();
         stop(video.srcObject);
         video.srcObject = null;
@@ -145,6 +157,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         if (files.length) return close();
         decide?.(false);
         clearTimeout(timer);
+        clearTimeout(helpTimer);
         engine.stop();
         stop(video.srcObject);
         video.srcObject = null;
@@ -157,7 +170,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
     dialog.oncancel = event => { event.preventDefault(); close(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden && dialog.open) close(); });
     window.addEventListener('pagehide', () => { if (dialog.open) close(); });
-    auto.onchange = series.onchange = resetTracking;
+    auto.onchange = series.onchange = () => { resetTracking(); startFace(); };
 
     function thumbnail(source,w,h) {
         const scale = Math.min(1,previewLimit/Math.max(w,h));
@@ -166,9 +179,9 @@ export function cameraGuide(dialog, native, accept, capacity) {
             sample.width = width;
             sample.height = height;
             context.imageSmoothingQuality = 'high';
-            // A smaller analysis canvas still covers the same camera view.
-            // Keep normalised card coordinates when only the budget changes.
-            if (!limits.faces) resetTracking();
+            // Scaling the same sensor does not invalidate normalised corners.
+            // Discard pending masks for the previous thumbnail size.
+            predictions?.reset();
         }
         context.drawImage(source,0,0,width,height);
         return context.getImageData(0,0,width,height);
@@ -234,6 +247,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (id === token && video.srcObject) {
                 taking = false;
                 resetTracking();
+                startFace();
                 shutter.disabled = false;
                 timer = setTimeout(() => tick(id),350);
             }
@@ -247,12 +261,12 @@ export function cameraGuide(dialog, native, accept, capacity) {
         if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
             const w = video.videoWidth, h = video.videoHeight;
             const size = Math.min(video.clientWidth/w,video.clientHeight/h);
+            if (w!==sensorWidth || h!==sensorHeight) {
+                resetTracking();
+                sensorWidth=w;
+                sensorHeight=h;
+            }
             if (limits.faces) {
-                if (w!==sensorWidth || h!==sensorHeight) {
-                    resetTracking();
-                    sensorWidth=w;
-                    sensorHeight=h;
-                }
                 const dx = Math.min(.42,.42*1.58*h/w), dy = dx*w/(1.58*h);
                 const path = [[-1,-1],[1,-1],[-1,1],[1,1]].map(([x,y]) =>
                     'M'+(.5+x*(dx-.08))+' '+(.5+y*dy)+'h'+(x*.08)+'v'+(-y*.06)).join('');
@@ -265,7 +279,8 @@ export function cameraGuide(dialog, native, accept, capacity) {
             // we can actually save. Reading the video again after waiting
             // for the worker used to lose valid shots on slower devices.
             const pageCount = files.length;
-            let result, photo, revision;
+            let result, photo, revision, image;
+            const exposureTime=video.currentTime;
             try {
                 // A frozen stream must not count the same exposure twice.
                 // The manual button remains available while we wait.
@@ -283,11 +298,11 @@ export function cameraGuide(dialog, native, accept, capacity) {
                         awaitingFrame = video.requestVideoFrameCallback(()=>{ awaitingFrame=null; });
                     }
                 }
-                const image = photo ? thumbnail(photo,photo.width,photo.height) : thumbnail(video,w,h);
+                image = photo ? thumbnail(photo,photo.width,photo.height) : thumbnail(video,w,h);
                 revision = sequence;
                 const seed = predictions && tracker.guide(predictions.observe(image,start),start);
                 const scale=Math.min(1,Math.sqrt(8_000_000/(w*h)));
-                const source=limits.faces ? tracker.cardSource(w*scale,h*scale,start) : null;
+                const source=limits.faces ? tracker.cardSource(w*scale,h*scale,start) : {width:w*scale,height:h*scale};
                 result = await engine.read(image,seed,source);
             } catch {
                 if (photo) photo.width = 0;
@@ -305,9 +320,10 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (limits.faces) {
                 if (elapsed>240 && previewLimit>256) previewLimit=previewLimit>320 ? 320 : 256;
             } else if (elapsed>480 && previewLimit>320) previewLimit=previewLimit===560 ? 416 : 320;
-            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || elapsed>(limits.faces ? cardMemoryMs : 850)) {
+            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || elapsed>950) {
                 if (photo) photo.width = 0;
                 resetTracking();
+                if (offerManual) message('Prise lente. Touchez le bouton blanc pour photographier.');
                 timer = setTimeout(()=>tick(id),50);
                 return;
             }
@@ -316,6 +332,21 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (limits.faces && pageCount && result.missingCard) result.tip = versoAdvice;
             if (samePage(lastPrint,result.print)) result.tip = limits.faces ? versoAdvice :
                 'Page déjà prise. Présentez la suivante ou touchez Terminer.';
+            // An isolated late analysis must not release the shutter. On a
+            // consistently slow device, verify each exposure against a newer
+            // live view of identical dimensions. Never extend a stale hint.
+            const late=elapsed>(limits.faces ? 480 : 600);
+            let rechecked=false;
+            if (late && auto.checked && !result.tip && result.points) {
+                try {
+                    if (video.currentTime>exposureTime && video.readyState>=2) {
+                        context.drawImage(video,0,0,image.width,image.height);
+                        rechecked=stillPresent(image,context.getImageData(0,0,image.width,image.height),result);
+                    }
+                } catch { /* Missing live view: wait for a fresh measurement. */ }
+                if (!rechecked) result={tip:'Stabilisez le téléphone.'};
+            }
+            lateRun=rechecked ? lateRun+1 : 0;
             const now = performance.now();
             if (limits.faces && !predictions) {
                 // A single missed frame while turning a card does not
@@ -326,13 +357,13 @@ export function cameraGuide(dialog, native, accept, capacity) {
                     predictions.prepare();
                 }
             }
-            const {points,ready,capture,holding,progress=0} = tracker.update(result,start);
+            const {points,ready,capture,holding,progress=0} = tracker.update(result,start,rechecked);
             if (limits.faces && !holding) {
                 // Start the display timeout when the result reaches the UI.
                 // A slow worker must not spend that budget before we draw.
                 // A missed frame cannot extend or resurrect an old outline.
                 clearTimeout(outlineTimer);
-                if (points) outlineTimer=setTimeout(clearOutline,cardMemoryMs);
+                if (points) outlineTimer=setTimeout(clearOutline,rechecked ? Math.min(1050,elapsed+200) : cardMemoryMs);
             }
             dialog.classList.toggle('ready',ready);
             dialog.classList.toggle('partial',!holding && !!result.partial);
@@ -341,20 +372,18 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 else outline.removeAttribute('points');
                 corners.style.display = points ? 'none' : '';
                 warning.setAttribute('d',cornerMarks(points,result.warning));
-                if (auto.checked && progress) shutter.style.setProperty('--scan-progress',progress*100+'%');
+                if (auto.checked && progress) shutter.style.setProperty('--scan-progress',Math.min(95,progress*100)+'%');
                 else shutter.style.removeProperty('--scan-progress');
                 const stable = auto.checked ? 'Gardez cette position. Sélection de la photo la plus nette…' : 'Cadrage stable. Prenez la photo.';
-                const slow = auto.checked && !lastPrint && now-started>6000 && !ready;
                 const advice = result.tip || (result.glare ? 'Reflet '+result.glare.spot+'. Inclinez légèrement la carte.' :
                     ready ? stable : 'Gardez le téléphone immobile.');
-                message(slow && !limits.faces ? advice+' Vous pouvez aussi toucher le bouton blanc.' : advice);
+                message(offerManual && auto.checked && advice!==versoAdvice && !result.glare
+                    ? (result.tip || 'Prise lente.')+' Touchez le bouton blanc.' : advice);
             }
             // Start sampling after two consistent measurements on slower
             // phones. The shutter still requires four and two fresh stills.
             armed = auto.checked && progress>=1/3 && !holding;
-            // A late measurement may still guide the viewfinder. Never save
-            // that exposure or carry a burst across it. Require two fresh ones.
-            const sampleStill = armed && (!limits.faces || elapsed<=480);
+            const sampleStill = armed && (!late || lateRun>=2);
             if (!sampleStill) candidates.clear();
             if (sampleStill && photo) {
                 // Give a cold model a short head start without ever making
@@ -363,7 +392,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 let focus;
                 try { focus = score(photo,result.points); }
                 catch { focus = 0; } // A failed canvas read must not stop the camera.
-                const winner = candidates.offer(photo,result,focus,start,capture && !waiting);
+                const winner = candidates.offer(photo,result,focus,start,capture && !waiting,lateRun>=2);
                 if (winner) return take(points,winner.photo,winner.shot);
             } else if (photo) photo.width = 0;
         }
@@ -402,6 +431,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             await video.play();
             if (id !== token) return;
             tuneCamera(track);
+            startFace();
             tick(id);
         } catch {
             if (id === token) fallback();

@@ -119,3 +119,42 @@ node scripts/scanner-benchmark.mjs tmp/doc-corpora/mendeley external tmp/scan-la
 ```
 
 Pour isoler les changements de géométrie, on peut ajouter `--seeds=chemin.json` aux deux versions à comparer. Ce fichier local doit associer chaque nom de miniature à quatre points normalisés ou à `null` si la segmentation a échoué. Comparer les résultats par fichier afin de détecter les bons cadrages perdus, même si le total augmente. Conserver les photos privées hors du dépôt.
+
+## Capture lente, fonds clairs et plis larges
+
+La référence de cette série est `8d5a8258`. Le nouveau classifieur de bord compare la teinte du centre et du pourtour, puis la continuité et la texture de chaque côté. Le script `train-scanner-rim.mjs` utilise uniquement les 1 080 vues SmartDoc d’entraînement décrites ci-dessus. Il produit 6 229 propositions dont 1 775 positives. Seuls les dix poids et le biais sont embarqués. La vérification complémentaire de la photo conserve le cadrage modifiable et peut signaler un contour incertain.
+
+| Épreuve | Référence | Nouvelle version |
+| --- | ---: | ---: |
+| SmartDoc, cadrages corrects sur les 360 vues de réglage | 262 | 271 |
+| SmartDoc, corrects / à revoir / hors tolérance sur les 360 vues de contrôle | 252 / 105 / 3 | 260 / 97 / 3 |
+| Mendeley, mêmes catégories sur les 38 vues complémentaires | 23 / 9 / 6 | 23 / 9 / 6 |
+| Cadres affichés dans la tolérance sur les 1 694 vues du guide | 1 252 | 1 344 |
+| Prises dans la tolérance sur 30 séquences, résolution de sortie inconnue | 6 | 6 |
+| Prises dans la tolérance sur 30 séquences, grand côté simulé de 2 560 px | 6 | 11 |
+| Écart absolu moyen des séparateurs courbés, 48 formulaires synthétiques | 0,526 px | 0,118 px |
+| Écart absolu moyen de luminosité dans les plis, 36 feuilles synthétiques | 9,42 / 255 | 4,10 / 255 |
+
+Les contrôles sur images fixes utilisent les mêmes prédictions de segmentation pour les deux versions. Le signal de prudence `checkEdges` ne change pas la géométrie et reste compté dans le résultat mesuré, y compris si un avertissement a été affiché sur un mauvais cadrage. Les 360 vues de contrôle proviennent de six documents distincts. Ces documents ont déjà servi à des évaluations antérieures. Le jeu Mendeley est également connu.
+
+Les relectures du guide ci-dessus utilisent des miniatures annotées de 320 × 180 pixels avant disponibilité de la segmentation ONNX. L’option `--sensor` donne au guide les dimensions théoriques de la photo enregistrée pour vérifier le nombre de pixels utiles. Elle ne modifie aucun pixel de la miniature. Aucune des prises de ces deux relectures ne dépasse la tolérance. Une prise manuelle reste disponible. La qualité optique et la cadence d’un téléphone physique restent à mesurer séparément.
+
+Les essais de plis vérifient aussi 110 664 pixels d’encre inchangés et un déplacement nul sur les témoins plats. Les chiffres synthétiques mesurent les motifs simulés. Ils ne prédisent pas la fidélité des caractères sur un papier réel.
+
+### Comparer deux versions sur le même poste
+
+Utiliser des dossiers distincts pour les photos et les séquences. L’option `--test-only` limite la préparation des séquences aux documents de contrôle. Le fichier d’entraînement se régénère hors ligne sur la partition complète des photos. Exécuter les mêmes mesures dans les deux versions, en conservant les résultats de la première sous les noms `avant-photos.json` et `avant-video.json`. Pour une ancienne version sans option `--sensor`, employer la même copie du script de relecture avec les modules de cette version.
+
+```sh
+python scripts/prepare-smartdoc.py tmp/doc-corpora/frames.tar.gz tmp/scan-lab/video-test --sequence --test-only
+node scripts/train-scanner-rim.mjs tmp/doc-corpora/smart
+node scripts/scanner-benchmark.mjs tmp/doc-corpora/smart test tmp/scan-lab/photos.json --still
+node scripts/scanner-sequence-benchmark.mjs tmp/scan-lab/video-test test tmp/scan-lab/video.json --sensor=2560
+node scripts/compare-scanner.mjs tmp/scan-lab/avant-photos.json tmp/scan-lab/photos.json
+node scripts/compare-scanner.mjs tmp/scan-lab/avant-video.json tmp/scan-lab/video.json
+node scripts/scanner-fold-benchmark.mjs
+node scripts/scanner-crease-benchmark.mjs
+node --test --test-concurrency=1 tests/js/scanner*.test.mjs
+```
+
+Le comparateur échoue en cas de jeu différent, de bon cadrage perdu, de nouvelle erreur de cadrage sur photo, de prise perdue ou de nouvelle image hors tolérance admissible au déclenchement. Toute mauvaise prise dans la nouvelle version échoue aussi. Pour tester la segmentation active, ajouter `--model` aux deux relectures.

@@ -16,6 +16,7 @@ const rows=JSON.parse(readFileSync(join(folder,'frames.json')))
 if (!rows.length || !output) throw new Error('Provide the sequence folder, split and output JSON path.');
 const results=[],shots=[];
 const legacy=process.argv.includes('--legacy');
+const longEdge=Number(process.argv.find(arg=>arg.startsWith('--sensor='))?.split('=')[1]||0);
 let session,detector,pending;
 if (process.argv.includes('--model')) {
     const ort=await import('onnxruntime-web/wasm');
@@ -47,7 +48,10 @@ for (const row of rows) {
     // cadence and a prediction becomes available at the following exposure.
     const seed=predictions ? tracker.guide(predictions.observe(image,time),time) : null;
     const usage=process.cpuUsage(),start=performance.now();
-    const result=guidance(image,seed);
+    // Simulate only the size available for saving. Never upscale the
+    // labelled images themselves for measuring edges.
+    const scale=longEdge/Math.max(width,height);
+    const result=guidance(image,seed,false,scale ? {width:width*scale,height:height*scale} : null);
     const state=tracker.update(result,time);
     const elapsed=performance.now()-start;
     const cost=process.cpuUsage(usage);

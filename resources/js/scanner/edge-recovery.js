@@ -1,6 +1,30 @@
 import { weights } from './edge-model.js';
 import { edgeEvidence } from './edge-evidence.js';
 import { components } from './geometry.js';
+import { rimCandidates, rimFeatures } from './rim.js';
+import { rimWeights } from './rim-model.js';
+import { crossesCorners, printOutside } from './still-frame.js';
+
+// Only on an unresolved page. Cluttered surrounds and lines crossing the
+// corners are unsafe even when three of the four sides look convincing.
+export function recoverRim(image,detail=image) {
+    let best=null;
+    for (const corners of rimCandidates(image)) {
+        const f=rimFeatures(image,corners);
+        if (!f || f[0]<.24 || f[1]<.55 || f[6]<.65 || f[7]<.91 || f[9]<.68) continue;
+        const logit=f.reduce((sum,n,i)=>sum+n*rimWeights[i+1],rimWeights[0]);
+        const score=1/(1+Math.exp(-logit));
+        if (score<.72 || score<=(best?.score??0)) continue;
+        if (image!==detail) {
+            const high=rimFeatures(detail,corners);
+            if (!high || high[0]<.24 || high[1]<.52 || high[7]<.84) continue;
+        }
+        if (crossesCorners(detail,corners) || printOutside(detail,corners)) continue;
+        const clearance=Math.min(...corners.flat().map(n=>Math.min(n,1-n)));
+        best={corners,clearance,score,support:f[0],neural:true,verified:true,rim:true};
+    }
+    return best;
+}
 
 // Used only when ordinary page fitting fails. A printed rectangle inside
 // a page often has a strong line but no persistent change across the line.

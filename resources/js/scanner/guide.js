@@ -50,6 +50,35 @@ export function samePage(a,b) {
     return delta < .46;
 }
 
+// On a slow camera, recheck the scene at the *same* coordinates just
+// before accepting the measured still. A similar-looking rectangle is not
+// enough: both the ink distribution and the actual pixels must agree.
+export function stillPresent(original,current,{points,print,paper,glare}) {
+    if (!points || !print || original.width!==current.width || original.height!==current.height) return false;
+    const now=pageQuality(current,points);
+    if (now.blurred || !samePage(print,now.print)) return false;
+    const {width:w,height:h,data}=original;
+    const [a,b,c,d]=points;
+    const cols=32,rows=24;
+    let changes=0, total=0;
+    for (let y=0;y<rows;y++) {
+        const v=y/(rows-1);
+        for (let x=0;x<cols;x++) {
+            const u=x/(cols-1);
+            const col=((a[0]*(1-u)+b[0]*u)*(1-v)+(d[0]*(1-u)+c[0]*u)*v)*(w-1);
+            const row=((a[1]*(1-u)+b[1]*u)*(1-v)+(d[1]*(1-u)+c[1]*u)*v)*(h-1);
+            const p=4*(Math.round(row)*w+Math.round(col));
+            const delta=Math.abs(data[p]-current.data[p])+Math.abs(data[p+1]-current.data[p+1])+
+                Math.abs(data[p+2]-current.data[p+2]);
+            total+=delta;
+            if (delta>96) changes++;
+        }
+    }
+    if (changes>=.12*cols*rows || total>=3*15*cols*rows) return false;
+    const spot=reflection(current,points,!!paper?.card);
+    return !spot || !!glare && spot.fraction<=.12;
+}
+
 // A portrait stripe can pull just one corner inward. Compare the opposite
 // edge vectors in pixels. Perspective alone is not a reason to reject a
 // card, but a large mismatch warrants an independent measurement.
@@ -120,8 +149,14 @@ function assess(image,{frame, partial, detected},seed,card,source) {
     const usableCard=card && span>=.50*short && area>=.085 && aspect>=1.30 && aspect<=1.94 &&
         Math.min(length(a,b),length(c,d))*nativeScale>=(horizontal>vertical ? 380 : 230) &&
         Math.min(length(a,d),length(b,c))*nativeScale>=(horizontal>vertical ? 230 : 380);
+    // On a wide camera feed the page can supply enough real pixels despite
+    // filling little of the preview. Require four strong borders first.
+    const across=Math.min(length(a,b),length(c,d))*nativeScale;
+    const down=Math.min(length(a,d),length(b,c))*nativeScale;
+    const detailed=widePreview && frame.neural && frame.score>=.94 && frame.support>=.85 &&
+        area>=.092 && aspect<=1.85 && Math.max(across,down)>=760 && Math.min(across,down)>=520;
     const tooSmall = card ? !usableCard && (area<.12 || Math.max(length(a,b),length(a,d))<.61*short)
-        : area<.28 && !wideCard && !wellFramed;
+        : area<.28 && !wideCard && !wellFramed && !detailed;
     if (tooSmall) return { points, distant:!!frame.neural, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
     if (frame.neural && (frame.score<.90 || frame.support<.75)) {
         return {points,tip:'Dégagez les bords de la feuille ou prenez la photo manuellement.'};
@@ -188,7 +223,7 @@ export function trackPage() {
         const next = predict(now);
         return distance(next,seed)<.065 ? next : seed;
     }
-    function update({points,tip,partial,paper,print,distant,glare,searched}, now) {
+    function update({points,tip,partial,paper,print,distant,glare,searched}, now, rechecked=false) {
         if (searched) lastSearch=now;
         if (distant && tip && points && !partial) {
             const previous=preview;
@@ -209,7 +244,7 @@ export function trackPage() {
             clear();
             return { points, ready:false, capture:false };
         }
-        if (!origin || now-last>650 || distance(points,filtered)>.047 || distance(points,origin)>.065 ||
+        if (!origin || now-last>(rechecked ? 1050 : 650) || distance(points,filtered)>.047 || distance(points,origin)>.065 ||
             (layout && print && !samePage(layout,print))) {
             origin = filtered = points;
             layout = print;

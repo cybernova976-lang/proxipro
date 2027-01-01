@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image
 
 
-def prepare(archive, target, sequence=False):
+def prepare(archive, target, sequence=False, test_only=False):
     with archive.open('rb') as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if digest != '3acb8be143fc86c507d90d298097cba762e91a3abf7e2d35ccd5303e13a79eae':
@@ -23,6 +23,8 @@ def prepare(archive, target, sequence=False):
         metadata = gzip.decompress(tar.extractfile(member).read()).decode()
     clips = defaultdict(list)
     for row in csv.DictReader(metadata.splitlines()):
+        if test_only and int(row['model_subid']) != 4:
+            continue
         clips[row['bg_name'], row['model_name']].append(row)
     # Keep every view of each physical page in the same split, across all backgrounds.
     frames = {}
@@ -66,4 +68,4 @@ def prepare(archive, target, sequence=False):
 
 
 if __name__ == '__main__':
-    prepare(Path(sys.argv[1]), Path(sys.argv[2]), '--sequence' in sys.argv[3:])
+    prepare(Path(sys.argv[1]), Path(sys.argv[2]), '--sequence' in sys.argv[3:], '--test-only' in sys.argv[3:])

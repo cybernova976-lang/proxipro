@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {guidance} from '../../resources/js/scanner/guide.js';
+import {recoverRim} from '../../resources/js/scanner/edge-recovery.js';
+import {edgeEvidence} from '../../resources/js/scanner/edge-evidence.js';
+import {cleanPaper} from '../../resources/js/scanner/form-light.js';
+import {liftCreases} from '../../resources/js/scanner/creases.js';
+import {formRules,ruleRow} from '../../resources/js/scanner/form-rules.js';
+import {projection} from '../../resources/js/scanner/geometry.js';
+
+function raster(width,height,pixel) {
+    const data=new Uint8ClampedArray(width*height*4);
+    for (let y=0;y<height;y++) for (let x=0;x<width;x++) data.set(pixel(x,y),4*(y*width+x));
+    return {width,height,data};
+}
+
+test('a short side with too few saved pixels still requires a closer view',()=>{
+    const preview=raster(400,225,(x,y)=>{
+        const d=Math.round(20*x/400);
+        if (x<156 || x>=244 || y<50 || y>=175) return [159+d,153+d,157+d,255];
+        return y%13===0 && x>169 && x<220 ? [61,54,49,255] : [162+d,168+d,193+d,255];
+    });
+    for (const sensor of [null,{width:1920,height:1080}]) {
+        assert.match(guidance(preview,null,false,sensor).tip,/Rapprochez/);
+    }
+    const hd=guidance(preview,null,false,{width:2560,height:1440});
+    assert.ok(hd.paper?.neural && !hd.tip && hd.print);
+});
+
+test('subtle paper colour against a pale desk requires four edges and independent detail',()=>{
+    function scene(scale=1,clipped=false) {
+        return raster(400*scale,225*scale,(px,py)=>{
+            const x=px/scale,y=py/scale;
+            if (x<156 || x>=244 || y<50 || (!clipped && y>=175)) return [230,222,215,255];
+            return y%13<1 && x>169 && x<220 ? [61,54,49,255] : [218,222,232,255];
+        });
+    }
+    const frame=recoverRim(scene(),scene(2));
+    assert.ok(frame?.rim && frame.verified);
+    for (const [i,[x,y]] of frame.corners.entries()) {
+        assert.ok(Math.abs(x*400-([0,3].includes(i)?156:244))<2);
+        assert.ok(Math.abs(y*225-(i<2?50:175))<2);
+    }
+    assert.equal(recoverRim(scene(1,true)),null);
+    assert.equal(recoverRim(scene(),scene(2,true)),null);
+    assert.equal(recoverRim(raster(400,225,()=>[220,224,234,255])),null);
+});
+
+test('curve confidence follows the actual lower and left edges, not their chords',()=>{
+    const border=u=>.06*Math.sin(Math.PI*u)*(.4+u);
+    const im=raster(401,401,(x,y)=>{
+        const inside=x<320 && y>80 && x>80+400*border((y-80)/240) && y<320+400*border((x-80)/240);
+        return inside ? [233,231,236,255] : [65,67,71,255];
+    });
+    const corners=[[.2,.2],[.8,.2],[.8,.8],[.2,.8]];
+    const offsets=Array.from({length:49},(_,i)=>border(i/48));
+    assert.ok(edgeEvidence(im,corners)[0]<.35);
+    assert.ok(edgeEvidence(im,corners,[null,null,offsets,offsets])[0]>.95);
+});
+
+test('uniform pale blue panels retain their colour without alternating red and blue noise',()=>{
+    const im=raster(44,40,(x,y)=>{
+        if (x===32) return [49,61,153,255];
+        const d=(x+y)%2 ? 4 : -4;
+        return [224+d,232,244-d,255];
+    });
+    cleanPaper(im);
+    for (let y=1;y<39;y++) for (const x of [7,10,19,32]) {
+        const i=4*(y*44+x);
+        assert.deepEqual([...im.data.slice(i,i+4)],x===32?[49,61,153,255]:[224,232,244,255]);
+    }
+});
+
+test('both flanks of a broad crease are lightened while a crossing blue line stays intact',()=>{
+    const im=raster(320,340,(x,y)=>{
+        const v=250-69*Math.exp(-(((x-160)/48)**2));
+        return y===82 ? [35,78,180,255] : [v,v,v,255];
+    });
+    const original=im.data.slice();
+    liftCreases(im,false);
+    assert.deepEqual(im.data,original);
+    assert.ok(liftCreases(im,true));
+    for (const x of [116,160,204]) {
+        const i=4*(160*320+x);
+        assert.ok(im.data[i]>=original[i]+15);
+        const j=4*(82*320+x);
+        assert.deepEqual(im.data.slice(j,j+4),original.slice(j,j+4));
+    }
+});
+
+test('a smooth sloping bend in a ruled form is corrected without shifting the margins',()=>{
+    const w=820,h=1280;
+    const matrix=projection([[0,0],[w-1,0],[w-1,h-1],[0,h-1]]);
+    const lines=[{v:.2,rise:0,bow:0},{v:.8,rise:0,bow:0}];
+    const data=new Uint8ClampedArray(w*h*4).fill(240);
+    const bend=x=>8*Math.sin(10*(x-372)/w)+2.7*Math.sin(23*(x-372)/w);
+    for (let x=24;x<w-24;x++) for (const y of [267,548,830]) {
+        const centre=y+Math.round(bend(x));
+        for (let j=-1;j<=1;j++) data.set([42,60,106,255],4*((centre+j)*w+x));
+    }
+    const rules=formRules({data,width:w,height:h},matrix,lines);
+    assert.equal(rules?.length,3);
+    const row=new Float32Array(w);
+    ruleRow(rules,548/(h-1),row);
+    const residual=row.slice(60,-60).map((dy,x)=>bend(x+60)-dy*(h-1));
+    assert.ok(Math.max(...residual)-Math.min(...residual)<2.5);
+    ruleRow(rules,0,row);
+    assert.ok(row.every(n=>n===0));
+});
