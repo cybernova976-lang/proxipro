@@ -24,6 +24,8 @@ final class InvoiceLaunchTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The fixed 12% draft below uses the rate seeded for 2026 H2.
+        $this->travelTo('2026-12-17 10:00:00');
         Http::preventStrayRequests();
         Http::fake();
         config(['einvoicing.partner.send' => false, 'einvoicing.partner.pilot_ids' => [], 'mail.default' => 'array']);

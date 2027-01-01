@@ -30,6 +30,8 @@ final class ProfessionalLaunchTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The fixed 12% draft below uses the rate seeded for 2026 H2.
+        $this->travelTo('2026-12-17 10:00:00');
         Http::preventStrayRequests();
         Mail::fake();
         config(['einvoicing.partner' => ['pilot_ids' => [], 'client_id' => 'fake-app', 'secret' => 'test-only',

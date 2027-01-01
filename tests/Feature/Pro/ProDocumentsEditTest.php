@@ -90,6 +90,8 @@ class ProDocumentsEditTest extends TestCase
 
     public function test_a_draft_invoice_is_edited_with_its_legal_mentions(): void
     {
+        // Exercise editing a numeric rate in the semester covered by the fixture.
+        $this->travelTo('2026-12-17 10:00:00');
         $pro = $this->professional();
         $invoice = $this->invoice($pro);
 
