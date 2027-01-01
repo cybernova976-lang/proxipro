@@ -37,6 +37,15 @@ export function formLight({light,tint,cols,rows}) {
 // coloured type and also drives faint fills and paper to the same white.
 export function formPixel(data,i,r,g,b,edge) {
     const y=(r+g*2+b)*.25;
+    // At full paper weight there is no ink term. Avoid evaluating the
+    // stroke and saturation curves across the large unprinted fields.
+    if (y>=219) {
+        const luma=Math.min(252,244+(y-249)*.67);
+        data[i]=luma+(r-y)*.78;
+        data[i+1]=luma+(g-y)*.78;
+        data[i+2]=luma+(b-y)*.78;
+        return;
+    }
     const spread=Math.max(r,g,b)-Math.min(r,g,b);
     const ink=Math.max(0,Math.min(1,(spread-7)/16,(200-y)/54));
     const paper=Math.max(0,Math.min(1,(y-165)/54));
@@ -50,40 +59,34 @@ export function formPixel(data,i,r,g,b,edge) {
     data[i+2]=luma+(b-y)*saturation;
 }
 
-// Symmetric 3x3 binomial kernel on low-contrast paper only. Two scratch
-// rows keep the original pixels available, even on a large export.
+// Factor the 3x3 kernel into vertical and horizontal passes. Reuse each
+// column across three pixels, without rounding between the two passes.
 export function cleanPaper({width:w,height:h,data}) {
     const stride=w*4;
-    const rgb=new Float64Array(3);
-    let up=data.slice(0,stride), row=new Uint8ClampedArray(stride);
+    const up=data.slice(0,stride),low=new Uint8Array(stride),high=new Uint8Array(stride);
+    const sum=new Uint16Array(stride);
+    const range=i=>Math.max(high[i-4],high[i],high[i+4])-Math.min(low[i-4],low[i],low[i+4]);
+    const smooth=(i,amount)=>up[i]+amount*(sum[i-4]+2*sum[i]+sum[i+4]-16*up[i]);
     for (let y=1;y<h-1;y++) {
         const start=y*stride;
-        row.set(data.subarray(start,start+stride));
-        const down=data.subarray(start+stride,start+2*stride);
+        for (let k=0;k<stride;k++) {
+            const a=up[k],b=data[start+k],c=data[start+stride+k];
+            low[k]=Math.min(a,b,c);
+            high[k]=Math.max(a,b,c);
+            sum[k]=a+2*b+c;
+            up[k]=b;
+        }
         for (let k=4;k<stride-4;k+=4) {
-            if (Math.min(row[k],row[k+1],row[k+2])<=201) continue;
-            let delta=0;
-            for (let i=k;i<k+3;i++) {
-                const lo=Math.min(up[i-4],up[i],up[i+4],row[i-4],row[i],row[i+4],down[i-4],down[i],down[i+4]);
-                const hi=Math.max(up[i-4],up[i],up[i+4],row[i-4],row[i],row[i+4],down[i-4],down[i],down[i+4]);
-                delta=Math.max(delta,hi-lo);
-            }
+            if (Math.min(up[k],up[k+1],up[k+2])<=201) continue;
+            const delta=Math.max(range(k),range(k+1),range(k+2));
             if (delta>=18) continue;
             const amount=Math.min(1,(18-delta)/8)/16;
-            for (let i=k;i<k+3;i++) {
-                const cross=up[i]+down[i]+row[i-4]+row[i+4];
-                const corners=up[i-4]+down[i-4]+up[i+4]+down[i+4];
-                rgb[i-k]=row[i]+amount*(2*cross+corners-12*row[i]);
-            }
             // Quantise brightness and tint separately. Rounding each
             // channel on its own adds colour speckles to faint shadows.
-            const i=start+k;
-            data[i+1]=rgb[1];
-            data[i]=data[i+1]+(rgb[0]-rgb[1]);
-            data[i+2]=data[i+1]+(rgb[2]-rgb[1]);
+            const i=start+k,green=smooth(k+1,amount);
+            data[i+1]=green;
+            data[i]=data[i+1]+(smooth(k,amount)-green);
+            data[i+2]=data[i+1]+(smooth(k+2,amount)-green);
         }
-        const swap=up;
-        up=row;
-        row=swap;
     }
 }

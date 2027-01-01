@@ -80,7 +80,12 @@ function predict(input,output,i) {
     for (let j=0;j<neurons.length;j++) {
         const w=neurons[j];
         let z=w[0];
-        for (let k=1;k<end;k++) z+=input[k-1]*w[k];
+        // One tap contains three channels. Preserve summation order.
+        for (let k=0;k<input.length;k+=3) {
+            z+=input[k]*w[k+1];
+            z+=input[k+1]*w[k+2];
+            z+=input[k+2]*w[k+3];
+        }
         if (z>0) {
             a+=z*w[end];
             b+=z*w[end+1];
@@ -97,6 +102,8 @@ function predict(input,output,i) {
 function corrections(levels,cols,rows,panels) {
     const input=new Float32Array(taps.length*3);
     const delta=new Float32Array(levels.length);
+    const offsets=Int32Array.from(taps,([x,y])=>3*(x+y*cols));
+    const radius=Math.max(...taps.map(([x])=>Math.abs(x)));
     for (let y=0;y<rows;y++) {
         const at=(y+.5)*panels.length/2/rows-.5;
         let r=0, b=0;
@@ -105,27 +112,31 @@ function corrections(levels,cols,rows,panels) {
             r+=panels[j*2]*w;
             b+=panels[j*2+1]*w;
         }
+        const tintLength=Math.hypot(r,b);
         for (let x=0;x<cols;x++) {
             const i=3*(y*cols+x);
             if (!Number.isFinite(levels[i])) continue;
             let valid=0, low=Infinity, high=-Infinity, mono=true;
-            for (let j=0;j<taps.length;j++) {
-                const px=x+taps[j][0], py=y+taps[j][1];
-                let p=3*(py*cols+px);
-                if (px<0 || px>=cols || py<0 || py>=rows || !Number.isFinite(levels[p])) p=i;
+            const border=x<radius || x>=cols-radius;
+            for (let j=0;j<offsets.length;j++) {
+                let p=i+offsets[j];
+                // A vertical overflow is already out of bounds. Check
+                // horizontal wrapping only for cells near the perimeter.
+                if (!Number.isFinite(levels[p]) || (border && (x+taps[j][0]<0 || x+taps[j][0]>=cols))) p=i;
                 else valid++;
-                input[j*3]=levels[p];
-                input[j*3+1]=levels[p+1];
-                input[j*3+2]=levels[p+2];
-                high=Math.max(high,levels[p]);
-                low=Math.min(low,levels[p]);
-                if (levels[p+1] || levels[p+2]) mono=false;
+                const light=levels[p], red=levels[p+1], blue=levels[p+2];
+                input[j*3]=light;
+                input[j*3+1]=red;
+                input[j*3+2]=blue;
+                high=Math.max(high,light);
+                low=Math.min(low,light);
+                if (red || blue) mono=false;
             }
             if (valid<9) continue;
             // A uniform sheet or a hard step between two printed tones
             // gives no evidence of a wrinkle. Avoid learning a false ramp.
             if (!r && !b) {
-                if (high-low<.0625) continue;
+                if (high-low<=.18) continue;
                 let ramp=false;
                 for (let j=0;j<input.length;j+=3) {
                     if (input[j]>low+.09 && input[j]<high-.09) { ramp=true; break; }
@@ -135,7 +146,7 @@ function corrections(levels,cols,rows,panels) {
             predict(input,delta,i);
             const edge=clamp((Math.min(x,cols-x-1)/cols-.018)*31,0,1);
             const tint=edge*clamp((delta[i]+.12)*7,.35,1);
-            const hue=Math.hypot(r,b)*tint;
+            const hue=tintLength*tint;
             const luma=clamp(16*(levels[i]-delta[i])-hue,-9,24);
             const dr=mono && !hue ? 0 : clamp(10*(delta[i+1]-levels[i+1])+r*tint,-6,6);
             const db=mono && !hue ? 0 : clamp(10*(delta[i+2]-levels[i+2])+b*tint,-6,6);
@@ -161,6 +172,12 @@ export function restoreSurface(image,lighting) {
     const stride=w*4, previous=new Uint8Array(w);
     for (let i=0;i<w;i++) previous[i]=data[i*4+1];
     const row=new Float32Array(cols*3);
+    const leftColumn=new Uint32Array(w),fraction=new Float64Array(w);
+    for (let x=1;x<w-1;x++) {
+        const u=clamp((x+.5)/step-.5,0,cols-1),k=Math.min(cols-2,Math.floor(u));
+        leftColumn[x]=3*k;
+        fraction[x]=u-k;
+    }
     for (let y=1;y<h-1;y++) {
         const v=clamp((y+.5)/step-.5,0,rows-1), top=Math.floor(v), t=v-top;
         const a=top*cols*3, b=Math.min(rows-1,top+1)*cols*3;
@@ -174,10 +191,9 @@ export function restoreSurface(image,lighting) {
             const ridge=Math.max(Math.min(left,data[i+5]),Math.min(north,data[i+stride+1]))-g;
             if (ridge>=5) continue;
             const weight=Math.min(1,(lo-183)/38,(24-chroma)/10,(5-ridge)/3);
-            const u=clamp((x+.5)/step-.5,0,cols-1);
-            const k=Math.min(cols-2,Math.floor(u)), p=3*k;
+            const p=leftColumn[x];
             for (let ch=0;ch<3;ch++) {
-                const shift=row[p+ch]+(row[p+ch+3]-row[p+ch])*(u-k);
+                const shift=row[p+ch]+(row[p+ch+3]-row[p+ch])*fraction[x];
                 data[i+ch]+=weight*shift;
             }
         }

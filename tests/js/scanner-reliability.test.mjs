@@ -71,6 +71,36 @@ test('uniform pale blue panels retain their colour without alternating red and b
     }
 });
 
+test('cached paper filtering matches a direct 3 by 3 convolution including tint rounding',()=>{
+    const w=43,h=29;
+    const im=raster(w,h,(x,y)=>{
+        const n=(x*13+y*7+x*y)%17;
+        if ((x+2*y)%29===0) return [39,78,155,255];
+        return [224+n,233+n%7,242-n%12,255];
+    });
+    const expected=im.data.slice();
+    for (let y=1;y<h-1;y++) for (let x=1;x<w-1;x++) {
+        const i=4*(y*w+x);
+        const rgb=[],weights=[1,2,1,2,4,2,1,2,1];
+        let spread=0;
+        for (let c=0;c<3;c++) {
+            const samples=[];
+            for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) {
+                samples.push(im.data[i+c+4*(dy*w+dx)]);
+            }
+            spread=Math.max(spread,Math.max(...samples)-Math.min(...samples));
+            rgb[c]=samples.reduce((sum,v,j)=>sum+weights[j]*v,0)/16;
+        }
+        if (spread>=18 || Math.min(...expected.subarray(i,i+3))<=201) continue;
+        const mix=Math.min(1,(18-spread)/8);
+        const colour=rgb.map((v,c)=>im.data[i+c]*(1-mix)+v*mix);
+        expected[i+1]=colour[1];
+        for (const c of [0,2]) expected[i+c]=expected[i+1]+(colour[c]-colour[1]);
+    }
+    cleanPaper(im);
+    assert.deepEqual(im.data,expected);
+});
+
 test('both flanks of a broad crease are lightened while a crossing blue line stays intact',()=>{
     const im=raster(320,340,(x,y)=>{
         const v=250-69*Math.exp(-(((x-160)/48)**2));

@@ -294,15 +294,36 @@ export function render({
         columns[x] = Math.floor(position);
         weights[x] = position-columns[x];
     }
+    // Consecutive scan lines share the same two horizontal light profiles.
+    // Keep just these two rows, at full precision until the final blend.
+    const channels=tint ? [light,...tint] : [light];
+    let upper=new Float64Array(4*w), lower=new Float64Array(4*w), cached=-1;
+    function horizontal(row,base) {
+        for (let x=0;x<w;x++) {
+            const dx=weights[x],left=base+columns[x],right=Math.min(left+1,base+cols-1);
+            for (let c=0;c<channels.length;c++) {
+                const t=channels[c];
+                row[4*x+c]=t[left]*(1-dx)+t[right]*dx;
+            }
+        }
+    }
     let i = 0;
     for (let y = 0; y < h; y++) {
         const ty = Math.min(rows-1,Math.max(0,(y+.5)/tile-.5));
-        const top = Math.floor(ty)*cols, bottom = Math.ceil(ty)*cols, dy = ty % 1;
+        const top = Math.floor(ty)*cols, dy = ty % 1;
+        if (cached!==top) {
+            if (cached+cols===top && cached>=0) {
+                const prev=upper;
+                upper=lower;
+                lower=prev;
+            } else horizontal(upper,top);
+            horizontal(lower,Math.min(top+cols,(rows-1)*cols));
+            cached=top;
+        }
         for (let x = 0; x < w; x++, i += 4) {
             if (!data[i+3]) { data[i+3] = 255; continue; }
-            const left = columns[x], right = Math.min(left+1,cols-1), dx = weights[x];
-            let shade = (light[top+left]*(1-dx)+light[top+right]*dx)*(1-dy)
-                + (light[bottom+left]*(1-dx)+light[bottom+right]*dx)*dy;
+            const p=4*x;
+            let shade = upper[p]*(1-dy)+lower[p]*dy;
             if (fold && reduceFold) {
                 const pos = fold.vertical ? x : y;
                 const white = fold.paper(x,y);
@@ -324,9 +345,7 @@ export function render({
                 // Reinforce pen strokes without darkening every grey grid line.
                 const pen = notes ? Math.min(1,Math.max(0,(Math.abs(data[i+2]-data[i])-10)/30)) : 0;
                 for (let ch=0;ch<3;ch++) {
-                    const t = tint[ch];
-                    const local = (t[top+left]*(1-dx)+t[top+right]*dx)*(1-dy)
-                        +(t[bottom+left]*(1-dx)+t[bottom+right]*dx)*dy;
+                    const local = upper[p+ch+1]*(1-dy)+lower[p+ch+1]*dy;
                     const value = data[i+ch]*local*gain;
                     if (form) rgb[ch]=value;
                     else if (letter) data[i+ch] = Math.max(value*.48,value*1.35-83-stroke*.62);
