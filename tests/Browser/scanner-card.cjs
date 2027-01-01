@@ -294,7 +294,12 @@ async function check(browser,width) {
                     Worker.prototype.postMessage=function(data,...args) {
                         if (!data?.live || !data.card) return send.call(this,data,...args);
                         if (data.source?.hint?.card) window.slowHints++;
-                        setTimeout(()=>send.call(this,data,...args),285);
+                        // One late reading must not release the shutter.
+                        // Then resume the normal slow-phone cadence.
+                        const late = data.source?.hint?.card && window.slowHints===3;
+                        if (late) window.waitingForFresh=2;
+                        else if (window.waitingForFresh) window.waitingForFresh--;
+                        setTimeout(()=>send.call(this,data,...args),late ? 485 : 285);
                     };
                 }
                 navigator.mediaDevices.getUserMedia=async()=>{
@@ -312,7 +317,8 @@ async function check(browser,width) {
             await click('#scan-identity');
             await click('.scan-open [data-camera]');
             await p.waitForFunction(()=>document.querySelector('#scan-guide-title').textContent.includes('Verso'));
-            if (width===320) assert.ok(await p.evaluate(()=>window.slowHints>=2),'slow card frames must retain search hints');
+            if (width===320) assert.ok(await p.evaluate(()=>window.slowHints>=3 && window.waitingForFresh===0),
+                'slow card frames must retain search hints and require fresh stills after a late one');
             await p.waitForTimeout(1400);
             assert.ok(await p.isVisible('#scan-guide'),'same face must not be captured twice');
             await p.evaluate(()=>{window.turning=true;window.back=true;});

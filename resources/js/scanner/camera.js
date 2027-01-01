@@ -305,7 +305,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (limits.faces) {
                 if (elapsed>240 && previewLimit>256) previewLimit=previewLimit>320 ? 320 : 256;
             } else if (elapsed>480 && previewLimit>320) previewLimit=previewLimit===560 ? 416 : 320;
-            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || elapsed>(limits.faces ? 480 : 850)) {
+            if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || elapsed>(limits.faces ? cardMemoryMs : 850)) {
                 if (photo) photo.width = 0;
                 resetTracking();
                 timer = setTimeout(()=>tick(id),50);
@@ -352,8 +352,11 @@ export function cameraGuide(dialog, native, accept, capacity) {
             // Start sampling after two consistent measurements on slower
             // phones. The shutter still requires four and two fresh stills.
             armed = auto.checked && progress>=1/3 && !holding;
-            if (!armed) candidates.clear();
-            if (armed && photo) {
+            // A late measurement may still guide the viewfinder. Never save
+            // that exposure or carry a burst across it. Require two fresh ones.
+            const sampleStill = armed && (!limits.faces || elapsed<=480);
+            if (!sampleStill) candidates.clear();
+            if (sampleStill && photo) {
                 // Give a cold model a short head start without ever making
                 // network access a prerequisite for hands-free capture.
                 const waiting = predictions?.waiting && now-started<1350;
