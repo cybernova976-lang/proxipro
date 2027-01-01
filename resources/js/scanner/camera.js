@@ -361,7 +361,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                     predictions.prepare();
                 }
             }
-            const {points,ready,capture,holding,progress=0} = tracker.update(result,start,rechecked);
+            const {points,ready,capture,holding,progress=0} = tracker.update(result,start,rechecked,now);
             if (limits.faces && !holding) {
                 // Start the display timeout when the result reaches the UI.
                 // A slow worker must not spend that budget before we draw.

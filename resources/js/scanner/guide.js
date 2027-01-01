@@ -258,7 +258,7 @@ export const cardMemoryMs = 600;
 // measured coordinates count for stability and for the final perspective.
 export function trackPage() {
     let origin, filtered, since, count, last, held, steadyPaper, velocity, layout, assisted, lastSeed,preview,seen;
-    let card, lastSearch, resolved;
+    let card, cardSeen, lastSearch, resolved;
     function clear() { origin = filtered = velocity = layout = lastSeed = preview = card = null; count = 0; held = false; }
     function reset() {
         clear();
@@ -268,7 +268,7 @@ export function trackPage() {
     function cardSource(width,height,now) {
         // Never refresh the timestamp on a miss. Bound the more expensive
         // search even when an empty scene repeatedly resets the countdown.
-        return {width,height,hint:card && now-last<cardMemoryMs ? card : null,recover:now-lastSearch>=350};
+        return {width,height,hint:card && now-cardSeen<cardMemoryMs ? card : null,recover:now-lastSearch>=350};
     }
     function predict(now) {
         const dt = Math.min(220,Math.max(0,now-last));
@@ -282,7 +282,7 @@ export function trackPage() {
         const next = predict(now);
         return distance(next,seed)<.065 ? next : seed;
     }
-    function update({points,tip,partial,paper,print,distant,glare,searched,previewAspect}, now, rechecked=false) {
+    function update({points,tip,partial,paper,print,distant,glare,searched,previewAspect}, now, rechecked=false,checkedAt=now) {
         if (searched) lastSearch=now;
         if (distant && tip && points && !partial) {
             const previous=preview;
@@ -328,6 +328,9 @@ export function trackPage() {
         }));
         assisted = !!paper?.assisted;
         card = paper?.card ? paper : null;
+        // A successful live recheck refreshes only the search hint. Frame
+        // spacing and shutter stability still use the original exposure.
+        if (card) cardSeen=rechecked ? checkedAt : now;
         count++;
         last = now;
         const confirmed = !held;

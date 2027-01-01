@@ -178,7 +178,7 @@ function findHeaderEdge(image,px,sides,i) {
     return side(image,a,b,Math.max(3,Math.round(.029*length)),null,true);
 }
 
-// A solid stripe can pass the colour test by itself. On the still,
+// A solid stripe can pass both the colour and the intensity tests.
 // only expand a short crop if exactly one end has a second real edge
 // and both adjoining sides continue into the newly included strip.
 function extendHeader(image,actual,sides,first) {
@@ -237,7 +237,7 @@ function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false}={
     const aspect = Math.max(ratio,1/ratio);
     if (sleeve && (aspect<1.46 || aspect>1.68)) return null;
     if (aspect<1.17 || aspect>2.05) return null;
-    if (precise && colour && aspect>1.74 && aspect<1.92) {
+    if (!sleeve && (precise || !colour) && aspect>1.74 && aspect<1.92) {
         const expanded=extendHeader(image,actual,sides,ratio>1 ? 0 : 1);
         const extended=expanded && fit(image,expanded,{precise:true,sleeve:true});
         if (extended) return extended;

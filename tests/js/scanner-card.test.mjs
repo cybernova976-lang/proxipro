@@ -112,6 +112,14 @@ test('slow card frames keep a search hint across one miss, never an old capture'
     const fresh=tracker.update(front,3375);
     assert.ok(fresh.progress>0 && !fresh.capture && !fresh.ready);
     assert.equal(tracker.update({...front,print:new Float32Array(front.print.length)},3500).progress,0);
+    tracker.reset();
+    assert.equal(tracker.update(front,0,true,725).capture,false);
+    assert.equal(source(780).hint,front.paper);
+    assert.equal(source(1325).hint,null);
+    // Elapsed processing time alone cannot refresh an unchecked frame.
+    tracker.reset();
+    tracker.update(front,0,false,725);
+    assert.equal(source(780).hint,null);
 });
 
 // A striped background, fine printing and a dark portrait near the left edge.
