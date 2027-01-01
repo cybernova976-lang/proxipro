@@ -74,6 +74,7 @@ test('a late reading needs the same live scene and two matching shots, with the 
     const {image}=photo();
     const result=guidance(image,null,true);
     assert.ok(stillPresent(image,photo().image,result));
+    assert.ok(stillPresent(image,photo({x:187}).image,result));
     for (const options of [{x:127},{angle:-.22},{fg:[48,115,142]}, {x:-200}]) {
         assert.equal(stillPresent(image,photo(options).image,result),false);
     }

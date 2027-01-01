@@ -50,14 +50,40 @@ export function samePage(a,b) {
     return delta < .46;
 }
 
-// On a slow camera, recheck the scene at the *same* coordinates just
-// before accepting the measured still. A similar-looking rectangle is not
-// enough: both the ink distribution and the actual pixels must agree.
+// In half a second a handheld preview can slip a few pixels. Estimate one
+// small translation on the green plane, never rescale or warp the document.
+// Use a sparse interior grid for alignment and independent samples for the
+// final RGB, ink, focus and glare checks. The saved shot is never shifted.
+function alignView({width:w,height:h,data},current,points) {
+    const [a,b,c,d]=points, sample=[];
+    const radius=Math.min(10,Math.floor(Math.min(w,h)*.034));
+    for (let y=1;y<=10;y++) for (let x=1;x<=14;x++) {
+        const u=x/15,v=y/11;
+        const col=Math.round(((a[0]*(1-u)+b[0]*u)*(1-v)+(d[0]*(1-u)+c[0]*u)*v)*(w-1));
+        const row=Math.round(((a[1]*(1-u)+b[1]*u)*(1-v)+(d[1]*(1-u)+c[1]*u)*v)*(h-1));
+        if (col>=radius && col<w-radius && row>=radius && row<h-radius) sample.push(4*(row*w+col)+1);
+    }
+    let best=Infinity,dx=0,dy=0;
+    for (let j=-radius;j<=radius;j++) for (let i=-radius;i<=radius;i++) {
+        const offset=4*(i+j*w);
+        let score=(i*i+j*j)*2;
+        for (let k=0;k<sample.length && score<best;k++) {
+            const p=sample[k];
+            score+=Math.abs(data[p]-current.data[p+offset]);
+        }
+        if (score<best) { best=score; dx=i; dy=j; }
+    }
+    return [dx,dy];
+}
+
 export function stillPresent(original,current,{points,print,paper,glare}) {
     if (!points || !print || original.width!==current.width || original.height!==current.height) return false;
-    const now=pageQuality(current,points);
-    if (now.blurred || !samePage(print,now.print)) return false;
     const {width:w,height:h,data}=original;
+    const [dx,dy]=alignView(original,current,points);
+    const shifted=points.map(([x,y])=>[x+dx/(w-1),y+dy/(h-1)]);
+    if (shifted.some(([x,y])=>x<=0 || x>=1 || y<=0 || y>=1)) return false;
+    const now=pageQuality(current,shifted);
+    if (now.blurred || !samePage(print,now.print)) return false;
     const [a,b,c,d]=points;
     const cols=32,rows=24;
     let changes=0, total=0;
@@ -68,14 +94,15 @@ export function stillPresent(original,current,{points,print,paper,glare}) {
             const col=((a[0]*(1-u)+b[0]*u)*(1-v)+(d[0]*(1-u)+c[0]*u)*v)*(w-1);
             const row=((a[1]*(1-u)+b[1]*u)*(1-v)+(d[1]*(1-u)+c[1]*u)*v)*(h-1);
             const p=4*(Math.round(row)*w+Math.round(col));
-            const delta=Math.abs(data[p]-current.data[p])+Math.abs(data[p+1]-current.data[p+1])+
-                Math.abs(data[p+2]-current.data[p+2]);
+            const q=p+4*(dy*w+dx);
+            const delta=Math.abs(data[p]-current.data[q])+Math.abs(data[p+1]-current.data[q+1])+
+                Math.abs(data[p+2]-current.data[q+2]);
             total+=delta;
             if (delta>96) changes++;
         }
     }
     if (changes>=.12*cols*rows || total>=3*15*cols*rows) return false;
-    const spot=reflection(current,points,!!paper?.card);
+    const spot=reflection(current,shifted,!!paper?.card);
     return !spot || !!glare && spot.fraction<=.12;
 }
 

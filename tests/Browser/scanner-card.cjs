@@ -78,7 +78,7 @@ async function check(browser,width) {
                 ctx.fillRect(0,0,960,1280);
                 if (window.turning) return c;
                 ctx.save();
-                ctx.translate(480,640);
+                ctx.translate(480+(window.drift||0),640);
                 ctx.rotate(back ? -.07 : .06);
                 if (window.shaded) {
                     ctx.fillStyle='#987f6e';
@@ -309,6 +309,9 @@ async function check(browser,width) {
                     window.track=stream.getVideoTracks()[0];
                     const tick=()=>{
                         if (window.track.readyState==='ended') return;
+                        // Mild handheld motion while the previous frame is
+                        // still being analysed, including slow turnarounds.
+                        window.drift=window.back && !shaded ? Math.round(9*Math.sin(performance.now()/210)) : 0;
                         window.paintCard(window.back);
                         setTimeout(tick,85);
                     };

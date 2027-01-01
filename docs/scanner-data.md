@@ -132,12 +132,15 @@ La référence de cette série est `8d5a8258`. Le nouveau classifieur de bord co
 | Cadres affichés dans la tolérance sur les 1 694 vues du guide | 1 252 | 1 344 |
 | Prises dans la tolérance sur 30 séquences, résolution de sortie inconnue | 6 | 6 |
 | Prises dans la tolérance sur 30 séquences, grand côté simulé de 2 560 px | 6 | 11 |
+| Prises dans la tolérance sur les mêmes séquences avec segmentation ONNX active et grand côté de 2 560 px | 5 | 11 |
 | Écart absolu moyen des séparateurs courbés, 48 formulaires synthétiques | 0,526 px | 0,118 px |
 | Écart absolu moyen de luminosité dans les plis, 36 feuilles synthétiques | 9,42 / 255 | 4,10 / 255 |
 
 Les contrôles sur images fixes utilisent les mêmes prédictions de segmentation pour les deux versions. Le signal de prudence `checkEdges` ne change pas la géométrie et reste compté dans le résultat mesuré, y compris si un avertissement a été affiché sur un mauvais cadrage. Les 360 vues de contrôle proviennent de six documents distincts. Ces documents ont déjà servi à des évaluations antérieures. Le jeu Mendeley est également connu.
 
-Les relectures du guide ci-dessus utilisent des miniatures annotées de 320 × 180 pixels avant disponibilité de la segmentation ONNX. L’option `--sensor` donne au guide les dimensions théoriques de la photo enregistrée pour vérifier le nombre de pixels utiles. Elle ne modifie aucun pixel de la miniature. Aucune des prises de ces deux relectures ne dépasse la tolérance. Une prise manuelle reste disponible. La qualité optique et la cadence d’un téléphone physique restent à mesurer séparément.
+Les relectures du guide utilisent des miniatures annotées de 320 × 180 pixels. La segmentation ONNX est désactivée sauf dans la ligne qui précise son activation. Avec `--model`, chaque prédiction est disponible à l’exposition suivante. L’option `--sensor` donne au guide les dimensions théoriques de la photo enregistrée pour vérifier le nombre de pixels utiles. Elle ne modifie aucun pixel de la miniature. Aucune des prises de ces trois relectures ne dépasse la tolérance. Une prise manuelle reste disponible. La qualité optique et la cadence d’un téléphone physique restent à mesurer séparément.
+
+Le test navigateur `scanner-card.cjs` ajoute un retard bref au recto et un retard continu de 495 ms au verso. Pour une analyse tardive, le navigateur compare l’image mesurée à une exposition plus récente. Il tolère une petite translation commune, puis vérifie la répartition des traits, les couleurs, la mise au point et les reflets. Les coordonnées enregistrées restent celles de la photo sélectionnée. Au-delà de 950 ms, le résultat est abandonné. Le déclencheur manuel reste utilisable.
 
 Les essais de plis vérifient aussi 110 664 pixels d’encre inchangés et un déplacement nul sur les témoins plats. Les chiffres synthétiques mesurent les motifs simulés. Ils ne prédisent pas la fidélité des caractères sur un papier réel.
 
@@ -158,3 +161,7 @@ node --test --test-concurrency=1 tests/js/scanner*.test.mjs
 ```
 
 Le comparateur échoue en cas de jeu différent, de bon cadrage perdu, de nouvelle erreur de cadrage sur photo, de prise perdue ou de nouvelle image hors tolérance admissible au déclenchement. Toute mauvaise prise dans la nouvelle version échoue aussi. Pour tester la segmentation active, ajouter `--model` aux deux relectures.
+
+### Comparer le fond du papier à une numérisation à plat
+
+Avec le module facultatif `@napi-rs/canvas` disponible en développement, lancer `node scripts/scanner-paper-benchmark.mjs reference.jpg photo1.jpg photo2.jpg` sur des fichiers locaux du même formulaire à l’endroit. Le script utilise le cadrage géométrique et le rendu Document, sans segmentation préalable. Il n’écrit aucun fichier. Les médianes RVB des zones claires et peu contrastées sont comparées sur une grille de 8 × 12 cellules. La variation de la différence rouge-bleu entre voisins horizontaux donne un indice de bruit coloré. Vérifier le nombre de cellules communes et le signalement des vues partielles. Cette mesure ne compare ni les caractères ni leur position.
