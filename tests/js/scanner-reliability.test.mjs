@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {guidance} from '../../resources/js/scanner/guide.js';
+import {guidance,trackPage} from '../../resources/js/scanner/guide.js';
+import {analyse} from '../../resources/js/scanner/analyse.js';
 import {recoverRim} from '../../resources/js/scanner/edge-recovery.js';
 import {edgeEvidence} from '../../resources/js/scanner/edge-evidence.js';
 import {cleanPaper} from '../../resources/js/scanner/form-light.js';
@@ -13,6 +14,54 @@ function raster(width,height,pixel) {
     for (let y=0;y<height;y++) for (let x=0;x<width;x++) data.set(pixel(x,y),4*(y*width+x));
     return {width,height,data};
 }
+
+test('a sleeved card next to a tile joint keeps its pale header and needs all four edges',()=>{
+    function scene(scale,light,blue,clipped=false) {
+        return raster(420*scale,560*scale,(px,py)=>{
+            const u=px/scale,v=py/scale;
+            const x=u+.04*(v-260),y=v-.04*(u-180);
+            const d=4*Math.sin(u*2+v)+(blue?13:27)*Math.cos(u/90);
+            const tile=Math.abs(u-312+.09*(v-180))<4 ? 78 : 152+d;
+            let rgb=[tile+6,tile,tile-8];
+            if (x>=56 && x<312 && (clipped || y>=179) && y<350) rgb=blue ? [122,119,114] : [137,130,123];
+            if (x>=64 && x<305 && (clipped || y>=189) && y<341) {
+                const header=y<208 && x>115;
+                if (blue) rgb=header ? [169,164,159] : [173,185,208];
+                else rgb=header ? [156,150,143] : [160,163,167];
+                if (x>137 && x<260 && y>215 && y<320 && y%14<2) rgb=[57,62,70];
+            }
+            return [...rgb.map(n=>n*light),255];
+        });
+    }
+    for (const [light,blue] of [[1,false],[.6,false],[.75,true]]) {
+        const {frame}=analyse(scene(1,light,blue),scene(2,light,blue),null,null,true);
+        assert.ok(frame?.card);
+        // Undo the slight rotation to compare with the card, not the sleeve.
+        for (const [i,[x,y]] of frame.corners.entries()) {
+            const u=x*420,v=y*560;
+            assert.ok(Math.abs(u+.04*(v-260)-([0,3].includes(i)?64:305))<2);
+            assert.ok(Math.abs(v-.04*(u-180)-(i<2?189:341))<2);
+        }
+        assert.ok(!analyse(scene(1,light,blue,true),scene(2,light,blue,true),null,null,true).frame);
+    }
+});
+
+test('a compact page needs enough saved pixels, four steady readings and unchanged content',()=>{
+    const preview=raster(400,225,(x,y)=>{
+        const d=Math.round(20*x/400);
+        if (x<156 || x>=244 || y<54 || y>=170) return [159+d,153+d,157+d,255];
+        return y%13===0 && x>169 && x<220 ? [61,54,49,255] : [162+d,168+d,193+d,255];
+    });
+    assert.match(guidance(preview,null,false,{width:1920,height:1080}).tip,/Rapprochez/);
+    const hd=guidance(preview,null,false,{width:2560,height:1440});
+    assert.ok(hd.paper && hd.print && !hd.tip);
+    for (const last of [hd,{...hd,points:hd.points.map(([x,y])=>[x+.06,y])},
+        {...hd,print:new Float32Array(hd.print.length).fill(0)}, {tip:'Image floue.'}]) {
+        const track=trackPage();
+        for (const t of [0,150,300]) assert.equal(track.update(hd,t).capture,false);
+        assert.equal(track.update(last,450).capture,last===hd);
+    }
+});
 
 test('a short side with too few saved pixels still requires a closer view',()=>{
     const preview=raster(400,225,(x,y)=>{

@@ -1,4 +1,5 @@
 import { usable } from './geometry.js';
+import { clippedCard } from './card.js';
 
 // The live guide can wait for the next frame. On a saved photo, look for
 // straight edges of either polarity, including a dark card on a pale desk.
@@ -205,6 +206,7 @@ export function stillFrame(image,card=false) {
             return [(x+.5+(a-x)*next+(c-x)*prev)/w,(y+.5+(b-y)*next+(d-y)*prev)/h];
         });
         if (!usable(corners)) continue;
+        if (card && aspect>1.74 && clippedCard(image,v,ratio>1 ? 0 : 1)) continue;
         const clearance=Math.min(...corners.flat().map(n=>Math.min(n,1-n)));
         winner={corners,clearance,score,priority,recovered:true,verified:true,card,portrait:ratio<1};
     }

@@ -318,7 +318,11 @@ export function cameraGuide(dialog, native, accept, capacity) {
             // A costly live pass used to miss every stability window on
             // slower phones. Reduce preview work only, never the saved still.
             if (limits.faces) {
-                if (elapsed>240 && previewLimit>256) previewLimit=previewLimit>320 ? 320 : 256;
+                // A thin sleeve and the header merge at lower resolutions.
+                // Keep the successful scale unless the result is stale.
+                if (elapsed>240 && previewLimit>256 && (!result.paper?.sleeve || elapsed>950)) {
+                    previewLimit=previewLimit>320 ? 320 : 256;
+                }
             } else if (elapsed>480 && previewLimit>320) previewLimit=previewLimit===560 ? 416 : 320;
             if (revision!==sequence || video.videoWidth!==w || video.videoHeight!==h || elapsed>950) {
                 if (photo) photo.width = 0;

@@ -8,7 +8,7 @@ import { gains } from './motion-model.js';
 
 // Measure detail and the layout of the ink inside the sheet. Use an
 // exposure-independent thumbnail to recognise the same page in a stack.
-function pageQuality({data,width:w,height:h}, [a,b,c,d]) {
+function pageQuality({data,width:w,height:h}, [a,b,c,d], compact=false) {
     const print = new Float32Array(12*16);
     let sharp = 0, edges = 0, ink = 0;
     for (let y=0;y<128;y++) {
@@ -37,6 +37,17 @@ function pageQuality({data,width:w,height:h}, [a,b,c,d]) {
             const tone = Math.max(0,Math.max(near,far)-12);
             print[(y>>3)*12+(x>>3)] += tone;
             ink += tone;
+        }
+    }
+    if (ink && compact) {
+        // A small page can move a stroke into an adjacent cell between
+        // exposures. Share a little of its weight with direct neighbours.
+        // Only the tracking signature changes, never the saved photograph.
+        const raw=print.slice();
+        for (let i=0;i<raw.length;i++) {
+            const left=i%12 ? i-1 : i,right=i%12===11 ? i : i+1;
+            const above=i>=12 ? i-12 : i,below=i+12<raw.length ? i+12 : i;
+            print[i]=(12*raw[i]+raw[left]+raw[right]+raw[above]+raw[below])/16;
         }
     }
     if (ink) for (let i=0;i<print.length;i++) print[i] /= ink;
@@ -76,13 +87,13 @@ function alignView({width:w,height:h,data},current,points) {
     return [dx,dy];
 }
 
-export function stillPresent(original,current,{points,print,paper,glare}) {
+export function stillPresent(original,current,{points,print,paper,glare,previewAspect}) {
     if (!points || !print || original.width!==current.width || original.height!==current.height) return false;
     const {width:w,height:h,data}=original;
     const [dx,dy]=alignView(original,current,points);
     const shifted=points.map(([x,y])=>[x+dx/(w-1),y+dy/(h-1)]);
     if (shifted.some(([x,y])=>x<=0 || x>=1 || y<=0 || y>=1)) return false;
-    const now=pageQuality(current,shifted);
+    const now=pageQuality(current,shifted,!!previewAspect);
     if (now.blurred || !samePage(print,now.print)) return false;
     const [a,b,c,d]=points;
     const cols=32,rows=24;
@@ -180,8 +191,21 @@ function assess(image,{frame, partial, detected},seed,card,source) {
     // filling little of the preview. Require four strong borders first.
     const across=Math.min(length(a,b),length(c,d))*nativeScale;
     const down=Math.min(length(a,d),length(b,c))*nativeScale;
-    const detailed=widePreview && frame.neural && frame.score>=.94 && frame.support>=.85 &&
-        area>=.092 && aspect<=1.85 && Math.max(across,down)>=760 && Math.min(across,down)>=520;
+    const longSide=Math.max(across,down),shortSide=Math.min(across,down);
+    const strong=frame.neural && frame.score>=.94 && frame.support>=.85;
+    // On a tilted sheet the two shortest sides underestimate the usable
+    // area. Count pixels inside the quadrilateral, not its bounding box.
+    // A long edge cannot compensate for a badly foreshortened short edge.
+    const pixels=area*image.width*image.height*nativeScale*nativeScale;
+    const enough=pixels>=520*760 && shortSide>=.9*520 && longSide>=.9*760;
+    let detailed=false;
+    if (!card && widePreview && area>=.092 && area<.28 && aspect<=1.85) {
+        detailed=strong && (enough || (longSide>=760 && shortSide>=520));
+        if (!detailed && enough && (frame.verified || frame.assisted)) {
+            const sides=edgeEvidence(image,points);
+            detailed=!!sides && sides[0]>=.625 && sides[1]>=.8 && sides[7]>=.74;
+        }
+    }
     const tooSmall = card ? !usableCard && (area<.12 || Math.max(length(a,b),length(a,d))<.61*short)
         : area<.28 && !wideCard && !wellFramed && !detailed;
     if (tooSmall) return { points, distant:!!frame.neural, tip:'Rapprochez-vous en gardant les quatre coins visibles.' };
@@ -202,13 +226,21 @@ function assess(image,{frame, partial, detected},seed,card,source) {
     if (glare && (!card || glare.fraction>.12)) {
         return { points, tip:'Reflet '+glare.spot+'. '+(card ? 'Inclinez légèrement la carte.' : 'Décalez la lumière ou le document.') };
     }
-    const { print, blurred } = pageQuality(image,points);
+    const { print, blurred } = pageQuality(image,points,detailed);
     if (blurred) return { points, tip:'Image floue. Attendez la mise au point.' };
-    return { points, print, glare, assisted:!!frame.assisted, printed:frame.printed ? frame : null,
+    return { points, print, glare, previewAspect:detailed && print.some(n=>n>0) ? image.width/image.height : null,
+        assisted:!!frame.assisted, printed:frame.printed ? frame : null,
         paper:(card || frame.onColour || frame.assisted || frame.verified) ? frame : null };
 }
 
 export const distance = (a,b) => Math.max(...a.map(([x,y],i) => Math.hypot(b[i][0]-x,b[i][1]-y)));
+
+// Convert normalised deltas to fractions of the sensor diagonal. On a
+// widescreen feed a vertical pixel must count as much as a horizontal pixel.
+function drift(a,b,aspect) {
+    const diagonal=Math.hypot(aspect,1);
+    return Math.max(...a.map(([x,y],i)=>Math.hypot((b[i][0]-x)*aspect,b[i][1]-y)))/diagonal;
+}
 
 // Reduce corner jitter at rest and respond quickly during a pan. Use the
 // measured frame for export. The overlay never authorises capture by itself.
@@ -226,7 +258,7 @@ export const cardMemoryMs = 600;
 // measured coordinates count for stability and for the final perspective.
 export function trackPage() {
     let origin, filtered, since, count, last, held, steadyPaper, velocity, layout, assisted, lastSeed,preview,seen;
-    let card, lastSearch;
+    let card, lastSearch, resolved;
     function clear() { origin = filtered = velocity = layout = lastSeed = preview = card = null; count = 0; held = false; }
     function reset() {
         clear();
@@ -250,7 +282,7 @@ export function trackPage() {
         const next = predict(now);
         return distance(next,seed)<.065 ? next : seed;
     }
-    function update({points,tip,partial,paper,print,distant,glare,searched}, now, rechecked=false) {
+    function update({points,tip,partial,paper,print,distant,glare,searched,previewAspect}, now, rechecked=false) {
         if (searched) lastSearch=now;
         if (distant && tip && points && !partial) {
             const previous=preview;
@@ -280,10 +312,12 @@ export function trackPage() {
             last = now;
             count = 0;
             steadyPaper = !!paper;
+            resolved = previewAspect;
         }
         // A short countdown is reserved for consecutive measurements of
         // the sheet itself. Keep the longer delay when the framing drifts.
-        steadyPaper = steadyPaper && !!paper && distance(points,origin)<.035;
+        if (held || resolved!==previewAspect) resolved=null;
+        steadyPaper = steadyPaper && !!paper && (resolved ? drift(points,origin,resolved) : distance(points,origin))<.035;
         const predicted = predict(now), dt = Math.max(50,now-last);
         filtered = paper?.neural ? follow(points,filtered) : points.map((point,i) => point.map((n,j) => {
             const error = n-predicted[i][j];
@@ -299,7 +333,9 @@ export function trackPage() {
         const confirmed = !held;
         held = false;
         // Give the user a moment to move the highlight off the card.
-        const delay = paper?.card && glare ? 1000 : steadyPaper ? 600 : 820;
+        // Only a series of sharp, fully measured sheets can finish sooner.
+        // Four exposures and two full-resolution stills remain mandatory.
+        const delay = paper?.card && glare ? 1000 : steadyPaper ? (resolved ? 420 : 600) : 820;
         const progress = Math.min(1,(now-since)/delay,(count-1)/3);
         return { points:filtered, ready:confirmed && count>=3 && now-since>=320,
             progress:confirmed || card ? progress : 0, capture:confirmed && progress===1 };

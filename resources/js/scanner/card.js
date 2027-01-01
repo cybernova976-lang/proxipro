@@ -47,11 +47,15 @@ function colourDistance(image) {
     return distance;
 }
 
-function colourFrame(image,regions) {
+function colourFrame(image,regions,proposals) {
     const {width:w,height:h}=image;
     const distance=colourDistance(image);
     const mask=new Uint8Array(w*h);
-    for (const threshold of [36,18,60]) {
+    // At low exposure the colour difference can fall below the normal
+    // cutoffs. The weakest mask is only used to locate candidate edges.
+    const thresholds=[36,18,60];
+    if (proposals?.weak) thresholds.push(proposals.weak);
+    for (const threshold of thresholds) {
         let count=0;
         for (let i=0;i<mask.length;i++) {
             mask[i]=distance[i]>=threshold;
@@ -62,8 +66,9 @@ function colourFrame(image,regions) {
         for (const {points,coverage,density} of regions(mask)) {
             if (coverage<.09 || density<.6) continue;
             const corners=points.map(([x,y])=>[x/(w-1),y/(h-1)]);
-            const frame=fit(image,corners,false,false,{distance,threshold});
+            const frame=threshold>=18 && fit(image,corners,{colour:{distance,threshold}});
             if (frame) return frame;
+            if (proposals && density>=.72 && proposals.list.length<4) proposals.list.push(corners);
         }
     }
     return null;
@@ -89,8 +94,9 @@ export function looseCard(image) {
 
 // Fit the straight parts of the four sides, not the rounded tips. Search
 // along the normal so the result works in portrait and landscape alike.
-function side({data,width:w,height:h}, [x,y], [u,v], radius, colour) {
+function side({data,width:w,height:h}, [x,y], [u,v], radius, colour, inner=false) {
     const length = Math.hypot(u-x,v-y);
+    if (!Number.isFinite(length) || length<3) return null;
     const nx = (y-v)/length, ny = (u-x)/length;
     const samples = [];
     for (let j=0;j<32;j++) {
@@ -113,6 +119,9 @@ function side({data,width:w,height:h}, [x,y], [u,v], radius, colour) {
                 if (score>best) { best=score; offset=k; }
                 continue;
             }
+            // Inside a transparent rim the transition back onto the card
+            // has the opposite polarity to the outer shadow.
+            if (inner && data[p]+data[p+1]+data[p+2]-data[q]-data[q+1]-data[q+2]<18) continue;
             let strength=0, step=0;
             for (let c=0;c<3;c++) {
                 const d = data[p+c]-data[q+c];
@@ -154,7 +163,49 @@ function intersection([x,y,a,b],[u,v,c,d]) {
     return [x+t*a,y+t*b];
 }
 
-function fit(image,points,precise=false,sheet=false,colour=null) {
+// A pale header can end the colour mask at the first line of print.
+// Three measured sides locate a narrow band to search for the fourth.
+// The card ratio only centres the search. Never return an inferred edge.
+function findHeaderEdge(image,px,sides,i) {
+    const before=sides[(i+3)%4],after=sides[(i+1)%4],opposite=sides[(i+2)%4];
+    if (!before || !after || !opposite) return null;
+    const [x,y]=intersection(opposite,before),[u,v]=intersection(opposite,after);
+    const dx=u-x,dy=v-y,length=Math.hypot(dx,dy);
+    const band=[x+dy/1.6,y-dx/1.6,dx,dy];
+    const a=intersection(before,band),b=intersection(after,band);
+    const near=([x,y],[u,v])=>Math.hypot(x-u,y-v)<.11*length;
+    if (!near(a,px[i]) || !near(b,px[(i+1)%4])) return null;
+    return side(image,a,b,Math.max(3,Math.round(.029*length)),null,true);
+}
+
+// A solid stripe can pass the colour test by itself. On the still,
+// only expand a short crop if exactly one end has a second real edge
+// and both adjoining sides continue into the newly included strip.
+function extendHeader(image,actual,sides,first) {
+    const ends=[first,first+2].map(i=>findHeaderEdge(image,actual,sides,i));
+    if (!!ends[0]===!!ends[1]) return null;
+    const i=ends[0] ? first : first+2,edge=ends[0] || ends[1];
+    const a=intersection(sides.at(i-1),edge),b=intersection(edge,sides[(i+1)%4]);
+    if (!side(image,actual[i],a,3,null,true) || !side(image,b,actual[(i+1)%4],3,null,true)) return null;
+    const expanded=actual.slice();
+    expanded[i]=a;
+    expanded[(i+1)%4]=b;
+    return expanded.map(([x,y])=>[x/(image.width-1),y/(image.height-1)]);
+}
+
+// A band across a cropped card may resemble its missing end. Check for
+// two adjacent edges extending well past that band, beyond a sleeve.
+export function clippedCard(image,points,first) {
+    const continues=(i,j)=>{
+        const [x,y]=points[i%4],[u,v]=points[j%4];
+        const beyond=t=>[x+t*(x-u),y+t*(y-v)];
+        const radius=Math.max(3,Math.round(.032*Math.hypot(x-u,y-v)));
+        return side(image,beyond(.09),beyond(.34),radius);
+    };
+    return [first,first+2].some(i=>continues(i,i+3) && continues(i+1,i+2));
+}
+
+function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false}={}) {
     if (!points || !usable(points)) return null;
     const {width:w, height:h} = image;
     const px = points.map(([x,y])=>[x*(w-1),y*(h-1)]);
@@ -162,7 +213,11 @@ function fit(image,points,precise=false,sheet=false,colour=null) {
     // colour transition at the edge. Keep RGB refinement near its seed.
     const smallCard = !sheet && !colour && Math.max(w,h)<=384;
     const radius = Math.max(4,Math.round(Math.min(w,h)*(precise ? .009 : smallCard ? .032 : .038)));
-    const sides = px.map((a,i)=>side(image,a,px[(i+1)%4],radius,colour));
+    const sides = px.map((a,i)=>side(image,a,px[(i+1)%4],radius,colour,sleeve));
+    if (sleeve) {
+        const missing=sides.indexOf(null);
+        if (missing!==-1) sides[missing]=findHeaderEdge(image,px,sides,missing);
+    }
     if (sides.some(s=>!s)) return null;
     const actual = sides.map((s,i)=>intersection(sides.at(i-1),s));
     if (sheet) {
@@ -180,15 +235,21 @@ function fit(image,points,precise=false,sheet=false,colour=null) {
     if (lengths.some((s,i)=>s>lengths[(i+2)%4]*1.48)) return null;
     const ratio = Math.sqrt(lengths[1]*lengths[3]/(lengths[0]*lengths[2]));
     const aspect = Math.max(ratio,1/ratio);
+    if (sleeve && (aspect<1.46 || aspect>1.68)) return null;
     if (aspect<1.17 || aspect>2.05) return null;
+    if (precise && colour && aspect>1.74 && aspect<1.92) {
+        const expanded=extendHeader(image,actual,sides,ratio>1 ? 0 : 1);
+        const extended=expanded && fit(image,expanded,{precise:true,sleeve:true});
+        if (extended) return extended;
+    }
     const clearance = Math.min(...corners.flat().map(n=>Math.min(n,1-n)));
-    return { corners, clearance, card:true, portrait:ratio<1, colourThreshold:colour?.threshold };
+    return { corners, clearance, card:true, portrait:ratio<1, colourThreshold:colour?.threshold, sleeve };
 }
 
 // Refine an already complete, flat page on the detail image. Never let
 // an interior line replace an outer edge, or invent an occluded corner.
 export function refineSheet(detail,points) {
-    const measured = fit(detail,points,true,true);
+    const measured = fit(detail,points,{precise:true,sheet:true});
     if (!measured) return points;
     const {width:w,height:h} = detail;
     for (let i=0;i<4;i++) {
@@ -203,8 +264,10 @@ export function refineSheet(detail,points) {
 
 export function cardFrame(image, hint, detail, seed) {
     if (Math.min(image.width,image.height)<48) return null;
-    const refine=(photo,frame,precise)=>fit(photo,frame.corners,precise,false,frame.colourThreshold
-        ? {distance:colourDistance(photo),threshold:frame.colourThreshold} : null);
+    const refine=(photo,frame,precise)=>fit(photo,frame.corners,{
+        precise, sleeve:frame.sleeve,
+        colour:frame.colourThreshold ? {distance:colourDistance(photo),threshold:frame.colourThreshold} : null,
+    });
     // Track cheaply in the viewfinder. On the saved still, find the whole
     // silhouette first: a low-resolution hint can hug a printed stripe and
     // keep the true edge outside the narrow refinement band.
@@ -212,16 +275,24 @@ export function cardFrame(image, hint, detail, seed) {
     if (!frame) {
         const regions=components(image.width,image.height);
         const {rgb,uneven}=rimColour(image);
+        const enoughDetail=detail || Math.max(image.width,image.height)>=360;
+        const proposals=enoughDetail ? {weak:rgb[1]<105 ? 12 : detail ? 14 : 0,list:[]} : null;
         // Prefer the lighting-independent boundary on shaded backgrounds
         // before a highlight or an interior ink band can win the RGB fit.
-        if (uneven) frame=colourFrame(image,regions);
+        if (uneven) frame=colourFrame(image,regions,proposals);
         if (!frame) {
             for (const points of silhouettes(image,rgb,regions)) {
                 frame = fit(image,points);
                 if (frame) break;
             }
         }
-        if (!frame && !uneven) frame=colourFrame(image,regions);
+        if (!frame && !uneven) frame=colourFrame(image,regions,proposals);
+        if (!frame && proposals) {
+            for (const corners of proposals.list) {
+                frame=fit(detail || image,corners,{sleeve:true});
+                if (frame) break;
+            }
+        }
     }
     if (!frame) frame = fit(image,detect(image));
     if (!frame && detail && hint?.card) frame=refine(image,hint,false);
