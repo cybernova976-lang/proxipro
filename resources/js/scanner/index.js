@@ -28,6 +28,7 @@ function chooseLayout(card) {
     $('scan-identity').setAttribute('aria-pressed',String(card));
     $('scan-steps').hidden = $('scan-demo').hidden = card;
     $('scan-id-steps').hidden = !card;
+    $('scan-start').querySelector('[data-capture] span').textContent = card ? 'Photographier le recto' : 'Prendre une photo';
     intro.textContent = card ? 'Prenez le recto puis le verso de votre carte ou importez les deux photos. Vérifiez les deux faces sur une seule page A4.' : defaultIntro;
     $('scan-limits').textContent = 'JPG, PNG ou WebP · '+(card ? '2 photos' : '10 pages')+' · 20 Mo par photo';
 }
@@ -230,7 +231,7 @@ async function add(files, demo = false, hints = []) {
     }
     const batch = [];
     for (const [i, file] of files.entries()) {
-        progress('Analyse de la photo ' + (i + 1) + ' sur ' + files.length + '…');
+        progress('Recherche des bords · Photo ' + (i + 1) + ' sur ' + files.length + '…');
         try { batch.push({ ...await pageFrom(file,hints[i],identity), example:demo, face:identity ? slots[i] : null }); }
         catch (error) {
             const message = error instanceof ConversionError ? error.message : 'Impossible de lire la photo.';
@@ -256,11 +257,14 @@ const guidedPhoto = cameraGuide($('scan-guide'), () => $('scan-camera').click(),
             bytes:80*1024*1024-existing.reduce((n,p) => n+p.file.size,0) };
     });
 all('[data-gallery]').forEach(button => button.onclick = () => { if (!busy) $('document-file').click(); });
-all('[data-camera]').forEach(button => button.onclick = () => {
+all('[data-capture],[data-camera]').forEach(button => button.onclick = () => {
     if (busy) return;
     if (identity && pages.length>=2) return;
     if (pages.length >= 10) return notice('Limite de 10 pages atteinte. Téléchargez votre PDF ou retirez une page.');
-    guidedPhoto();
+    // Keep the native camera click in the original tap. It works without a
+    // live preview, camera permissions in the page or a stable outline.
+    if (button.hasAttribute('data-capture')) $('scan-camera').click();
+    else guidedPhoto();
 });
 for (const input of [$('document-file'), $('scan-camera')]) {
     input.onchange = () => {

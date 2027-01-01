@@ -50,8 +50,8 @@ export async function pageFrom(file, hint, card = false, retry = false) {
     const predict = !(card || hint?.assisted || hint?.printed || hint?.verified);
     if (predict) preparePrediction();
     const node = await source(file, 1240, 0);
-    // At a different scale, thin plastic rims and JPEG artifacts no longer
-    // fall on the same samples. Only do this extra pass on an explicit retry.
+    // The automatic search also has access to the 1240 px still. Vary
+    // the preview on an explicit retry to sample fine edges differently.
     const length = Math.max(node.width, node.height);
     const scale = retry ? (length>720 ? Math.min(1,920/length) : Math.min(.82,420/length))
         : Math.min(1,560/length);

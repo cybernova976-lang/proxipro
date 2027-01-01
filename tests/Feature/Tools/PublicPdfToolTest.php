@@ -19,6 +19,9 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('id="scan-retake"', false)
             ->assertSee('id="scan-keep"', false)
             ->assertSee('id="scan-identity"', false)
+            ->assertSee('data-capture', false)
+            ->assertSee('data-camera', false)
+            ->assertSee('id="scan-camera"', false)
             ->assertSee('id="scan-sheet-view"', false)
             ->assertSee('id="scan-read"', false)
             ->assertSee('capture="environment"', false);

@@ -41,13 +41,15 @@ async function check(browser) {
         await page.locator('#scanner:not([aria-busy])').waitFor();
         assert.equal(await page.isVisible('#notice'),false,await page.textContent('#notice'));
     };
-    await page.setInputFiles('#document-file',{name:'example.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')});
+    const file={name:'example.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')};
+    await page.setInputFiles('#document-file',file);
     await page.locator('#scan-studio').waitFor();
     await idle();
     assert.ok(blockedWorker,'main thread fallback exercised');
     assert.match(await page.textContent('#scan-info'),/Bords détectés/);
     await page.click('[data-view=crop]');await idle();
     const points=async()=>(await page.getAttribute('#scan-outline polygon','points')).split(' ').flatMap(p=>p.split(',').map(Number));
+    const original=await points();
     for (const test of [0,1]) {
         if (test) {await page.click('#scan-auto');await idle();}
         const corners=await points();
@@ -63,8 +65,28 @@ async function check(browser) {
     await page.locator('#scan-kind').filter({hasText:/lecture/i}).waitFor();
     await idle();
     assert.match(await page.textContent('#scan-kind'),/Type probable · Facture/);
+    // The primary camera path should work even if live video is unavailable.
+    page.on('dialog',d=>d.accept());
+    await page.click('#scan-reset');
+    await page.evaluate(()=>{
+        window.cameraCalls=0;
+        if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia=async()=>{
+            window.cameraCalls++;
+            throw new Error('No camera stream');
+        };
+    });
+    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.click('.scan-open [data-capture]')]);
+    assert.equal(await chooser.element().getAttribute('capture'),'environment');
+    await chooser.setFiles(file);
+    await page.locator('#scan-studio').waitFor();
+    await idle();
+    assert.equal(await page.evaluate(()=>window.cameraCalls),0);
+    assert.ok(await page.isHidden('#scan-guide'));
+    assert.match(await page.textContent('#scan-info'),/Bords détectés/);
+    await page.click('[data-view=crop]');await idle();
+    assert.deepEqual(await points(),original);
     assert.deepEqual(uploads,[]);
-    console.log('OK · Import mobile, module indisponible, IA retardée, nouveau cadrage, échec OCR puis facture avec total en pied de page.');
+    console.log('OK · Cadrage identique avec la galerie et la caméra native, module indisponible, IA retardée, nouvel essai du cadrage et de la lecture.');
     await context.close();
 }
 

@@ -104,3 +104,18 @@ node scripts/scanner-crease-benchmark.mjs
 ```
 
 Pour la comparaison, extraire `resources/js/scanner` à la révision `77273898` dans `tmp/scan-lab/old`. Copier les scripts de mesure dans `tmp/scan-lab/old/scripts` et lancer ces copies depuis la racine du dépôt en choisissant des fichiers de résultats distincts. Ajouter `--legacy` au test vidéo de référence pour reproduire le moment où l’ancienne caméra commençait à mémoriser les prises.
+
+### Contrôle du cadrage après insertion
+
+L’option `--still` mesure le premier cadrage après insertion de la photo, sans guidage préalable ni action sur « Détection auto ». Elle utilise la miniature annotée comme image de travail et comme image de détail. Elle ne mesure donc ni la netteté d’un original à pleine résolution ni la vitesse de l’appareil photo. Les quatre coins doivent se trouver à une distance maximale de leur repère respectif égale à 3 % de la diagonale de l’image. Le contrôle accepte une rotation du cycle des coins.
+
+- `correct` compte les cadres complets qui respectent la tolérance.
+- `review` regroupe les cadres partiels et les photos pour lesquelles aucun cadre n’a été retenu.
+- `incorrect` compte les cadres déclarés complets qui dépassent la tolérance.
+
+```sh
+node scripts/scanner-benchmark.mjs tmp/doc-corpora/smart test tmp/scan-lab/photos-test.json --still
+node scripts/scanner-benchmark.mjs tmp/doc-corpora/mendeley external tmp/scan-lab/photos-external.json --still
+```
+
+Pour isoler les changements de géométrie, on peut ajouter `--seeds=chemin.json` aux deux versions à comparer. Ce fichier local doit associer chaque nom de miniature à quatre points normalisés ou à `null` si la segmentation a échoué. Comparer les résultats par fichier afin de détecter les bons cadrages perdus, même si le total augmente. Conserver les photos privées hors du dépôt.

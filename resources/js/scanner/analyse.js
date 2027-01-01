@@ -1,4 +1,4 @@
-import { detect, fullPage, projection, usable } from './geometry.js';
+import { area, detect, fullPage, projection, usable } from './geometry.js';
 import { textLines } from './text-slope.js';
 import { formRules } from './form-rules.js';
 import { orientation } from './orientation.js';
@@ -9,6 +9,8 @@ import { ruledPage } from './ruled.js';
 import { cardFrame, looseCard, refineSheet } from './card.js';
 import { recoverSheet } from './edge-recovery.js';
 import { findSheet } from './corners.js';
+import { crossesCorners, stillFrame } from './still-frame.js';
+import { edgeEvidence } from './edge-evidence.js';
 
 const count = 48;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -556,12 +558,57 @@ export function outline(image, hint = null, seed = null) {
         const small = looseCard(image);
         if (small) return { frame:small, detected:4, partial:false };
     }
-    return { frame, detected, partial };
+    return { frame, detected, partial, proposal:sheet };
+}
+
+// Two outlines can share one corner while a line across a heading
+// truncates the other side. Respect the wider alternative in that case.
+function cutsPage(points,alternative) {
+    if (!alternative) return false;
+    if (area(points)>=.82*area(alternative)) return false;
+    return points.some(([x,y],i)=>Math.hypot(x-alternative[i][0],y-alternative[i][1])<.045);
+}
+
+// A guide can be several frames behind on a phone. Always measure the
+// saved pixels first. A previous outline may only rescue a failed search
+// when all four sides can also be found on this photograph.
+function savedPage(image, detail, hint, seed) {
+    const result=outline(image,null,seed);
+    const {frame,partial,proposal}=result;
+    if (frame?.onColour || frame?.printed || frame?.stacked) return result;
+    if (!partial) {
+        if (frame.verified || frame.assisted) return result;
+        const old=edgeEvidence(detail,frame.corners);
+        if (old && old[0]>.4 && old[1]>.8 && !crossesCorners(detail,frame.corners)) return result;
+    }
+    if (partial && hint) {
+        const points=hint.corners || hint;
+        const support=Array.isArray(points) && points.length===4 && edgeEvidence(detail,points);
+        if (support && support[0]>=.7 && support[1]>=.85 && support[7]>=.65) {
+            return {frame:{corners:points,verified:true},partial:false};
+        }
+    }
+    // Reconsider a proposal from the thumbnail only after all regular
+    // checks have failed. Confirm its weakest side on the saved photo.
+    if (partial && proposal?.score>=.8 && proposal.support>=.5 && (!seed || agrees(proposal.corners,seed))) {
+        const support=edgeEvidence(detail,proposal.corners);
+        if (support && support[0]>=.5 && support[1]>=.81 && support[7]>=.8) {
+            return {frame:proposal,partial:false};
+        }
+    }
+    // At high resolution, a continuous edge can be distinguished from
+    // lettering, shadows and the texture of the support. Do not straighten
+    // a real curve unless a separate, well-supported border surrounds it.
+    const candidate=stillFrame(detail);
+    if (!candidate || cutsPage(candidate.corners,seed) || cutsPage(candidate.corners,proposal?.corners)) return result;
+    if (!partial && (candidate.score<.92 || agrees(frame.corners,candidate.corners))) return result;
+    if (frame?.curves && candidate.score<.88) return result;
+    return {frame:candidate,partial:false};
 }
 
 export function analyse(image, detail, hint, seed, card = false) {
     if (card) {
-        const frame = cardFrame(image,hint,detail,seed);
+        const frame = cardFrame(image,hint,detail,seed) || stillFrame(detail,true);
         // Never apply page dewarping or text-driven rotations to a portrait.
         // Keep the entire photograph when even a single edge is in doubt.
         return { frame, turns:frame?.portrait ? 1 : 0, partial:!frame || frame.clearance<.012 };
@@ -576,7 +623,7 @@ export function analyse(image, detail, hint, seed, card = false) {
         if (v > 145) light++;
     }
     const turns = orientation(gray, detail.width, detail.height);
-    const { frame, partial:uncertain } = outline(image,hint,seed);
+    const { frame, partial:uncertain } = savedPage(image,detail,hint,seed);
     // This second check is for imported stills only. Leave more safety
     // room in the viewfinder, where the photographer may still move.
     const tight = uncertain && frame?.onColour && visibleRim(detail,frame);

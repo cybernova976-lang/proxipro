@@ -1,7 +1,7 @@
 // Corners are clockwise from the top left, in fractions of the source image.
 export const fullPage = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
 const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-const area = p => (cross(p[0], p[1], p[2]) + cross(p[0], p[2], p[3])) / 2;
+export const area = p => (cross(p[0], p[1], p[2]) + cross(p[0], p[2], p[3])) / 2;
 
 export function usable(points) {
     return points.every((p, i) => cross(p, points[(i + 1) % 4], points[(i + 2) % 4]) > .012);

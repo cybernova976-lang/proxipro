@@ -134,6 +134,7 @@ async function guidedCamera(p,width,click) {
         window.drawSheet = () => {
             ctx.fillStyle = '#363342';
             ctx.fillRect(0,0,c.width,c.height);
+            if (window.hideSheet) return;
             ctx.fillStyle = '#fff9f3';
             ctx.fillRect(68,80,window.cutRight ? 550 : 464,640);
             ctx.fillStyle = '#192c55';
@@ -167,9 +168,13 @@ async function guidedCamera(p,width,click) {
         };
     });
     const open = async () => {
+        // Present the sheet after selecting manual mode. On slow test runners
+        // the automatic shutter can otherwise fire before the first tap.
+        await p.evaluate(()=>{ window.hideSheet=true; window.drawSheet(); });
         await click('.scan-open [data-camera]');
         if (await p.evaluate(() => window.calls.length === 1)) assert.ok(await p.isChecked('#scan-handsfree'));
         await p.uncheck('#scan-handsfree');
+        await p.evaluate(()=>{ window.hideSheet=false; window.drawSheet(); });
         await p.locator('#scan-guide.ready').waitFor({timeout:8000});
         assert.ok(await p.isVisible('#scan-snap'));
         assert.equal(await p.evaluate(() => window.calls.at(-1).audio),false);
@@ -495,6 +500,7 @@ async function check(browser, width) {
         assert.equal(response.status(),200);
         assert.match(response.headers()['permissions-policy'],/camera=\(self\), microphone=\(\)/);
         assert.equal(await p.isVisible('.scan-open [data-camera]'),mobile);
+        assert.equal(await p.isVisible('.scan-open [data-capture]'),mobile);
         await fits();
         if (!mobile) {
             for (const w of [780,781,940,1024,1191,1200,1440,width]) {
@@ -572,8 +578,12 @@ async function check(browser, width) {
         await click('[data-view=crop]');
         await click('#scan-full');
         await click('#process-file');
-        const camera = mobile ? '#scan-camera' : '#document-file';
-        await p.setInputFiles(camera, await fixture(p));
+        if (mobile) {
+            const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-more [data-capture]')]);
+            assert.equal(await chooser.element().getAttribute('capture'),'environment');
+            await chooser.setFiles(await fixture(p));
+            assert.ok(await p.isHidden('#scan-guide'));
+        } else await p.setInputFiles('#document-file',await fixture(p));
         await idle();
         assert.equal(await p.textContent('#scan-position'),'Page 2 sur 2');
         assert.match(await p.textContent('#scan-info'), /Bords détectés/);

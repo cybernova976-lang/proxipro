@@ -169,6 +169,23 @@ async function check(browser,width) {
         await click('#scan-reset');
         assert.equal(await p.getAttribute('#scan-document','aria-pressed'),'true');
         if (width===375) {
+            // The native path must accept both sides without live camera
+            // permission, a green outline or a second tap on auto-detect.
+            await click('#scan-identity');
+            const shoot=async (button,file,side)=>{
+                assert.match(await p.textContent(button),new RegExp('Photographier le '+side));
+                const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click(button)]);
+                assert.equal(await chooser.element().getAttribute('capture'),'environment');
+                await chooser.setFiles(file);
+                await idle();
+                assert.ok(await p.isHidden('#scan-guide'));
+                assert.match(await p.textContent('#scan-info'),/carte détectés/);
+                await fits();
+            };
+            await shoot('.scan-open [data-capture]',front,'recto');
+            await shoot('#scan-second [data-capture]',back,'verso');
+            await checkPdf(await save(),85.6,false);
+            await click('#scan-reset');
             await click('#scan-identity');
             const blank=await p.evaluate(()=>{
                 const send=Worker.prototype.postMessage;

@@ -36,6 +36,8 @@ body:has(#scan-sheet-view[open]) { overflow:hidden; }
 }
 .scan-open .primary { margin-bottom:8px; min-height:54px; font-size:18px; }
 #scanner .scan-camera { display:none; }
+#scanner .scan-guided { padding:8px 4px; min-height:44px; margin-inline:auto; color:var(--dark); font-size:15px; text-decoration:underline; text-underline-offset:3px; justify-content:center; }
+.scan-auto-note { color:#465570; font-size:14px; line-height:1.45; }
 #scanner #scan-demo { padding:4px 6px; margin-left:-6px; font-size:15px; }
 .scan-local { display:flex; align-items:center; justify-content:center; gap:9px; color:var(--green); margin:18px 0 32px; font-size:15px; font-weight:600; }
 .scan-steps { display:grid; grid-template-columns:repeat(3,1fr); gap:22px; }
@@ -154,6 +156,8 @@ body:has(#scan-guide[open]) { overflow:hidden; }
     #scanner .scan-camera { display:inline-flex; }
     #scanner .scan-gallery { background:white; border:1px solid #c8cef1; color:var(--dark); box-shadow:none; }
     .scan-open .primary { width:100%; margin-bottom:5px; }
+    .scan-auto-note { text-align:center; width:100%; }
+    .scan-add .scan-guided { flex-basis:100%; }
     .scan-drop { display:none; }
 }
 @media (max-width:780px) {

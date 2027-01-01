@@ -239,6 +239,19 @@ function edges(data, w, h) {
     return strength;
 }
 
+// On dark covers the brightest parts are lettering. Using them to
+// estimate paper white produces light patches around the characters.
+function lightOnDark({width:w,height:h,data}) {
+    let dark=0,light=0;
+    for (let j=1;j<=48;j++) for (let i=1;i<=48;i++) {
+        const p=4*(Math.floor(j*h/49)*w+Math.floor(i*w/49));
+        const value=(data[p]+2*data[p+1]+data[p+2])/4;
+        if (value<90) dark++;
+        if (value>165) light++;
+    }
+    return dark>48*48*.68 && light>48*48*.01;
+}
+
 export function render({
     image, corners, curves, mode, auto = false, printed = false, onColour = false, card = false, mesh, lines, rules,
     straighten = true, reduceFold = true, sharpen = true, restorePaper = true, surface = true, hd = false, profile,
@@ -249,7 +262,7 @@ export function render({
     const output = rectify(image,corners,curves,auto,card || printed || onColour,mesh,straighten && text,fine,hd,straighten && text && rules);
     const { width:w, height:h, data } = output;
     if (auto && card) trimCardBackground(image,output,corners);
-    if (mode === 'original') {
+    if (mode === 'original' || (mode==='document' && auto && !card && lightOnDark(output))) {
         for (let i=3; i<data.length; i+=4) data[i] = 255;
         if (card) output.glare = hasGlare(output,fullPage());
         return output;

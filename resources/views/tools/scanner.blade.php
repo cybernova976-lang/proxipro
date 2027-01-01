@@ -64,8 +64,10 @@
                     <button id="scan-document" aria-pressed="true"><svg class="sc-i"><use href="#sc-page"/></svg><span>Document<small>1 à 10 pages</small></span></button>
                     <button id="scan-identity" aria-pressed="false"><svg class="sc-i"><use href="#sc-card"/></svg><span>Pièce d’identité<small>Recto et verso sur A4</small></span></button>
                 </div>
-                <button class="primary scan-camera" data-camera><svg class="sc-i"><use href="#sc-camera"/></svg>Prendre une photo guidée</button>
+                <button class="primary scan-camera" data-capture><svg class="sc-i"><use href="#sc-camera"/></svg><span>Prendre une photo</span></button>
                 <button class="primary scan-gallery" data-gallery><svg class="sc-i"><use href="#sc-import"/></svg>Importer des photos</button>
+                <small class="scan-auto-note">Prokejem détecte les bords sur chaque photo et redresse le document.</small>
+                <button class="scan-camera scan-guided" data-camera>Utiliser la prise guidée en direct</button>
                 <small class="scan-drop">Vous pouvez aussi glisser ou coller vos photos ici.</small>
                 <small id="scan-limits">JPG, PNG ou WebP · 10 pages · 20 Mo par photo</small>
                 <button id="scan-demo">Essayer avec un exemple <span aria-hidden="true">→</span></button>
@@ -73,13 +75,13 @@
         </div>
         <p class="scan-local"><svg class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>
         <div class="scan-steps" id="scan-steps">
-            <div><b>1</b><h2>Cadrez la feuille</h2><p>Laissez les quatre coins visibles. En photo guidée, le cadre passe au vert avant la prise automatique. Activez « En série » pour enchaîner les pages.</p></div>
+            <div><b>1</b><h2>Photographiez la feuille</h2><p>Laissez un peu de fond autour des quatre coins. Prenez la photo ou importez-la depuis la galerie. Pour enchaîner les pages, activez « En série » en prise guidée.</p></div>
             <div><b>2</b><h2>Vérifiez le résultat</h2><p>Comparez la photo au scan. Vérifiez les pages signalées en orange et ajustez les coins si besoin.</p></div>
             <div><b>3</b><h2>Gardez votre copie</h2><p>Téléchargez toutes les pages en PDF ou la page de votre choix en JPG, sans filigrane.</p></div>
         </div>
         <div class="scan-steps" id="scan-id-steps" hidden>
             <div><b>1</b><h2>Cadrez le recto</h2><p>Posez la carte sur un fond uni et contrasté. Gardez les quatre coins visibles et évitez les reflets.</p></div>
-            <div><b>2</b><h2>Retournez la carte</h2><p>Après la première prise, présentez le verso. Vous pouvez aussi importer les deux photos ensemble.</p></div>
+            <div><b>2</b><h2>Retournez la carte</h2><p>Photographiez ensuite le verso. Vous pouvez aussi importer les deux photos ensemble.</p></div>
             <div><b>3</b><h2>Vérifiez la feuille A4</h2><p>Contrôlez chaque face et leur ordre avant de télécharger le PDF. Le recto apparaît en haut et le verso en bas.</p></div>
         </div>
     </section>
@@ -130,8 +132,9 @@
                 <p id="scan-info" role="status"></p>
                 <p id="scan-duplicate" role="status" hidden>Les deux photos semblent identiques. Vérifiez le verso avant de télécharger.</p>
                 <div class="scan-add" id="scan-second" hidden>
-                    <button data-camera class="primary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg><span></span></button>
+                    <button data-capture class="primary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg><span></span></button>
                     <button data-gallery class="secondary"></button>
+                    <button data-camera class="scan-camera scan-guided">Utiliser la prise guidée en direct</button>
                 </div>
                 <label id="scan-curve" hidden><input type="checkbox" id="scan-flatten"><span id="scan-curve-label">Atténuer la courbure du papier</span></label>
                 <label id="scan-binding" hidden><input type="checkbox" id="scan-fold"><span id="scan-fold-label">Atténuer la pliure centrale</span></label>
@@ -154,8 +157,9 @@
                         <button id="scan-next">Reculer →</button>
                     </div>
                     <div class="scan-add" id="scan-more">
-                        <button data-camera class="secondary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg>Photo</button>
+                        <button data-capture class="secondary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg>Photo</button>
                         <button data-gallery class="secondary">+ Ajouter une page</button>
+                        <button data-camera class="scan-camera scan-guided">Prise guidée en direct</button>
                     </div>
                 </div>
                 <div id="scan-type" hidden>
