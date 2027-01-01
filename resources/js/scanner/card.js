@@ -1,4 +1,5 @@
 import { components, detect, usable } from './geometry.js';
+import { shadowEdge, shadowRegions } from './card-shadow.js';
 
 // On a desk a small card can be darker than the background, or differ
 // only in colour. Estimate the background from the outer rim, not the
@@ -166,13 +167,22 @@ function intersection([x,y,a,b],[u,v,c,d]) {
 // A pale header can end the colour mask at the first line of print.
 // Three measured sides locate a narrow band to search for the fourth.
 // The card ratio only centres the search. Never return an inferred edge.
-function findHeaderEdge(image,px,sides,i) {
+function findHeaderEdge(image,px,sides,i,light) {
     const before=sides[(i+3)%4],after=sides[(i+1)%4],opposite=sides[(i+2)%4];
     if (!before || !after || !opposite) return null;
     const [x,y]=intersection(opposite,before),[u,v]=intersection(opposite,after);
     const dx=u-x,dy=v-y,length=Math.hypot(dx,dy);
-    const band=[x+dy/1.6,y-dx/1.6,dx,dy];
+    let depth=1/1.6;
+    if (light) {
+        // A connected shadow supplies a better search centre on tilted
+        // cards. Project its midpoint onto the normal of the opposite side.
+        const a=px[i],b=px[(i+1)%4];
+        depth=((y-(a[1]+b[1])/2)*dx-(x-(a[0]+b[0])/2)*dy)/(length*length);
+        if (!(depth>=.46 && depth<=.78)) return null;
+    }
+    const band=[x+dy*depth,y-dx*depth,dx,dy];
     const a=intersection(before,band),b=intersection(after,band);
+    if (light) return shadowEdge(image,a,b,length,light);
     const near=([x,y],[u,v])=>Math.hypot(x-u,y-v)<.11*length;
     if (!near(a,px[i]) || !near(b,px[(i+1)%4])) return null;
     return side(image,a,b,Math.max(3,Math.round(.029*length)),null,true);
@@ -205,18 +215,23 @@ export function clippedCard(image,points,first) {
     return [first,first+2].some(i=>continues(i,i+3) && continues(i+1,i+2));
 }
 
-function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false}={}) {
+function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false,shadow=null}={}) {
     if (!points || !usable(points)) return null;
     const {width:w, height:h} = image;
     const px = points.map(([x,y])=>[x*(w-1),y*(h-1)]);
     // At low resolution an interior printed rule can be stronger than the
     // colour transition at the edge. Keep RGB refinement near its seed.
     const smallCard = !sheet && !colour && Math.max(w,h)<=384;
-    const radius = Math.max(4,Math.round(Math.min(w,h)*(precise ? .009 : smallCard ? .032 : .038)));
-    const sides = px.map((a,i)=>side(image,a,px[(i+1)%4],radius,colour,sleeve));
+    const reach=shadow ? (precise ? .012 : .042) : (precise ? .009 : smallCard ? .032 : .038);
+    const radius = Math.max(4,Math.round(Math.min(w,h)*reach));
+    const sides = px.map((a,i)=>i===shadow?.edge ? null : side(image,a,px[(i+1)%4],radius,colour,sleeve));
     if (sleeve) {
         const missing=sides.indexOf(null);
-        if (missing!==-1) sides[missing]=findHeaderEdge(image,px,sides,missing);
+        if (shadow && missing===-1) return null;
+        if (missing!==-1) {
+            sides[missing]=findHeaderEdge(image,px,sides,missing,shadow?.light);
+            if (shadow) shadow={light:shadow.light,edge:missing};
+        }
     }
     if (sides.some(s=>!s)) return null;
     const actual = sides.map((s,i)=>intersection(sides.at(i-1),s));
@@ -235,7 +250,9 @@ function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false}={
     if (lengths.some((s,i)=>s>lengths[(i+2)%4]*1.48)) return null;
     const ratio = Math.sqrt(lengths[1]*lengths[3]/(lengths[0]*lengths[2]));
     const aspect = Math.max(ratio,1/ratio);
-    if (sleeve && (aspect<1.46 || aspect>1.68)) return null;
+    // A tilted card appears wider. Allow the extra foreshortening only
+    // when the outer rim and the inner edge have both been measured.
+    if (sleeve && (aspect<1.46 || aspect>(shadow ? 1.73 : 1.68))) return null;
     if (aspect<1.17 || aspect>2.05) return null;
     if (!sleeve && (precise || !colour) && aspect>1.74 && aspect<1.92) {
         const expanded=extendHeader(image,actual,sides,ratio>1 ? 0 : 1);
@@ -243,7 +260,21 @@ function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false}={
         if (extended) return extended;
     }
     const clearance = Math.min(...corners.flat().map(n=>Math.min(n,1-n)));
-    return { corners, clearance, card:true, portrait:ratio<1, colourThreshold:colour?.threshold, sleeve };
+    return { corners, clearance, card:true, portrait:ratio<1, colourThreshold:colour?.threshold, sleeve, shadow };
+}
+
+// Last resort for an ID on a ruled or textured support. Never promote
+// the mask itself to a crop, even when it has the right proportions.
+export function shadowCard(source) {
+    for (const {image,corners,light} of shadowRegions(source)) {
+        const frame=fit(image,corners,{sleeve:true,shadow:{light}});
+        if (!frame || frame.clearance<.016) continue;
+        if (image===source) return frame;
+        const fine=fit(source,frame.corners,{precise:true,sleeve:true,shadow:frame.shadow});
+        if (fine && fine.corners.every(([x,y],i)=>Math.hypot(x-frame.corners[i][0],y-frame.corners[i][1])<.018)) return fine;
+        return frame;
+    }
+    return null;
 }
 
 // Refine an already complete, flat page on the detail image. Never let
@@ -265,7 +296,7 @@ export function refineSheet(detail,points) {
 export function cardFrame(image, hint, detail, seed) {
     if (Math.min(image.width,image.height)<48) return null;
     const refine=(photo,frame,precise)=>fit(photo,frame.corners,{
-        precise, sleeve:frame.sleeve,
+        precise, sleeve:frame.sleeve, shadow:frame.shadow,
         colour:frame.colourThreshold ? {distance:colourDistance(photo),threshold:frame.colourThreshold} : null,
     });
     // Track cheaply in the viewfinder. On the saved still, find the whole

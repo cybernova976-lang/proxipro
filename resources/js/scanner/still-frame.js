@@ -1,5 +1,5 @@
 import { usable } from './geometry.js';
-import { clippedCard } from './card.js';
+import { clippedCard, shadowCard } from './card.js';
 
 // The live guide can wait for the next frame. On a saved photo, look for
 // straight edges of either polarity, including a dark card on a pale desk.
@@ -172,6 +172,10 @@ export function printOutside({data,width:w,height:h},corners) {
 export function stillFrame(image,card=false) {
     const {width:w,height:h}=image,short=Math.min(w,h);
     if (short<120) return null;
+    if (card) {
+        const shadow=shadowCard(image);
+        if (shadow && !crossesCorners(image,shadow.corners) && !printOutside(image,shadow.corners)) return shadow;
+    }
     const rows=lines(image,true);
     if (!rows.length) return null;
     const cols=lines(image,false);

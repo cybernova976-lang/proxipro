@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {guidance,trackPage} from '../../resources/js/scanner/guide.js';
 import {analyse} from '../../resources/js/scanner/analyse.js';
+import {stillFrame} from '../../resources/js/scanner/still-frame.js';
 import {recoverRim} from '../../resources/js/scanner/edge-recovery.js';
 import {edgeEvidence} from '../../resources/js/scanner/edge-evidence.js';
 import {cleanPaper} from '../../resources/js/scanner/form-light.js';
@@ -44,6 +45,38 @@ test('a sleeved card next to a tile joint keeps its pale header and needs all fo
         }
         assert.ok(!analyse(scene(1,light,blue,true),scene(2,light,blue,true),null,null,true).frame);
     }
+});
+
+test('a faint inner card edge on graph paper survives a stronger sleeve and crossing lines',()=>{
+    function notebook({empty=false,cut=false,scale=1,light=.74}={}) {
+        return raster(288*scale,384*scale,(px,py)=>{
+            const u=Math.floor(px/scale),v=Math.floor(py/scale);
+            const x=u-140-.08*(v-189),y=v-189+.08*(u-140);
+            const stroke=(u+.25*v)%18<1 || (v-.2*u+85)%6<1;
+            let gray=stroke ? 166 : 204;
+            if (!empty && Math.abs(x)<102 && (cut || y>=-65) && y<66) {
+                gray=y<-60 ? 170 : 109;
+                if (Math.abs(x)<96 && (cut || y>=-60) && y<60) {
+                    gray=176+6*Math.cos(.21*u);
+                    if (y<-43 && y>-47 && Math.abs(x)<67 && u%12<6) gray=92;
+                    if (Math.abs(y)<37 && (y+90)%9<2 && Math.abs(x)<61) gray=60;
+                }
+            }
+            const value=light*(gray+3*Math.sin(.28*u+v));
+            return [value,value,value+2,255];
+        });
+    }
+    for (const [scale,light] of [[1,.6],[1,.95],[3,.74]]) {
+        const frame=stillFrame(notebook({scale,light}),true);
+        assert.ok(frame?.card);
+        for (const [i,[x,y]] of frame.corners.entries()) {
+            const u=288*x-140,v=384*y-189;
+            assert.ok(Math.abs(u-.08*v-([0,3].includes(i)?-96:96))<2);
+            assert.ok(Math.abs(v+.08*u-(i<2?-60:60))<2);
+        }
+    }
+    assert.equal(stillFrame(notebook({empty:true}),true),null);
+    assert.equal(stillFrame(notebook({cut:true}),true),null);
 });
 
 test('a compact page needs enough saved pixels, four steady readings and unchanged content',()=>{
