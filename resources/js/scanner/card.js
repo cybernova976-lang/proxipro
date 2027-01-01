@@ -158,7 +158,10 @@ function fit(image,points,precise=false,sheet=false,colour=null) {
     if (!points || !usable(points)) return null;
     const {width:w, height:h} = image;
     const px = points.map(([x,y])=>[x*(w-1),y*(h-1)]);
-    const radius = Math.max(4,Math.round(Math.min(w,h)*(precise ? .009 : .038)));
+    // At low resolution an interior printed rule can be stronger than the
+    // colour transition at the edge. Keep RGB refinement near its seed.
+    const smallCard = !sheet && !colour && Math.max(w,h)<=384;
+    const radius = Math.max(4,Math.round(Math.min(w,h)*(precise ? .009 : smallCard ? .032 : .038)));
     const sides = px.map((a,i)=>side(image,a,px[(i+1)%4],radius,colour));
     if (sides.some(s=>!s)) return null;
     const actual = sides.map((s,i)=>intersection(sides.at(i-1),s));
@@ -202,7 +205,10 @@ export function cardFrame(image, hint, detail, seed) {
     if (Math.min(image.width,image.height)<48) return null;
     const refine=(photo,frame,precise)=>fit(photo,frame.corners,precise,false,frame.colourThreshold
         ? {distance:colourDistance(photo),threshold:frame.colourThreshold} : null);
-    let frame = hint?.card ? refine(image,hint,false) : null;
+    // Track cheaply in the viewfinder. On the saved still, find the whole
+    // silhouette first: a low-resolution hint can hug a printed stripe and
+    // keep the true edge outside the narrow refinement band.
+    let frame = !detail && hint?.card ? refine(image,hint,false) : null;
     if (!frame) {
         const regions=components(image.width,image.height);
         const {rgb,uneven}=rimColour(image);
@@ -218,6 +224,7 @@ export function cardFrame(image, hint, detail, seed) {
         if (!frame && !uneven) frame=colourFrame(image,regions);
     }
     if (!frame) frame = fit(image,detect(image));
+    if (!frame && detail && hint?.card) frame=refine(image,hint,false);
     if (!frame && seed) frame = fit(image,seed);
     if (frame && detail) return refine(detail,frame,true) || frame;
     return frame;

@@ -76,6 +76,7 @@ async function check(browser,width) {
                     ctx.fillStyle=gradient;
                 }
                 ctx.fillRect(0,0,960,1280);
+                if (window.turning) return c;
                 ctx.save();
                 ctx.translate(480,640);
                 ctx.rotate(back ? -.07 : .06);
@@ -285,6 +286,17 @@ async function check(browser,width) {
             await p.evaluate(shaded=>{
                 window.shaded=shaded;
                 window.back=false;
+                // Simulate analysis slower than the old 300 ms hint timeout.
+                // Real frames, worker results, countdown and JPEG are retained.
+                if (!shaded) {
+                    window.slowHints=0;
+                    const send=Worker.prototype.postMessage;
+                    Worker.prototype.postMessage=function(data,...args) {
+                        if (!data?.live || !data.card) return send.call(this,data,...args);
+                        if (data.source?.hint?.card) window.slowHints++;
+                        setTimeout(()=>send.call(this,data,...args),285);
+                    };
+                }
                 navigator.mediaDevices.getUserMedia=async()=>{
                     const stream=window.paintCard(false).captureStream(12);
                     window.track=stream.getVideoTracks()[0];
@@ -300,9 +312,14 @@ async function check(browser,width) {
             await click('#scan-identity');
             await click('.scan-open [data-camera]');
             await p.waitForFunction(()=>document.querySelector('#scan-guide-title').textContent.includes('Verso'));
+            if (width===320) assert.ok(await p.evaluate(()=>window.slowHints>=2),'slow card frames must retain search hints');
             await p.waitForTimeout(1400);
             assert.ok(await p.isVisible('#scan-guide'),'same face must not be captured twice');
-            await p.evaluate(()=>{window.back=true;});
+            await p.evaluate(()=>{window.turning=true;window.back=true;});
+            await p.waitForTimeout(1250);
+            assert.match(await p.textContent('#scan-advice'),/Recto pris.*verso/);
+            assert.ok(await p.isVisible('#scan-guide'),'no shutter while turning the card');
+            await p.evaluate(()=>{window.turning=false;});
             await p.locator('#scan-studio').waitFor();
             await idle();
             assert.equal(await p.locator('#scan-strip button').count(),2);

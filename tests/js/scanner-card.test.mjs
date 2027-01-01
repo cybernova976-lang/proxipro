@@ -70,6 +70,71 @@ test('a medium card uses saved pixels, still requires four real sides and does n
     assert.ok(after.points.every(([x,y],j)=>Math.hypot(x-moved.corners[j][0],y-moved.corners[j][1])<.014));
 });
 
+test('slow card frames keep a search hint across one miss, never an old capture',()=>{
+    const tracker=trackPage();
+    const {image}=photo({length:209});
+    const source=t=>tracker.cardSource(1080,1920,t);
+    const front=guidance(image,null,true,source(0));
+    assert.ok(front.paper?.card);
+    const lost={tip:'Centrez la carte'};
+    for (const t of [0,375,750]) assert.equal(tracker.update(front,t).capture,false);
+    assert.equal(source(1125).hint,front.paper);
+    const held=tracker.update(lost,1125);
+    assert.ok(held.holding && !held.ready && !held.capture);
+    assert.equal(source(1250).hint,front.paper);
+    assert.equal(source(1350).hint,null);
+    assert.equal(tracker.update(front,1500).progress,0);
+    tracker.update(lost,1625);
+    assert.equal(tracker.update(lost,1750).points,undefined);
+    assert.equal(source(1875).hint,null);
+    assert.equal(tracker.update(front,1875).progress,0);
+    tracker.reset();
+    assert.equal(source(2000).hint,null);
+    assert.deepEqual([2000,2375,2750,3125].map(t=>tracker.update(front,t).capture),[false,false,false,true]);
+    tracker.update(lost,3250);
+    const fresh=tracker.update(front,3375);
+    assert.ok(fresh.progress>0 && !fresh.capture && !fresh.ready);
+    assert.equal(tracker.update({...front,print:new Float32Array(front.print.length)},3500).progress,0);
+});
+
+// A striped background, fine printing and a dark portrait near the left edge.
+function desk(angle=.18,x=142,empty=false) {
+    const width=288,height=384,data=new Uint8ClampedArray(width*height*4);
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const corners=[[-84,-53],[84,-53],[84,53],[-84,53]].map(([u,v])=>[(u*c-v*s+x)/width,(u*s+v*c+192)/height]);
+    for (let j=0;j<height;j++) for(let i=0;i<width;i++) {
+        const u=(i-x)*c+(j-192)*s,v=(j-192)*c-(i-x)*s;
+        const grain=84+32*Math.sin(i*.26+j*.05)+29*Math.cos(i*.05-j*.012)+12*Math.cos(i*1.3-j*.04);
+        const onCard=!empty && Math.hypot(Math.max(0,Math.abs(u)-77),Math.max(0,Math.abs(v)-46))<7;
+        const ink=Math.abs(v)<40 && (u<-30 && u>-73 || Math.abs(u)<72 && Math.abs(v)%12<3);
+        data.set(onCard ? ink ? [56,64,82,255]:[164,171,187,255] : [grain+36,grain,grain-18,255],(j*width+i)*4);
+    }
+    return {image:{data,width,height},corners};
+}
+
+test('the live line search recovers a card on a textured desk and stops on removal',()=>{
+    const tracker=trackPage();
+    const read=(scene,t)=>guidance(scene.image,null,true,tracker.cardSource(1080,1440,t));
+    const scene=desk();
+    const first=read(scene,0);
+    assert.ok(first.searched && first.paper?.recovered && !first.tip);
+    for (const [i,[x,y]] of first.points.entries()) {
+        const [u,v]=scene.corners[i];
+        assert.ok(Math.hypot((u-x)*288,(v-y)*384)<4);
+    }
+    tracker.update(first,0);
+    const blank=desk(.18,142,true);
+    for (const t of [125,250,375,500,625,750]) {
+        const result=read(blank,t);
+        assert.equal(!!result.searched,t%375===0);
+        assert.ok(result.tip && !result.points);
+        assert.equal(tracker.update(result,t).capture,false);
+    }
+    tracker.reset();
+    const cut=read(desk(.18,40),800);
+    assert.ok(cut.searched && cut.tip && !cut.points);
+});
+
 test('card highlights allow a provisional capture, favour a clear shot and block a washed out card',()=>{
     const take=radius=>{
         const {image}=photo({length:209,bg:[213,65,136],fg:[192,201,214],angle:0});

@@ -1,6 +1,7 @@
 import { outline } from './analyse.js';
 import { reflection } from './lighting.js';
 import { cardFrame } from './card.js';
+import { stillFrame } from './still-frame.js';
 import { edgeIssue } from './framing.js';
 import { edgeEvidence } from './edge-evidence.js';
 import { gains } from './motion-model.js';
@@ -49,16 +50,40 @@ export function samePage(a,b) {
     return delta < .46;
 }
 
-export function guidance(image,seed,card = false,source=null) {
+// A portrait stripe can pull just one corner inward. Compare the opposite
+// edge vectors in pixels. Perspective alone is not a reason to reject a
+// card, but a large mismatch warrants an independent measurement.
+function skewed({width:w,height:h},{corners:[a,b,c,d]}) {
+    const gap=Math.hypot((a[0]+c[0]-b[0]-d[0])*w,(a[1]+c[1]-b[1]-d[1])*h);
+    const side=p=>Math.hypot((a[0]-p[0])*w,(a[1]-p[1])*h);
+    return gap>.24*Math.min(side(b),side(d));
+}
+
+function liveCard(image,seed,source) {
     // The last card is only a search origin. cardFrame re-fits all four
-    // sides on this exposure, then tries a full search if any fit failed.
-    const { frame, partial, detected } = card ? { frame:cardFrame(image,source?.hint,null,seed) } : outline(image,null,seed);
+    // sides on this exposure. On a textured desk, a line search can still
+    // find four supported edges when the colour masks merge with the desk.
+    const frame=cardFrame(image,source?.hint,null,seed);
+    if (!source?.recover || (frame && !skewed(image,frame))) return {frame};
+    const alternative=stillFrame(image,true);
+    const replace=alternative && (!frame || (!skewed(image,alternative) && distance(frame.corners,alternative.corners)<.13));
+    return {frame:replace ? alternative : frame, searched:true};
+}
+
+export function guidance(image,seed,card = false,source=null) {
+    const found = card ? liveCard(image,seed,source) : outline(image,null,seed);
+    const result = assess(image,found,seed,card,source);
+    if (found.searched) result.searched=true;
+    return result;
+}
+
+function assess(image,{frame, partial, detected},seed,card,source) {
     const points = frame?.corners;
     let lit = 0;
     for (let i=1;i<image.data.length;i+=16) if (image.data[i]>108) lit++;
     if (lit<image.data.length/16*.08 && !(card && points)) return { points, tip:'Ajoutez de la lumière sans utiliser le flash.' };
     if (!points) {
-        if (card) return { tip:'Centrez la carte sur un fond uni et contrasté. Laissez les quatre coins visibles.' };
+        if (card) return { missingCard:true, tip:'Centrez la carte sur un fond uni et contrasté. Laissez les quatre coins visibles.' };
         const close = detected || lit>image.data.length/16*.9;
         return { tip:close ? 'Reculez pour voir les quatre bords de la feuille.' : 'Cadrez la feuille sur un fond contrasté.' };
     }
@@ -133,11 +158,24 @@ function follow(points,previous) {
     }));
 }
 
+export const cardMemoryMs = 600;
+
 // Predict each corner at the next exposure using bounded velocity. Only
 // measured coordinates count for stability and for the final perspective.
 export function trackPage() {
     let origin, filtered, since, count, last, held, steadyPaper, velocity, layout, assisted, lastSeed,preview,seen;
-    function reset() { origin = filtered = velocity = layout = lastSeed = preview = null; count = 0; held = false; }
+    let card, lastSearch;
+    function clear() { origin = filtered = velocity = layout = lastSeed = preview = card = null; count = 0; held = false; }
+    function reset() {
+        clear();
+        lastSearch = -Infinity;
+    }
+    reset();
+    function cardSource(width,height,now) {
+        // Never refresh the timestamp on a miss. Bound the more expensive
+        // search even when an empty scene repeatedly resets the countdown.
+        return {width,height,hint:card && now-last<cardMemoryMs ? card : null,recover:now-lastSearch>=350};
+    }
     function predict(now) {
         const dt = Math.min(220,Math.max(0,now-last));
         return filtered.map((p,i)=>p.map((x,j)=>Math.max(0,Math.min(1,x+dt*velocity[i][j]))));
@@ -150,10 +188,11 @@ export function trackPage() {
         const next = predict(now);
         return distance(next,seed)<.065 ? next : seed;
     }
-    function update({points,tip,partial,paper,print,distant,glare}, now) {
+    function update({points,tip,partial,paper,print,distant,glare,searched}, now) {
+        if (searched) lastSearch=now;
         if (distant && tip && points && !partial) {
             const previous=preview;
-            reset();
+            clear();
             preview=previous && now-seen<350 && distance(points,previous)<.08 ? follow(points,previous) : points;
             seen=now;
             return {points:preview,ready:false,capture:false};
@@ -161,13 +200,13 @@ export function trackPage() {
         preview=null;
         // A single bad outline must neither flash a frame around the desk
         // nor release the shutter. Require confirmation on recovery.
-        if (filtered && !held && now-last<350 && (partial || !points || distance(points,filtered)>.08)) {
+        if (filtered && !held && now-last<(card ? cardMemoryMs : 350) && (partial || !points || distance(points,filtered)>.08)) {
             held = true;
             steadyPaper = false;
             return { points:filtered, holding:true, ready:false, capture:false };
         }
         if (tip || partial || !points) {
-            reset();
+            clear();
             return { points, ready:false, capture:false };
         }
         if (!origin || now-last>650 || distance(points,filtered)>.047 || distance(points,origin)>.065 ||
@@ -192,6 +231,7 @@ export function trackPage() {
             return predicted[i][j]+gain*error;
         }));
         assisted = !!paper?.assisted;
+        card = paper?.card ? paper : null;
         count++;
         last = now;
         const confirmed = !held;
@@ -200,7 +240,7 @@ export function trackPage() {
         const delay = paper?.card && glare ? 1000 : steadyPaper ? 600 : 820;
         const progress = Math.min(1,(now-since)/delay,(count-1)/3);
         return { points:filtered, ready:confirmed && count>=3 && now-since>=320,
-            progress:confirmed ? progress : 0, capture:confirmed && progress===1 };
+            progress:confirmed || card ? progress : 0, capture:confirmed && progress===1 };
     }
-    return { update, reset, guide };
+    return { update, reset, guide, cardSource };
 }

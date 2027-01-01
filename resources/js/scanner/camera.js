@@ -1,4 +1,4 @@
-import { guidance, samePage, trackPage } from './guide.js';
+import { cardMemoryMs, guidance, samePage, trackPage } from './guide.js';
 import { burst, detailSampler } from './burst.js';
 import { cornerMarks } from './framing.js';
 import { livePredictions } from './segmenter.js';
@@ -70,11 +70,12 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const sample = document.createElement('canvas'), tracker = trackPage();
     const candidates = burst(), score = detailSampler();
     const context = sample.getContext('2d',{willReadFrequently:true});
+    const versoAdvice = 'Recto pris. Présentez le verso avec les quatre coins visibles.';
     const message = text => { if (text !== status.textContent) status.textContent = text; };
     const stop = stream => stream?.getTracks().forEach(track => track.stop());
     let token = 0, timer, engine, taking, lastPrint, files, hints, limits, started, armed, predictions;
     let sequence = 0, awaitingFrame = null, previewLimit=560, lastTime;
-    let lastCard, lastCardTime, missingSince, outlineTimer, decide;
+    let missingSince, outlineTimer, decide, sensorWidth, sensorHeight;
     function clearOutline() {
         clearTimeout(outlineTimer);
         outline.removeAttribute('points');
@@ -88,7 +89,6 @@ export function cameraGuide(dialog, native, accept, capacity) {
         if (awaitingFrame!==null) video.cancelVideoFrameCallback?.(awaitingFrame);
         awaitingFrame = null;
         lastTime = undefined;
-        lastCard = null;
         missingSince = null;
         candidates.clear();
         predictions?.reset();
@@ -166,7 +166,9 @@ export function cameraGuide(dialog, native, accept, capacity) {
             sample.width = width;
             sample.height = height;
             context.imageSmoothingQuality = 'high';
-            resetTracking();
+            // A smaller analysis canvas still covers the same camera view.
+            // Keep normalised card coordinates when only the budget changes.
+            if (!limits.faces) resetTracking();
         }
         context.drawImage(source,0,0,width,height);
         return context.getImageData(0,0,width,height);
@@ -224,7 +226,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             finish.hidden = false;
             finish.textContent = 'Terminer (' + files.length + ')';
             if (limits.faces) title.textContent = 'Verso · 2/2';
-            message(limits.faces ? 'Recto pris. Retournez la carte.' : 'Page ajoutée. Présentez la suivante.');
+            message(limits.faces ? versoAdvice : 'Page ajoutée. Présentez la suivante.');
         } catch {
             if (id === token) fallback();
         } finally {
@@ -246,6 +248,11 @@ export function cameraGuide(dialog, native, accept, capacity) {
             const w = video.videoWidth, h = video.videoHeight;
             const size = Math.min(video.clientWidth/w,video.clientHeight/h);
             if (limits.faces) {
+                if (w!==sensorWidth || h!==sensorHeight) {
+                    resetTracking();
+                    sensorWidth=w;
+                    sensorHeight=h;
+                }
                 const dx = Math.min(.42,.42*1.58*h/w), dy = dx*w/(1.58*h);
                 const path = [[-1,-1],[1,-1],[-1,1],[1,1]].map(([x,y]) =>
                     'M'+(.5+x*(dx-.08))+' '+(.5+y*dy)+'h'+(x*.08)+'v'+(-y*.06)).join('');
@@ -280,8 +287,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 revision = sequence;
                 const seed = predictions && tracker.guide(predictions.observe(image,start),start);
                 const scale=Math.min(1,Math.sqrt(8_000_000/(w*h)));
-                const source=limits.faces ? {width:w*scale,height:h*scale,
-                    hint:start-lastCardTime<300 ? lastCard : null} : null;
+                const source=limits.faces ? tracker.cardSource(w*scale,h*scale,start) : null;
                 result = await engine.read(image,seed,source);
             } catch {
                 if (photo) photo.width = 0;
@@ -305,11 +311,10 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 timer = setTimeout(()=>tick(id),50);
                 return;
             }
-            if (limits.faces) {
-                lastCard=result.paper;
-                lastCardTime=start;
-            }
-            if (samePage(lastPrint,result.print)) result.tip = limits.faces ? 'Recto pris. Retournez la carte pour le verso.' :
+            // While the card is being turned, keep the same instruction
+            // through a missing outline. Retain specific warnings (light, glare).
+            if (limits.faces && pageCount && result.missingCard) result.tip = versoAdvice;
+            if (samePage(lastPrint,result.print)) result.tip = limits.faces ? versoAdvice :
                 'Page déjà prise. Présentez la suivante ou touchez Terminer.';
             const now = performance.now();
             if (limits.faces && !predictions) {
@@ -322,27 +327,31 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 }
             }
             const {points,ready,capture,holding,progress=0} = tracker.update(result,start);
-            if (limits.faces) {
-                // Expire old geometry even if the stream or worker stalls.
+            if (limits.faces && !holding) {
+                // Start the display timeout when the result reaches the UI.
+                // A slow worker must not spend that budget before we draw.
+                // A missed frame cannot extend or resurrect an old outline.
                 clearTimeout(outlineTimer);
-                if (points) outlineTimer=setTimeout(clearOutline,480-elapsed);
+                if (points) outlineTimer=setTimeout(clearOutline,cardMemoryMs);
             }
-            if (points) outline.setAttribute('points',points.join(' '));
-            else outline.removeAttribute('points');
-            corners.style.display = points ? 'none' : '';
-            if (!holding) warning.setAttribute('d',cornerMarks(points,result.warning));
             dialog.classList.toggle('ready',ready);
             dialog.classList.toggle('partial',!holding && !!result.partial);
-            if (auto.checked && progress) shutter.style.setProperty('--scan-progress',progress*100+'%');
-            else shutter.style.removeProperty('--scan-progress');
             if (!holding) {
+                if (points) outline.setAttribute('points',points.join(' '));
+                else outline.removeAttribute('points');
+                corners.style.display = points ? 'none' : '';
+                warning.setAttribute('d',cornerMarks(points,result.warning));
+                if (auto.checked && progress) shutter.style.setProperty('--scan-progress',progress*100+'%');
+                else shutter.style.removeProperty('--scan-progress');
                 const stable = auto.checked ? 'Gardez cette position. Sélection de la photo la plus nette…' : 'Cadrage stable. Prenez la photo.';
                 const slow = auto.checked && !lastPrint && now-started>6000 && !ready;
                 const advice = result.tip || (result.glare ? 'Reflet '+result.glare.spot+'. Inclinez légèrement la carte.' :
                     ready ? stable : 'Gardez le téléphone immobile.');
                 message(slow && !limits.faces ? advice+' Vous pouvez aussi toucher le bouton blanc.' : advice);
             }
-            armed = auto.checked && progress>=(limits.faces ? .5 : 1/3) && !holding;
+            // Start sampling after two consistent measurements on slower
+            // phones. The shutter still requires four and two fresh stills.
+            armed = auto.checked && progress>=1/3 && !holding;
             if (!armed) candidates.clear();
             if (armed && photo) {
                 // Give a cold model a short head start without ever making
