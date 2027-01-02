@@ -372,7 +372,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             dialog.classList.toggle('ready',ready);
             dialog.classList.toggle('partial',!holding && !!result.partial);
             if (!holding) {
-                const display = points && (outerFrame(points,w/h,limits.faces || result.paper?.cardFormat)?.corners || points);
+                const display = points && result.rimOffsets ? outerFrame(points,result.rimOffsets)?.corners || points : points;
                 if (display) outline.setAttribute('points',display.join(' '));
                 else outline.removeAttribute('points');
                 corners.style.display = points ? 'none' : '';

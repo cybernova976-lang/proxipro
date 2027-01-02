@@ -9,6 +9,7 @@ import {cleanPaper} from '../../resources/js/scanner/form-light.js';
 import {liftCreases} from '../../resources/js/scanner/creases.js';
 import {formRules,ruleRow} from '../../resources/js/scanner/form-rules.js';
 import {projection} from '../../resources/js/scanner/geometry.js';
+import {cropFrame} from '../../resources/js/scanner/framing.js';
 
 function raster(width,height,pixel) {
     const data=new Uint8ClampedArray(width*height*4);
@@ -42,6 +43,13 @@ test('a sleeved card next to a tile joint keeps its pale header and needs all fo
             const u=x*420,v=y*560;
             assert.ok(Math.abs(u+.04*(v-260)-([0,3].includes(i)?64:305))<2);
             assert.ok(Math.abs(v-.04*(u-180)-(i<2?189:341))<2);
+        }
+        // The final crop reaches the sleeve, even where it crosses the joint.
+        const outer=cropFrame({found:frame,framing:'auto'});
+        for (const [i,[x,y]] of outer.corners.entries()) {
+            const u=x*420,v=y*560;
+            assert.ok(Math.abs(u+.04*(v-260)-([0,3].includes(i)?56:312))<4);
+            assert.ok(Math.abs(v-.04*(u-180)-(i<2?179:350))<2);
         }
         assert.ok(!analyse(scene(1,light,blue,true),scene(2,light,blue,true),null,null,true).frame);
     }

@@ -2,20 +2,20 @@ import { projection, usable } from './geometry.js';
 
 // Keep measurements and tracking on the true edges. Expand in the plane
 // of the document so the far edge of a tilted page gets fewer pixels.
-const borderMm = 3;
 const clamp = x => Math.max(0,Math.min(1,x));
 
-export function outerFrame(points,aspect,card) {
-    if (!usable(points)) return null;
+// Optional extra room when the user explicitly widens a single contour.
+function extraRoom(points,aspect,card) {
     const side = i => Math.hypot((points[i][0]-points.at(i-1)[0])*aspect, points[i][1]-points.at(i-1)[1]);
     const landscape = side(1)*side(3) > side(0)*side(2);
-    // The final crop is fitted to the selected face size. Use the standard
-    // ID-1 or A4 format as a scale reference, independent of photo resolution.
-    const [long,short] = card ? [85.6,53.98] : [297,210];
-    const dx = borderMm/((landscape ? long : short)-2*borderMm);
-    const dy = borderMm/((landscape ? short : long)-2*borderMm);
+    const [long,short] = card ? [.025,.04] : [.01,.014];
+    return landscape ? [long,short,long,short] : [short,long,short,long];
+}
+
+export function outerFrame(points,offsets) {
+    if (!usable(points)) return null;
     const [a,b,c,d,e,f,g,h] = projection(points);
-    const margin = [dx,dy,dx,dy]; // left, top, right, bottom
+    const margin = offsets.slice();
     // Each photo boundary is a half-plane in document space. Reduce
     // only the extensions that hit it, keeping the original perspective.
     function limit(x,y,z) {
@@ -60,11 +60,15 @@ function outerMesh(mesh,[left,top,right,bottom]) {
     return rows.map((_,i)=>columns.map(col=>col[i]));
 }
 
+export const includesBorder = page => page.includeBorder ?? !!page.found?.rimOffsets;
+
 export function cropFrame(page) {
     if (page.framing!=='auto') return {corners:page.corners};
     const {found,turns,aspect}=page;
-    if (page.includeBorder===false) return found;
-    const outer=outerFrame(found.bounds || found.corners,turns%2 ? 1/aspect : aspect,found.card || found.cardFormat);
+    if (!includesBorder(page)) return found;
+    const points=found.bounds || found.corners;
+    const offsets=found.rimOffsets || extraRoom(points,turns%2 ? 1/aspect : aspect,found.card || found.cardFormat);
+    const outer=outerFrame(points,offsets);
     if (!outer) return found;
     const mesh=page.flatten && found.mesh ? outerMesh(found.mesh,outer.margin) : null;
     return {...outer,mesh};

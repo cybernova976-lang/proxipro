@@ -7,6 +7,7 @@ import { paperFrame, refinePageEnds, visibleRim } from './paper-frame.js';
 import { printProfile } from './profiles.js';
 import { ruledPage } from './ruled.js';
 import { cardFrame, looseCard, refineSheet } from './card.js';
+import { cardRim } from './card-rim.js';
 import { recoverSheet, recoverRim } from './edge-recovery.js';
 import { findSheet } from './corners.js';
 import { crossesCorners, stillFrame } from './still-frame.js';
@@ -615,6 +616,7 @@ function savedPage(image, detail, hint, seed) {
 export function analyse(image, detail, hint, seed, card = false) {
     if (card) {
         const frame = cardFrame(image,hint,detail,seed) || stillFrame(detail,true);
+        if (frame) frame.rimOffsets=cardRim(detail,frame.corners,frame.sleeve);
         // Never apply page dewarping or text-driven rotations to a portrait.
         // Keep the entire photograph when even a single edge is in doubt.
         return { frame, turns:frame?.portrait ? 1 : 0, partial:!frame || frame.clearance<.012 };
@@ -661,6 +663,7 @@ export function analyse(image, detail, hint, seed, card = false) {
             if (!evidence || evidence[0]<.35 || evidence[1]<.65) frame.checkEdges=true;
         } else if (frame.neural && frame.score<.9 && frame.support<.75) frame.checkEdges=true;
     }
+    if (frame?.cardFormat) frame.rimOffsets=cardRim(detail,frame.corners);
     const profile = printProfile(detail,frame,lines,rules);
     return { frame, partial, turns, lines, rules, profile, contrast: Math.min(dark,light) > gray.length*.002 };
 }

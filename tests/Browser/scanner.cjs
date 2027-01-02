@@ -332,7 +332,7 @@ async function guidedCamera(p,width,click) {
             const c = document.querySelector('#scan-canvas');
             const pixels = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
             let pink = 0, innerPink = 0, ink = 0, footer = 0;
-            const dx=Math.ceil(c.width*3/210),dy=Math.ceil(c.height*3/297);
+            const dx=Math.ceil(c.width*.015),dy=Math.ceil(c.height*.011);
             for (let i=0;i<pixels.length;i+=4) {
                 if (pixels[i]-pixels[i+1]>60) {
                     pink++;
@@ -344,13 +344,14 @@ async function guidedCamera(p,width,click) {
             }
             return {pink,innerPink,ink,footer};
         });
-        const extended=await measure();
-        assert.ok(extended.innerPink<25 && extended.ink>1500 && extended.footer>80,JSON.stringify(extended));
-        await click('[data-view=crop]');
-        await click('#scan-border');
-        await click('#process-file');
         const margin=await measure();
         assert.ok(margin.pink<25 && margin.ink>1500 && margin.footer>80,JSON.stringify(margin));
+        await click('[data-view=crop]');
+        assert.ok(!await p.isChecked('#scan-border'));
+        await click('#scan-border');
+        await click('#process-file');
+        const extended=await measure();
+        assert.ok(extended.innerPink<25 && extended.ink>1500 && extended.footer>80,JSON.stringify(extended));
         await click('#scan-reset');
     }
     await p.evaluate(() => {
