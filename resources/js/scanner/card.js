@@ -95,21 +95,23 @@ export function looseCard(image) {
 
 // Fit the straight parts of the four sides, not the rounded tips. Search
 // along the normal so the result works in portrait and landscape alike.
-function side({data,width:w,height:h}, [x,y], [u,v], radius, colour, inner=false) {
+function side({data,width:w,height:h}, [x,y], [u,v], radius, colour, inner=false, outward=false) {
     const length = Math.hypot(u-x,v-y);
     if (!Number.isFinite(length) || length<3) return null;
     const nx = (y-v)/length, ny = (u-x)/length;
-    const samples = [];
+    // A brightness mask sits just inside the card. Searching further in
+    // lets the printed rows or chip outvote the edge on a tilted back.
+    const samples = [], end = outward ? 0 : radius, depth = outward ? 2 : 3;
     for (let j=0;j<32;j++) {
         const t = .08+.84*j/31;
         const a = x+(u-x)*t, b = y+(v-y)*t;
         let best = 0, offset;
-        for (let k=-radius;k<=radius;k++) {
+        for (let k=-radius;k<=end;k++) {
             const cx = a+nx*k, cy = b+ny*k;
             if (cx<4 || cy<4 || cx>=w-4 || cy>=h-4) continue;
             const p = 4*(Math.round(cy+ny)*w+Math.round(cx+nx));
             const q = 4*(Math.round(cy-ny)*w+Math.round(cx-nx));
-            const inside = 4*(Math.round(cy+3*ny)*w+Math.round(cx+3*nx));
+            const inside = 4*(Math.round(cy+depth*ny)*w+Math.round(cx+depth*nx));
             const outside = 4*(Math.round(cy-3*ny)*w+Math.round(cx-3*nx));
             if (colour) {
                 // Follow a sustained transition from the support into the
@@ -215,7 +217,7 @@ export function clippedCard(image,points,first) {
     return [first,first+2].some(i=>continues(i,i+3) && continues(i+1,i+2));
 }
 
-function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false,shadow=null}={}) {
+function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false,shadow=null,outward=false}={}) {
     if (!points || !usable(points)) return null;
     const {width:w, height:h} = image;
     const px = points.map(([x,y])=>[x*(w-1),y*(h-1)]);
@@ -224,7 +226,7 @@ function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false,sh
     const smallCard = !sheet && !colour && Math.max(w,h)<=384;
     const reach=shadow ? (precise ? .012 : .042) : (precise ? .009 : smallCard ? .032 : .038);
     const radius = Math.max(4,Math.round(Math.min(w,h)*reach));
-    const sides = px.map((a,i)=>i===shadow?.edge ? null : side(image,a,px[(i+1)%4],radius,colour,sleeve));
+    const sides = px.map((a,i)=>i===shadow?.edge ? null : side(image,a,px[(i+1)%4],radius,colour,sleeve,outward));
     if (sleeve) {
         const missing=sides.indexOf(null);
         if (shadow && missing===-1) return null;
@@ -302,6 +304,11 @@ export function cardFrame(image, hint, detail, seed) {
     // Track cheaply in the viewfinder. On the saved still, find the whole
     // silhouette first: a low-resolution hint can hug a printed stripe and
     // keep the true edge outside the narrow refinement band.
+    const candidates=[];
+    function remember(points) {
+        if (candidates.length>=6 || points.some(([x,y])=>Math.min(x,y,1-x,1-y)<.01)) return;
+        candidates.push(points);
+    }
     let frame = !detail && hint?.card ? refine(image,hint,false) : null;
     if (!frame) {
         const regions=components(image.width,image.height);
@@ -315,6 +322,7 @@ export function cardFrame(image, hint, detail, seed) {
             for (const points of silhouettes(image,rgb,regions)) {
                 frame = fit(image,points);
                 if (frame) break;
+                remember(points);
             }
         }
         if (!frame && !uneven) frame=colourFrame(image,regions,proposals);
@@ -325,7 +333,22 @@ export function cardFrame(image, hint, detail, seed) {
             }
         }
     }
-    if (!frame) frame = fit(image,detect(image));
+    if (!frame) {
+        // Use the normal of each candidate side, regardless of rotation.
+        // All four sides need a measured transition into the lighter face.
+        // Reuse the RGB masks if the brightness mask merged with the desk.
+        const outward={sleeve:true,outward:true};
+        const mask=detect(image,remember);
+        frame=fit(image,mask,outward) || fit(image,mask);
+        // If a clear live mask failed its edge check, leave the decision
+        // to the independent line search. A still has more pixels to check.
+        if (!frame && (detail || !mask)) {
+            for (const points of candidates) {
+                frame=fit(detail || image,points,outward);
+                if (frame) break;
+            }
+        }
+    }
     if (!frame && detail && hint?.card) frame=refine(image,hint,false);
     if (!frame && seed) frame = fit(image,seed);
     if (frame && detail) return refine(detail,frame,true) || frame;

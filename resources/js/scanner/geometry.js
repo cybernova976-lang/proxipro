@@ -143,7 +143,7 @@ export function components(w,h,minimum=.075) {
 }
 
 // Run only on a small preview. Try several exposure levels to cope with shadows.
-export function detect({ data, width: w, height: h }) {
+export function detect({ data, width: w, height: h }, onCandidate) {
     const n = w * h, gray = new Uint8Array(n), histogram = new Uint32Array(256);
     for (let i = 0; i < n; i++) {
         gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
@@ -166,7 +166,8 @@ export function detect({ data, width: w, height: h }) {
             if (coverage < .12 || density < .48 || density > 1.12) continue;
             const edges = boundary(points, gray, w, h);
             const rank = coverage * (.6 + .4 * edges) * Math.min(1, density / .75);
-            if (!edges || rank <= score) continue;
+            const better=edges && rank>score;
+            if (!better && !onCandidate) continue;
             // Preview pixels straddle paper and desk. Stay one sample inside each
             // detected edge so its mixed colour is not magnified on high-res scans.
             const normalized = points.map(([x, y], i) => {
@@ -179,6 +180,10 @@ export function detect({ data, width: w, height: h }) {
                 return [cx / w, cy / h];
             });
             if (!usable(normalized)) continue;
+            // A card can have print right against its edge. Let the card
+            // detector recheck the shape on the full-resolution exposure.
+            onCandidate?.(normalized);
+            if (!better) continue;
             best = normalized;
             score = rank;
         }

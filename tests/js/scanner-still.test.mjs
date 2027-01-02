@@ -53,6 +53,18 @@ test('a small tilted card on a similar background can be framed without a live h
     assert.equal(result.turns,0);
 });
 
+test('the line search also covers diagonal cards between the two edge directions',()=>{
+    for (const degrees of [-47,-45,-43,41,45,49]) {
+        const {image,corners}=scene({scale:2,angle:degrees*Math.PI/180,width:151,height:95.13,
+            cy:.5,cx:.5,bg:110,fg:203,busy:0});
+        const frame=stillFrame(image,true);
+        assert.ok(frame,'missing diagonal at '+degrees);
+        for (const [x,y] of corners) {
+            assert.ok(frame.corners.some(([u,v])=>Math.hypot((u-x)*image.width,(v-y)*image.height)<4));
+        }
+    }
+});
+
 test('a dark cover stays even after removing a bright background',()=>{
     const {image}=scene();
     const {frame}=analyse(image,image,null,null);

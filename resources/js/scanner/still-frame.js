@@ -4,7 +4,7 @@ import { clippedCard, shadowCard } from './card.js';
 // The live guide can wait for the next frame. On a saved photo, look for
 // straight edges of either polarity, including a dark card on a pale desk.
 // Vote for lines across the whole shot, even when the object is off centre.
-function lines({data,width:w,height:h}, horizontal) {
+function lines({data,width:w,height:h}, horizontal, card) {
     const span=horizontal ? w : h, depth=horizontal ? h : w;
     const stride=horizontal ? 4*w : 4;
     const step=Math.max(1,Math.round(span/144)), radius=Math.max(1,Math.round(Math.min(w,h)/300));
@@ -45,7 +45,9 @@ function lines({data,width:w,height:h}, horizontal) {
     const size=Math.max(2,Math.min(w,h)/130), range=Math.ceil((span+depth)/size)+4;
     const bins=new Float32Array(range), peaks=[];
     const min=span/step*.038;
-    for (let k=-32;k<=32;k++) {
+    // Include diagonals up to 45 degrees in both families of card edges.
+    const tilt=card ? 40 : 32;
+    for (let k=-tilt;k<=tilt;k++) {
         const slope=k/40;
         bins.fill(0);
         for (let j=0;j<samples.length;j+=3) {
@@ -61,6 +63,9 @@ function lines({data,width:w,height:h}, horizontal) {
     const results=[];
     for (const peak of peaks.slice(0,100)) {
         let {m,b}=peak;
+        // A high-contrast seam can fill the shortlist with variations of
+        // one line. Keep room for the opposite side and crossing edges.
+        if (card && results.filter(l=>Math.abs(l.b-b)<depth*.1 && Math.abs(l.m-m)<.18).length>=3) continue;
         if (results.some(l=>Math.abs(l.m-m)*span+Math.abs(l.b-b)<size*4)) continue;
         let weight;
         for (const band of [1.35,.8]) {
@@ -75,7 +80,7 @@ function lines({data,width:w,height:h}, horizontal) {
             m=(xy*weight-sx*sy)/(xx*weight-sx*sx);
             b=sy/weight+m*(mid-sx/weight);
         }
-        if (weight<min || !(Math.abs(m)<.85) || results.some(l=>Math.abs(l.m-m)*span+Math.abs(l.b-b)<size*3)) continue;
+        if (weight<min || !(Math.abs(m)<(card ? 1.06 : .85)) || results.some(l=>Math.abs(l.m-m)*span+Math.abs(l.b-b)<size*3)) continue;
         results.push({m,b,c:b-mid*m});
         if (results.length===9) break;
     }
@@ -176,9 +181,9 @@ export function stillFrame(image,card=false) {
         const shadow=shadowCard(image);
         if (shadow && !crossesCorners(image,shadow.corners) && !printOutside(image,shadow.corners)) return shadow;
     }
-    const rows=lines(image,true);
+    const rows=lines(image,true,card);
     if (!rows.length) return null;
-    const cols=lines(image,false);
+    const cols=lines(image,false,card);
     const unit=Math.max(1,short/320);
     let winner=null;
     for (const [top,bottom] of rows) for (const [left,right] of cols) {

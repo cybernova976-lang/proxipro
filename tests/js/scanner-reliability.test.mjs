@@ -55,6 +55,59 @@ test('a sleeved card next to a tile joint keeps its pale header and needs all fo
     }
 });
 
+function cardBack(degrees,scale=1,{cx=164,cy=288,empty=false}={}) {
+    const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+    const image=raster(420*scale,560*scale,(px,py)=>{
+        const u=(px+.5)/scale, v=(py+.5)/scale;
+        const x=(u-cx)*c+(v-cy)*s, y=(v-cy)*c-(u-cx)*s;
+        const light=159-.146*v+.038*u;
+        const joint=Math.abs(u-284+.14*(v-284))<4;
+        const tile=(joint ? 53 : light)+10*Math.cos(u*1.1+v)*Math.sin(v*.2);
+        let rgb=[tile+7,tile,tile-6];
+        const radius=Math.hypot(Math.max(0,Math.abs(x)-115),Math.max(0,Math.abs(y)-70));
+        if (!empty && radius<14) rgb=[tile*.72+22,tile*.72+18,tile*.72+15];
+        if (!empty && radius<6) {
+            const chip=Math.abs(x+86)<20 && Math.abs(y+2)<16;
+            const bars=y>27 && y<69 && (y-27)%14<9 && Math.abs(x)<116 && (x+117)%9<4;
+            const words=x>-115 && x<60 && y<-23 && (y+80)%11<4 && (x+117)%5<3;
+            const ink=bars || words || (x>-119 && x<-111 && Math.abs(y)<49 && (y+50)%9<6);
+            const paper=164+12*Math.sin(x*.15)+y*.13;
+            rgb=ink ? [30,29,34] : chip ? [130,94,58] : [paper-2,paper,paper+5];
+        }
+        return [...rgb,255];
+    });
+    const corners=(w,h)=>[[-w,-h],[w,-h],[w,h],[-w,h]].map(([x,y])=>[cx+c*x-s*y,cy+s*x+c*y]);
+    return {image,face:corners(121,76),rim:corners(129,84)};
+}
+function residual(points,expected) {
+    return Math.max(...points.map(([x,y])=>Math.min(...expected.map(([u,v])=>Math.hypot(x*420-u,y*560-v)))));
+}
+
+test('a tilted back with ink near the edge stays on the card across a tile joint',()=>{
+    for (const degrees of [-5,20,45,-45,60,90]) {
+        const {image,face,rim}=cardBack(degrees);
+        const detail=cardBack(degrees,2).image;
+        const live=guidance(image,null,true,{width:960,height:1280,recover:true});
+        assert.ok(live.points && !live.tip,'live view at '+degrees);
+        assert.ok(residual(live.points,face)<3);
+        const {frame,partial}=analyse(image,detail,null,null,true);
+        assert.ok(!partial && frame?.card,'still at '+degrees);
+        assert.ok(residual(frame.corners,face)<2);
+        const crop=cropFrame({found:frame,framing:'auto'});
+        assert.ok(residual(crop.corners,rim)<2,'rim at '+degrees);
+    }
+});
+
+test('the tile joint alone or a clipped back never provides a missing side',()=>{
+    for (const options of [{empty:true},{cx:85},{cy:38}]) {
+        const {image}=cardBack(-5,1,options);
+        const live=guidance(image,null,true,{width:960,height:1280,recover:true});
+        assert.ok(!live.points && live.tip);
+        const detail=cardBack(-5,2,options).image;
+        assert.equal(analyse(image,detail,null,null,true).frame,null);
+    }
+});
+
 test('a faint inner card edge on graph paper survives a stronger sleeve and crossing lines',()=>{
     function notebook({empty=false,cut=false,scale=1,light=.74}={}) {
         return raster(288*scale,384*scale,(px,py)=>{

@@ -67,7 +67,7 @@ async function check(browser,width) {
             const c = document.createElement('canvas');
             c.width=960; c.height=1280;
             const ctx=c.getContext('2d');
-            window.paintCard = back => {
+            window.paintCard = (back,angle=back ? -.07 : .06) => {
                 ctx.fillStyle=back ? '#f5f2e8' : '#28334b';
                 if (window.shaded) {
                     const gradient=ctx.createLinearGradient(0,0,960,1280);
@@ -79,7 +79,7 @@ async function check(browser,width) {
                 if (window.turning) return c;
                 ctx.save();
                 ctx.translate(480+(window.drift||0),640);
-                ctx.rotate(back ? -.07 : .06);
+                ctx.rotate(angle);
                 if (window.shaded) {
                     ctx.fillStyle='#987f6e';
                     ctx.beginPath();
@@ -230,7 +230,8 @@ async function check(browser,width) {
                 await fits();
             };
             await shoot('.scan-open [data-capture]',front,'recto');
-            await shoot('#scan-second [data-capture]',back,'verso');
+            const tilted=await p.evaluate(()=>window.paintCard(true,-.77).toDataURL());
+            await shoot('#scan-second [data-capture]',{...back,buffer:Buffer.from(tilted.split(',')[1],'base64')},'verso');
             await checkPdf(await save(),85.6,false);
             await click('#scan-reset');
             await click('#scan-identity');

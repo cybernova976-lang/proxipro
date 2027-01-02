@@ -52,8 +52,9 @@ export function cardRim({width,height,data},corners,sleeve=false) {
                 // Require votes from at least three quarters of this side.
                 if (counts[pos]<minVotes || ![7,11,13,14,15].includes(parts[pos])) continue;
                 const solid=counts[pos]>=samples/2 && scores[pos]>=samples*5 && (sleeve || parts[pos]===15);
-                // If two edges are equally convincing, prefer the closer one.
-                const score=scores[pos]/(1+.5*j/end);
+                // Favour the nearer peak when the rim and a line on the
+                // support have similar contrast after rotation.
+                const score=scores[pos]/(.8+j/end);
                 candidates.push({sign,solid,distance:j,score,offset:j/axis});
             }
         }
