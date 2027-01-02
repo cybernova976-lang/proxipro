@@ -2,8 +2,8 @@ import { usable } from './geometry.js';
 
 // Compare bands on both sides of each proposed edge. All distances are
 // relative to the preview, independent of the page's orientation or position.
-export function edgeEvidence({width:w,height:h,data},corners,curves=null) {
-    if (!corners || !usable(corners) || corners.flat().some(p=>!(p>.008 && p<.992))) return null;
+export function edgeEvidence({width:w,height:h,data},corners,curves=null,clearance=.008) {
+    if (!corners || !usable(corners) || corners.flat().some(p=>!(p>clearance && p<1-clearance))) return null;
     const px=corners.map(([x,y])=>[x*(w-1),y*(h-1)]);
     const scale=Math.max(1,Math.min(w,h)/240);
     const lengths=[], edges=[], bright=[], smooth=[], step=[];

@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { documentKind } from '../../resources/js/document-kind.js';
 import { recoverSheet } from '../../resources/js/scanner/edge-recovery.js';
+import { analyse } from '../../resources/js/scanner/analyse.js';
 import { guidance, trackPage } from '../../resources/js/scanner/guide.js';
 import { liftCreases } from '../../resources/js/scanner/creases.js';
 import { render } from '../../resources/js/scanner/render.js';
 import { fullPage } from '../../resources/js/scanner/geometry.js';
+import foldedLetter from '../fixtures/folded-letter.cjs';
 
 function image(width,height,pixel) {
     const data=new Uint8ClampedArray(width*height*4);
@@ -48,6 +50,51 @@ test('a stale prediction, a blank desk and an interior hairline cannot supply fo
     })]) {
         assert.equal(recoverSheet(scene,corners,null),null);
         assert.ok(guidance(scene,corners).tip);
+    }
+});
+
+test('a folded sheet stays separate from a loose paper above it on import and retry',()=>{
+    const detail=foldedLetter({height:1240});
+    for (const height of [560,920]) {
+        const {frame,partial}=analyse(foldedLetter({height}),detail);
+        assert.equal(partial,false);
+        const expected=[[.187,.144],[.842,.173],[.891,.936],[.008,.890]];
+        frame.corners.forEach(([x,y],i)=>{
+            const [u,v]=expected[i];
+            assert.ok(Math.hypot(x-u,y-v)<.016,'wrong intersection '+i+' at '+height);
+        });
+    }
+});
+
+test('a divider under a printed heading cannot replace the clipped top edge',()=>{
+    const detail=foldedLetter({height:1240,heading:true});
+    for (const height of [560,920]) {
+        const {frame,partial}=analyse(foldedLetter({height,heading:true}),detail);
+        assert.equal(partial,true);
+        assert.ok(!frame || frame.corners.slice(0,2).every(([,y])=>y===0));
+    }
+});
+
+test('only exterior wedges are padded, preserving stamps and the unfiltered view',()=>{
+    const photo=image(400,500,(x,y)=>{
+        if (x<40 || x>359 || y<50 || y>449 || x+y<128 || x-y>275) return [53,39,26];
+        if (y===65 && x<86) return [24,31,45]; // stroke touching a fold
+        if (x<68 && y>421) return [53,39,26]; // square stamp touching two edges
+        if (x>307 && y>399 && x+y>771) return [19,41,97];
+        return [189,191,195];
+    });
+    const input={image:photo,corners:[[.1,.1],[.9,.1],[.9,.9],[.1,.9]],auto:true,separate:true,mode:'document'};
+    const scan=render(input);
+    const at=(x,y)=>(y*scan.width+x)*4;
+    assert.equal(scan.data[at(0,0)],255);
+    assert.equal(scan.data[at(scan.width-1,0)],255);
+    const untrimmed=render({...input,separate:false});
+    assert.ok(untrimmed.data[0]<180);
+    assert.ok(scan.data[at(39,15)]<110);
+    assert.deepEqual(scan.data.slice(at(0,scan.height-40)),untrimmed.data.slice(at(0,scan.height-40)));
+    for (const override of [{mode:'original'},{auto:false},{restorePaper:false},{margin:[.01,.01,.01,.01]}]) {
+        const sample=render({...input,...override});
+        assert.ok(sample.data[0]<180);
     }
 });
 

@@ -259,9 +259,62 @@ function lightOnDark({width:w,height:h,data}) {
     return dark>48*48*.68 && light>48*48*.01;
 }
 
+// Intersecting the intact sides of a damaged page can leave triangles
+// of desk at folded corners. Only mask a tapering patch connected to the
+// outside colour. Keep the whole rectangle for manual and original views.
+function trimFoldedCorners(source,{width:w,height:h,data},corners) {
+    const limit=Math.floor(Math.min(w,h)*.19);
+    if (limit<20) return;
+    const light=(rgb,p)=>(rgb[p]+2*rgb[p+1]+rgb[p+2])/4;
+    const patches=[];
+    for (const [i,[x,y]] of corners.entries()) {
+        const [u,v]=corners[(i+2)%4];
+        const sx=Math.round((x+.007*(x-u))*(source.width-1));
+        const sy=Math.round((y+.007*(y-v))*(source.height-1));
+        if (sx<0 || sy<0 || sx>=source.width || sy>=source.height) continue;
+        const outside=4*(sy*source.width+sx);
+        const at=(col,row)=>4*((i<2 ? row : h-1-row)*w+(i===0 || i===3 ? col : w-1-col));
+        const start=at(0,0), desk=light(source.data,outside);
+        // A single interior sample might fall on a printed letter.
+        let paper=0;
+        for (let k=5;k<=10;k++) {
+            const d=Math.round(limit*k/10);
+            paper=Math.max(paper,light(data,at(d,d)));
+        }
+        if (paper-desk<50 || [0,1,2].some(c=>Math.abs(data[start+c]-source.data[outside+c])>36)) continue;
+        const threshold=desk+.74*(paper-desk);
+        const widths=[];
+        for (let row=0;row<limit;row++) {
+            let col=0;
+            while (col<limit && light(data,at(col,row))<threshold) col++;
+            if (!col || col===limit) break;
+            widths.push(col);
+        }
+        // A stamp, a solid block or a strip along just one edge is not a
+        // dog-ear. Both ends of the diagonal must reach a page boundary.
+        const n=widths.length, span=widths[Math.floor(n*.05)];
+        if (n<limit*.08 || span<limit*.08 || widths.at(-1)>span*.2) continue;
+        const aligned=widths.filter((width,row)=>Math.abs(width/span+row/n-1)<.23);
+        if (aligned.length>=.85*n) patches.push({at,widths});
+    }
+    if (patches.length<2) return;
+    for (const {at,widths} of patches) {
+        // Never follow an ink stroke branching off into the margin.
+        let extent=widths[0];
+        for (let y=0;y<widths.length;y++) {
+            extent=Math.min(extent,widths[y]);
+            for (let x=0;x<extent;x++) {
+                const p=at(x,y);
+                data[p]=data[p+1]=data[p+2]=255;
+                data[p+3]=0; // Ignore padding when estimating paper brightness.
+            }
+        }
+    }
+}
+
 export function render({
     image, corners, curves, mode, auto = false, printed = false, onColour = false, card = false, mesh, lines, rules, margin,
-    straighten = true, reduceFold = true, sharpen = true, restorePaper = true, surface = true, hd = false, profile,
+    straighten = true, reduceFold = true, sharpen = true, restorePaper = true, surface = true, hd = false, profile, separate = false,
 }) {
     const sheet = onColour && mode==='document' && !mesh;
     const text = mode==='document' && auto && !mesh && !curves && lines;
@@ -273,6 +326,9 @@ export function render({
         for (let i=3; i<data.length; i+=4) data[i] = 255;
         if (card) output.glare = hasGlare(output,fullPage());
         return output;
+    }
+    if (auto && separate && !card && !margin && restorePaper && mode==='document') {
+        trimFoldedCorners(image,output,corners);
     }
     const form = !!(restorePaper && text && rules?.length);
     const style = mode==='document' && auto && !card && restorePaper ? profile : null;

@@ -138,7 +138,7 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     const crop = cropFrame(page);
     const { data, width, height, fold, crease, glare } = await processImage({
         image, corners:auto?.bounds || page.corners, margin:crop.margin, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
-        onColour:!!auto?.onColour, card:!!auto?.card,
+        onColour:!!auto?.onColour, card:!!auto?.card, separate:!!auto?.separate,
         profile:page.restorePaper!==false ? availableProfile(page) : null,
         curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? crop.mesh : null,
         lines:page.turns === page.autoTurns ? page.lines : null, rules:page.rules,

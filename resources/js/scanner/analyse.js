@@ -10,7 +10,7 @@ import { cardFrame, looseCard, refineSheet } from './card.js';
 import { cardRim } from './card-rim.js';
 import { recoverSheet, recoverRim } from './edge-recovery.js';
 import { findSheet } from './corners.js';
-import { crossesCorners, stillFrame } from './still-frame.js';
+import { crossesCorners, printOutside, stillFrame } from './still-frame.js';
 import { edgeEvidence } from './edge-evidence.js';
 
 const count = 48;
@@ -310,6 +310,38 @@ function outsideChanged(image, track, side) {
     return valid > count*.47;
 }
 
+// Another sheet or a pale strip beyond the desk can invalidate the distant
+// samples in outsideChanged. Only override that veto for a complete page
+// with a continuous darker surround immediately outside all four sides.
+function separatePage(image,tracks) {
+    if (tracks.some(t=>t.bent || t.clipped)) return null;
+    // Reuse the sampled transitions. Ignore the ends where folded corners
+    // interrupt the lines, and scale the allowed rise with the resolution
+    // so the larger retry preview can still follow a steep side.
+    const sides=[];
+    for (const [i,{rows,dim}] of tracks.entries()) {
+        const positive=rows.map(row=>row.filter(e=>e.sign>0));
+        const fit=fitLine(positive,8,count-8,false,dim*.58);
+        if (!fit || fit.score<.5 || fit.hits<20) return null;
+        const start=i===0 || i===3;
+        const origin=start ? .0035 : .9965;
+        sides.push({position:t=>origin+(fit.c+fit.m*t)/dim});
+    }
+    const frame=shape(sides);
+    if (!frame) return null;
+    const {corners}=frame;
+    const evidence=edgeEvidence(image,corners,null,.006);
+    if (!evidence) return null;
+    const [weakest,mean,bright,,,contrast,,balance]=evidence;
+    if (weakest<.5 || mean<.76 || bright<.72 || contrast<.55 || balance<.62) return null;
+    // At a fold some samples miss the exact edge. Require stronger overall
+    // support and a brighter interior on every side before accepting it.
+    if (weakest<.6 && (mean<.8 || bright<.8)) return null;
+    if (!supportedRectangle(image,corners,true) || crossesCorners(image,corners) ||
+        printOutside(image,corners)) return null;
+    return {corners,verified:true,separate:true};
+}
+
 // A sheet placed on a notebook may have almost the same white as the
 // backing. Probe for parallel rulings ending together in a clear margin.
 function paperEdge(image, frame, side) {
@@ -487,6 +519,10 @@ export function outline(image, hint = null, seed = null, detail = null) {
                 tracks[i] = { ...track, position:() => i===0 || i===3 ? 0 : 1, detected:false, score:0 };
             }
         });
+        if (tracks.some(t=>t.detected) && tracks.some(t=>!t.detected)) {
+            const page=separatePage(detail || image,tracks);
+            if (page) return {frame:page,detected:4,partial:false};
+        }
         completeSides(tracks,image);
     }
     const detected = tracks.filter(t => t.detected).length;

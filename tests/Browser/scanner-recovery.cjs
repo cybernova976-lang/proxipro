@@ -1,6 +1,7 @@
 // Synthetic originals only. Block third party requests and any upload.
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
+const foldedLetter=require('../fixtures/folded-letter.cjs');
 const origin=new URL(process.argv[2]||'http://127.0.0.1:8126').origin;
 
 async function check(browser) {
@@ -85,6 +86,20 @@ async function check(browser) {
     assert.match(await page.textContent('#scan-info'),/Bords détectés/);
     await page.click('[data-view=crop]');await idle();
     assert.deepEqual(await points(),original);
+    // Exercise JPEG compression and both actual preview sizes. The top
+    // handles must land below the loose scrap and above the printed text.
+    await page.click('#scan-reset');
+    const jpeg=await page.evaluate(foldedLetter,{jpeg:true});
+    await page.setInputFiles('#document-file',{name:'folded.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg,'base64')});
+    await page.locator('#scan-studio').waitFor();
+    await idle();
+    await page.click('[data-view=crop]');await idle();
+    for (const retry of [false,true]) {
+        if (retry) {await page.click('#scan-auto');await idle();}
+        assert.match(await page.textContent('#scan-info'),/Bords détectés/);
+        const corners=await points();
+        [.187,.144,.842,.173,.891,.936,.008,.890].forEach((v,i)=>assert.ok(Math.abs(corners[i]-v)<.02,'folded page '+i));
+    }
     assert.deepEqual(uploads,[]);
     console.log('OK · Cadrage identique avec la galerie et la caméra native, module indisponible, IA retardée, nouvel essai du cadrage et de la lecture.');
     await context.close();
