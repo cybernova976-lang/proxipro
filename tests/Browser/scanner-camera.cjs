@@ -61,8 +61,9 @@ function installCamera() {
     };
 }
 
-async function check(browser,mobile) {
+async function check(browser,mobile,android=false) {
     const context=await browser.newContext({viewport:{width:mobile ? 375 : 1280,height:815},hasTouch:mobile,isMobile:mobile,
+        ...(android && {userAgent:'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'}),
         serviceWorkers:'block',locale:'fr-FR',extraHTTPHeaders:{DNT:'1'}});
     const errors=[];
     await context.addInitScript(installCamera);
@@ -124,6 +125,11 @@ async function check(browser,mobile) {
     };
     try {
         await p.goto(origin+'/outils/scanner-document',{timeout:60000});
+        if (android) {
+            await androidCamera();
+            assert.deepEqual(errors,[]);
+            return;
+        }
         if (mobile) {
             const file=async side=>({
                 name:'photo.jpg', mimeType:'image/jpeg',
@@ -255,13 +261,89 @@ async function check(browser,mobile) {
         assert.deepEqual(errors,[]);
     } finally { await context.close(); }
 
+    async function androidCamera() {
+        await p.evaluate(()=>{
+            window.sizes=[];
+            window.stills=0;
+            window.received=0;
+            const send=Worker.prototype.postMessage;
+            Worker.prototype.postMessage=function(data,...args) {
+                if (data?.detail) window.sizes.push(Math.max(data.detail.width,data.detail.height));
+                return send.call(this,data,...args);
+            };
+            const progress=document.querySelector('#scan-progress');
+            new MutationObserver(()=>{
+                if (!progress.hidden && progress.querySelector('canvas')) window.received++;
+            }).observe(progress,{childList:true});
+            window.ImageCapture=class {
+                constructor(track) { if (track!==window.tracks.at(-1)) throw new Error('Wrong camera'); }
+                async takePhoto(settings) {
+                    if (settings?.imageWidth!==4096) throw new Error('Wrong resolution');
+                    window.stills++;
+                    // A sharper still, distinguishable from the 720 x 960 stream.
+                    const img=new Image();
+                    img.src='data:image/jpeg;base64,'+window.sample();
+                    await img.decode();
+                    const c=document.createElement('canvas');
+                    c.width=2160; c.height=2880;
+                    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+                    return new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.97));
+                }
+            };
+        });
+        await press('#scan-identity');
+        await photo(manual,'recto');
+        assert.match(await p.textContent('#scan-face'),/Ajoutez le verso/);
+        assert.equal(await p.evaluate(()=>window.sizes[0]),1240,'analyse the full still, not the viewfinder');
+        assert.ok(await p.evaluate(()=>window.received>0));
+        assert.equal(await p.locator('#scan-progress canvas').count(),0);
+        const [front]=await previews();
+        await photo('#scan-second [data-capture]','verso');
+        assert.equal(await p.evaluate(()=>window.stills),2);
+        assert.equal(await p.evaluate(()=>sessionStorage.getItem('prokejem.scanner.camera')),null);
+        const both=await previews();
+        assert.equal(both.length,2);
+        assert.equal(both[0],front);
+        assert.notEqual(both[1],front);
+        assert.ok(await p.isVisible('#scan-sheet-canvas'));
+        const [download]=await Promise.all([p.waitForEvent('download'),press('#file-save')]);
+        const pdf=await PDFDocument.load(await fs.readFile(await download.path()));
+        assert.equal(pdf.getPageCount(),1);
+        assert.equal(pdf.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,2);
+        await press('[aria-label="Remplacer le recto"]');
+        await p.evaluate(()=>{window.ImageCapture=undefined;});
+        await photo('#scan-replace-camera','nouveau recto');
+        assert.equal((await previews())[1],both[1]);
+        assert.equal(await p.evaluate(()=>window.sizes.at(-1)),960);
+        await press('#scan-reset');
+        await photo(manual,'page');
+        assert.equal((await previews()).length,1);
+        await press('#scan-more [data-capture]');
+        await ready();
+        assert.ok(await p.isVisible('#scan-native'));
+        const [picker]=await Promise.all([p.waitForEvent('filechooser'),press('#scan-native')]);
+        assert.equal(await picker.element().getAttribute('capture'),'environment');
+        assert.ok(await p.evaluate(()=>window.tracks.every(t=>t.readyState==='ended')));
+        await p.dispatchEvent('#scan-camera','cancel');
+        assert.equal((await previews()).length,1);
+        console.log('OK · Android simulé, photo haute résolution en direct, miniature, A4, remplacement, repli et application externe');
+    }
+
     async function silentReturn() {
         await native(manual);
         await p.evaluate(()=>{
             window.dispatchEvent(new Event('focus'));
             document.querySelector('#scan-camera').dispatchEvent(new Event('change'));
         });
-        await p.locator('#scan-progress').waitFor();
+        await p.evaluate(()=>{
+            Object.defineProperty(document,'hidden',{value:true,configurable:true});
+            document.dispatchEvent(new Event('visibilitychange'));
+            delete document.hidden;
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await p.waitForTimeout(500);
+        assert.ok(await p.isHidden('#scan-progress'),'focus alone is not a photo');
+        await p.dispatchEvent('#scan-camera','cancel');
         await p.waitForTimeout(2100);
         assert.ok(await p.isHidden('#notice'));
         // A provider can publish the file after the only change event
@@ -369,6 +451,6 @@ async function check(browser,mobile) {
 
 (async()=>{
     const browser=await chromium.launch({channel:'chrome',headless:true});
-    try { await check(browser,true); await check(browser,false); }
+    try { await check(browser,true,true); await check(browser,true); await check(browser,false); }
     finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

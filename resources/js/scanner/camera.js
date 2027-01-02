@@ -15,7 +15,7 @@ export async function tuneCamera(track) {
     } catch { /* Continue with the device defaults. */ }
 }
 
-// Prefer a still exposure for an in-tab retry on a phone. Keep a frame
+// Prefer a still exposure on a phone. Keep a frame
 // from the shutter press in case the device cannot produce a still.
 async function stillPhoto(track,limit) {
     if (!window.ImageCapture || !track) return null;
@@ -23,7 +23,12 @@ async function stillPhoto(track,limit) {
     try {
         const camera = new ImageCapture(track);
         const blob = await Promise.race([
-            camera.takePhoto(),
+            // Ask for a document-sized still independently of preview
+            // resolution, without requesting a 50+ MP sensor's full size.
+            camera.takePhoto({imageWidth:4096}).catch(error => {
+                if (!['OverconstrainedError','NotSupportedError'].includes(error.name)) throw error;
+                return camera.takePhoto();
+            }),
             new Promise(resolve=>{ timer = setTimeout(()=>resolve(null),4000); }),
         ]);
         if (blob?.size && blob.size <= limit && /^image\/(jpeg|png|webp)$/.test(blob.type)) return blob;
@@ -127,7 +132,7 @@ export function manualCamera(dialog) {
 
     return async options => {
         if (active) return;
-        const mobile = matchMedia('(any-pointer:coarse)').matches;
+        const mobile = options.mobile || matchMedia('(any-pointer:coarse)').matches;
         if (!dialog.showModal || (!navigator.mediaDevices?.getUserMedia && mobile)) return options.native();
         const session = active = {...options, files:[]};
         const stale = () => active !== session || session.unavailable;

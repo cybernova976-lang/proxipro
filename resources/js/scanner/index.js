@@ -3,7 +3,7 @@ import { fullPage, rotate, rotateFrame, usable } from './geometry.js';
 import { pageFrom, paint, exportPages, identify, previewSheet } from './images.js';
 import { example } from './example.js';
 import { manualCamera } from './camera.js';
-import { nativeCamera, prefersNativeCamera } from './native-camera.js';
+import { nativeCamera, isMobileDevice } from './native-camera.js';
 import { sortable, thumbnail } from './gallery.js';
 import { cropFrame, edgeIssue, includesBorder } from './framing.js';
 import { availableProfile, profileLabels } from './profiles.js';
@@ -24,8 +24,14 @@ const intro = $('scan-intro');
 const defaultIntro = intro.textContent;
 let identity = false, firstFace = 'Recto', useScanner = false;
 const missing = () => (firstFace==='Verso' ? ['Verso','Recto'] : faces).filter(face=>!pages.some(p=>p.face===face));
-const usePhone = prefersNativeCamera();
+const usePhone = isMobileDevice();
 const canShootHere = !!navigator.mediaDevices?.getUserMedia && !!$('scan-guide').showModal;
+// Keep the scanner alive on Android and in installed web apps. The user
+// can still deliberately launch the external camera from the viewfinder.
+const captureInPage = usePhone && canShootHere && (
+    /Android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android'
+    || matchMedia('(display-mode:standalone)').matches || navigator.standalone === true
+);
 const canShootSeries = usePhone && canShootHere;
 $('scan-batch').hidden = !canShootSeries;
 
@@ -63,6 +69,12 @@ function progress(text) {
     if ($('scan-progress').textContent === text) return;
     $('scan-progress').textContent = text;
     $('scan-progress').hidden = !text;
+}
+function showIncomingPhoto(thumb) {
+    const status = $('scan-progress');
+    status.querySelector('canvas')?.remove();
+    thumb.setAttribute('aria-hidden','true');
+    status.prepend(thumb);
 }
 async function run(action) {
     if (busy || drag) return;
@@ -346,7 +358,10 @@ async function add(files, demo = false, replacing = null) {
     const batch = [];
     for (const [i, file] of files.entries()) {
         progress(preparation);
-        try { batch.push({ ...await pageFrom(file,null,identity), example:demo, face:identity ? slots[i] : null }); }
+        try {
+            const page = await pageFrom(file,null,identity,false,showIncomingPhoto);
+            batch.push({ ...page, example:demo, face:identity ? slots[i] : null });
+        }
         catch (error) {
             const message = error instanceof ConversionError ? error.message : 'Impossible de lire la photo.';
             throw new ConversionError('Photo ' + (i + 1) + ' sur ' + files.length + '. ' + message + ' Aucun ajout effectué.');
@@ -412,13 +427,13 @@ function takePhoto(replacing = null, series = false) {
     if (pages.length >= 10) return notice('Limite de 10 pages atteinte. Téléchargez votre PDF ou retirez une page.');
     phone.cancel();
     notice();
-    // Keep the native file input in the click handler's user activation.
-    // No browser camera permission or video stream is needed on this path.
-    if (usePhone && !series && !useScanner) return phone.open(replacing);
+    // Keep external file pickers in the original click handler.
+    if (usePhone && !series && !useScanner && !captureInPage) return phone.open(replacing);
     const existing = pages.filter(p=>!p.example && p!==replacing);
     openCamera({
         series,
-        preferStill: useScanner && !series,
+        mobile: usePhone,
+        preferStill: usePhone && !series,
         face: replacing?.face || (identity ? missing()[0] : null),
         slots: identity ? 1 : 10 - existing.length,
         bytes: 80*1024*1024 - existing.reduce((n,p) => n+p.file.size,0),

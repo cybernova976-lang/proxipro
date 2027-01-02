@@ -56,11 +56,11 @@ async function recover(task) {
     }
 }
 
-export function pageFrom(file, hint, card = false, retry = false) {
-    return recover(() => analysePhoto(file,hint,card,retry));
+export function pageFrom(file, hint, card = false, retry = false, onPreview) {
+    return recover(() => analysePhoto(file,hint,card,retry,onPreview));
 }
 
-async function analysePhoto(file, hint, card, retry) {
+async function analysePhoto(file, hint, card, retry, onPreview) {
     if (file.size > 20 * 1024 * 1024) throw new ConversionError('La photo dépasse la limite de 20 Mo.');
     const type = await inspect(file, true).catch(() => null);
     if (!type || type === 'pdf') throw new ConversionError('Choisissez un JPG, PNG ou WebP. Pour une photo HEIC, exportez-la en JPG avant de l’importer.');
@@ -79,6 +79,7 @@ async function analysePhoto(file, hint, card, retry) {
     ctx.drawImage(node,0,0,preview.width,preview.height);
     const thumb = canvas(Math.round(preview.width / 4), Math.round(preview.height / 4));
     thumb.getContext('2d').drawImage(preview, 0, 0, thumb.width, thumb.height);
+    onPreview?.(thumb);
     const detail = node.getContext('2d').getImageData(0, 0, node.width, node.height);
     const image = ctx.getImageData(0, 0, preview.width, preview.height);
     preview.width = 0;

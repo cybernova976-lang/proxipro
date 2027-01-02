@@ -59,6 +59,8 @@
     #scan-recovery :is(.primary,.secondary) { width:100%; }
 }
 #scan-progress::before { content:""; width:17px; height:17px; border-radius:50%; border:2px solid #ffffff55; border-top-color:white; flex:none; }
+#scan-progress canvas { width:54px; height:62px; object-fit:contain; border-radius:5px; flex:none; }
+#scan-progress:has(canvas)::before { display:none; }
 @media (prefers-reduced-motion:no-preference) {
     #scan-progress::before { animation:scan-spin .8s linear infinite; }
 }
