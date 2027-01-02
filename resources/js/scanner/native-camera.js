@@ -12,59 +12,82 @@ export function prefersNativeCamera() {
 // Android may rebuild the tab while the camera
 // is open. Remember the destination, never the photo or its contents.
 const key = 'prokejem.scanner.camera';
+const recoveryDelay = 5000;
+const pollLimit = 60000;
 
-export function nativeCamera(input, {snapshot,restore,available,accept,notice,run}) {
-    let pending, timer, replacement, reading = false;
+export function nativeCamera(input, {snapshot,restore,available,accept,notice,run,waiting,recover}) {
+    let pending, timer, replacement, returnedAt, offered, reading = false;
     function cancel() {
         clearTimeout(timer);
+        if (pending) waiting(false);
         pending = replacement = null;
+        input.value = '';
+        returnedAt = offered = null;
         try { sessionStorage.removeItem(key); } catch { /* Storage is optional. */ }
     }
     function open(page) {
         // Keep the old photo only in this tab, never in session storage.
-        input.value = '';
+        cancel();
         replacement = page;
         pending = {...snapshot(),time:Date.now()};
         if (page) pending.face = page.face;
         try { sessionStorage.setItem(key,JSON.stringify(pending)); } catch { /* Private browsing. */ }
         input.click();
+        if (pending && !reading) timer = setTimeout(resume,300);
     }
-    function receive() {
-        const file = input.files?.[0];
-        if (!file || !pending || reading || !available()) return;
-        const destination = pending, replacing = replacement, lostPrevious = destination?.previous && !snapshot().previous;
-        cancel();
+    function receive(file) {
+        const destination = pending, replacing = replacement, lostPrevious = destination.previous && !snapshot().previous;
         reading = true;
+        waiting(false);
         run(async () => {
             try {
                 if (file.size>20*1024*1024) throw new ConversionError('La photo dépasse la limite de 20 Mo.');
                 // Some camera providers only grant temporary read access.
                 // Own the bytes before clearing the input or exporting later.
-                const bytes = await file.arrayBuffer().catch(() => null);
+                waiting(true);
+                let bytes;
+                for (const delay of [0,250,750]) {
+                    if (delay) await new Promise(resolve=>setTimeout(resolve,delay));
+                    bytes = await file.arrayBuffer().catch(() => null);
+                    if (bytes?.byteLength) break;
+                }
                 if (!bytes?.byteLength) throw new ConversionError('Photo illisible. Reprenez-la dans le scanner ou importez-la depuis la galerie.');
-                await accept(new File([bytes],file.name,{type:file.type}),destination?.face,replacing);
+                cancel();
+                await accept(new File([bytes],file.name,{type:file.type}),replacing);
                 if (lostPrevious) notice('Photo ajoutée. Le scanner a redémarré. Ajoutez de nouveau les photos précédentes.');
             } finally {
-                input.value = '';
+                if (pending === destination) cancel();
                 reading = false;
             }
         });
     }
     function resume() {
-        if (!pending || document.hidden || !available()) return;
-        if (input.files?.length) return receive();
-        // Focus often comes back before input/change. Leave late events
-        // usable even after displaying the recovery instructions.
         clearTimeout(timer);
-        timer = setTimeout(() => {
-            if (!pending || document.hidden || !available()) return;
-            if (input.files?.length) return receive();
-            notice('Le téléphone n’a transmis aucune photo. Reprenez-la dans le scanner ou importez-la depuis la galerie.' +
-                (pending.previous && !snapshot().previous ? ' Les photos précédentes doivent aussi être ajoutées de nouveau.' : ''));
-        },1800);
+        if (!pending || reading) return;
+        const file = input.files?.[0];
+        if (file?.size && available()) return receive(file);
+        if (document.hidden) {
+            returnedAt = null;
+            return;
+        }
+        // Android can restore focus before it populates the FileList. A
+        // subsequent change event is not guaranteed after tab restoration.
+        returnedAt ??= Date.now();
+        const elapsed = Date.now()-returnedAt;
+        if (available() && !offered) {
+            if (elapsed >= recoveryDelay) {
+                offered = true;
+                waiting(false);
+                recover(pending.face,replacement,pending.previous && !snapshot().previous);
+            } else if (elapsed >= 300) waiting(true);
+        }
+        // Keep listening to normal events even after active polling stops.
+        if (elapsed < pollLimit) timer = setTimeout(resume,offered ? 750 : 150);
     }
-    input.oninput = input.onchange = receive;
-    input.oncancel = cancel;
+    input.oninput = input.onchange = resume;
+    input.oncancel = () => {
+        if (!reading) input.files?.length ? resume() : cancel();
+    };
     window.addEventListener('pageshow',resume);
     window.addEventListener('focus',resume);
     document.addEventListener('visibilitychange',resume);

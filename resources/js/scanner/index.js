@@ -22,14 +22,16 @@ const preparation = 'Veuillez patienter, préparation de la page en cours…';
 const faces = ['Recto','Verso'];
 const intro = $('scan-intro');
 const defaultIntro = intro.textContent;
-const missing = () => faces.filter(face=>!pages.some(p=>p.face===face));
-let identity = false;
+let identity = false, firstFace = 'Recto', useScanner = false;
+const missing = () => (firstFace==='Verso' ? ['Verso','Recto'] : faces).filter(face=>!pages.some(p=>p.face===face));
 const usePhone = prefersNativeCamera();
-const canShootSeries = usePhone && !!navigator.mediaDevices?.getUserMedia && !!$('scan-guide').showModal;
+const canShootHere = !!navigator.mediaDevices?.getUserMedia && !!$('scan-guide').showModal;
+const canShootSeries = usePhone && canShootHere;
 $('scan-batch').hidden = !canShootSeries;
 
-function chooseLayout(card) {
+function chooseLayout(card, first = 'Recto') {
     identity = card;
+    firstFace = first;
     $('scanner').classList.toggle('is-card',card);
     $('document-file').multiple = !card || !pages.length;
     $('scan-heading').hidden = card;
@@ -39,13 +41,13 @@ function chooseLayout(card) {
     $('scan-steps').hidden = $('scan-demo').hidden = card;
     $('scan-batch').hidden = card || !canShootSeries;
     $('scan-id-steps').hidden = !card;
-    $('scan-start').querySelector('[data-gallery] span').textContent = card ? 'Importer le recto' : 'Importer des photos';
+    $('scan-start').querySelector('[data-gallery] span').textContent = card ? 'Importer le '+firstFace.toLowerCase() : 'Importer des photos';
     const settings = $('scan-settings');
     settings.open = !card;
     if (card) $('scan-sheet-jpg').after(settings);
     else $('file-save').before(settings);
     $('scan-name').placeholder = card ? 'recto-verso-a4' : 'document-scanne';
-    $('scan-start').querySelector('[data-capture] span').textContent = card ? 'Photographier le recto' : 'Prendre une photo';
+    $('scan-start').querySelector('[data-capture] span').textContent = card ? 'Photographier le '+firstFace.toLowerCase() : 'Prendre une photo';
     intro.textContent = card ? 'Photographiez ou importez le recto et le verso. Téléchargez les deux faces sur une seule feuille A4 en PDF ou en JPG.' : defaultIntro;
     $('scan-limits').textContent = 'JPG, PNG ou WebP · '+(card ? '2 photos' : '10 pages')+' · 20 Mo par photo';
 }
@@ -328,17 +330,14 @@ function replaceFromGallery(page) {
         const files = Array.from(picker.files);
         picker.value = '';
         picker.onchange = null;
-        if (files.length && identity && pages.includes(page)) run(() => add(files,false,null,page));
+        if (files.length && identity && pages.includes(page)) run(() => add(files,false,page));
     };
     picker.click();
 }
-async function add(files, demo = false, returnedFace = null, replacing = null) {
+async function add(files, demo = false, replacing = null) {
     if (!files.length || (replacing && (!identity || !pages.includes(replacing)))) return;
     const existing = pages[0]?.example ? [] : pages;
     const slots = replacing ? [replacing.face] : missing();
-    // The browser may have recreated the tab while the user was shooting
-    // the back. Never silently label that photo as the front.
-    if (identity && !existing.length && returnedFace==='Verso') slots.reverse();
     if (identity && files.length>slots.length) throw new ConversionError('Deux photos maximum. Utilisez « Remplacer » sous la face à changer.');
     if (existing.length + files.length > 10) throw new ConversionError('Un document peut contenir jusqu’à 10 pages. Sélectionnez moins de photos.');
     if (existing.reduce((n, p) => n + p.file.size, 0) + files.reduce((n, f) => n + f.size, 0) > 80 * 1024 * 1024) {
@@ -366,13 +365,40 @@ async function add(files, demo = false, returnedFace = null, replacing = null) {
         throw e;
     }
 }
+const recovery = $('scan-recovery');
 const phone = nativeCamera($('scan-camera'), {
     snapshot: () => ({ face:identity ? missing()[0] : null, previous:!!pages.length && !pages[0].example }),
-    restore: face => chooseLayout(!!face),
+    // Keep the intended side for every way of recovering a lost handoff.
+    restore: face => chooseLayout(!!face,face || 'Recto'),
     available: () => !busy && !drag && !source.open && !$('scan-guide').open,
-    accept: (file,face,replacing) => add([file],false,face,replacing),
+    accept: (file,replacing) => add([file],false,replacing),
+    waiting: active => {
+        recovery.hidden = true;
+        $('scan-retake').onclick = $('scan-pick').onclick = null;
+        progress(active ? preparation : '');
+    },
+    recover: (face,replacing,lostPrevious) => {
+        $('scan-wait-title').textContent = face ? 'En attente du '+face.toLowerCase() : 'En attente de la photo';
+        $('scan-wait-message').textContent = 'La photo sera ajoutée dès réception.' +
+            (lostPrevious ? ' Le scanner a redémarré. Ajoutez de nouveau les photos précédentes.' : '');
+        $('scan-retake').hidden = !canShootHere;
+        $('scan-retake').onclick = () => {
+            if (busy) return;
+            useScanner = true;
+            takePhoto(replacing);
+        };
+        $('scan-pick').onclick = () => {
+            if (busy) return;
+            phone.cancel();
+            if (replacing) replaceFromGallery(replacing);
+            else openGallery();
+        };
+        recovery.hidden = false;
+        recovery.scrollIntoView({block:'nearest'});
+    },
     notice, run,
 });
+$('scan-dismiss').onclick = () => phone.cancel();
 function openGallery() {
     if (!busy) {
         phone.cancel();
@@ -388,16 +414,17 @@ function takePhoto(replacing = null, series = false) {
     notice();
     // Keep the native file input in the click handler's user activation.
     // No browser camera permission or video stream is needed on this path.
-    if (usePhone && !series) return phone.open(replacing);
+    if (usePhone && !series && !useScanner) return phone.open(replacing);
     const existing = pages.filter(p=>!p.example && p!==replacing);
     openCamera({
         series,
+        preferStill: useScanner && !series,
         face: replacing?.face || (identity ? missing()[0] : null),
         slots: identity ? 1 : 10 - existing.length,
         bytes: 80*1024*1024 - existing.reduce((n,p) => n+p.file.size,0),
-        native: () => phone.open(replacing),
+        native: () => { useScanner = false; phone.open(replacing); },
         gallery: () => replacing ? replaceFromGallery(replacing) : openGallery(),
-        accept: files => run(() => add(files,false,null,replacing)),
+        accept: files => run(() => add(files,false,replacing)),
     });
 }
 all('[data-gallery]').forEach(button => button.onclick = openGallery);
@@ -410,10 +437,14 @@ $('document-file').onchange = ({target}) => {
     target.value = '';
     run(() => add(files));
 };
-$('scan-demo').onclick = () => run(async () => add([await example()], true));
+$('scan-demo').onclick = () => run(async () => {
+    phone.cancel();
+    await add([await example()], true);
+});
 document.addEventListener('paste', event => {
-    if (event.clipboardData?.files.length && !document.querySelector('dialog[open]')) {
+    if (!busy && event.clipboardData?.files.length && !document.querySelector('dialog[open]')) {
         event.preventDefault();
+        phone.cancel();
         run(() => add(Array.from(event.clipboardData.files)));
     }
 });
@@ -425,7 +456,8 @@ document.addEventListener('dragleave', () => $('scanner').classList.remove('drag
 document.addEventListener('drop', event => {
     event.preventDefault();
     $('scanner').classList.remove('dragging');
-    if (document.querySelector('dialog[open]')) return;
+    if (busy || document.querySelector('dialog[open]')) return;
+    phone.cancel();
     run(() => add(Array.from(event.dataTransfer.files)));
 });
 
@@ -571,6 +603,7 @@ $('scan-prev').onclick = () => run(() => reorder(index, index-1));
 $('scan-next').onclick = () => run(() => reorder(index, index+1));
 $('scan-swap').onclick = () => run(async () => {
     if (!identity || pages.length!==2) return;
+    phone.cancel();
     pages.reverse();
     pages.forEach((p,i)=>p.face=faces[i]);
     index = 1-index;
@@ -583,6 +616,7 @@ $('scan-swap').onclick = () => run(async () => {
 // references are cheap. No second full-size image is kept in memory.
 $('scan-switch').onclick = () => run(async () => {
     if (pages.length>2 || pages[0].example) return;
+    phone.cancel();
     const previous = pages.slice();
     const next = [];
     for (const [i,p] of pages.entries()) {
@@ -621,6 +655,7 @@ $('scan-size').onchange = () => run(async () => {
 });
 function reset() {
     phone.cancel();
+    useScanner = false;
     invalidate();
     $('scan-sheet-canvas').width = 0;
     $('scan-replacement').onchange = null;
@@ -641,6 +676,7 @@ function reset() {
 }
 async function removePage(i) {
     if (!window.confirm(identity ? 'Retirer le '+current().face.toLowerCase()+' ?' : 'Retirer la page ' + (i + 1) + ' du document ?')) return;
+    phone.cancel();
     if (pages.length === 1) return reset();
     pages.splice(i, 1);
     invalidate();

@@ -28,6 +28,8 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('id="document-file" accept="image/jpeg,image/png,image/webp" multiple', false)
             ->assertSeeInOrder(['id="scan-strip"', 'id="scan-name"', 'id="file-save"', 'id="scan-editor"'], false)
             ->assertSee('id="scan-camera" accept="image/*" capture="environment"', false)
+            ->assertSee('id="scan-retake"', false)
+            ->assertSee('id="scan-pick"', false)
             ->assertSee('id="scan-batch"', false)
             ->assertSee('id="scan-sheet-view"', false)
             ->assertSee('id="scan-replacement"', false)

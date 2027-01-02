@@ -170,6 +170,10 @@ async function check(browser,mobile) {
             await shoot(manual,'recto');
             await native('#scan-second [data-capture]');
             await lateReturn(await file('recto'));
+            await press('#scan-reset');
+            await press('#scan-identity');
+            await silentReturn();
+            await retryWithoutLeaving();
             assert.deepEqual(errors,[]);
             return;
         }
@@ -251,14 +255,82 @@ async function check(browser,mobile) {
         assert.deepEqual(errors,[]);
     } finally { await context.close(); }
 
+    async function silentReturn() {
+        await native(manual);
+        await p.evaluate(()=>{
+            window.dispatchEvent(new Event('focus'));
+            document.querySelector('#scan-camera').dispatchEvent(new Event('change'));
+        });
+        await p.locator('#scan-progress').waitFor();
+        await p.waitForTimeout(2100);
+        assert.ok(await p.isHidden('#notice'));
+        // A provider can publish the file after the only change event
+        // and make its bytes readable slightly later still.
+        await p.evaluate(()=>{
+            const input=document.querySelector('#scan-camera'), returned=new DataTransfer();
+            window.scene='recto';
+            const bytes=Uint8Array.from(atob(window.sample()),c=>c.charCodeAt(0));
+            const file=new File([bytes],'recto.jpg',{type:'image/jpeg'});
+            const read=file.arrayBuffer.bind(file);
+            window.readAttempts=0;
+            file.arrayBuffer=async()=>{
+                if (++window.readAttempts===1) throw new DOMException('Not ready','NotReadableError');
+                return read();
+            };
+            returned.items.add(file);
+            input.files=returned.files;
+        });
+        await imported();
+        assert.equal(await p.evaluate(()=>window.readAttempts),2);
+        assert.equal((await previews()).length,1);
+        assert.match(await p.textContent('#scan-face'),/Ajoutez le verso/);
+        assert.ok(await p.isHidden('#scan-recovery'));
+        console.log('OK · Retour tardif du recto sans nouvel événement et lecture temporairement refusée');
+    }
+
+    async function retryWithoutLeaving() {
+        const [front]=await previews();
+        await native('#scan-second [data-capture]');
+        await p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        await p.locator('#scan-retake').waitFor();
+        assert.match(await p.textContent('#scan-wait-title'),/verso/);
+        assert.ok(await p.isHidden('#notice'));
+        assert.equal(await p.evaluate(()=>window.options),undefined);
+        await p.evaluate(()=>{
+            window.stills=0;
+            window.ImageCapture=class {
+                async takePhoto() {
+                    if (++window.stills>1) throw new Error('Unsupported still');
+                    const bytes=Uint8Array.from(atob(window.sample()),c=>c.charCodeAt(0));
+                    return new Blob([bytes],{type:'image/jpeg'});
+                }
+            };
+        });
+        await photo('#scan-retake','verso');
+        assert.equal(await p.evaluate(()=>window.stills),1);
+        assert.equal(await p.evaluate(()=>sessionStorage.getItem('prokejem.scanner.camera')),null);
+        const both=await previews();
+        assert.equal(both.length,2);
+        assert.equal(both[0],front);
+        assert.notEqual(both[1],front);
+        assert.ok(await p.isVisible('#scan-sheet-canvas'));
+        await press('[aria-label="Remplacer le recto"]');
+        await photo('#scan-replace-camera','nouveau recto');
+        assert.equal(await p.evaluate(()=>window.stills),2);
+        assert.equal((await previews())[1],both[1]);
+        assert.ok(await p.isHidden('#scan-recovery'));
+        console.log('OK · Retour vide, reprise dans le scanner, photo fixe et repli vidéo, autre face conservée');
+    }
+
     async function lateReturn(recto) {
         const destination=await p.evaluate(()=>JSON.parse(sessionStorage.getItem('prokejem.scanner.camera')));
         assert.deepEqual(Object.keys(destination).sort(),['face','previous','time']);
         assert.equal(destination.face,'Verso');
         await p.reload();
         assert.equal(await p.getAttribute('#scan-identity','aria-pressed'),'true');
-        await p.locator('#notice').filter({hasText:'aucune photo'}).waitFor();
-        assert.match(await p.textContent('#notice'),/précédentes/);
+        assert.match(await p.textContent(manual),/verso/);
+        await p.locator('#scan-recovery').waitFor();
+        assert.match(await p.textContent('#scan-wait-message'),/précédentes/);
         await p.evaluate(async()=>{
             window.scene='verso';
             const input=document.querySelector('#scan-camera'), returned=new DataTransfer();
@@ -271,6 +343,8 @@ async function check(browser,mobile) {
         });
         await p.locator('#scan-studio').waitFor();
         await p.locator('#scanner:not([aria-busy])').waitFor();
+        assert.ok(await p.isHidden('#scan-recovery'));
+        assert.equal((await previews()).length,1);
         assert.match(await p.textContent('#scan-face'),/Ajoutez le recto/);
         assert.equal(await p.evaluate(()=>sessionStorage.getItem('prokejem.scanner.camera')),null);
         assert.equal(await p.locator('[data-camera]:visible,[data-series]:visible').count(),0);

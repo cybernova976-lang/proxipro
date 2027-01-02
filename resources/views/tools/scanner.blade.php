@@ -52,6 +52,15 @@
     <noscript>Activez JavaScript pour scanner vos documents sur cet appareil.</noscript>
     <p id="notice" role="alert" hidden></p>
     <p id="scan-progress" role="status" hidden></p>
+    <section id="scan-recovery" class="card" hidden aria-labelledby="scan-wait-title">
+        <div role="status">
+            <strong id="scan-wait-title"></strong>
+            <p id="scan-wait-message"></p>
+        </div>
+        <button type="button" class="primary" id="scan-retake"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg>Photographier ici</button>
+        <button type="button" class="secondary" id="scan-pick">Choisir dans la galerie</button>
+        <button type="button" id="scan-dismiss">Annuler</button>
+    </section>
     <section id="scan-start">
         <div class="scan-hero card">
             <div class="scan-intro">

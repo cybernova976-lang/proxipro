@@ -15,8 +15,25 @@ export async function tuneCamera(track) {
     } catch { /* Continue with the device defaults. */ }
 }
 
-// The video is only a viewfinder. Read one frame on a shutter press and
-// hand the finished JPEGs to the same scanner that handles gallery files.
+// Prefer a still exposure for an in-tab retry on a phone. Keep a frame
+// from the shutter press in case the device cannot produce a still.
+async function stillPhoto(track,limit) {
+    if (!window.ImageCapture || !track) return null;
+    let timer;
+    try {
+        const camera = new ImageCapture(track);
+        const blob = await Promise.race([
+            camera.takePhoto(),
+            new Promise(resolve=>{ timer = setTimeout(()=>resolve(null),4000); }),
+        ]);
+        if (blob?.size && blob.size <= limit && /^image\/(jpeg|png|webp)$/.test(blob.type)) return blob;
+    } catch { /* The track may only support streaming. */ }
+    finally { clearTimeout(timer); }
+    return null;
+}
+
+// The video is only a viewfinder. Read it on a shutter press and
+// hand finished photos to the same scanner that handles gallery files.
 export function manualCamera(dialog) {
     const video = dialog.querySelector('video');
     const status = dialog.querySelector('#scan-advice'), shutter = dialog.querySelector('#scan-snap');
@@ -84,11 +101,13 @@ export function manualCamera(dialog) {
             photo.width = Math.round(video.videoWidth*scale);
             photo.height = Math.round(video.videoHeight*scale);
             photo.getContext('2d').drawImage(video,0,0,photo.width,photo.height);
-            const blob = await encodeImage(photo,'jpg',.97);
+            const still = session.preferStill && await stillPhoto(video.srcObject?.getVideoTracks()[0],Math.min(session.bytes,20*1024*1024));
+            const blob = still || await encodeImage(photo,'jpg',.97);
             if (blob.size>session.bytes || blob.size>20*1024*1024) {
                 session.error = 'Photo trop lourde. Utilisez une image plus légère.';
             } else {
-                session.files.push(new File([blob],'photo.jpg',{type:blob.type}));
+                const ext = blob.type==='image/jpeg' ? 'jpg' : blob.type.split('/')[1];
+                session.files.push(new File([blob],'photo.'+ext,{type:blob.type}));
                 session.bytes -= blob.size;
             }
         } catch {

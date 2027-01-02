@@ -51,6 +51,13 @@
 .scan-steps b { display:grid; place-items:center; float:left; width:28px; height:28px; border-radius:9px; margin:0 9px 0 0; background:#e4e6ff; color:var(--dark); }
 #scanner #notice,#scan-progress { padding:12px 16px; margin-bottom:12px; border-radius:12px; font-weight:600; }
 #scanner #notice { background:#fff1e0; color:#843c0c; }
+#scan-recovery { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; padding:16px; margin:0 auto 16px; max-width:650px; text-align:center; }
+#scan-recovery [role=status] { width:100%; }
+#scan-recovery p { margin:4px 0; color:var(--text); font-size:15px; }
+#scan-recovery button { padding:8px 12px; font-size:15px; }
+@media (max-width:560px) {
+    #scan-recovery :is(.primary,.secondary) { width:100%; }
+}
 #scan-progress::before { content:""; width:17px; height:17px; border-radius:50%; border:2px solid #ffffff55; border-top-color:white; flex:none; }
 @media (prefers-reduced-motion:no-preference) {
     #scan-progress::before { animation:scan-spin .8s linear infinite; }
