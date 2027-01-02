@@ -167,11 +167,12 @@ async function guidedCamera(p,width,click) {
             return stream;
         };
     });
-    const open = async () => {
+    const open = async (series = false) => {
         // Present the sheet after selecting manual mode. On slow test runners
         // the automatic shutter can otherwise fire before the first tap.
         await p.evaluate(()=>{ window.hideSheet=true; window.drawSheet(); });
-        await click('.scan-open [data-camera]');
+        await click(series ? '.scan-open [data-series]' : '.scan-open [data-camera]');
+        assert.equal(await p.isChecked('#scan-series'),series);
         if (await p.evaluate(() => window.calls.length === 1)) assert.ok(await p.isChecked('#scan-handsfree'));
         await p.uncheck('#scan-handsfree');
         await p.evaluate(()=>{ window.hideSheet=false; window.drawSheet(); });
@@ -218,8 +219,7 @@ async function guidedCamera(p,width,click) {
     assert.match(await p.textContent('#scan-info'),/Bords détectés/);
     await click('#scan-reset');
     if (width === 320) {
-        await open();
-        await p.check('#scan-series');
+        await open(true);
         await p.check('#scan-handsfree');
         await p.getByText('Terminer (1)',{exact:true}).waitFor({timeout:8000});
         await p.getByText('Page déjà prise.',{exact:false}).waitFor({timeout:5000});
@@ -230,6 +230,10 @@ async function guidedCamera(p,width,click) {
         await click('#scan-finish');
         await stopped();
         assert.equal(await p.textContent('#scan-position'),'Page 1 sur 2');
+        assert.equal(await p.locator('#scan-strip img').count(),2);
+        const [download] = await Promise.all([p.waitForEvent('download'),click('#file-save')]);
+        const pdf = await PDFDocument.load(await fs.readFile(await download.path()));
+        assert.equal(pdf.getPageCount(),2);
         await click('#scan-reset');
     } else {
         // The notebook runs right up to the edge of the video. Only the

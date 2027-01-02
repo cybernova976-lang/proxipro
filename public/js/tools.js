@@ -67,37 +67,53 @@
     const input = document.getElementById('tool-filter');
     if (!input) return;
     const empty = document.getElementById('tool-empty');
+    const directory = document.getElementById('outils-pro');
+    const guides = directory.querySelector('.biz-guides');
+    const grid = document.querySelector('.tool-shortcuts');
+    const categories = document.querySelectorAll('.catalog-bar [data-category]');
+    let category = 'all';
     const normalize = value => value.toLowerCase().normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '').replace(/jpeg/g, 'jpg')
         .replace(/\b(photo|image)s?\b/g, 'image')
         .replace(/\b(compres\w*|alleger|reduire|diminuer)\b/g, 'compresser')
         .replace(/\b(editer|retoucher|corriger)\b/g, 'modifier')
         .replace(/\bconvert(ir|isseur|issez|is)\b/g, 'convertir');
-    const entries = Array.from(document.querySelectorAll('[data-search]'), card =>
-        [card, normalize(card.textContent + ' ' + card.dataset.search)]);
+    const entries = Array.from(document.querySelectorAll('[data-search]'), card => {
+        const label = card.querySelector('h2')?.textContent || card.textContent;
+        return [card, normalize(label + ' ' + card.dataset.search), (card.dataset.groups || 'pro').split(' ')];
+    });
     const filter = () => {
         const words = normalize(input.value).replace(/\b\d+(?:[.,]\d+)?\s*(mo|ko|mb|kb)\b/g, 'taille maximale')
             .split(/[^a-z0-9]+/).filter(w => w && !['comment','un','une','en','le','la','de','du','des','fichier','fichiers',
                 'gratuit','gratuite','gratuitement','ligne','a','sous','moins','mon','ma','sans','inscription'].includes(w));
         let found = 0;
-        for (const [card, keywords] of entries) {
-            card.hidden = !words.every(word => keywords.includes(word));
+        for (const [card, keywords, groups] of entries) {
+            card.hidden = (category !== 'all' && !groups.includes(category)) ||
+                !words.every(word => keywords.includes(word));
             if (!card.hidden) found++;
         }
-        const directory = document.getElementById('outils-pro');
-        if (directory) {
-            const guides = directory.querySelector('.biz-guides');
-            if (guides) guides.open = found === 1 && !guides.hidden;
-            directory.hidden = !directory.querySelector('[data-search]:not([hidden])');
-            document.querySelector('.biz-jump').hidden = directory.hidden;
-        }
+        if (guides) guides.open = found === 1 && !guides.hidden;
+        directory.hidden = !directory.querySelector('[data-search]:not([hidden])');
+        grid.hidden = !grid.querySelector('[data-search]:not([hidden])');
+        document.querySelector('.hub-documents').hidden = directory.hidden || !!words.length;
         empty.hidden = found > 0;
     };
-    input.closest('label').hidden = false;
+    const choose = selected => {
+        category = selected;
+        for (const button of categories) button.setAttribute('aria-pressed', String(button.dataset.category === category));
+        filter();
+    };
+    for (const button of categories) button.onclick = () => choose(button.dataset.category);
+    // The global menu can link back to this section even while filtered.
+    document.querySelectorAll('a[href$="#outils-pro"]').forEach(link => link.addEventListener('click', () => {
+        input.value = '';
+        choose('pro');
+    }));
+    input.closest('.catalog-bar').hidden = false;
     input.addEventListener('input', filter);
     empty.querySelector('button').addEventListener('click', () => {
         input.value = '';
-        filter();
+        choose('all');
         input.focus();
     });
     filter();

@@ -17,6 +17,9 @@
             <path id="sc-down" d="M12 3v13m-5-5 5 5 5-5M3 16v5h18v-5"/>
             <path id="sc-card" d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm6 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM5 16c0-4 6-4 6 0m3-6h5m-5 4h3"/>
             <path id="sc-page" d="M14 2H5v20h14V7ZM14 2v5h5m-10 5h6m-6 4h5"/>
+            <path id="sc-stack" d="M7 3h13v15H7zM3 7v14h13M10 8h7m-7 4h5"/>
+            <path id="sc-edit" d="m4 15 12-12 5 5L9 20l-6 1Zm10-10 5 5"/>
+            <path id="sc-grid" d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
         </defs>
     </svg>
     <input type="file" id="document-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
@@ -42,11 +45,11 @@
             <button type="button" id="scan-keep">Garder la photo</button>
         </div>
         <div class="scan-shutter">
-            <button type="button" id="scan-native"><svg class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg>Appli photo du téléphone</button>
+            <button type="button" id="scan-native"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg>Appli photo du téléphone</button>
             <button type="button" id="scan-finish" hidden>Terminer</button>
             <button type="button" id="scan-snap" aria-label="Prendre la photo" disabled></button>
             <label><input id="scan-handsfree" type="checkbox" checked>Prise auto</label>
-            <button type="button" id="scan-library" hidden><svg class="sc-i" aria-hidden="true"><use href="#sc-import"/></svg>Galerie</button>
+            <button type="button" id="scan-library" hidden><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-import"/></svg>Galerie</button>
         </div>
     </dialog>
     <noscript>Activez JavaScript pour scanner vos documents sur cet appareil.</noscript>
@@ -57,28 +60,28 @@
             <div class="scan-intro">
                 <p class="category">Gratuit · Sans inscription</p>
                 <h1>Scanner un <span>document</span></h1>
-                <p id="scan-intro">Photographiez vos feuilles ou un livret ouvert. Prokejem redresse les pages et atténue les ombres de pliure. Téléchargez le tout en un seul PDF.</p>
+                <p id="scan-intro">Scannez plusieurs documents, vérifiez les pages côte à côte et réunissez-les dans un seul PDF.</p>
             </div>
             <div class="scan-art">@include('tools.scanner-illustration')</div>
             <div class="scan-open">
                 <div class="scan-kinds" role="group" aria-label="Type de numérisation">
-                    <button id="scan-document" aria-pressed="true"><svg class="sc-i"><use href="#sc-page"/></svg><span>Document<small>1 à 10 pages</small></span></button>
-                    <button id="scan-identity" aria-pressed="false"><svg class="sc-i"><use href="#sc-card"/></svg><span>Pièce d’identité<small>Recto et verso sur A4</small></span></button>
+                    <button id="scan-document" aria-pressed="true"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-page"/></svg><span>Document<small>1 à 10 pages</small></span></button>
+                    <button id="scan-identity" aria-pressed="false"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-card"/></svg><span>Pièce d’identité<small>Recto et verso sur A4</small></span></button>
                 </div>
-                <button class="primary scan-camera" data-capture><svg class="sc-i"><use href="#sc-camera"/></svg><span>Prendre une photo</span></button>
-                <button class="primary scan-gallery" data-gallery><svg class="sc-i"><use href="#sc-import"/></svg>Importer des photos</button>
-                <small class="scan-auto-note">Prokejem détecte les bords sur chaque photo et redresse le document.</small>
-                <button class="scan-camera scan-guided" data-camera>Utiliser la prise guidée en direct</button>
+                <button class="primary scan-camera" data-capture><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-camera"/></svg><span>Prendre une photo</span></button>
+                <button class="primary scan-gallery" data-gallery><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-import"/></svg>Importer des photos</button>
+                <button class="secondary" data-series><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-stack"/></svg>Scanner en série</button>
+                <button class="scan-camera scan-guided" data-camera>Prise guidée en direct</button>
                 <small class="scan-drop">Vous pouvez aussi glisser ou coller vos photos ici.</small>
                 <small id="scan-limits">JPG, PNG ou WebP · 10 pages · 20 Mo par photo</small>
                 <button id="scan-demo">Essayer avec un exemple <span aria-hidden="true">→</span></button>
             </div>
         </div>
-        <p class="scan-local"><svg class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>
+        <p class="scan-local"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>
         <div class="scan-steps" id="scan-steps">
-            <div><b>1</b><h2>Photographiez la feuille</h2><p>Laissez un peu de fond autour des quatre coins. Prenez la photo ou importez-la depuis la galerie. Pour enchaîner les pages, activez « En série » en prise guidée.</p></div>
-            <div><b>2</b><h2>Vérifiez le résultat</h2><p>Comparez la photo au scan. Vérifiez les pages signalées en orange et ajustez les coins si besoin.</p></div>
-            <div><b>3</b><h2>Gardez votre copie</h2><p>Téléchargez toutes les pages en PDF ou la page de votre choix en JPG, sans filigrane.</p></div>
+            <div><b>1</b><h2>Scannez vos documents</h2><p>Gardez les quatre coins visibles. Prokejem détecte les bords et redresse chaque feuille.</p></div>
+            <div><b>2</b><h2>Organisez les pages</h2><p>Déplacez les pages dans l’ordre voulu. Ouvrez une page pour ajuster le cadrage ou le rendu.</p></div>
+            <div><b>3</b><h2>Téléchargez le PDF</h2><p>Donnez un nom au fichier et enregistrez toutes les pages en un seul PDF, sans filigrane.</p></div>
         </div>
         <div class="scan-steps" id="scan-id-steps" hidden>
             <div><b>1</b><h2>Cadrez le recto</h2><p>Posez la carte sur un fond uni et contrasté. Gardez les quatre coins visibles et évitez les reflets.</p></div>
@@ -86,105 +89,69 @@
             <div><b>3</b><h2>Vérifiez la feuille A4</h2><p>Contrôlez chaque face et leur ordre avant de télécharger le PDF. Le recto apparaît en haut et le verso en bas.</p></div>
         </div>
     </section>
-    <section id="scan-studio" class="card" hidden aria-labelledby="scan-title">
+    <section id="scan-studio" hidden aria-labelledby="scan-title">
         <div class="scan-top">
             <h2 id="scan-title" tabindex="-1">Mon document</h2>
-            <button id="scan-reset">Recommencer</button>
+            <span id="scan-count" aria-live="polite"></span>
+            <a id="scan-jump" href="#scan-pdf-title">Créer le PDF ↓</a>
         </div>
         <div id="scan-faces" hidden>
             <strong id="scan-face" role="status"></strong>
             <button id="scan-swap" hidden>Inverser les faces</button>
         </div>
-        <div class="scan-grid">
-            <div class="scan-preview">
-                <div class="scan-tabs" role="group" aria-label="Affichage de la page">
-                    <button data-view="source">Photo</button>
-                    <button data-view="crop">Cadrage</button>
-                    <button data-view="result">Résultat</button>
+        <div class="scan-workspace">
+            <div class="scan-pages card">
+                <div class="scan-add" id="scan-more">
+                    <button data-capture class="secondary scan-camera"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-camera"/></svg>Photo</button>
+                    <button data-gallery class="secondary"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-import"/></svg><span>Ajouter des photos</span></button>
+                    <button data-series class="secondary">Scanner en série</button>
+                    <button data-camera class="scan-camera scan-guided">Prise guidée</button>
                 </div>
-                <div class="scan-desk">
-                    <div id="scan-frame">
-                        <canvas id="scan-canvas" aria-label="Aperçu de la page"></canvas>
-                        <div id="scan-outline" hidden>
-                            <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-                                <path fill-rule="evenodd" fill="#101a3590"/>
-                                <polygon fill="none" stroke="#27e2c7" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
-                            </svg>
-                            @foreach(['supérieur gauche','supérieur droit','inférieur droit','inférieur gauche'] as $index => $corner)
-                                <button class="scan-handle" data-index="{{ $index }}" aria-label="Coin {{ $corner }}" aria-describedby="scan-help"></button>
-                            @endforeach
-                        </div>
+                <small id="scan-example-info" hidden>Votre première photo remplacera cet exemple.</small>
+                <p id="scan-instructions">Faites glisser les pages par les six points pour les classer. Ouvrez une page pour la modifier.</p>
+                <div id="scan-strip" role="group" aria-label="Pages dans l’ordre du PDF"></div>
+                <template id="scan-tile">
+                    <div class="scan-tile">
+                        <button class="scan-open-page" type="button" aria-controls="scan-editor">
+                            <span class="scan-number"></span>
+                            <img alt="" draggable="false">
+                            <span class="scan-edit"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-edit"/></svg>Modifier</span>
+                        </button>
+                        <span class="scan-grip" aria-hidden="true"><svg viewBox="0 0 24 24" class="sc-i"><path stroke-width="3.5" d="M9 5h0m6 0h0M9 12h0m6 0h0M9 19h0m6 0h0"/></svg></span>
+                        <button class="scan-turn" type="button"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-rotate"/></svg></button>
+                        <button class="scan-discard" type="button"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-delete"/></svg></button>
                     </div>
+                </template>
+                <div class="scan-add" id="scan-second" hidden>
+                    <button data-capture class="primary scan-camera"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-camera"/></svg><span></span></button>
+                    <button data-gallery class="secondary"></button>
+                    <button data-camera class="scan-camera scan-guided">Prise guidée en direct</button>
                 </div>
-                <div id="scan-crop" hidden>
-                    <label id="scan-border-option" hidden><input type="checkbox" id="scan-border"><span id="scan-border-label">Élargir légèrement le cadre</span></label>
-                    <p id="scan-help">Déplacez les quatre points sur les coins de la feuille avec le doigt, la souris ou les flèches du clavier.</p>
-                    <div class="scan-row">
-                        <button id="scan-auto">Détection auto</button>
-                        <button id="scan-full">Photo entière</button>
-                        <button id="process-file" class="primary">Appliquer</button>
-                    </div>
-                </div>
-                <div class="scan-row scan-tools">
-                    <button id="scan-rotate"><svg class="sc-i"><use href="#sc-rotate"/></svg>Pivoter</button>
-                    <button id="scan-remove"><svg class="sc-i"><use href="#sc-delete"/></svg>Retirer la page</button>
+                <p id="scan-duplicate" role="status" hidden>Les deux photos semblent identiques. Vérifiez le verso avant de télécharger.</p>
+                <div class="scan-row">
+                    <button id="scan-review" hidden></button>
+                    <button id="scan-switch" hidden>Réunir recto et verso sur A4</button>
+                    <button id="scan-reset">Recommencer</button>
                 </div>
             </div>
-            <div class="scan-options">
-                <p id="scan-info" role="status"></p>
-                <p id="scan-duplicate" role="status" hidden>Les deux photos semblent identiques. Vérifiez le verso avant de télécharger.</p>
-                <div class="scan-add" id="scan-second" hidden>
-                    <button data-capture class="primary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg><span></span></button>
-                    <button data-gallery class="secondary"></button>
-                    <button data-camera class="scan-camera scan-guided">Utiliser la prise guidée en direct</button>
+            <section class="scan-exports card" aria-labelledby="scan-pdf-title">
+                <h3 id="scan-pdf-title" tabindex="-1"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-page"/></svg>Mon fichier PDF</h3>
+                <label for="scan-name">Nom du fichier</label>
+                <div class="scan-name"><input id="scan-name" type="text" maxlength="100" placeholder="document-scanne" autocomplete="off" spellcheck="false"><span>.pdf</span></div>
+                <div id="scan-layout" hidden>
+                    <label for="scan-size">Grand côté de chaque face</label>
+                    <select id="scan-size">
+                        <option value="85.6">Format carte · 85,6 mm</option>
+                        <option value="130">Agrandissement · 130 mm</option>
+                    </select>
+                    <button class="secondary" id="scan-sheet">Aperçu de la feuille A4</button>
                 </div>
-                <label id="scan-curve" hidden><input type="checkbox" id="scan-flatten"><span id="scan-curve-label">Atténuer la courbure du papier</span></label>
-                <label id="scan-binding" hidden><input type="checkbox" id="scan-fold"><span id="scan-fold-label">Atténuer la pliure centrale</span></label>
-                <label id="scan-stock" hidden><input type="checkbox" id="scan-paper"><span id="scan-profile"></span></label>
-                <label id="scan-surface-option" hidden><input type="checkbox" id="scan-surface">Restaurer la surface du papier par IA</label>
-                <label id="scan-clarity" hidden><input type="checkbox" id="scan-sharpen">Renforcer les petits caractères</label>
-                <div class="scan-filters" role="group" aria-label="Rendu de la page">
-                    <h3>Rendu de la page</h3>
-                    @foreach(['document'=>'Document', 'color'=>'Couleur', 'mono'=>'Noir et blanc', 'original'=>'Original'] as $mode => $label)
-                        <button data-mode="{{ $mode }}"><i aria-hidden="true"></i>{{ $label }}</button>
-                    @endforeach
-                </div>
-                <div class="scan-pages">
-                    <h3 id="scan-position">Pages</h3>
-                    <small id="scan-example-info" hidden>Votre première photo remplacera cet exemple.</small>
-                    <div id="scan-strip" role="group" aria-label="Choisir une page"></div>
-                    <button id="scan-review" hidden></button>
-                    <div class="scan-row" id="scan-order">
-                        <button id="scan-prev">← Avancer</button>
-                        <button id="scan-next">Reculer →</button>
-                    </div>
-                    <div class="scan-add" id="scan-more">
-                        <button data-capture class="secondary scan-camera"><svg class="sc-i"><use href="#sc-camera"/></svg>Photo</button>
-                        <button data-gallery class="secondary">+ Ajouter une page</button>
-                        <button data-camera class="scan-camera scan-guided">Prise guidée en direct</button>
-                    </div>
-                </div>
-                <div id="scan-type" hidden>
-                    <button id="scan-read">Identifier le document</button>
-                    <small id="scan-kind" role="status"></small>
-                </div>
-                <button id="scan-switch" hidden>Réunir recto et verso sur A4</button>
-                <div class="scan-exports">
-                    <div id="scan-layout" hidden>
-                        <label for="scan-size">Grand côté de chaque face</label>
-                        <select id="scan-size">
-                            <option value="85.6">Format carte · 85,6 mm</option>
-                            <option value="130">Agrandissement · 130 mm</option>
-                        </select>
-                        <button class="secondary" id="scan-sheet">Aperçu de la feuille A4</button>
-                    </div>
-                    <label><input id="scan-hd" type="checkbox">Haute définition</label>
-                    <label><input id="scan-ocr" type="checkbox" aria-describedby="scan-ocr-help">Texte sélectionnable</label>
-                    <small id="scan-ocr-help">Recherchez et copiez le texte imprimé en français dans le PDF. La lecture sur votre appareil prend plus de temps et peut faire des erreurs.</small>
-                    <button class="primary" id="file-save"><svg class="sc-i"><use href="#sc-down"/></svg>Télécharger le PDF</button>
-                    <button id="scan-jpg">Enregistrer cette page en JPG</button>
-                    <small id="scan-warning">Vérifiez chaque page avant de télécharger. Fermer cet onglet efface le travail en cours.</small>
-                </div>
+                <label><input id="scan-hd" type="checkbox">Haute définition</label>
+                <label><input id="scan-ocr" type="checkbox" aria-describedby="scan-ocr-help">Texte sélectionnable</label>
+                <small id="scan-ocr-help" hidden>La lecture du français sur cet appareil prend plus de temps et peut faire des erreurs.</small>
+                <button class="primary" id="file-save"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-down"/></svg>Télécharger le PDF</button>
+                <small id="scan-summary"></small>
+                <small id="scan-warning">Téléchargez votre document avant de fermer cet onglet.</small>
                 <div id="result" hidden aria-live="polite">
                     <strong id="scan-saved"></strong>
                     <a id="scan-file" download>Télécharger à nouveau</a>
@@ -196,8 +163,73 @@
                         <small>Les outils de remplissage et de modification peuvent synchroniser les brouillons avec votre compte.</small>
                     </div>
                 </div>
-            </div>
+            </section>
         </div>
+        <section id="scan-editor" class="card" aria-labelledby="scan-position">
+            <div class="scan-top">
+                <h3 id="scan-position" tabindex="-1" aria-live="polite">Pages</h3>
+                <div class="scan-row" id="scan-order">
+                    <button id="scan-prev">← Avancer</button>
+                    <button id="scan-next">Reculer →</button>
+                </div>
+                <button id="scan-back" class="secondary"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-grid"/></svg>Toutes les pages</button>
+            </div>
+            <div class="scan-grid">
+                <div class="scan-preview">
+                    <div class="scan-tabs" role="group" aria-label="Affichage de la page">
+                        <button data-view="source">Photo</button>
+                        <button data-view="crop">Cadrage</button>
+                        <button data-view="result">Résultat</button>
+                    </div>
+                    <div class="scan-desk">
+                        <div id="scan-frame">
+                            <canvas id="scan-canvas" aria-label="Aperçu de la page"></canvas>
+                            <div id="scan-outline" hidden>
+                                <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                                    <path fill-rule="evenodd" fill="#101a3590"/>
+                                    <polygon fill="none" stroke="#27e2c7" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+                                </svg>
+                                @foreach(['supérieur gauche','supérieur droit','inférieur droit','inférieur gauche'] as $index => $corner)
+                                    <button class="scan-handle" data-index="{{ $index }}" aria-label="Coin {{ $corner }}" aria-describedby="scan-help"></button>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+                    <div id="scan-crop" hidden>
+                        <label id="scan-border-option" hidden><input type="checkbox" id="scan-border"><span id="scan-border-label">Élargir légèrement le cadre</span></label>
+                        <p id="scan-help">Déplacez les quatre points sur les coins de la feuille avec le doigt, la souris ou les flèches du clavier.</p>
+                        <div class="scan-row">
+                            <button id="scan-auto">Détection auto</button>
+                            <button id="scan-full">Photo entière</button>
+                            <button id="process-file" class="primary">Appliquer</button>
+                        </div>
+                    </div>
+                    <div class="scan-row scan-tools">
+                        <button id="scan-rotate"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-rotate"/></svg>Pivoter</button>
+                        <button id="scan-remove"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-delete"/></svg>Retirer la page</button>
+                    </div>
+                </div>
+                <div class="scan-options">
+                    <p id="scan-info" role="status"></p>
+                    <label id="scan-curve" hidden><input type="checkbox" id="scan-flatten"><span id="scan-curve-label">Atténuer la courbure du papier</span></label>
+                    <label id="scan-binding" hidden><input type="checkbox" id="scan-fold"><span id="scan-fold-label">Atténuer la pliure centrale</span></label>
+                    <label id="scan-stock" hidden><input type="checkbox" id="scan-paper"><span id="scan-profile"></span></label>
+                    <label id="scan-surface-option" hidden><input type="checkbox" id="scan-surface">Restaurer la surface du papier par IA</label>
+                    <label id="scan-clarity" hidden><input type="checkbox" id="scan-sharpen">Renforcer les petits caractères</label>
+                    <div class="scan-filters" role="group" aria-label="Rendu de la page">
+                        <h3>Rendu de la page</h3>
+                        @foreach(['document'=>'Document', 'color'=>'Couleur', 'mono'=>'Noir et blanc', 'original'=>'Original'] as $mode => $label)
+                            <button data-mode="{{ $mode }}"><i aria-hidden="true"></i>{{ $label }}</button>
+                        @endforeach
+                    </div>
+                    <div id="scan-type" hidden>
+                        <button id="scan-read">Identifier le document</button>
+                        <small id="scan-kind" role="status"></small>
+                    </div>
+                    <button id="scan-jpg">Enregistrer cette page en JPG</button>
+                </div>
+            </div>
+        </section>
     </section>
     <dialog id="scan-sheet-view" aria-labelledby="scan-sheet-title">
         <div class="scan-top">

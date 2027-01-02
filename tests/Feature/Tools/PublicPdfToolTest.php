@@ -21,6 +21,9 @@ class PublicPdfToolTest extends TestCase
             ->assertSee('id="scan-identity"', false)
             ->assertSee('data-capture', false)
             ->assertSee('data-camera', false)
+            ->assertSee('data-series', false)
+            ->assertSee('id="document-file" accept="image/jpeg,image/png,image/webp" multiple', false)
+            ->assertSeeInOrder(['id="scan-strip"', 'id="scan-name"', 'id="file-save"', 'id="scan-editor"'], false)
             ->assertSee('id="scan-camera"', false)
             ->assertSee('id="scan-sheet-view"', false)
             ->assertSee('id="scan-read"', false)
@@ -149,6 +152,14 @@ class PublicPdfToolTest extends TestCase
         $this->withoutVite();
         $home = $this->get(route('tools.index'))->assertOk()->getContent();
         $this->assertSame(1, preg_match('~<nav class="tool-shortcuts".*?</nav>~s', $home, $shortcuts));
+        foreach (['all', 'pdf', 'photos', 'convert', 'compress', 'pro'] as $category) {
+            $this->assertStringContainsString('data-category="'.$category.'"', $home);
+        }
+        foreach (ToolCatalog::PAGES as $key => $meta) {
+            if ($key !== 'index' && ($meta['group'] ?? '') !== 'business') {
+                $this->assertSame(1, substr_count($shortcuts[0], 'href="'.route('tools.'.$key).'"'), $key);
+            }
+        }
         foreach (['scanner', 'pdf-editor', 'photo-editor', 'convert', 'compress'] as $key) {
             $url = route('tools.'.$key);
             $this->assertStringContainsString('href="'.$url.'"', $shortcuts[0]);

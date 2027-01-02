@@ -468,7 +468,7 @@ export function cameraGuide(dialog, {native, gallery, accept, capacity}) {
         // Include analysis time in the interval on slower phones.
         schedule(id,Math.max(40,(limits.faces ? 120 : 150)-(performance.now()-start)));
     }
-    return async (direct=false) => {
+    return async (direct=false, inSeries=false) => {
         if (!navigator.mediaDevices?.getUserMedia || !dialog.showModal) return native();
         const id = ++token;
         files = [];
@@ -485,7 +485,7 @@ export function cameraGuide(dialog, {native, gallery, accept, capacity}) {
         dialog.classList.toggle('manual',direct);
         auto.closest('label').hidden = direct;
         series.closest('label').hidden = direct || !!limits.faces;
-        series.checked = !direct && !!limits.faces;
+        series.checked = !direct && (!!limits.faces || (inSeries && limits.slots > 1));
         series.disabled = limits.slots<2;
         engine = null;
         previewLimit = limits.faces ? 384 : 560;
