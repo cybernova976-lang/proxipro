@@ -22,7 +22,10 @@ async function checkPdf(bytes,mm,searchable) {
     assert.equal(positions.length,2);
     for (const [i,[width,,,height]] of sizes.entries()) {
         assert.ok(Math.abs(width*210/595.28-mm)<.1);
-        assert.ok(Math.abs(width/height-1.585)<.05);
+        // The entire face still fits the selected size. Check the original
+        // card proportions independently of its new 3 mm border.
+        const innerRatio=width*(1-6/85.6)/(height*(1-6/53.98));
+        assert.ok(Math.abs(innerRatio-1.585)<.05, 'card aspect '+innerRatio);
         assert.ok(Math.abs(positions[i][5]+height/2-841.89*(i===0 ? .75 : .25))<.1);
     }
     const lines = instructions.split('\n').filter(op=>op.endsWith(' Tm')).map(op=>Number(op.split(' ')[5]));
@@ -124,6 +127,31 @@ async function check(browser,width) {
         assert.match(await p.textContent('#scan-info'),/carte détectés/);
         assert.equal(await p.getAttribute('[data-mode=original]','aria-pressed'),'true');
         await fits();
+        if (width===375) {
+            const dimensions=()=>p.locator('#scan-canvas').evaluate(c=>[c.width,c.height]);
+            const corners=()=>p.getAttribute('#scan-outline polygon','points');
+            const outer=await dimensions();
+            await click('[data-view=crop]');
+            assert.ok(await p.isChecked('#scan-border'));
+            const initial=await corners();
+            await click('#scan-border');
+            assert.notEqual(await corners(),initial);
+            await click('#process-file');
+            const inner=await dimensions();
+            for (const [i,mm] of [85.6,53.98].entries()) {
+                assert.ok(Math.abs((outer[i]-inner[i])*mm/outer[i]-6)<.2);
+            }
+            await click('[data-view=crop]');
+            await click('#scan-border');
+            assert.equal(await corners(),initial);
+            await click('#scan-full');
+            assert.ok(await p.isHidden('#scan-border'));
+            await click('#scan-auto');
+            assert.equal(await corners(),initial);
+            await click('#process-file');
+            assert.deepEqual(await dimensions(),outer);
+            await fits();
+        }
         await select(back);
         await fits();
         assert.ok(await p.isHidden('#scan-second'));

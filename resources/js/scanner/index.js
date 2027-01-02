@@ -3,7 +3,7 @@ import { fullPage, rotate, rotateFrame, usable } from './geometry.js';
 import { pageFrom, paint, exportPages, identify, previewSheet } from './images.js';
 import { example } from './example.js';
 import { cameraGuide } from './camera.js';
-import { edgeIssue } from './framing.js';
+import { cropFrame, edgeIssue } from './framing.js';
 import { availableProfile, profileLabels } from './profiles.js';
 
 const $ = id => document.getElementById(id);
@@ -69,14 +69,17 @@ function invalidate() {
 function activeMesh(p) {
     return p.framing === 'auto' && p.flatten && p.found.mesh;
 }
-function visibleCorners() {
-    const mesh = activeMesh(current());
-    if (!mesh) return current().corners;
+function visibleCorners(crop=cropFrame(current())) {
+    const mesh = current().flatten && crop.mesh;
+    if (!mesh) return crop.corners;
     return [mesh[0][0],mesh[0].at(-1),mesh.at(-1).at(-1),mesh.at(-1)[0]]
         .map(pair => pair.map(clamp));
 }
 function cropOverlay() {
-    const points = visibleCorners(), mesh = activeMesh(current());
+    const crop=cropFrame(current());
+    const points = visibleCorners(crop), mesh = current().flatten && crop.mesh;
+    $('scan-border-option').hidden = current().framing!=='auto';
+    $('scan-border').checked = current().includeBorder!==false;
     const edge = mesh ? [...mesh[0],...mesh.map(row => row.at(-1)),
         ...mesh.at(-1).slice().reverse(),...mesh.map(row => row[0]).reverse()] : points;
     outline.querySelector('path').setAttribute('d', 'M0 0H1V1H0Z M' + edge.join(' L') + 'Z');
@@ -365,6 +368,12 @@ $('scan-auto').onclick = () => run(async () => {
     updateStrip();
 });
 $('scan-full').onclick = () => run(() => adjust(fullPage(), 'full'));
+$('scan-border').onchange = () => {
+    current().includeBorder = $('scan-border').checked;
+    current().kind = undefined;
+    invalidate();
+    cropOverlay();
+};
 $('scan-flatten').onchange = () => run(async () => {
     current().flatten = $('scan-flatten').checked;
     invalidate();

@@ -10,7 +10,7 @@ import { folded } from './profiles.js';
 
 // Smooth the residuals along the paper edge. Fade out each displacement
 // towards the opposite edge so a curled foot doesn't distort the heading.
-function profile(values, length, scale, hinge = false) {
+function profile(values, length, scale, hinge, start, span) {
     const out = new Float32Array(length);
     if (!values) return out;
     const n = values.length-1;
@@ -24,8 +24,9 @@ function profile(values, length, scale, hinge = false) {
         return sum / ((r+1)**2);
     });
     for (let i = 0; i < length; i++) {
-        const t = i/(length-1)*n, f = Math.floor(t);
-        const notch = hinge ? Math.max(0,1-Math.abs(i/(length-1)-.5)/.08) : 0;
+        const u=Math.min(1,Math.max(0,i/(length-1)*span-start));
+        const t = u*n, f = Math.floor(t);
+        const notch = hinge ? Math.max(0,1-Math.abs(u-.5)/.08) : 0;
         out[i] = scale*(smooth[f]+(smooth[Math.ceil(t)]-smooth[f])*(t-f))*(1+.09*notch);
     }
     return out;
@@ -41,7 +42,7 @@ function meshRow(mesh, v, width, height) {
     ]);
 }
 
-function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd, rules) {
+function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd, rules, margin) {
     const { data, width, height } = image;
     const points = corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]);
     const side = i => Math.hypot(points[i][0] - points[(i + 1) % 4][0], points[i][1] - points[(i + 1) % 4][1]) + 1;
@@ -65,6 +66,12 @@ function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd, 
         w = Math.round(w / Math.min(1,factor));
         h = Math.round(h * Math.max(1,factor));
     }
+    // Keep correction profiles anchored to the detected document. Sample
+    // additional source pixels outside it during the same perspective pass.
+    const [left,topGap,right,bottomGap] = margin || [0,0,0,0];
+    const spanX=1+left+right, spanY=1+topGap+bottomGap;
+    w=Math.round((w-1)*spanX)+1;
+    h=Math.round((h-1)*spanY)+1;
     // Sample small originals more densely in the same perspective pass.
     // Keep larger originals at native scale and respect the mobile pixel cap.
     const density = fine ? Math.max(1, Math.min(hd ? 2 : 1.5, (hd ? 2200 : 1800)/Math.max(w,h))) : 1;
@@ -75,23 +82,23 @@ function rectify(image, corners, curves, auto, reliable, mesh, lines, fine, hd, 
     // If both sides turn in together, a folded spread needs correction
     // all the way through the middle instead of just along the edges.
     const wide = folded(l,r), tall = folded(t,s);
-    const north = profile(t,w,height-1,tall), south = profile(s,w,height-1,tall);
-    const west = profile(l,h,width-1,wide), east = profile(r,h,width-1,wide);
+    const north = profile(t,w,height-1,tall,left,spanX), south = profile(s,w,height-1,tall,left,spanX);
+    const west = profile(l,h,width-1,wide,topGap,spanY), east = profile(r,h,width-1,wide,topGap,spanY);
     const output = new Uint8ClampedArray(w * h * 4);
     const local=rules && new Float32Array(w);
     let dst = 0;
     const falloff = reliable ? 2 : 4;
     for (let row = 0; row < h; row++) {
         const samples = mesh && meshRow(mesh,row/(h-1),width,height);
-        const v = row / (h - 1), up = tall ? 1-v : (1-v)**falloff, down = tall ? v : v**falloff;
-        const {shift,bow}=lines ? textOffset(lines,v) : {shift:0,bow:0};
-        if (local) ruleRow(rules,v,local);
+        const v = row / (h - 1)*spanY-topGap, up = tall ? 1-v : (1-v)**falloff, down = tall ? v : v**falloff;
+        const {shift,bow}=lines && v>0 && v<1 ? textOffset(lines,v) : {shift:0,bow:0};
+        if (local) ruleRow(rules,v,local,left,spanX);
         for (let col = 0; col < w; col++) {
-            const u = col / (w - 1), z = v+shift*(u-.5)+bow*(4*(u-.5)**2-.25)+(local ? local[col] : 0);
+            const u = col / (w - 1)*spanX-left, z = v+shift*(u-.5)+bow*(4*(u-.5)**2-.25)+(local ? local[col] : 0);
             const scale = 1 / (1 + g * u + k * z);
             let x = (a * u + b * z + c) * scale, y = (d * u + e * z + f) * scale;
             if (samples) {
-                const pos = u*(samples.length-1), j = Math.min(samples.length-2,Math.floor(pos));
+                const pos = col/(w-1)*(samples.length-1), j = Math.min(samples.length-2,Math.floor(pos));
                 const p = samples[j], q = samples[j+1];
                 x = p[0]+(q[0]-p[0])*(pos-j);
                 y = p[1]+(q[1]-p[1])*(pos-j);
@@ -253,15 +260,15 @@ function lightOnDark({width:w,height:h,data}) {
 }
 
 export function render({
-    image, corners, curves, mode, auto = false, printed = false, onColour = false, card = false, mesh, lines, rules,
+    image, corners, curves, mode, auto = false, printed = false, onColour = false, card = false, mesh, lines, rules, margin,
     straighten = true, reduceFold = true, sharpen = true, restorePaper = true, surface = true, hd = false, profile,
 }) {
     const sheet = onColour && mode==='document' && !mesh;
     const text = mode==='document' && auto && !mesh && !curves && lines;
     const fine = text && sharpen;
-    const output = rectify(image,corners,curves,auto,card || printed || onColour,mesh,straighten && text,fine,hd,straighten && text && rules);
+    const output = rectify(image,corners,curves,auto,card || printed || onColour,mesh,straighten && text,fine,hd,straighten && text && rules,margin);
     const { width:w, height:h, data } = output;
-    if (auto && card) trimCardBackground(image,output,corners);
+    if (auto && card && !margin) trimCardBackground(image,output,corners);
     if (mode === 'original' || (mode==='document' && auto && !card && lightOnDark(output))) {
         for (let i=3; i<data.length; i+=4) data[i] = 255;
         if (card) output.glare = hasGlare(output,fullPage());

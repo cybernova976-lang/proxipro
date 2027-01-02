@@ -328,17 +328,28 @@ async function guidedCamera(p,width,click) {
         assert.equal(await p.locator('#scan-snap').evaluate(b=>b.style.getPropertyValue('--scan-progress')),'');
         assert.match(await p.textContent('#scan-info'),/Bords détectés/);
         assert.ok(await p.isHidden('#scan-review'));
-        const margin = await p.evaluate(() => {
+        const measure = () => p.evaluate(() => {
             const c = document.querySelector('#scan-canvas');
             const pixels = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
-            let pink = 0, ink = 0, footer = 0;
+            let pink = 0, innerPink = 0, ink = 0, footer = 0;
+            const dx=Math.ceil(c.width*3/210),dy=Math.ceil(c.height*3/297);
             for (let i=0;i<pixels.length;i+=4) {
-                if (pixels[i]-pixels[i+1]>60) pink++;
+                if (pixels[i]-pixels[i+1]>60) {
+                    pink++;
+                    const x=(i/4)%c.width,y=Math.floor(i/4/c.width);
+                    if (x>=dx && x<c.width-dx && y>=dy && y<c.height-dy) innerPink++;
+                }
                 if (pixels[i+1]<90) ink++;
                 if (i>pixels.length*.9 && pixels[i+1]<90) footer++;
             }
-            return {pink,ink,footer};
+            return {pink,innerPink,ink,footer};
         });
+        const extended=await measure();
+        assert.ok(extended.innerPink<25 && extended.ink>1500 && extended.footer>80,JSON.stringify(extended));
+        await click('[data-view=crop]');
+        await click('#scan-border');
+        await click('#process-file');
+        const margin=await measure();
         assert.ok(margin.pink<25 && margin.ink>1500 && margin.footer>80,JSON.stringify(margin));
         await click('#scan-reset');
     }

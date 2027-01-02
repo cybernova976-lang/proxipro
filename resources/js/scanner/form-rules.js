@@ -126,7 +126,7 @@ export function formRules({data,width,height},[a,b,c,d,e,f,g,k],lines) {
 
 // Decay the local displacement in empty areas. It is zero at the page
 // margins and is applied in the original perspective resampling pass.
-export function ruleRow(rules,v,row) {
+export function ruleRow(rules,v,row,left=0,span=1) {
     row.fill(0);
     for (let j=0;j<rules.length;j++) {
         const r=rules[j], other=rules[j+(v<r.v ? -1 : 1)];
@@ -135,7 +135,7 @@ export function ruleRow(rules,v,row) {
         if (t>=1) continue;
         const weight=1-t*t*(3-2*t);
         for (let x=0;x<row.length;x++) {
-            const u=Math.max(0,Math.min(1,(x/(row.length-1)-margin)/(1-2*margin)))*(strips-1);
+            const u=Math.max(0,Math.min(1,(x/(row.length-1)*span-left-margin)/(1-2*margin)))*(strips-1);
             const i=Math.min(strips-2,Math.floor(u));
             row[x]+=weight*(r.offsets[i]+(r.offsets[i+1]-r.offsets[i])*(u-i));
         }

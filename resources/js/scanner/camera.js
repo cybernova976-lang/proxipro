@@ -1,6 +1,6 @@
 import { cardMemoryMs, guidance, samePage, stillPresent, trackPage } from './guide.js';
 import { burst, detailSampler } from './burst.js';
-import { cornerMarks } from './framing.js';
+import { cornerMarks, outerFrame } from './framing.js';
 import { livePredictions } from './segmenter.js';
 import { encodeImage } from '../image-export.js';
 
@@ -372,10 +372,11 @@ export function cameraGuide(dialog, native, accept, capacity) {
             dialog.classList.toggle('ready',ready);
             dialog.classList.toggle('partial',!holding && !!result.partial);
             if (!holding) {
-                if (points) outline.setAttribute('points',points.join(' '));
+                const display = points && (outerFrame(points,w/h,limits.faces || result.paper?.cardFormat)?.corners || points);
+                if (display) outline.setAttribute('points',display.join(' '));
                 else outline.removeAttribute('points');
                 corners.style.display = points ? 'none' : '';
-                warning.setAttribute('d',cornerMarks(points,result.warning));
+                warning.setAttribute('d',cornerMarks(display,result.warning));
                 if (auto.checked && progress) shutter.style.setProperty('--scan-progress',Math.min(95,progress*100)+'%');
                 else shutter.style.removeProperty('--scan-progress');
                 const stable = auto.checked ? 'Gardez cette position. Sélection de la photo la plus nette…' : 'Cadrage stable. Prenez la photo.';

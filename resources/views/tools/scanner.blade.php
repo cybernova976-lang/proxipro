@@ -116,6 +116,7 @@
                     </div>
                 </div>
                 <div id="scan-crop" hidden>
+                    <label id="scan-border-option" hidden><input type="checkbox" id="scan-border" checked>Inclure les bords extérieurs (environ 3 mm)</label>
                     <p id="scan-help">Déplacez les quatre points sur les coins de la feuille avec le doigt, la souris ou les flèches du clavier.</p>
                     <div class="scan-row">
                         <button id="scan-auto">Détection auto</button>

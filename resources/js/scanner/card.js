@@ -90,7 +90,7 @@ export function looseCard(image) {
     const aspect=Math.max(a/b,b/a);
     if (aspect<1.42 || aspect>1.8 || Math.max(a,b)<1.24*Math.min(image.width,image.height)) return null;
     if ([0,1].some(k=>Math.abs(corners.reduce((s,p)=>s+p[k]/4,0)-.5)>.18)) return null;
-    return {corners,clearance,onColour:true};
+    return {corners,clearance,onColour:true,cardFormat:true};
 }
 
 // Fit the straight parts of the four sides, not the rounded tips. Search

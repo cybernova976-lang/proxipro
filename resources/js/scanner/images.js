@@ -2,6 +2,7 @@ import { inspect, ConversionError, Reader } from '../pdf-word/reader.js';
 import { documentKind } from '../document-kind.js';
 import { encodeImage } from '../image-export.js';
 import { rotateFrame, fullPage } from './geometry.js';
+import { cropFrame } from './framing.js';
 import { pagePrediction, preparePrediction } from './segmenter.js';
 import { a4, faceBox } from './sheet.js';
 import { availableProfile } from './profiles.js';
@@ -53,6 +54,7 @@ export async function pageFrom(file, hint, card = false, retry = false) {
     // The automatic search also has access to the 1240 px still. Vary
     // the preview on an explicit retry to sample fine edges differently.
     const length = Math.max(node.width, node.height);
+    const aspect = node.width/node.height;
     const scale = retry ? (length>720 ? Math.min(1,920/length) : Math.min(.82,420/length))
         : Math.min(1,560/length);
     const preview = canvas(Math.round(node.width*scale), Math.round(node.height*scale));
@@ -78,6 +80,7 @@ export async function pageFrom(file, hint, card = false, retry = false) {
     for (let i = 0; i < turns && found; i++) found = rotateFrame(found);
     return {
         file, thumb:thumb.toDataURL('image/jpeg', .77), turns, autoTurns:turns, found, partial,
+        aspect,
         corners:found?.corners || fullPage(), framing:found ? 'auto' : contrast ? 'full' : 'review',
         mode:card ? 'original' : 'document', lines, rules, profile, flatten:!!(found?.curves || found?.mesh || lines),
     };
@@ -132,11 +135,12 @@ export async function paint(page, target, correct, limit = 1100, original = fals
     const image = node.getContext('2d').getImageData(0, 0, node.width, node.height);
     node.width = 0;
     const auto = page.framing === 'auto' ? page.found : null;
+    const crop = cropFrame(page);
     const { data, width, height, fold, crease, glare } = await processImage({
-        image, corners:auto?.bounds || page.corners, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
+        image, corners:auto?.bounds || page.corners, margin:crop.margin, mode:page.mode, auto:!!auto, printed:!!auto?.printed,
         onColour:!!auto?.onColour, card:!!auto?.card,
         profile:page.restorePaper!==false ? availableProfile(page) : null,
-        curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? auto?.mesh : null,
+        curves:page.flatten ? auto?.curves : null, mesh:page.flatten ? crop.mesh : null,
         lines:page.turns === page.autoTurns ? page.lines : null, rules:page.rules,
         straighten:page.flatten, restorePaper:page.restorePaper !== false, surface:page.surface !== false,
         reduceFold:page.reduceFold !== false, sharpen:page.sharpen !== false, hd:limit === hdLimit,

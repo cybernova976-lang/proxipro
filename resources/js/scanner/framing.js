@@ -1,3 +1,75 @@
+import { projection, usable } from './geometry.js';
+
+// Keep measurements and tracking on the true edges. Expand in the plane
+// of the document so the far edge of a tilted page gets fewer pixels.
+const borderMm = 3;
+const clamp = x => Math.max(0,Math.min(1,x));
+
+export function outerFrame(points,aspect,card) {
+    if (!usable(points)) return null;
+    const side = i => Math.hypot((points[i][0]-points.at(i-1)[0])*aspect, points[i][1]-points.at(i-1)[1]);
+    const landscape = side(1)*side(3) > side(0)*side(2);
+    // The final crop is fitted to the selected face size. Use the standard
+    // ID-1 or A4 format as a scale reference, independent of photo resolution.
+    const [long,short] = card ? [85.6,53.98] : [297,210];
+    const dx = borderMm/((landscape ? long : short)-2*borderMm);
+    const dy = borderMm/((landscape ? short : long)-2*borderMm);
+    const [a,b,c,d,e,f,g,h] = projection(points);
+    const margin = [dx,dy,dx,dy]; // left, top, right, bottom
+    // Each photo boundary is a half-plane in document space. Reduce
+    // only the extensions that hit it, keeping the original perspective.
+    function limit(x,y,z) {
+        const i=x<0 ? 2 : 0, j=y<0 ? 3 : 1;
+        const room=Math.max(0,z+Math.min(0,x)+Math.min(0,y));
+        const need=Math.abs(x)*margin[i]+Math.abs(y)*margin[j];
+        if (need<=room) return;
+        if (Math.abs(x)>1e-10) margin[i]*=room/need;
+        if (Math.abs(y)>1e-10) margin[j]*=room/need;
+    }
+    limit(a,b,c);
+    limit(d,e,f);
+    limit(g-a,h-b,1-c);
+    limit(g-d,h-e,1-f);
+    const [left,top,right,bottom]=margin;
+    if (!margin.some(n=>n>1e-8)) return null;
+    const corners=points.map((_,i)=>{
+        const u=i===0 || i===3 ? -left : 1+right, v=i<2 ? -top : 1+bottom;
+        const z=1+g*u+h*v;
+        return [(a*u+b*v+c)/z,(d*u+e*v+f)/z];
+    });
+    if (!usable(corners) || !corners.flat().every(Number.isFinite)) return null;
+    return { corners:corners.map(p=>p.map(clamp)), margin };
+}
+
+// The ruled notebook mesh replaces the perspective transform. Continue
+// its edge cells by the same amount, retaining existing off-photo padding.
+function outerMesh(mesh,[left,top,right,bottom]) {
+    function stretch(row,before,after) {
+        const n=row.length-1;
+        return row.map((point,i)=>{
+            const pos=i*(1+before+after)-n*before;
+            const j=Math.max(0,Math.min(n-1,Math.floor(pos)));
+            return point.map((value,k)=>{
+                const next=row[j][k]+(pos-j)*(row[j+1][k]-row[j][k]);
+                return Math.max(Math.min(0,value),Math.min(Math.max(1,value),next));
+            });
+        });
+    }
+    const rows=mesh.map(row=>stretch(row,left,right));
+    const columns=rows[0].map((_,i)=>stretch(rows.map(row=>row[i]),top,bottom));
+    return rows.map((_,i)=>columns.map(col=>col[i]));
+}
+
+export function cropFrame(page) {
+    if (page.framing!=='auto') return {corners:page.corners};
+    const {found,turns,aspect}=page;
+    if (page.includeBorder===false) return found;
+    const outer=outerFrame(found.bounds || found.corners,turns%2 ? 1/aspect : aspect,found.card || found.cardFormat);
+    if (!outer) return found;
+    const mesh=page.flatten && found.mesh ? outerMesh(found.mesh,outer.margin) : null;
+    return {...outer,mesh};
+}
+
 // Coordinates refer to the displayed page. When a spread has turned we
 // must point to the corner in the preview, not the original camera sensor.
 const cornerNames = ['en haut à gauche','en haut à droite','en bas à droite','en bas à gauche'];
