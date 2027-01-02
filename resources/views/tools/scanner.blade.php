@@ -42,10 +42,11 @@
             <button type="button" id="scan-keep">Garder la photo</button>
         </div>
         <div class="scan-shutter">
-            <button type="button" id="scan-native">Caméra du téléphone</button>
+            <button type="button" id="scan-native"><svg class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg>Appli photo du téléphone</button>
             <button type="button" id="scan-finish" hidden>Terminer</button>
             <button type="button" id="scan-snap" aria-label="Prendre la photo" disabled></button>
             <label><input id="scan-handsfree" type="checkbox" checked>Prise auto</label>
+            <button type="button" id="scan-library" hidden><svg class="sc-i" aria-hidden="true"><use href="#sc-import"/></svg>Galerie</button>
         </div>
     </dialog>
     <noscript>Activez JavaScript pour scanner vos documents sur cet appareil.</noscript>

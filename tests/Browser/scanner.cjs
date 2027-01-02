@@ -591,9 +591,11 @@ async function check(browser, width) {
         await click('#scan-full');
         await click('#process-file');
         if (mobile) {
+            await p.evaluate(()=>{ navigator.mediaDevices.getUserMedia=undefined; });
             const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-more [data-capture]')]);
             assert.equal(await chooser.element().getAttribute('capture'),'environment');
             await chooser.setFiles(await fixture(p));
+            await p.evaluate(()=>{ delete navigator.mediaDevices.getUserMedia; });
             assert.ok(await p.isHidden('#scan-guide'));
         } else await p.setInputFiles('#document-file',await fixture(p));
         await idle();

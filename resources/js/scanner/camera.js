@@ -33,18 +33,19 @@ function analyser(card) {
         worker.onmessageerror = stop;
     }
     catch { /* Restricted browsers can still scan synchronously. */ }
-    function stop() {
+    function stop(cancelled = false) {
         worker?.terminate();
         worker = null;
-        pending?.();
+        pending?.(null,cancelled===true);
     }
     function read(image,seed,source) {
         if (!worker) return guidance(image,seed,card,source);
         return new Promise((resolve,reject) => {
             const timer=setTimeout(stop,2500);
-            pending = result => {
+            pending = (result,cancelled) => {
                 pending = null;
                 clearTimeout(timer);
+                if (cancelled) return resolve(null);
                 try { resolve(result || guidance(image,seed,card,source)); }
                 catch (error) { reject(error); }
             };
@@ -53,15 +54,16 @@ function analyser(card) {
             catch { stop(); }
         });
     }
-    return { read, stop };
+    return { read, stop:() => stop(true) };
 }
 
-export function cameraGuide(dialog, native, accept, capacity) {
+export function cameraGuide(dialog, {native, gallery, accept, capacity}) {
     const video = dialog.querySelector('video'), overlay = dialog.querySelector('svg');
     const outline = overlay.querySelector('polygon'), corners = overlay.querySelector('path');
     const status = dialog.querySelector('#scan-advice'), shutter = dialog.querySelector('#scan-snap');
     const auto = dialog.querySelector('#scan-handsfree'), series = dialog.querySelector('#scan-series');
     const finish = dialog.querySelector('#scan-finish'), phone = dialog.querySelector('#scan-native');
+    const library = dialog.querySelector('#scan-library');
     const title = dialog.querySelector('#scan-guide-title');
     const sheetGuide = corners.getAttribute('d');
     const warning = dialog.querySelector('#scan-alert-corners');
@@ -74,13 +76,21 @@ export function cameraGuide(dialog, native, accept, capacity) {
     const message = text => { if (text !== status.textContent) status.textContent = text; };
     const stop = stream => stream?.getTracks().forEach(track => track.stop());
     let token = 0, timer, engine, taking, lastPrint, files, hints, limits, started, armed, predictions;
-    let sequence = 0, awaitingFrame = null, previewLimit=560, lastTime;
+    let sequence = 0, awaitingFrame = null, previewLimit=560, lastTime, lastPresented;
     let missingSince, outlineTimer, decide, sensorWidth, sensorHeight;
-    let lateRun=0, helpTimer, offerManual=false;
+    let lateRun=0, helpTimer, offerManual=false, startupTimer, saving=false, finishAfterSave=false;
+    function manualControls() {
+        engine?.stop();
+        engine = predictions = null;
+        series.checked = false;
+        library.hidden = !!files.length;
+        series.closest('label').hidden = auto.closest('label').hidden = true;
+        dialog.classList.add('manual');
+    }
     function startFace() {
         clearTimeout(helpTimer);
         offerManual=false;
-        if (!auto.checked) return;
+        if (!engine || !auto.checked) return;
         helpTimer=setTimeout(()=>{
             offerManual=true;
             if (!taking && !shutter.disabled && !lastPrint) message('Prise lente. Touchez le bouton blanc pour photographier.');
@@ -107,6 +117,10 @@ export function cameraGuide(dialog, native, accept, capacity) {
         armed = false;
         clearOutline();
         started = performance.now();
+    }
+    function presentedFrames() {
+        const quality = video.getVideoPlaybackQuality?.();
+        return quality && quality.totalVideoFrames-quality.droppedVideoFrames;
     }
     // The preview and the JPEG come from the same frozen exposure. Never
     // substitute pixels from a different shot under a reflective area.
@@ -136,9 +150,17 @@ export function cameraGuide(dialog, native, accept, capacity) {
     retake.onclick=()=>decide?.(false);
     keep.onclick=()=>decide?.(true);
     function close() {
+        // The frame is already frozen. Release the camera immediately on
+        // backgrounding, but let the pending JPEG finish before importing.
+        if (saving) {
+            finishAfterSave = true;
+            stop(video.srcObject);
+            return;
+        }
         const captured = files, guides = hints;
         token++;
         decide?.(false);
+        clearTimeout(startupTimer);
         clearTimeout(timer);
         clearTimeout(helpTimer);
         engine?.stop();
@@ -153,20 +175,26 @@ export function cameraGuide(dialog, native, accept, capacity) {
         dialog.close();
         if (captured?.length) accept(captured,guides);
     }
-    function fallback(reason = 'Caméra indisponible. Utilisez la caméra du téléphone ou fermez pour importer une photo.') {
-        if (files.length) return close();
+    function fallback(reason = 'Caméra indisponible. Choisissez une autre façon d’ajouter la photo.') {
+        if (saving || files.length) return close();
+        token++;
         decide?.(false);
+        clearTimeout(startupTimer);
         clearTimeout(timer);
         clearTimeout(helpTimer);
-        engine.stop();
+        taking = false;
+        manualControls();
         stop(video.srcObject);
         video.srcObject = null;
         shutter.disabled = true;
         resetTracking();
+        dialog.classList.add('unavailable');
         message(reason);
+        phone.focus({preventScroll:true});
     }
     dialog.querySelector('#scan-close').onclick = finish.onclick = close;
-    phone.onclick = () => { close(); native(); };
+    phone.onclick = () => { if (!taking) { close(); native(); } };
+    library.onclick = () => { if (!taking) { close(); gallery(); } };
     dialog.oncancel = event => { event.preventDefault(); close(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden && dialog.open) close(); });
     window.addEventListener('pagehide', () => { if (dialog.open) close(); });
@@ -196,6 +224,12 @@ export function cameraGuide(dialog, native, accept, capacity) {
         return photo;
     }
 
+    async function saveFrame(photo) {
+        saving = phone.disabled = library.disabled = finish.disabled = true;
+        try { return await encodeImage(photo,'jpg',.97); }
+        finally { saving = phone.disabled = library.disabled = finish.disabled = false; }
+    }
+
     async function take(expected,photo,shot) {
         if (shutter.disabled || taking || (!photo && video.readyState < 2)) return;
         const id = token;
@@ -205,11 +239,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
         try {
             // A manual press always uses a fresh frame, even for an
             // incomplete page. Auto has already analysed this exact still.
-            if (!expected) {
-                photo = freeze();
-                shot = guidance(thumbnail(photo,photo.width,photo.height),null,!!limits.faces,
-                    limits.faces ? {width:photo.width,height:photo.height} : null);
-            }
+            if (!expected) photo = freeze();
             if (expected && (shot.tip || !auto.checked || samePage(shot.print,lastPrint) ||
                 expected.some(([x,y],i) => Math.hypot(x-shot.points[i][0],y-shot.points[i][1])>.05))) {
                 photo.width = 0;
@@ -225,15 +255,22 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 }
             }
             message('Enregistrement de la photo…');
-            const blob = await encodeImage(photo,'jpg',.97);
+            const blob = await saveFrame(photo);
             if (id !== token) return;
             if (blob.size>limits.bytes || blob.size>20*1024*1024) {
                 return fallback('Photo trop lourde. Terminez votre document avant d’ajouter des pages.');
             }
             files.push(new File([blob],'photo.jpg',{type:blob.type}));
-            hints.push(shot.tip ? null : shot.paper || shot.printed || shot.points);
+            hints.push(shot && !shot.tip ? shot.paper || shot.printed || shot.points : null);
             limits.bytes -= blob.size;
-            if (!series.checked || files.length>=limits.slots) return close();
+            if (finishAfterSave || !series.checked || files.length>=limits.slots) return close();
+            // Only a series needs a signature to avoid shooting the same
+            // side again. The saved JPEG survives even if analysis fails.
+            if (!shot) {
+                shot = guidance(thumbnail(photo,photo.width,photo.height),null,!!limits.faces,
+                    limits.faces ? {width:photo.width,height:photo.height} : null);
+                if (!shot.print) return close();
+            }
             lastPrint = shot.print;
             phone.hidden = true;
             finish.hidden = false;
@@ -241,7 +278,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
             if (limits.faces) title.textContent = 'Verso · 2/2';
             message(limits.faces ? versoAdvice : 'Page ajoutée. Présentez la suivante.');
         } catch {
-            if (id === token) fallback();
+            if (id === token) fallback('Enregistrement impossible. Essayez l’appli photo du téléphone.');
         } finally {
             if (photo) photo.width = 0;
             if (id === token && video.srcObject) {
@@ -249,16 +286,34 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 resetTracking();
                 startFace();
                 shutter.disabled = false;
-                timer = setTimeout(() => tick(id),350);
+                schedule(id,350);
             }
         }
     }
     shutter.onclick = () => take();
 
+    function schedule(id,delay) {
+        timer = setTimeout(() => tick(id).catch(() => {
+            if (id!==token || taking || !video.srcObject) return;
+            // Losing the overlay must never disable a working shutter.
+            clearTimeout(helpTimer);
+            resetTracking();
+            manualControls();
+            shutter.disabled = false;
+            message('Guidage indisponible. Touchez le bouton blanc pour prendre la photo.');
+        }),delay);
+    }
+
     async function tick(id) {
         if (id !== token || taking) return;
         const start = performance.now();
         if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+            clearTimeout(startupTimer);
+            shutter.disabled = false;
+            if (!engine) {
+                message('Touchez le bouton blanc. Le cadrage se fera après la prise.');
+                return;
+            }
             const w = video.videoWidth, h = video.videoHeight;
             const size = Math.min(video.clientWidth/w,video.clientHeight/h);
             if (w!==sensorWidth || h!==sensorHeight) {
@@ -274,7 +329,6 @@ export function cameraGuide(dialog, native, accept, capacity) {
             }
             overlay.style.width = w*size+'px';
             overlay.style.height = h*size+'px';
-            shutter.disabled = false;
             // While the frame is stable, analyse a thumbnail of the still
             // we can actually save. Reading the video again after waiting
             // for the worker used to lose valid shots on slower devices.
@@ -282,20 +336,31 @@ export function cameraGuide(dialog, native, accept, capacity) {
             let result, photo, revision, image;
             const exposureTime=video.currentTime;
             try {
+                // A lost frame callback must not stall the shutter on a
+                // moving stream. Use an independent presentation counter,
+                // never a timeout, to confirm a new exposure.
+                if (awaitingFrame!==null && video.currentTime>lastTime && presentedFrames()>lastPresented) {
+                    video.cancelVideoFrameCallback?.(awaitingFrame);
+                    awaitingFrame=null;
+                }
                 // A frozen stream must not count the same exposure twice.
                 // The manual button remains available while we wait.
                 if (auto.checked && armed && (awaitingFrame!==null ||
                     (!video.requestVideoFrameCallback && Number.isFinite(lastTime) && lastTime===video.currentTime))) {
                     // A suspended stream is not another stability vote. Do not copy
                     // the large canvas repeatedly while waiting for the camera.
-                    timer=setTimeout(()=>tick(id),80);
+                    schedule(id,80);
                     return;
                 }
                 if (auto.checked && armed) {
                     photo = freeze();
                     lastTime=video.currentTime;
                     if (video.requestVideoFrameCallback) {
-                        awaitingFrame = video.requestVideoFrameCallback(()=>{ awaitingFrame=null; });
+                        lastPresented=presentedFrames();
+                        const handle=video.requestVideoFrameCallback(()=>{
+                            if (awaitingFrame===handle) awaitingFrame=null;
+                        });
+                        awaitingFrame=handle;
                     }
                 }
                 image = photo ? thumbnail(photo,photo.width,photo.height) : thumbnail(video,w,h);
@@ -304,13 +369,12 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 const scale=Math.min(1,Math.sqrt(8_000_000/(w*h)));
                 const source=limits.faces ? tracker.cardSource(w*scale,h*scale,start) : {width:w*scale,height:h*scale};
                 result = await engine.read(image,seed,source);
-            } catch {
+            } catch (error) {
                 if (photo) photo.width = 0;
-                if (id === token) fallback();
-                return;
+                throw error;
             }
             // A manual press may have completed while the worker was busy.
-            if (id !== token || taking || !video.srcObject || files.length!==pageCount) {
+            if (id !== token || taking || !video.srcObject || files.length!==pageCount || !result) {
                 if (photo) photo.width = 0;
                 return;
             }
@@ -328,7 +392,7 @@ export function cameraGuide(dialog, native, accept, capacity) {
                 if (photo) photo.width = 0;
                 resetTracking();
                 if (offerManual) message('Prise lente. Touchez le bouton blanc pour photographier.');
-                timer = setTimeout(()=>tick(id),50);
+                schedule(id,50);
                 return;
             }
             // While the card is being turned, keep the same instruction
@@ -402,42 +466,55 @@ export function cameraGuide(dialog, native, accept, capacity) {
             } else if (photo) photo.width = 0;
         }
         // Include analysis time in the interval on slower phones.
-        timer = setTimeout(() => tick(id),Math.max(40,(limits.faces ? 120 : 150)-(performance.now()-start)));
+        schedule(id,Math.max(40,(limits.faces ? 120 : 150)-(performance.now()-start)));
     }
-    return async () => {
+    return async (direct=false) => {
         if (!navigator.mediaDevices?.getUserMedia || !dialog.showModal) return native();
         const id = ++token;
         files = [];
         hints = [];
+        finishAfterSave = false;
         limits = capacity();
         finish.hidden = true;
         phone.hidden = false;
-        title.textContent = limits.faces ? limits.faces[0]+' · '+(limits.faces[0]==='Recto' ? 1 : 2)+'/2' : 'Photo guidée';
+        library.hidden = !direct;
+        title.textContent = limits.faces ? limits.faces[0]+' · '+(limits.faces[0]==='Recto' ? 1 : 2)+'/2' :
+            direct ? 'Prendre une photo' : 'Photo guidée';
         corners.setAttribute('d',sheetGuide);
-        series.closest('label').hidden = !!limits.faces;
-        series.checked = !!limits.faces;
+        dialog.classList.remove('unavailable');
+        dialog.classList.toggle('manual',direct);
+        auto.closest('label').hidden = direct;
+        series.closest('label').hidden = direct || !!limits.faces;
+        series.checked = !direct && !!limits.faces;
         series.disabled = limits.slots<2;
-        engine = analyser(!!limits.faces);
+        engine = null;
         previewLimit = limits.faces ? 384 : 560;
-        predictions = limits.faces ? null : livePredictions();
-        message('Autorisez la caméra pour afficher le cadrage.');
+        predictions = null;
+        message('Autorisez la caméra pour afficher l’aperçu.');
         dialog.showModal();
+        startupTimer = setTimeout(() => {
+            if (id===token) fallback('La caméra ne répond pas. Ouvrez l’appli photo du téléphone ou réessayez.');
+        },15000);
         try {
             const stream = await navigator.mediaDevices.getUserMedia({
                 video:{ facingMode:{ideal:'environment'}, width:{ideal:2560}, height:{ideal:1920} },
                 audio:false,
             });
             if (id !== token) return stop(stream);
-            message(limits.faces ? 'Cadrez les quatre coins de la carte.' : 'Cadrez les quatre coins de la feuille.');
-            predictions?.prepare();
             video.srcObject = stream;
             const track = stream.getVideoTracks()[0];
             track.onended = () => { if (id === token) fallback(); };
             await video.play();
             if (id !== token) return;
             tuneCamera(track);
-            startFace();
-            tick(id);
+            if (!direct) {
+                message(limits.faces ? 'Cadrez les quatre coins de la carte.' : 'Cadrez les quatre coins de la feuille.');
+                engine = analyser(!!limits.faces);
+                predictions = limits.faces ? null : livePredictions();
+                predictions?.prepare();
+                startFace();
+            }
+            schedule(id,0);
         } catch {
             if (id === token) fallback();
         }

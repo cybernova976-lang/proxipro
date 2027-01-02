@@ -3,6 +3,7 @@ import { fullPage, rotate, rotateFrame, usable } from './geometry.js';
 import { pageFrom, paint, exportPages, identify, previewSheet } from './images.js';
 import { example } from './example.js';
 import { cameraGuide } from './camera.js';
+import { nativeCamera } from './native-camera.js';
 import { cropFrame, edgeIssue, includesBorder } from './framing.js';
 import { availableProfile, profileLabels } from './profiles.js';
 
@@ -32,8 +33,8 @@ function chooseLayout(card) {
     intro.textContent = card ? 'Prenez le recto puis le verso de votre carte ou importez les deux photos. Vérifiez les deux faces sur une seule page A4.' : defaultIntro;
     $('scan-limits').textContent = 'JPG, PNG ou WebP · '+(card ? '2 photos' : '10 pages')+' · 20 Mo par photo';
 }
-$('scan-document').onclick = () => { if (!busy) chooseLayout(false); };
-$('scan-identity').onclick = () => { if (!busy) chooseLayout(true); };
+$('scan-document').onclick = () => { if (!busy) { phone.cancel(); notice(); chooseLayout(false); } };
+$('scan-identity').onclick = () => { if (!busy) { phone.cancel(); notice(); chooseLayout(true); } };
 
 function notice(text = '') {
     $('notice').textContent = text;
@@ -231,10 +232,13 @@ async function selectPage(i, focus = true) {
     updateStrip();
     if (focus) showPage();
 }
-async function add(files, demo = false, hints = []) {
+async function add(files, demo = false, hints = [], returnedFace = null) {
     if (!files.length) return;
     const existing = pages[0]?.example ? [] : pages;
     const slots = missing();
+    // The browser may have recreated the tab while the user was shooting
+    // the back. Never silently label that photo as the front.
+    if (identity && !existing.length && returnedFace==='Verso') slots.reverse();
     if (identity && files.length>slots.length) throw new ConversionError('Deux photos maximum. Retirez une face pour la remplacer ou revenez au PDF multipage.');
     if (existing.length + files.length > 10) throw new ConversionError('Un document peut contenir jusqu’à 10 pages. Sélectionnez moins de photos.');
     if (existing.reduce((n, p) => n + p.file.size, 0) + files.reduce((n, f) => n + f.size, 0) > 80 * 1024 * 1024) {
@@ -261,29 +265,41 @@ async function add(files, demo = false, hints = []) {
         throw e;
     }
 }
-const guidedPhoto = cameraGuide($('scan-guide'), () => $('scan-camera').click(),
-    (files,hints) => run(() => add(files,false,hints)), () => {
+const phone = nativeCamera($('scan-camera'), {
+    snapshot: () => ({ face:identity ? missing()[0] : null, previous:!!pages.length && !pages[0].example }),
+    restore: face => chooseLayout(!!face),
+    available: () => !busy && !drag && !$('scan-guide').open,
+    accept: (file,face) => add([file],false,[],face),
+    notice, run,
+});
+function openGallery() {
+    if (!busy) { phone.cancel(); $('document-file').click(); }
+}
+const openCamera = cameraGuide($('scan-guide'), {
+    native:phone.open, gallery:openGallery,
+    accept: (files,hints) => run(() => add(files,false,hints)),
+    capacity: () => {
         const existing = pages[0]?.example ? [] : pages;
         return { slots:(identity ? 2 : 10)-existing.length, faces:identity ? missing() : null,
             bytes:80*1024*1024-existing.reduce((n,p) => n+p.file.size,0) };
-    });
-all('[data-gallery]').forEach(button => button.onclick = () => { if (!busy) $('document-file').click(); });
+    },
+});
+all('[data-gallery]').forEach(button => button.onclick = openGallery);
 all('[data-capture],[data-camera]').forEach(button => button.onclick = () => {
     if (busy) return;
     if (identity && pages.length>=2) return;
     if (pages.length >= 10) return notice('Limite de 10 pages atteinte. Téléchargez votre PDF ou retirez une page.');
-    // Keep the native camera click in the original tap. It works without a
-    // live preview, camera permissions in the page or a stable outline.
-    if (button.hasAttribute('data-capture')) $('scan-camera').click();
-    else guidedPhoto();
+    // A separate camera app can cause Android to discard the browser tab
+    // (including the pending photo and any pages already in memory).
+    phone.cancel();
+    notice();
+    openCamera(button.hasAttribute('data-capture'));
 });
-for (const input of [$('document-file'), $('scan-camera')]) {
-    input.onchange = () => {
-        const files = Array.from(input.files);
-        input.value = '';
-        run(() => add(files));
-    };
-}
+$('document-file').onchange = ({target}) => {
+    const files = Array.from(target.files);
+    target.value = '';
+    run(() => add(files));
+};
 $('scan-demo').onclick = () => run(async () => add([await example()], true));
 document.addEventListener('paste', event => {
     if (event.clipboardData?.files.length && !document.querySelector('dialog[open]')) {
@@ -497,6 +513,7 @@ $('scan-sheet-save').onclick = () => run(() => {
 });
 $('scan-sheet-view').onclose = () => { $('scan-sheet-canvas').width=0; };
 function reset() {
+    phone.cancel();
     invalidate();
     pages.length = 0;
     index = 0;

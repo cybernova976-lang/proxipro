@@ -44,7 +44,23 @@ async function source(file, limit, turns) {
     }
 }
 
-export async function pageFrom(file, hint, card = false, retry = false) {
+// A worker can die after startup, when its pixel buffers have already
+// been transferred. Redecode from the original File once in that case.
+// Do not retain duplicate full-sized buffers on a healthy phone.
+class WorkerStopped extends Error {}
+async function recover(task) {
+    try { return await task(); }
+    catch (error) {
+        if (!(error instanceof WorkerStopped)) throw error;
+        return task();
+    }
+}
+
+export function pageFrom(file, hint, card = false, retry = false) {
+    return recover(() => analysePhoto(file,hint,card,retry));
+}
+
+async function analysePhoto(file, hint, card, retry) {
     if (file.size > 20 * 1024 * 1024) throw new ConversionError('La photo dépasse la limite de 20 Mo.');
     const type = await inspect(file, true).catch(() => null);
     if (!type || type === 'pdf') throw new ConversionError('Choisissez un JPG, PNG ou WebP. Pour une photo HEIC, exportez-la en JPG avant de l’importer.');
@@ -110,19 +126,33 @@ async function processImage(input) {
         return import('./render.js').then(module => module.render(input));
     }
     return new Promise((resolve, reject) => {
-        worker.onmessage = event => resolve(event.data);
-        worker.onmessageerror = worker.onerror = () => {
+        const timer = setTimeout(failed,input.hd ? 45000 : 20000);
+        function failed(event) {
+            event?.preventDefault();
+            clearTimeout(timer);
             worker.terminate();
             worker = null;
-            reject(new Error('Traitement interrompu.'));
+            unavailable = true;
+            reject(new WorkerStopped());
+        }
+        worker.onmessage = event => {
+            clearTimeout(timer);
+            worker.onmessage = worker.onmessageerror = worker.onerror = null;
+            resolve(event.data);
         };
+        worker.onmessageerror = worker.onerror = failed;
         const buffers = input.card && input.detail ? [] : [input.image.data.buffer];
         if (input.detail && !input.card) buffers.push(input.detail.data.buffer);
-        worker.postMessage(input, buffers);
+        try { worker.postMessage(input, buffers); }
+        catch { failed(); }
     });
 }
 
-export async function paint(page, target, correct, limit = 1100, original = false) {
+export function paint(page, target, correct, limit = 1100, original = false) {
+    return recover(() => renderPhoto(page,target,correct,limit,original));
+}
+
+async function renderPhoto(page, target, correct, limit, original) {
     const node = await source(page.file, limit, original ? 0 : page.turns);
     const ctx = target.getContext('2d');
     if (!correct) {
