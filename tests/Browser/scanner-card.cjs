@@ -29,6 +29,7 @@ async function checkPdf(bytes,mm,searchable) {
     if (searchable) {
         assert.ok(lines.some(y=>y>500) && lines.some(y=>y<350),'both OCR layers must follow their image');
     } else assert.equal(lines.length,0);
+    return images.keys().map(key=>Buffer.from(images.lookup(key).contents));
 }
 
 async function check(browser,width) {
@@ -117,14 +118,31 @@ async function check(browser,width) {
         const [front,back]=data.map((d,i)=>({name:'sample'+i+'.png',mimeType:'image/png',buffer:Buffer.from(d.split(',')[1],'base64')}));
         await click('#scan-identity');
         await fits();
+        const noGuidance = async () => assert.equal(await p.locator('[data-camera]:visible,[data-series]:visible').count(),0);
+        await noGuidance();
+        assert.equal(await p.locator('.scan-open .primary[data-gallery]').count(),1);
+        assert.equal(await p.locator('[data-mode=mono],[data-mode=original]').count(),0);
+        await p.setInputFiles('#document-file',[front,back,front]);
+        await p.locator('#notice').filter({hasText:'Deux photos'}).waitFor();
+        assert.equal(await p.locator('.scan-tile').count(),0);
+        await p.evaluate(()=>{
+            const el=document.querySelector('#scan-progress');
+            window.messages=[];
+            new MutationObserver(()=>{ if(el.textContent) window.messages.push(el.textContent); }).observe(el,{childList:true});
+        });
         await select(front);
-        assert.match(await p.textContent('#scan-face'),/Recto · Ajoutez le verso/);
+        assert.deepEqual(await p.evaluate(()=>[...new Set(window.messages)]),['Veuillez patienter, préparation de la page en cours…']);
+        await noGuidance();
+        assert.match(await p.textContent('#scan-face'),/Ajoutez le verso/);
+        assert.ok(await p.isHidden('.scan-exports'));
+        assert.ok(await p.isVisible('[aria-label="Remplacer le recto"]'));
         assert.ok(await p.isDisabled('#file-save'));
         assert.ok(await p.isVisible('#scan-second'));
         assert.match(await p.textContent('#scan-info'),/carte détectés/);
-        assert.equal(await p.getAttribute('[data-mode=original]','aria-pressed'),'true');
+        assert.equal(await p.getAttribute('[data-mode=color]','aria-pressed'),'true');
         await fits();
         if (width===375) {
+            await click('.scan-open-page');
             const dimensions=()=>p.locator('#scan-canvas').evaluate(c=>[c.width,c.height]);
             const corners=()=>p.getAttribute('#scan-outline polygon','points');
             const inner=await dimensions();
@@ -147,30 +165,83 @@ async function check(browser,width) {
             await click('#process-file');
             assert.deepEqual(await dimensions(),inner);
             await fits();
+            await click('#scan-back');
         }
-        await select(back);
+        const [picker]=await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-second [data-gallery]')]);
+        assert.equal(picker.isMultiple(),false);
+        await picker.setFiles(back);
+        await idle();
         await fits();
+        await noGuidance();
         assert.ok(await p.isHidden('#scan-second'));
         assert.ok(await p.isEnabled('#file-save'));
-        await click('#scan-sheet');
-        await p.locator('#scan-sheet-view[open]').waitFor();
+        assert.ok(await p.isVisible('.scan-exports #scan-sheet-canvas'));
+        assert.ok(await p.isHidden('#scan-editor'));
+        assert.equal(await p.locator('.scan-replace:visible').count(),2);
+        assert.equal(await p.locator('[data-gallery]:visible,[data-capture]:visible').count(),0);
+        const box = id=>p.locator(id).boundingBox();
+        const canvas=await box('#scan-sheet-canvas'), pdf=await box('#file-save'), jpg=await box('#scan-sheet-jpg');
+        assert.ok(canvas.y>=0 && canvas.y+canvas.height<=pdf.y && pdf.y+pdf.height<=jpg.y && jpg.y+jpg.height<=820);
         const sample = ()=>p.evaluate(()=>{
             const c=document.querySelector('#scan-sheet-canvas'), g=c.getContext('2d');
-            return [.25,.75].map(y=>g.getImageData(c.width*.65,c.height*y,1,1).data[2]);
+            return [.25,.75].map(y=>g.getImageData(c.width*.38,c.height*y,1,1).data[0]);
         });
         const before=await sample();
-        assert.ok(before[0]>before[1]);
-        await click('#scan-sheet-close');
-        await checkPdf(await save(),85.6,false);
+        assert.ok(before[0]+70<before[1],JSON.stringify(before));
+        const [recto,verso]=await checkPdf(await save(),85.6,false);
+        assert.ok(!recto.equals(verso));
         assert.ok(!resources.some(s=>/gate\.onnx|ort-wasm|tesseract|traineddata|ocr.worker/.test(s)));
+        const saveJpg=async (reversed,hd=false)=>{
+            const [file]=await Promise.all([p.waitForEvent('download'),click('#scan-sheet-jpg')]);
+            assert.equal(file.suggestedFilename(),'recto-verso-a4.jpg');
+            const bytes=await fs.readFile(await file.path());
+            assert.equal(bytes.readUInt16BE(),0xffd8);
+            const [w,h,top,bottom]=await p.evaluate(async base64=>{
+                const img=new Image();
+                img.src='data:image/jpeg;base64,'+base64;
+                await img.decode();
+                const c=document.createElement('canvas'), g=c.getContext('2d');
+                c.width=img.width; c.height=img.height;
+                g.drawImage(img,0,0);
+                return [c.width,c.height,...[.25,.75].map(y=>g.getImageData(c.width*.38,c.height*y,1,1).data[0])];
+            },bytes.toString('base64'));
+            assert.deepEqual([w,h],hd ? [2480,3508] : [1240,1754]);
+            assert.ok(reversed ? bottom+70<top : top+70<bottom,JSON.stringify([top,bottom]));
+        };
+        await saveJpg(false);
         await click('#scan-swap');
         assert.ok(await p.isHidden('#result'));
-        await click('#scan-sheet');
-        assert.deepEqual(await sample(),before.reverse());
-        const [fromPreview]=await Promise.all([p.waitForEvent('download'),click('#scan-sheet-save')]);
-        await checkPdf(await fs.readFile(await fromPreview.path()),85.6,false);
-        await click('#scan-swap');
+        assert.deepEqual(await sample(),[...before].reverse());
+        await saveJpg(true);
+        const [top,bottom]=await checkPdf(await save(),85.6,false);
+        assert.ok(top.equals(verso) && bottom.equals(recto));
+        const replace=async (face,file)=>{
+            const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('[aria-label="Remplacer le '+face+'"]')]);
+            assert.equal(chooser.isMultiple(),false);
+            await chooser.setFiles(file);
+            await p.locator('#scanner:not([aria-busy])').waitFor();
+            assert.equal(await p.locator('.scan-tile').count(),2);
+        };
+        await replace('recto',{...front,buffer:Buffer.from('invalid')});
+        assert.ok(await p.isVisible('#notice'));
+        assert.deepEqual(await sample(),[...before].reverse());
+        await replace('recto',front);
+        await idle();
+        assert.ok(await p.isHidden('#result'));
+        assert.ok(await p.isVisible('#scan-duplicate'));
+        assert.deepEqual(await sample(),[before[0],before[0]]);
+        await replace('verso',back);
+        await idle();
+        assert.deepEqual(await sample(),before);
+        assert.ok(await p.isHidden('#scan-duplicate'));
+        await click('#scan-settings summary');
+        if (width===375) {
+            await p.check('#scan-hd');
+            await saveJpg(false,true);
+            await p.uncheck('#scan-hd');
+        }
         await p.selectOption('#scan-size','130');
+        await idle();
         if (!mobile) await p.check('#scan-ocr');
         await checkPdf(await save(),130,!mobile);
         if (!mobile) {
@@ -184,15 +255,23 @@ async function check(browser,width) {
         assert.match(await p.textContent('#notice'),/Deux photos/);
         await click('#scan-strip button:first-child');
         await click('#scan-remove');
-        assert.match(await p.textContent('#scan-face'),/Verso · Ajoutez le recto/);
+        assert.match(await p.textContent('#scan-face'),/Ajoutez le recto/);
         await select(front);
-        assert.match(await p.textContent('#scan-face'),/^Recto/);
+        assert.match(await p.textContent('#scan-face'),/Les deux faces/);
         assert.ok(await p.isHidden('#scan-duplicate'));
+        await click('.scan-open-page');
         await click('#scan-remove');
         await select(back);
         assert.ok(await p.isVisible('#scan-duplicate'));
         await click('#scan-reset');
         assert.equal(await p.getAttribute('#scan-document','aria-pressed'),'true');
+        await click('#scan-identity');
+        const [batch]=await Promise.all([p.waitForEvent('filechooser'),p.click('.scan-open [data-gallery]')]);
+        assert.ok(batch.isMultiple());
+        await batch.setFiles([front,back]);
+        await idle();
+        assert.deepEqual(await sample(),before);
+        await click('#scan-reset');
         if (width===375) {
             // Same face, this time with a visible rim around it. Compare
             // the actual overlay to the outside of the rotated 824 x 532 box.
@@ -204,6 +283,7 @@ async function check(browser,width) {
             });
             await click('#scan-identity');
             await select({name:'rim.png',mimeType:'image/png',buffer:Buffer.from(rim.split(',')[1],'base64')});
+            await click('.scan-open-page');
             await click('[data-view=crop]');
             assert.ok(await p.isChecked('#scan-border'));
             assert.match(await p.textContent('#scan-border-label'),/bord extérieur détecté/);
@@ -250,6 +330,7 @@ async function check(browser,width) {
             });
             await select({name:'blank.png',mimeType:'image/png',buffer:Buffer.from(blank,'base64')});
             assert.match(await p.textContent('#scan-info'),/Bords incertains/);
+            await click('.scan-open-page');
             const outline=()=>p.getAttribute('#scan-outline polygon','points');
             const initial=await outline();
             await p.locator('.scan-handle').first().press('ArrowRight');
@@ -261,131 +342,7 @@ async function check(browser,width) {
             assert.equal(await outline(),manual);
             await click('#scan-reset');
         }
-        if (width===375) {
-            // Glossy ID on a coloured desk. The card covers about 58% of
-            // the frame width, with enough actual detail to trigger.
-            await p.evaluate(()=>{
-                window.shaded=false;
-                window.highlight=true;
-                navigator.mediaDevices.getUserMedia=async()=>{
-                    const sensor=document.createElement('canvas');
-                    sensor.width=720; sensor.height=960;
-                    const g=sensor.getContext('2d');
-                    const stream=sensor.captureStream(12);
-                    window.glossTrack=stream.getVideoTracks()[0];
-                    const tick=()=>{
-                        if (glossTrack.readyState==='ended') return;
-                        const card=window.paintCard(false);
-                        g.fillStyle='#cc4387';
-                        g.fillRect(0,0,720,960);
-                        g.save();
-                        g.translate(360,480);
-                        g.rotate(.06);
-                        g.beginPath();
-                        g.roundRect(-209,-132,418,264,16);
-                        g.clip();
-                        g.rotate(-.06);
-                        g.drawImage(card,-257,-343,514,686);
-                        if (window.highlight) {
-                            g.fillStyle='#fff';
-                            g.beginPath();g.arc(114,-66,40,0,2*Math.PI);g.fill();
-                        }
-                        g.restore();
-                        setTimeout(tick,85);
-                    };
-                    tick();
-                    return stream;
-                };
-            });
-            await click('#scan-identity');
-            await click('.scan-open [data-camera]');
-            await p.locator('#scan-keep').waitFor();
-            assert.equal(await p.textContent('#scan-keep'),'Garder le recto');
-            assert.match(await p.textContent('#scan-advice'),/Reflet/);
-            assert.ok(await p.isVisible('#scan-check-image'));
-            assert.ok(await p.isHidden('#scan-snap'));
-            const previewFits=()=>p.locator('#scan-check-image').evaluate(canvas=>{
-                const image=canvas.getBoundingClientRect(), view=canvas.parentElement.getBoundingClientRect();
-                return image.left>=view.left && image.right<=view.right && image.top>=view.top && image.bottom<=view.bottom;
-            });
-            assert.ok(await previewFits(),'the full card must be visible before accepting the shot');
-            await p.setViewportSize({width:740,height:360});
-            assert.ok(await previewFits());
-            await p.locator('#scan-close').click({trial:true});
-            await p.setViewportSize({width,height:820});
-            await fits();
-            await p.click('#scan-retake');
-            await p.locator('#scan-keep').waitFor();
-            assert.equal(await p.textContent('#scan-keep'),'Garder le recto');
-            await p.click('#scan-keep');
-            await p.waitForFunction(()=>document.querySelector('#scan-guide-title').textContent.includes('Verso'));
-            await p.evaluate(()=>{window.highlight=false;});
-            await p.waitForTimeout(1700);
-            assert.ok(await p.isHidden('#scan-keep'));
-            assert.ok(await p.isVisible('#scan-finish'),'same card without glare cannot be the back');
-            await p.click('#scan-finish');
-            await p.locator('#scan-studio').waitFor();
-            await idle();
-            assert.equal(await p.locator('#scan-strip button').count(),1);
-            assert.match(await p.textContent('#scan-info'),/carte détectés/);
-            assert.equal(await p.evaluate(()=>window.glossTrack.readyState),'ended');
-            await click('#scan-reset');
-        }
-        if (mobile) {
-            await p.evaluate(shaded=>{
-                window.shaded=shaded;
-                window.back=false;
-                // Simulate analysis slower than the old 300 ms hint timeout.
-                // Real frames, worker results, countdown and JPEG are retained.
-                if (!shaded) {
-                    window.slowHints=0;
-                    const send=Worker.prototype.postMessage;
-                    Worker.prototype.postMessage=function(data,...args) {
-                        if (!data?.live || !data.card) return send.call(this,data,...args);
-                        if (data.source?.hint?.card) window.slowHints++;
-                        // Continuously slow device on the second face.
-                        if (window.back) return setTimeout(()=>send.call(this,data,...args),495);
-                        // One late reading must not release the shutter.
-                        // Then resume the normal slow-phone cadence.
-                        const late = data.source?.hint?.card && window.slowHints===3;
-                        if (late) window.waitingForFresh=2;
-                        else if (window.waitingForFresh) window.waitingForFresh--;
-                        setTimeout(()=>send.call(this,data,...args),late ? 485 : 285);
-                    };
-                }
-                navigator.mediaDevices.getUserMedia=async()=>{
-                    const stream=window.paintCard(false).captureStream(12);
-                    window.track=stream.getVideoTracks()[0];
-                    const tick=()=>{
-                        if (window.track.readyState==='ended') return;
-                        // Mild handheld motion while the previous frame is
-                        // still being analysed, including slow turnarounds.
-                        window.drift=window.back && !shaded ? Math.round(9*Math.sin(performance.now()/210)) : 0;
-                        window.paintCard(window.back);
-                        setTimeout(tick,85);
-                    };
-                    tick();
-                    return stream;
-                };
-            },width===375);
-            await click('#scan-identity');
-            await click('.scan-open [data-camera]');
-            await p.waitForFunction(()=>document.querySelector('#scan-guide-title').textContent.includes('Verso'));
-            if (width===320) assert.ok(await p.evaluate(()=>window.slowHints>=3 && window.waitingForFresh===0),
-                'slow card frames must retain search hints and require fresh stills after a late one');
-            await p.waitForTimeout(1400);
-            assert.ok(await p.isVisible('#scan-guide'),'same face must not be captured twice');
-            await p.evaluate(()=>{window.turning=true;window.back=true;});
-            await p.waitForTimeout(1250);
-            assert.match(await p.textContent('#scan-advice'),/Recto pris.*verso/);
-            assert.ok(await p.isVisible('#scan-guide'),'no shutter while turning the card');
-            await p.evaluate(()=>{window.turning=false;});
-            await p.locator('#scan-studio').waitFor();
-            await idle();
-            assert.equal(await p.locator('#scan-strip button').count(),2);
-            assert.equal(await p.evaluate(()=>window.track.readyState),'ended');
-            await checkPdf(await save(),85.6,false);
-        } else {
+        if (!mobile) {
             const image=await p.evaluate(()=>{
                 const c=document.createElement('canvas');
                 c.width=960; c.height=1260;
@@ -398,6 +355,7 @@ async function check(browser,width) {
             });
             const invoice={name:'sample.png',mimeType:'image/png',buffer:Buffer.from(image.split(',')[1],'base64')};
             await select(invoice);
+            await click('.scan-open-page');
             if (await p.isVisible('#scan-outline')) await click('[data-view=result]');
             await click('#scan-read');
             assert.match(await p.textContent('#scan-kind'),/Facture/);
@@ -410,7 +368,7 @@ async function check(browser,width) {
             assert.equal(await p.textContent('#review-title'),'Texte modifiable');
         }
         assert.deepEqual(errors,[]);
-        console.log('OK',width,'px · A4, deux faces, ordre, remplacement, confidentialité,',mobile?'caméra auto simulée':'OCR recto-verso et retour multipage');
+        console.log('OK',width,'px · A4, deux faces, ordre, remplacement, confidentialité,',mobile?'JPG et aperçu intégrés':'OCR recto-verso et retour multipage');
     } finally {await context.close();}
 }
 (async()=>{

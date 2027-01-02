@@ -26,6 +26,11 @@ class PublicPdfToolTest extends TestCase
             ->assertSeeInOrder(['id="scan-strip"', 'id="scan-name"', 'id="file-save"', 'id="scan-editor"'], false)
             ->assertSee('id="scan-camera"', false)
             ->assertSee('id="scan-sheet-view"', false)
+            ->assertSee('id="scan-replacement"', false)
+            ->assertSeeInOrder(['id="scan-sheet-canvas"', 'id="file-save"', 'id="scan-sheet-jpg"'], false)
+            ->assertSee('data-mode="color"', false)
+            ->assertDontSee('data-mode="mono"', false)
+            ->assertDontSee('data-mode="original"', false)
             ->assertSee('id="scan-read"', false)
             ->assertSee('capture="environment"', false);
         foreach (['tools.index', 'tools.photo-editor'] as $name) {

@@ -98,7 +98,7 @@ async function analysePhoto(file, hint, card, retry) {
         file, thumb:thumb.toDataURL('image/jpeg', .77), turns, autoTurns:turns, found, partial,
         aspect,
         corners:found?.corners || fullPage(), framing:found ? 'auto' : contrast ? 'full' : 'review',
-        mode:card ? 'original' : 'document', lines, rules, profile, flatten:!!(found?.curves || found?.mesh || lines),
+        mode:'color', lines, rules, profile, flatten:!!(found?.curves || found?.mesh || lines),
     };
 }
 
@@ -219,28 +219,51 @@ export async function identify(page, progress) {
     } finally { clearTimeout(timer); node.width=0; reader.close(); }
 }
 
-export async function previewSheet(pages, target, cardSize) {
-    const node = canvas(1,1);
+// The inline preview uses the corrected thumbnails. Only a download needs
+// full-size originals, processed one at a time to keep mobile memory bounded.
+async function drawSheet(pages, target, cardSize, dpi, progress) {
+    const node = progress ? canvas(1,1) : new Image();
     const [w,h] = a4;
-    target.width = Math.round(w*1.6);
-    target.height = Math.round(h*1.6);
+    target.width = Math.round(w*dpi/72);
+    target.height = Math.round(h*dpi/72);
     const ctx = target.getContext('2d');
     ctx.scale(target.width/w,target.height/h);
     ctx.fillStyle = 'white';
     ctx.fillRect(0,0,w,h);
     ctx.imageSmoothingQuality = 'high';
-    try {
-        for (const [i,page] of pages.entries()) {
-            await paint(page,node,true,1100);
-            const box = faceBox(node.width,node.height,i,cardSize);
-            ctx.drawImage(node,box.x,h-box.y-box.height,box.width,box.height);
-            node.width = 0;
+    for (const [i,page] of pages.entries()) {
+        if (progress) {
+            progress(i+1);
+            await paint(page,node,true,dpi === 300 ? hdLimit : 2100);
+        } else {
+            node.src = page.preview;
+            await node.decode();
         }
-    } finally { node.width=0; }
+        const box = faceBox(node.width,node.height,i,cardSize);
+        ctx.drawImage(node,box.x,h-box.y-box.height,box.width,box.height);
+        if (progress) node.width = 0;
+    }
+}
+
+export async function previewSheet(pages, target, cardSize) {
+    // Keep the previous preview intact if a replacement fails to decode.
+    const sheet = canvas(1,1);
+    await drawSheet(pages,sheet,cardSize,110);
+    target.width = sheet.width;
+    target.height = sheet.height;
+    target.getContext('2d').drawImage(sheet,0,0);
+    sheet.width = 0;
 }
 
 export async function exportPages(pages, pdf, hd, progress, searchable = false, cardSize = 0) {
-    if (cardSize && (!pdf || pages.length!==2)) throw new ConversionError('Ajoutez le recto et le verso pour créer la feuille A4.');
+    if (cardSize && pages.length!==2) throw new ConversionError('Ajoutez le recto et le verso pour créer la feuille A4.');
+    if (cardSize && !pdf) {
+        const sheet = canvas(1,1);
+        try {
+            await drawSheet(pages,sheet,cardSize,hd ? 300 : 150,progress);
+            return { blob:await encodeImage(sheet,'jpg',.95), unreadable:[] };
+        } finally { sheet.width = 0; }
+    }
     const document = pdf ? await (await import('pdf-lib')).PDFDocument.create() : null;
     const sheet = cardSize ? document.addPage(a4) : null;
     const node = canvas(1, 1);

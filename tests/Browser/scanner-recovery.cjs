@@ -48,6 +48,7 @@ async function check(browser) {
     await idle();
     assert.ok(blockedWorker,'main thread fallback exercised');
     assert.match(await page.textContent('#scan-info'),/Bords détectés/);
+    await page.click('.scan-open-page');await idle();
     await page.click('[data-view=crop]');await idle();
     const points=async()=>(await page.getAttribute('#scan-outline polygon','points')).split(' ').flatMap(p=>p.split(',').map(Number));
     const original=await points();
@@ -77,6 +78,7 @@ async function check(browser) {
     await idle();
     assert.ok(await page.isHidden('#scan-guide'));
     assert.match(await page.textContent('#scan-info'),/Bords détectés/);
+    await page.click('.scan-open-page');await idle();
     await page.click('[data-view=crop]');await idle();
     assert.deepEqual(await points(),original);
     // Exercise JPEG compression and both actual preview sizes. The top
@@ -86,6 +88,7 @@ async function check(browser) {
     await page.setInputFiles('#document-file',{name:'folded.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg,'base64')});
     await page.locator('#scan-studio').waitFor();
     await idle();
+    await page.click('.scan-open-page');await idle();
     await page.click('[data-view=crop]');await idle();
     for (const retry of [false,true]) {
         if (retry) {await page.click('#scan-auto');await idle();}

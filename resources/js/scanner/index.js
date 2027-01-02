@@ -17,7 +17,8 @@ const current = () => pages[index];
 const canvas = $('scan-canvas'), outline = $('scan-outline');
 const handles = all('.scan-handle');
 const cropHelp = $('scan-help').textContent;
-const removeIcon = $('scan-remove').querySelector('svg'), saveIcon = $('file-save').querySelector('svg');
+const removeIcon = $('scan-remove').querySelector('svg');
+const preparation = 'Veuillez patienter, préparation de la page en cours…';
 const faces = ['Recto','Verso'];
 const intro = $('scan-intro');
 const defaultIntro = intro.textContent;
@@ -27,14 +28,22 @@ let identity = false;
 function chooseLayout(card) {
     identity = card;
     $('scanner').classList.toggle('is-card',card);
+    $('document-file').multiple = !card || !pages.length;
+    $('scan-heading').hidden = card;
+    $(card ? 'scan-faces' : 'scan-heading').prepend($('scan-title'));
     $('scan-document').setAttribute('aria-pressed',String(!card));
     $('scan-identity').setAttribute('aria-pressed',String(card));
     $('scan-steps').hidden = $('scan-demo').hidden = card;
     $('scan-id-steps').hidden = !card;
-    $('scan-start').querySelector('[data-series]').hidden = card;
+    all('[data-camera],[data-series]').forEach(button => button.hidden = card);
+    $('scan-start').querySelector('[data-gallery] span').textContent = card ? 'Importer le recto' : 'Importer des photos';
+    const settings = $('scan-settings');
+    settings.open = !card;
+    if (card) $('scan-sheet-jpg').after(settings);
+    else $('file-save').before(settings);
     $('scan-name').placeholder = card ? 'recto-verso-a4' : 'document-scanne';
     $('scan-start').querySelector('[data-capture] span').textContent = card ? 'Photographier le recto' : 'Prendre une photo';
-    intro.textContent = card ? 'Prenez le recto puis le verso de votre carte ou importez les deux photos. Vérifiez les deux faces sur une seule page A4.' : defaultIntro;
+    intro.textContent = card ? 'Importez le recto puis le verso, ou les deux photos ensemble. Téléchargez une seule feuille A4 en PDF ou en JPG.' : defaultIntro;
     $('scan-limits').textContent = 'JPG, PNG ou WebP · '+(card ? '2 photos' : '10 pages')+' · 20 Mo par photo';
 }
 $('scan-document').onclick = () => { if (!busy) { phone.cancel(); notice(); chooseLayout(false); } };
@@ -46,6 +55,7 @@ function notice(text = '') {
     if (text) $('notice').scrollIntoView({ block:'nearest' });
 }
 function progress(text) {
+    if ($('scan-progress').textContent === text) return;
     $('scan-progress').textContent = text;
     $('scan-progress').hidden = !text;
 }
@@ -151,42 +161,48 @@ function info() {
 }
 function faceControls(demo) {
     const need = missing()[0];
+    const complete = identity && !need;
     $('scan-more').hidden = identity;
     $('scan-faces').hidden = !identity;
-    $('scan-swap').hidden = pages.length!==2;
+    $('scan-face').hidden = complete;
+    $('scan-swap').hidden = !complete;
     $('scan-switch').hidden = demo || pages.length>2;
-    $('scan-switch').textContent = identity ? 'Revenir au PDF multipage' : 'Réunir recto et verso sur A4';
+    $('scan-switch').textContent = identity ? 'Passer au PDF multipage' : 'Réunir recto et verso sur A4';
     $('scan-second').hidden = !identity || !need;
     $('scan-remove').replaceChildren(removeIcon,identity ? 'Retirer le '+current().face.toLowerCase() : 'Retirer la page');
-    $('scan-jpg').textContent = identity ? 'Enregistrer cette face en JPG' : 'Enregistrer cette page en JPG';
-    $('scan-layout').hidden = !identity || !!need;
-    $('file-save').disabled = identity && !!need;
-    const label = identity ? 'Télécharger le PDF A4' : 'Télécharger le PDF';
-    $('file-save').replaceChildren(saveIcon, identity && need ? 'Ajoutez le '+need.toLowerCase()+' pour le PDF' : label);
+    $('scan-jpg').hidden = identity;
+    $('scan-layout').hidden = $('scan-sheet-view').hidden = $('scan-sheet-jpg').hidden = !complete;
+    $('file-save').disabled = $('scan-sheet-jpg').disabled = identity && !!need;
+    $('scanner').querySelector('.scan-exports').hidden = identity && !!need;
+    $('scanner').classList.toggle('needs-face',identity && !!need);
+    if (!complete) $('scan-sheet-canvas').width = 0;
     if (identity) {
-        $('scan-face').textContent = current().face+(need ? ' · Ajoutez le '+need.toLowerCase() : ' · 2 faces sur 1 page A4');
+        $('scan-face').textContent = need ? 'Ajoutez le '+need.toLowerCase() : 'Les deux faces';
         if (need) {
-            $('scan-second').querySelector('span').textContent = 'Photographier le '+need.toLowerCase();
-            $('scan-second').querySelector('[data-gallery]').textContent = 'Importer le '+need.toLowerCase();
+            $('scan-second').classList.toggle('first',need==='Recto');
+            $('scan-second').querySelector('[data-capture] span').textContent = 'Photographier le '+need.toLowerCase();
+            $('scan-second').querySelector('[data-gallery] span').textContent = 'Importer le '+need.toLowerCase();
         }
     }
-    $('scan-duplicate').hidden = !identity || pages.length!==2 || pages[0].thumb!==pages[1].thumb;
+    $('scan-duplicate').hidden = !complete || pages[0].thumb!==pages[1].thumb;
 }
 function updateStrip() {
     const demo = pages[0].example;
     const count = pages.length + (identity ? ' face' : ' page') + (pages.length > 1 ? 's' : '');
     $('scan-count').textContent = count;
-    $('scan-summary').textContent = identity ? 'Recto et verso sur une page A4' : count + ' · 1 fichier PDF';
+    $('scan-summary').textContent = identity ? '1 page A4' : count;
     $('scan-title').textContent = demo ? 'Exemple' : identity ? 'Pièce d’identité' : 'Mon document';
     $('scan-reset').textContent = demo ? 'Quitter l’exemple' : 'Recommencer';
     $('scan-remove').hidden = demo;
-    $('scan-position').textContent = demo ? 'Scanner votre document' : identity ? 'Faces de la carte' : 'Page ' + (index + 1) + ' sur ' + pages.length;
+    $('scan-position').textContent = demo ? 'Scanner votre document' : identity ? current().face : 'Page ' + (index + 1) + ' sur ' + pages.length;
     strip.hidden = $('scan-back').hidden = demo;
+    $('scan-edit-hint').hidden = demo || (!identity && pages.length>1);
     $('scan-instructions').hidden = demo || identity || pages.length < 2;
     $('scan-example-info').hidden = !demo;
     $('scan-more').querySelector('[data-gallery] span').textContent = demo ? 'Importer mes photos' : 'Ajouter des photos';
-    $('scan-more').querySelector('[data-series]').hidden = pages.length > 8;
-    $('scan-jump').hidden = identity && pages.length < 2;
+    $('scan-more').querySelector('[data-series]').hidden = identity || pages.length > 8;
+    $('scan-more').querySelector('details').open = false;
+    $('scan-jump').hidden = identity;
     faceControls(demo);
     strip.replaceChildren();
     pages.forEach((page,i) => {
@@ -200,17 +216,12 @@ function updateStrip() {
         button.classList.toggle('review', partial);
         button.setAttribute('aria-label', 'Modifier · ' + label + (partial ? ', cadrage à vérifier' : ''));
         button.onclick = () => run(() => selectPage(i, 'editor'));
+        tile.querySelector('.scan-grip').hidden = identity || pages.length < 2;
+        const replace = tile.querySelector('.scan-replace');
+        replace.hidden = !identity;
         if (identity) {
-            tile.querySelectorAll('.scan-turn,.scan-discard,.scan-grip').forEach(el => el.remove());
-        } else {
-            tile.querySelector('.scan-grip').hidden = pages.length < 2;
-            const turn = tile.querySelector('.scan-turn'), discard = tile.querySelector('.scan-discard');
-            turn.title = 'Pivoter · ' + label;
-            discard.title = 'Retirer · ' + label;
-            turn.setAttribute('aria-label', turn.title);
-            discard.setAttribute('aria-label', discard.title);
-            turn.onclick = () => run(() => turnPage(i));
-            discard.onclick = () => run(() => removePage(i));
+            replace.setAttribute('aria-label','Remplacer le '+label.toLowerCase());
+            replace.onclick = () => replaceFace(page);
         }
         strip.append(tile);
     });
@@ -221,22 +232,24 @@ function updateStrip() {
     $('scan-order').hidden = identity || pages.length < 2;
     $('scan-prev').disabled = index === 0;
     $('scan-next').disabled = index === pages.length - 1;
-    all('.scan-add button').forEach(button => button.disabled = pages.length >= (identity ? 2 : 10));
+    all('.scan-add button').forEach(button => button.disabled = pages.length >= 10);
+    $('scan-more').querySelector('details').hidden = pages.length >= 10;
 }
 async function prepareTiles() {
-    if (!pages.some(page => !page.preview && !page.example)) return;
     const small = document.createElement('canvas');
-    for (const [i,page] of pages.entries()) {
+    for (const page of pages) {
         if (page.preview || page.example) continue;
         // The worker is shared with the editor. Render missing previews in sequence.
-        progress('Aperçu · Page ' + (i+1) + ' sur ' + pages.length + '…');
-        await paint({...page}, small, true, 480);
+        progress(preparation);
+        // Use the editor resolution for both faces, even on a two-photo import.
+        await paint({...page}, small, true, identity ? 1100 : 480);
         page.preview = thumbnail(small);
         small.width = 0;
     }
+    if (identity && pages.length===2) await previewSheet(pages,$('scan-sheet-canvas'),Number($('scan-size').value));
 }
 async function preview(next = 'result') {
-    progress('Préparation de la page…');
+    progress(preparation);
     await paint(current(), canvas, next === 'result', 1100, next === 'source');
     view = next;
     if (view === 'result' && !current().example) {
@@ -255,11 +268,20 @@ async function preview(next = 'result') {
     info();
 }
 function showPage() {
+    $('scan-editor').hidden = false;
+    $('scan-studio').classList.toggle('editing', !current().example);
     $('scan-editor').scrollIntoView({ block:'start' });
 }
 function showGallery() {
+    $('scan-editor').hidden = true;
+    $('scan-studio').classList.remove('editing');
     $('scan-title').focus({preventScroll:true});
     $('scan-studio').scrollIntoView({block:'start'});
+    if (identity && pages.length===2 && window.innerWidth<=850) {
+        // Keep both downloads in view on small screens, without hiding
+        // a warning that the same face may have been imported twice.
+        if ($('scan-duplicate').hidden) $('scan-sheet-jpg').scrollIntoView({block:'nearest'});
+    }
 }
 $('scan-back').onclick = () => run(async () => {
     await prepareTiles();
@@ -268,32 +290,48 @@ $('scan-back').onclick = () => run(async () => {
 });
 async function selectPage(i, focus = 'gallery') {
     index = i;
-    const next = current().framing === 'review' ? 'crop' : 'result';
-    await preview(next);
-    await prepareTiles();
+    const editing = focus === 'editor' || current().example;
+    await preview(current().framing === 'review' && editing ? 'crop' : 'result');
+    if (!editing) await prepareTiles();
     $('scan-start').hidden = true;
     $('scan-studio').hidden = false;
     updateStrip();
-    if (focus === 'editor' || current().example) {
-        $('scan-position').focus({preventScroll:true});
+    if (editing) {
         showPage();
-    } else if (focus) showGallery();
+        $('scan-position').focus({preventScroll:true});
+    } else showGallery();
 }
-async function add(files, demo = false, hints = [], returnedFace = null) {
+// A separate, single-file picker cannot turn a cancelled replacement into
+// a subsequent add. The original remains in place until the new scan is valid.
+function replaceFace(page) {
+    if (busy || !identity) return;
+    phone.cancel();
+    const picker = $('scan-replacement');
+    picker.value = '';
+    picker.oncancel = () => { picker.onchange = null; };
+    picker.onchange = () => {
+        const files = Array.from(picker.files);
+        picker.value = '';
+        picker.onchange = null;
+        if (files.length && identity && pages.includes(page)) run(() => add(files,false,[],null,page));
+    };
+    picker.click();
+}
+async function add(files, demo = false, hints = [], returnedFace = null, replacing = null) {
     if (!files.length) return;
     const existing = pages[0]?.example ? [] : pages;
-    const slots = missing();
+    const slots = replacing ? [replacing.face] : missing();
     // The browser may have recreated the tab while the user was shooting
     // the back. Never silently label that photo as the front.
     if (identity && !existing.length && returnedFace==='Verso') slots.reverse();
-    if (identity && files.length>slots.length) throw new ConversionError('Deux photos maximum. Retirez une face pour la remplacer ou revenez au PDF multipage.');
+    if (identity && files.length>slots.length) throw new ConversionError('Deux photos maximum. Utilisez « Remplacer » sous la face à changer.');
     if (existing.length + files.length > 10) throw new ConversionError('Un document peut contenir jusqu’à 10 pages. Sélectionnez moins de photos.');
     if (existing.reduce((n, p) => n + p.file.size, 0) + files.reduce((n, f) => n + f.size, 0) > 80 * 1024 * 1024) {
         throw new ConversionError('Le total dépasse 80 Mo. Retirez des pages ou réduisez la taille de vos photos.');
     }
     const batch = [];
     for (const [i, file] of files.entries()) {
-        progress('Recherche des bords · Photo ' + (i + 1) + ' sur ' + files.length + '…');
+        progress(preparation);
         try { batch.push({ ...await pageFrom(file,hints[i],identity), example:demo, face:identity ? slots[i] : null }); }
         catch (error) {
             const message = error instanceof ConversionError ? error.message : 'Impossible de lire la photo.';
@@ -301,8 +339,9 @@ async function add(files, demo = false, hints = [], returnedFace = null) {
         }
     }
     // Never mix the demonstration with a visitor's own pages.
-    const first = identity && slots[0]==='Recto' ? 0 : existing.length, previous = index;
-    const replaced = pages.splice(first, pages[0]?.example ? 1 : 0, ...batch);
+    const previous = index;
+    const first = replacing ? pages.indexOf(replacing) : identity && slots[0]==='Recto' ? 0 : existing.length;
+    const replaced = pages.splice(first, (replacing || pages[0]?.example) ? 1 : 0, ...batch);
     try {
         await selectPage(first);
         invalidate();
@@ -320,7 +359,11 @@ const phone = nativeCamera($('scan-camera'), {
     notice, run,
 });
 function openGallery() {
-    if (!busy) { phone.cancel(); $('document-file').click(); }
+    if (!busy) {
+        phone.cancel();
+        $('document-file').multiple = !identity || !pages.length;
+        $('document-file').click();
+    }
 }
 const openCamera = cameraGuide($('scan-guide'), {
     native:phone.open, gallery:openGallery,
@@ -334,7 +377,7 @@ const openCamera = cameraGuide($('scan-guide'), {
 all('[data-gallery]').forEach(button => button.onclick = openGallery);
 all('[data-capture],[data-camera],[data-series]').forEach(button => button.onclick = () => {
     if (busy) return;
-    if (identity && pages.length>=2) return;
+    if (identity && (!button.hasAttribute('data-capture') || pages.length>=2)) return;
     if (pages.length >= 10) return notice('Limite de 10 pages atteinte. Téléchargez votre PDF ou retirez une page.');
     // A separate camera app can cause Android to discard the browser tab
     // (including the pending photo and any pages already in memory).
@@ -483,20 +526,17 @@ all('[data-mode]').forEach(button => button.onclick = () => run(async () => {
     await preview();
     if (window.innerWidth <= 780) showPage();
 }));
-async function turnPage(i, editing = false) {
-    const p = pages[i];
+$('scan-rotate').onclick = () => run(async () => {
+    const p = current();
     p.corners = rotate(p.corners);
     if (p.found) p.found = rotateFrame(p.found);
     p.turns = (p.turns + 1) % 4;
     p.kind = undefined;
     p.preview = null;
     invalidate();
-    if (!editing) return selectPage(i, false);
     await preview(view === 'source' ? 'result' : view);
-    await prepareTiles();
     updateStrip();
-}
-$('scan-rotate').onclick = () => run(() => turnPage(index, true));
+});
 function reorder(from, dest) {
     if (identity || !pages[from] || !pages[dest] || from===dest) return;
     const selected = current();
@@ -509,11 +549,12 @@ function reorder(from, dest) {
 sortable(strip, () => !busy && !drag && !identity && pages.length>1, (from,to) => run(() => reorder(from,to)));
 $('scan-prev').onclick = () => run(() => reorder(index, index-1));
 $('scan-next').onclick = () => run(() => reorder(index, index+1));
-$('scan-swap').onclick = () => run(() => {
+$('scan-swap').onclick = () => run(async () => {
     if (!identity || pages.length!==2) return;
     pages.reverse();
     pages.forEach((p,i)=>p.face=faces[i]);
     index = 1-index;
+    await prepareTiles();
     invalidate();
     updateStrip();
 });
@@ -525,7 +566,7 @@ $('scan-switch').onclick = () => run(async () => {
     const previous = pages.slice();
     const next = [];
     for (const [i,p] of pages.entries()) {
-        progress('Cadrage · '+(i+1)+' sur '+pages.length+'…');
+        progress(preparation);
         const {alternate, ...rest} = p;
         const page = alternate || await pageFrom(p.file,null,!identity);
         next.push({ ...page, alternate:rest, face:identity ? null : faces[i] });
@@ -554,21 +595,17 @@ $('scan-read').onclick = () => run(async () => {
         status.textContent=error instanceof ConversionError ? error.message : 'Lecture interrompue. Réessayez.';
     } finally { button.disabled=false; }
 });
-$('scan-sheet').onclick = () => run(async () => {
-    if (!identity || pages.length!==2) return;
-    progress('Préparation de la feuille A4…');
-    await previewSheet(pages,$('scan-sheet-canvas'),Number($('scan-size').value));
-    $('scan-sheet-view').showModal();
+$('scan-size').onchange = () => run(async () => {
+    invalidate();
+    await prepareTiles();
 });
-$('scan-sheet-close').onclick = () => $('scan-sheet-view').close();
-$('scan-sheet-save').onclick = () => run(() => {
-    $('scan-sheet-view').close();
-    return save(true);
-});
-$('scan-sheet-view').onclose = () => { $('scan-sheet-canvas').width=0; };
 function reset() {
     phone.cancel();
     invalidate();
+    $('scan-sheet-canvas').width = 0;
+    $('scan-replacement').onchange = null;
+    $('scan-editor').hidden = true;
+    $('scan-studio').classList.remove('editing');
     pages.length = 0;
     index = 0;
     canvas.width = 0;
@@ -587,20 +624,20 @@ async function removePage(i) {
     if (pages.length === 1) return reset();
     pages.splice(i, 1);
     invalidate();
-    await selectPage(i < index ? index - 1 : Math.min(index, pages.length - 1), false);
+    await selectPage(i < index ? index - 1 : Math.min(index, pages.length - 1));
 }
 $('scan-remove').onclick = () => run(() => removePage(index));
 $('scan-reset').onclick = () => run(() => {
     if (current().example || window.confirm('Effacer les pages de ce document et recommencer ?')) reset();
 });
-$('scan-hd').onchange = $('scan-size').onchange = $('scan-name').oninput = invalidate;
+$('scan-hd').onchange = $('scan-name').oninput = invalidate;
 $('scan-ocr').onchange = () => {
     $('scan-ocr-help').hidden = !$('scan-ocr').checked;
     invalidate();
 };
 
 async function save(pdf) {
-    const items = pdf ? pages : [current()];
+    const items = pdf || identity ? pages : [current()];
     const hd = $('scan-hd').checked;
     $('scan-hd').disabled = $('scan-ocr').disabled = $('scan-size').disabled = true;
     try {
@@ -608,12 +645,12 @@ async function save(pdf) {
             const page = identity ? items[n-1].face : 'Page '+n+' sur '+items.length;
             progress(ratio == null ? page+' · Préparation…' :
                 'Lecture du texte · ' + page + ' · ' + Math.round(100*ratio) + ' %');
-        }, $('scan-ocr').checked, identity && pdf ? Number($('scan-size').value) : 0);
+        }, $('scan-ocr').checked, identity ? Number($('scan-size').value) : 0);
         if (pdf && $('scan-ocr').checked) info();
         invalidate();
-        const base = $('scan-name').value.trim().replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|]/g, '-').replace(/[. ]+$/, '');
-        const name = pdf ? (base || $('scan-name').placeholder) + '.pdf' :
-            (identity ? current().face.toLowerCase() : 'page-' + (index + 1)) + '.jpg';
+        const base = $('scan-name').value.trim().replace(/\.(pdf|jpe?g)$/i, '').replace(/[\\/:*?"<>|]/g, '-').replace(/[. ]+$/, '');
+        const name = pdf || identity ? (base || $('scan-name').placeholder) + (pdf ? '.pdf' : '.jpg') :
+            'page-' + (index + 1) + '.jpg';
         output = new File([blob],name,{ type:blob.type });
         const link = $('scan-file');
         link.href = URL.createObjectURL(output);
@@ -630,7 +667,7 @@ async function save(pdf) {
     } finally { $('scan-hd').disabled = $('scan-ocr').disabled = $('scan-size').disabled = false; }
 }
 $('file-save').onclick = () => run(() => save(true));
-$('scan-jpg').onclick = () => run(() => save(false));
+$('scan-sheet-jpg').onclick = $('scan-jpg').onclick = () => run(() => save(false));
 $('scan-share').onclick = () => run(async () => {
     try { await navigator.share({ files:[output] }); }
     catch (error) {

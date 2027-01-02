@@ -96,9 +96,12 @@ async function check(browser, width) {
         const moved = await save();
         assert.equal(moved.length,3);
         assert.ok(moved.every((image,i) => image.equals([two,three,one][i])), 'PDF follows the gallery');
-        await click(tiles.nth(1).locator('.scan-turn'));
+        await click(tiles.nth(1).locator('.scan-open-page'));
+        await click(page.locator('#scan-rotate'));
+        await click(page.locator('#scan-back'));
         assert.ok((await images())[1] !== c);
-        await click(tiles.first().locator('.scan-discard'));
+        await click(tiles.first().locator('.scan-open-page'));
+        await click(page.locator('#scan-remove'));
         assert.equal(await tiles.count(),2);
         assert.equal(await page.textContent('#scan-position'),'Page 1 sur 2');
         await click(tiles.first().locator('.scan-open-page'));

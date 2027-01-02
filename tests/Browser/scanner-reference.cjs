@@ -77,7 +77,11 @@ async function run(browser) {
         await page.setInputFiles('#document-file',path.resolve(path.dirname(manifest),file));
         await page.locator('#scan-studio').waitFor();
         await idle();
-        if(!await page.isVisible('#scan-read')){await page.click('[data-view=result]');await idle();}
+        await page.check('#scan-hd');
+        await page.click('.scan-open-page');await idle();
+        assert.equal(await page.getAttribute('[data-mode=color]','aria-pressed'),'true');
+        // The reference profiles and their HD exports use the Document filter.
+        await page.click('[data-mode=document]');await idle();
         const preview=Date.now()-start;
         const framing=await page.textContent('#scan-info');
         const profile=await page.locator('#scan-profile').count() ? await page.textContent('#scan-profile') : '';
@@ -87,7 +91,6 @@ async function run(browser) {
         await page.click('#scan-read');await idle();
         const ocr=Date.now()-t;
         const label=await page.textContent('#scan-kind');
-        await page.check('#scan-hd');
         const at=Date.now();
         const [download]=await Promise.all([page.waitForEvent('download'),page.click('#scan-jpg')]);
         await idle();

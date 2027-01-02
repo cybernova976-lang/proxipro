@@ -99,10 +99,10 @@ async function check(browser) {
         await p.goto(origin+'/outils/scanner-document',{timeout:60000});
         await press('#scan-identity');
         await photo(manual,'recto');
-        assert.match(await p.textContent('#scan-face'),/Recto · Ajoutez le verso/);
+        assert.match(await p.textContent('#scan-face'),/Ajoutez le verso/);
         assert.match(await p.textContent('#scan-info'),/carte détectés/);
         await photo('#scan-second [data-capture]','verso');
-        assert.match(await p.textContent('#scan-face'),/Verso · 2 faces/);
+        assert.match(await p.textContent('#scan-face'),/Les deux faces/);
         assert.equal(await p.evaluate(()=>window.liveReads),0);
         const [file]=await Promise.all([p.waitForEvent('download'),press('#file-save')]);
         const pdf=await PDFDocument.load(await fs.readFile(await file.path()));
@@ -128,6 +128,7 @@ async function check(browser) {
         assert.ok(await p.evaluate(()=>window.callbackLost));
         assert.match(await p.textContent('#scan-info'),/Bords détectés/);
         await p.evaluate(()=>{window.killWorker=true;});
+        await press('#scan-more summary');
         await photo('#scan-more [data-capture]','page');
         assert.ok(await p.evaluate(()=>window.detached),'the crashed worker owned the original buffers');
         assert.equal(await p.textContent('#scan-position'),'Page 2 sur 2');
@@ -171,7 +172,7 @@ async function check(browser) {
         const jpeg=Buffer.from(await p.evaluate(()=>window.sample()),'base64');
         await chooser.setFiles({name:'retour.jpg',mimeType:'image/jpeg',buffer:jpeg});
         await imported();
-        assert.match(await p.textContent('#scan-face'),/Recto · Ajoutez le verso/);
+        assert.match(await p.textContent('#scan-face'),/Ajoutez le verso/);
         assert.equal(await p.evaluate(()=>document.querySelector('#scan-camera').files.length),0);
         await press('#scan-second [data-capture]');
         await p.locator('#scan-advice').filter({hasText:'Caméra indisponible'}).waitFor();
@@ -195,16 +196,17 @@ async function check(browser) {
         });
         await p.locator('#scan-studio').waitFor();
         await p.locator('#scanner:not([aria-busy])').waitFor();
-        assert.match(await p.textContent('#scan-face'),/Verso · Ajoutez le recto/);
+        assert.match(await p.textContent('#scan-face'),/Ajoutez le recto/);
         assert.equal(await p.evaluate(()=>sessionStorage.getItem('prokejem.scanner.camera')),null);
         await p.evaluate(()=>{window.deny=true;});
-        await press('#scan-second [data-camera]');
+        assert.equal(await p.locator('[data-camera]:visible,[data-series]:visible').count(),0);
+        await press('#scan-second [data-capture]');
         await p.locator('#scan-advice').filter({hasText:'Caméra indisponible'}).waitFor();
         const [gallery]=await Promise.all([p.waitForEvent('filechooser'),press('#scan-library')]);
         assert.equal(await gallery.element().getAttribute('capture'),null);
         await gallery.setFiles({name:'recto.jpg',mimeType:'image/jpeg',buffer:jpeg});
         await imported();
-        assert.match(await p.textContent('#scan-face'),/Recto · 2 faces/);
+        assert.match(await p.textContent('#scan-face'),/Les deux faces/);
         console.log('OK · Autorisation tardive, refus, appli du téléphone, onglet recréé et retour tardif du verso');
         assert.deepEqual(errors,[]);
     } finally { await context.close(); }

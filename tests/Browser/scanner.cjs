@@ -95,8 +95,11 @@ async function checkNotebook(p,click,sample,idle) {
     });
     await p.setInputFiles('#document-file',{name:'lignes.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
     await idle();
-    assert.match(await p.textContent('#scan-info'),/Lignes du cahier redressées/);
     assert.ok(await p.isVisible('#scan-review'));
+    await click('.scan-open-page');
+    assert.equal(await p.getAttribute('[data-mode=color]','aria-pressed'),'true');
+    await click('[data-mode=document]');
+    assert.match(await p.textContent('#scan-info'),/Lignes du cahier redressées/);
     await click('#scan-read');
     assert.match(await p.textContent('#scan-kind'),/Page lignée/);
     const flat = await sample();
@@ -104,7 +107,7 @@ async function checkNotebook(p,click,sample,idle) {
     assert.ok(await p.isChecked('#scan-paper'));
     await click('#scan-paper');
     assert.ok(!await p.isChecked('#scan-paper'));
-    await click('[data-mode=original]');
+    await click('[data-mode=color]');
     assert.ok(await p.isHidden('#scan-stock'));
     await click('[data-mode=document]');
     assert.ok(!await p.isChecked('#scan-paper'));
@@ -348,6 +351,8 @@ async function guidedCamera(p,width,click) {
             }
             return {pink,innerPink,ink,footer};
         });
+        await click('.scan-open-page');
+        await click('[data-mode=document]');
         const margin=await measure();
         assert.ok(margin.pink<25 && margin.ink>1500 && margin.footer>80,JSON.stringify(margin));
         await click('[data-view=crop]');
@@ -395,6 +400,9 @@ async function checkTextPage(p,click,sample,idle) {
     });
     await p.setInputFiles('#document-file',{name:'texte.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
     await idle();
+    await click('.scan-open-page');
+    assert.equal(await p.getAttribute('[data-mode=color]','aria-pressed'),'true');
+    await click('[data-mode=document]');
     assert.match(await p.textContent('#scan-info'),/Lignes de texte redressées/);
     assert.equal(await p.textContent('#scan-fold-label'),'Atténuer les traces de plis par IA');
     assert.ok(await p.isChecked('#scan-fold') && await p.isChecked('#scan-flatten'));
@@ -410,7 +418,7 @@ async function checkTextPage(p,click,sample,idle) {
     const restored = await preview();
     await click('#scan-surface');
     assert.notEqual(await preview(),restored);
-    await click('[data-mode=original]');
+    await click('[data-mode=color]');
     assert.ok(await p.isHidden('#scan-surface'));
     await click('[data-mode=document]');
     assert.ok(!await p.isChecked('#scan-surface'));
@@ -424,7 +432,7 @@ async function checkTextPage(p,click,sample,idle) {
     const raw = await sample();
     assert.ok(raw.gray>standard.gray && raw.ink===standard.ink);
     await click('#scan-flatten');
-    await click('[data-mode=original]');
+    await click('[data-mode=color]');
     assert.ok(await p.isHidden('#scan-curve') && await p.isHidden('#scan-binding') && await p.isHidden('#scan-clarity'));
     await click('[data-mode=document]');
     assert.ok(!await p.isChecked('#scan-fold') && !await p.isChecked('#scan-flatten'));
@@ -455,12 +463,15 @@ async function checkBinding(p,click,sample,idle) {
     });
     await p.setInputFiles('#document-file',{name:'livret.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
     await idle();
+    await click('.scan-open-page');
+    assert.equal(await p.getAttribute('[data-mode=color]','aria-pressed'),'true');
+    await click('[data-mode=document]');
     assert.ok(await p.isVisible('#scan-fold') && await p.isChecked('#scan-fold'));
     const even = await sample();
     await click('#scan-fold');
     assert.ok((await sample()).gray > even.gray);
-    await click('[data-mode=original]');
-    assert.ok(await p.isHidden('#scan-fold'));
+    await click('[data-mode=color]');
+    assert.ok(await p.isVisible('#scan-fold') && !await p.isChecked('#scan-fold'));
     await click('[data-mode=document]');
     assert.equal(await p.isChecked('#scan-fold'),false);
     await click('#scan-fold');
@@ -540,6 +551,8 @@ async function check(browser, width) {
             }
             return {ink,blue,gray,width:c.width,height:c.height};
         });
+        assert.equal(await p.getAttribute('[data-mode=color]','aria-pressed'),'true');
+        await click('[data-mode=document]');
         const doc = await sample();
         assert.ok(doc.height > doc.width && doc.ink > 1500 && doc.blue > 200);
         await click('[data-view=source]');
@@ -568,10 +581,7 @@ async function check(browser, width) {
         }
         await click('#scan-auto');
         await click('#process-file');
-        await click('[data-mode=mono]');
-        assert.equal((await sample()).blue,0);
-        await click('[data-mode=original]');
-        assert.ok((await sample()).gray > doc.gray);
+        assert.equal(await p.locator('[data-mode=mono],[data-mode=original]').count(),0);
         await click('[data-mode=color]');
         assert.ok((await sample()).blue > 200);
         await click('[data-mode=document]');
@@ -591,11 +601,14 @@ async function check(browser, width) {
         await p.setInputFiles('#document-file', { name:'page.jpg', mimeType:'image/jpeg', buffer:jpg });
         await idle();
         assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1','The sample must stay out of real documents');
+        await click('.scan-open-page');
         await click('[data-view=crop]');
         await click('#scan-full');
         await click('#process-file');
+        await click('#scan-back');
         if (mobile) {
             await p.evaluate(()=>{ navigator.mediaDevices.getUserMedia=undefined; });
+            await click('#scan-more summary');
             const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-more [data-capture]')]);
             assert.equal(await chooser.element().getAttribute('capture'),'environment');
             await chooser.setFiles(await fixture(p));
@@ -605,11 +618,13 @@ async function check(browser, width) {
         await idle();
         assert.equal(await p.textContent('#scan-position'),'Page 2 sur 2');
         assert.match(await p.textContent('#scan-info'), /Bords détectés/);
+        await click('.scan-tile:nth-child(2) .scan-open-page');
         await click('#scan-rotate');
         assert.ok((await sample()).height > (await sample()).width);
         for (let i=0;i<3;i++) await click('#scan-rotate');
         await click('#scan-prev');
         assert.equal(await p.textContent('#scan-position'),'Page 1 sur 2');
+        await click('#scan-back');
         await p.check('#scan-hd');
         const pdf = await PDFDocument.load(await save('#file-save'));
         assert.equal(pdf.getPageCount(),2);
@@ -625,6 +640,7 @@ async function check(browser, width) {
             }
         }
         p.on('dialog', d=>d.accept());
+        await click('.scan-open-page');
         await click('#scan-remove');
         assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1');
         assert.equal(await p.isVisible('#result'),false);
@@ -640,6 +656,7 @@ async function check(browser, width) {
         await p.setInputFiles('#document-file',[blank,blank]);
         await idle();
         assert.equal(await p.textContent('#scan-position'),'Page 1 sur 2');
+        await click('.scan-open-page');
         assert.equal(await p.isVisible('#scan-outline'),true);
         assert.match(await p.textContent('#scan-info'), /Photo entière/);
         await fits();
@@ -649,6 +666,7 @@ async function check(browser, width) {
         await p.setInputFiles('#document-file',[await fixture(p), await curvedPage(p)]);
         await idle();
         await click('#scan-review');
+        await click('[data-mode=document]');
         assert.equal(await p.textContent('#scan-position'),'Page 2 sur 2');
         assert.match(await p.textContent('#scan-info'), /Rotation automatique de 180°/);
         assert.match(await p.textContent('#scan-info'), /peut manquer/);
