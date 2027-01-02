@@ -2,9 +2,8 @@ import { components } from './geometry.js';
 
 // Keep the shadow search small and average out individual ink strokes.
 // The original pixels remain available for the final fit and the export.
-function compact(image) {
+function compact(image,stride) {
     const {width:w,height:h,data}=image;
-    const stride=Math.max(1,Math.round(Math.min(w,h)/256));
     if (stride===1) return image;
     const width=Math.floor(w/stride),height=Math.floor(h/stride);
     const rgb=new Uint8ClampedArray(width*height*4),count=stride*stride;
@@ -25,7 +24,20 @@ function compact(image) {
 // A notebook line darkens only part of a small block. A card and its
 // shadow darken whole blocks. The mask only proposes search locations.
 export function* shadowRegions(source) {
-    const image=compact(source);
+    const short=Math.min(source.width,source.height);
+    const stride=Math.max(1,Math.round(short/256));
+    let seen=false;
+    for (const region of regionsAtScale(compact(source,stride))) {
+        seen=true;
+        yield region;
+    }
+    // At some angles a grid line merges with a corner during averaging.
+    // Try a finer grid only on a large still with rejected proposals.
+    const finer=Math.round(short/336);
+    if (seen && short>=750 && finer<stride) yield* regionsAtScale(compact(source,finer));
+}
+
+function* regionsAtScale(image) {
     const {width:w,height:h,data}=image;
     const size=Math.max(2,Math.round(Math.min(w,h)/180));
     const cols=Math.floor(w/size),rows=Math.floor(h/size);
@@ -61,9 +73,10 @@ export function* shadowRegions(source) {
 
 // With three sides already confirmed, sample strips across the last one.
 // Pool the green channel along the edge to dilute thin crossing lines.
-// Require both a drop from the light desk into the rim and a separate
-// rise onto the card. Only the latter determines the crop.
-export function shadowEdge({width:w,height:h,data},p,q,length,light) {
+// Look for a drop from the light desk into the rim and a separate
+// rise onto the card. A narrow shadow needs an independent rim check.
+export function shadowEdge({width:w,height:h,data},p,q,length,shadow) {
+    const {light}=shadow;
     const dx=q[0]-p[0],dy=q[1]-p[1],span=Math.hypot(dx,dy);
     if (!(length>50 && span>.68*length && span<1.48*length)) return null;
     const nx=-dy/span,ny=dx/span,step=Math.max(1,length/220);
@@ -102,13 +115,34 @@ export function shadowEdge({width:w,height:h,data},p,q,length,light) {
             // quarter of the weaker inner edge to be obscured by print.
             const supported=sign<0 ? hits>=10 && quarters===15 :
                 hits>=6 && [7,11,13,14,15].includes(quarters);
+            // Search from the background inward. A printed header can
+            // otherwise outvote the equally continuous outer shadow.
+            if (sign<0) score/=1+.09*(radius+k);
             if (supported && score>best) { best=score; line={m,k}; }
         }
         return line;
     }
     const outer=seek(-radius+3,radius-6,-1,0,10,Math.max(4,light*.033));
     if (!outer) return null;
-    const inner=seek(outer.k+2,outer.k+Math.round(.044*length/step),1,outer.m,2,Math.max(1.2,light*.011));
+    let inner=seek(outer.k+2,outer.k+Math.round(.044*length/step),1,outer.m,2,Math.max(1.2,light*.011));
+    if (!inner || inner.k-outer.k<.018*length/step) {
+        // Clear plastic over pale paper can leave just a narrow trough.
+        // Confirm the rebound across the whole side. The inset only seeds
+        // the search for four measured outer edges on the original image.
+        let hits=0,quarters=0;
+        for (let j=0;j<profiles.length;j++) {
+            const r=profiles[j],n=radius+Math.round(outer.k+outer.m*((j+.5)/16-.5));
+            if (n<0 || n+3>=r.length) continue;
+            if (Math.max(r[n+2],r[n+3])-Math.min(r[n],r[n+1])>light*.022) {
+                hits++;
+                quarters|=1<<(j>>2);
+            }
+        }
+        if (hits>=9 && quarters===15) {
+            shadow.narrow=true;
+            inner={k:outer.k+.024*length/step,m:outer.m};
+        }
+    }
     if (!inner) return null;
     // Extrapolate the fitted line from the central 80% to the two sides.
     const tilt=inner.m*step/.8,shift=inner.k*step-tilt/2;

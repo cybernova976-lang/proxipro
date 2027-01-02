@@ -67,7 +67,7 @@ export function cardRim({width,height,data},corners,sleeve=false) {
     let best=null, bestScore=4*samples*(sleeve ? 6 : 7.5);
     for (let sign=0;sign<2;sign++) {
         for (let ref=start;ref<=end;ref++) {
-            const offsets=[];
+            const selected=[];
             let total=0,strong=0;
             for (const candidates of peaks) {
                 let score=0,choice;
@@ -81,14 +81,28 @@ export function cardRim({width,height,data},corners,sleeve=false) {
                 }
                 if (!choice) break;
                 if (choice.sign===sign && choice.solid) strong++;
-                offsets.push(choice.offset);
+                selected.push(choice);
                 total+=score;
             }
-            if (offsets.length===4 && strong>=3 && total>bestScore) {
-                best=offsets;
+            if (selected.length===4 && strong>=3 && total>bestScore) {
+                best=selected;
                 bestScore=total;
             }
         }
     }
-    return best;
+    if (!best) return null;
+    // A notebook rule parallel to a sleeve may have a stronger peak.
+    // Prefer the nearer measured transition when the opposite rim backs
+    // it up. Never manufacture a margin by copying a distance across.
+    return best.map((peak,i)=>{
+        const opposite=best[(i+2)%4].distance;
+        if (!sleeve || peak.distance<1.6*opposite) return peak.offset;
+        let nearer;
+        for (const p of peaks[i]) {
+            if (!p.solid || p.sign!==peak.sign || p.score<peak.score*.35 ||
+                p.distance<opposite*.86 || p.distance>opposite*1.35) continue;
+            if (!nearer || p.score>nearer.score) nearer=p;
+        }
+        return (nearer || peak).offset;
+    });
 }

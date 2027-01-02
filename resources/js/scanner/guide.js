@@ -142,7 +142,7 @@ export function guidance(image,seed,card = false,source=null) {
     const found = card ? liveCard(image,seed,source) : outline(image,null,seed);
     const result = assess(image,found,seed,card,source);
     if (result.points && (card || found.frame?.cardFormat)) {
-        result.rimOffsets=cardRim(image,result.points,found.frame?.sleeve);
+        result.rimOffsets=found.frame.rimOffsets ?? cardRim(image,result.points,found.frame.sleeve);
     }
     if (found.searched) result.searched=true;
     return result;

@@ -1,5 +1,6 @@
 import { components, detect, usable } from './geometry.js';
 import { shadowEdge, shadowRegions } from './card-shadow.js';
+import { cardRim } from './card-rim.js';
 
 // On a desk a small card can be darker than the background, or differ
 // only in colour. Estimate the background from the outer rim, not the
@@ -169,13 +170,13 @@ function intersection([x,y,a,b],[u,v,c,d]) {
 // A pale header can end the colour mask at the first line of print.
 // Three measured sides locate a narrow band to search for the fourth.
 // The card ratio only centres the search. Never return an inferred edge.
-function findHeaderEdge(image,px,sides,i,light) {
+function findHeaderEdge(image,px,sides,i,shadow) {
     const before=sides[(i+3)%4],after=sides[(i+1)%4],opposite=sides[(i+2)%4];
     if (!before || !after || !opposite) return null;
     const [x,y]=intersection(opposite,before),[u,v]=intersection(opposite,after);
     const dx=u-x,dy=v-y,length=Math.hypot(dx,dy);
     let depth=1/1.6;
-    if (light) {
+    if (shadow) {
         // A connected shadow supplies a better search centre on tilted
         // cards. Project its midpoint onto the normal of the opposite side.
         const a=px[i],b=px[(i+1)%4];
@@ -184,7 +185,7 @@ function findHeaderEdge(image,px,sides,i,light) {
     }
     const band=[x+dy*depth,y-dx*depth,dx,dy];
     const a=intersection(before,band),b=intersection(after,band);
-    if (light) return shadowEdge(image,a,b,length,light);
+    if (shadow) return shadowEdge(image,a,b,length,shadow);
     const near=([x,y],[u,v])=>Math.hypot(x-u,y-v)<.11*length;
     if (!near(a,px[i]) || !near(b,px[(i+1)%4])) return null;
     return side(image,a,b,Math.max(3,Math.round(.029*length)),null,true);
@@ -212,7 +213,13 @@ export function clippedCard(image,points,first) {
         const [x,y]=points[i%4],[u,v]=points[j%4];
         const beyond=t=>[x+t*(x-u),y+t*(y-v)];
         const radius=Math.max(3,Math.round(.032*Math.hypot(x-u,y-v)));
-        return side(image,beyond(.09),beyond(.34),radius);
+        const a=beyond(.09), b=beyond(.34);
+        const line=side(image,a,b,radius);
+        if (!line) return false;
+        // A nearby stripe on the desk can cross the search band. It
+        // must continue in the same direction as the measured side.
+        const dx=b[0]-a[0],dy=b[1]-a[1];
+        return Math.hypot(line[2]-dx,line[3]-dy)<=.6+.05*Math.hypot(dx,dy);
     };
     return [first,first+2].some(i=>continues(i,i+3) && continues(i+1,i+2));
 }
@@ -231,8 +238,8 @@ function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false,sh
         const missing=sides.indexOf(null);
         if (shadow && missing===-1) return null;
         if (missing!==-1) {
-            sides[missing]=findHeaderEdge(image,px,sides,missing,shadow?.light);
             if (shadow) shadow={light:shadow.light,edge:missing};
+            sides[missing]=findHeaderEdge(image,px,sides,missing,shadow);
         }
     }
     if (sides.some(s=>!s)) return null;
@@ -254,7 +261,8 @@ function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false,sh
     const aspect = Math.max(ratio,1/ratio);
     // A tilted card appears wider. Allow the extra foreshortening only
     // when the outer rim and the inner edge have both been measured.
-    if (sleeve && (aspect<1.46 || aspect>(shadow ? 1.73 : 1.68))) return null;
+    if (sleeve && (aspect<1.46 || aspect>(shadow ? 1.82 : 1.68))) return null;
+    if (shadow && (shadow.narrow || aspect>1.73)) shadow.checkRim=true;
     if (aspect<1.17 || aspect>2.05) return null;
     if (!sleeve && (precise || !colour) && aspect>1.74 && aspect<1.92) {
         const expanded=extendHeader(image,actual,sides,ratio>1 ? 0 : 1);
@@ -265,16 +273,29 @@ function fit(image,points,{precise=false,sheet=false,colour=null,sleeve=false,sh
     return { corners, clearance, card:true, portrait:ratio<1, colourThreshold:colour?.threshold, sleeve, shadow };
 }
 
+// A weak inner boundary or strong foreshortening is only admissible if
+// the four outer edges also agree on this exposure, including live hints.
+function confirmRim(image,frame) {
+    if (!frame?.shadow?.checkRim) return frame;
+    const rimOffsets=cardRim(image,frame.corners,true);
+    return rimOffsets ? {...frame,rimOffsets} : null;
+}
+
 // Last resort for an ID on a ruled or textured support. Never promote
 // the mask itself to a crop, even when it has the right proportions.
 export function shadowCard(source) {
     for (const {image,corners,light} of shadowRegions(source)) {
         const frame=fit(image,corners,{sleeve:true,shadow:{light}});
         if (!frame || frame.clearance<.016) continue;
-        if (image===source) return frame;
-        const fine=fit(source,frame.corners,{precise:true,sleeve:true,shadow:frame.shadow});
-        if (fine && fine.corners.every(([x,y],i)=>Math.hypot(x-frame.corners[i][0],y-frame.corners[i][1])<.018)) return fine;
-        return frame;
+        if (image!==source) {
+            const fine=fit(source,frame.corners,{precise:true,sleeve:true,shadow:frame.shadow});
+            if (fine && fine.corners.every(([x,y],i)=>Math.hypot(x-frame.corners[i][0],y-frame.corners[i][1])<.018)) {
+                const checked=confirmRim(source,fine);
+                if (checked) return checked;
+            }
+        }
+        const checked=confirmRim(source,frame);
+        if (checked) return checked;
     }
     return null;
 }
@@ -297,10 +318,10 @@ export function refineSheet(detail,points) {
 
 export function cardFrame(image, hint, detail, seed) {
     if (Math.min(image.width,image.height)<48) return null;
-    const refine=(photo,frame,precise)=>fit(photo,frame.corners,{
+    const refine=(photo,frame,precise)=>confirmRim(photo,fit(photo,frame.corners,{
         precise, sleeve:frame.sleeve, shadow:frame.shadow,
         colour:frame.colourThreshold ? {distance:colourDistance(photo),threshold:frame.colourThreshold} : null,
-    });
+    }));
     // Track cheaply in the viewfinder. On the saved still, find the whole
     // silhouette first: a low-resolution hint can hug a printed stripe and
     // keep the true edge outside the narrow refinement band.
@@ -351,7 +372,7 @@ export function cardFrame(image, hint, detail, seed) {
     }
     if (!frame && detail && hint?.card) frame=refine(image,hint,false);
     if (!frame && seed) frame = fit(image,seed);
-    if (frame && detail) return refine(detail,frame,true) || frame;
+    if (frame && detail) return refine(detail,frame,true) || confirmRim(detail,frame);
     return frame;
 }
 

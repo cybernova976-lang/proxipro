@@ -215,7 +215,9 @@ export function stillFrame(image,card=false) {
             return [(x+.5+(a-x)*next+(c-x)*prev)/w,(y+.5+(b-y)*next+(d-y)*prev)/h];
         });
         if (!usable(corners)) continue;
-        if (card && aspect>1.74 && clippedCard(image,v,ratio>1 ? 0 : 1)) continue;
+        // A row of ink across a clipped card can give the remaining
+        // rectangle ordinary proportions. Check both ends at every angle.
+        if (card && clippedCard(image,v,ratio>1 ? 0 : 1)) continue;
         const clearance=Math.min(...corners.flat().map(n=>Math.min(n,1-n)));
         winner={corners,clearance,score,priority,recovered:true,verified:true,card,portrait:ratio<1};
     }

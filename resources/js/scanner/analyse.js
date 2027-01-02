@@ -616,7 +616,7 @@ function savedPage(image, detail, hint, seed) {
 export function analyse(image, detail, hint, seed, card = false) {
     if (card) {
         const frame = cardFrame(image,hint,detail,seed) || stillFrame(detail,true);
-        if (frame) frame.rimOffsets=cardRim(detail,frame.corners,frame.sleeve);
+        if (frame) frame.rimOffsets ??= cardRim(detail,frame.corners,frame.sleeve);
         // Never apply page dewarping or text-driven rotations to a portrait.
         // Keep the entire photograph when even a single edge is in doubt.
         return { frame, turns:frame?.portrait ? 1 : 0, partial:!frame || frame.clearance<.012 };

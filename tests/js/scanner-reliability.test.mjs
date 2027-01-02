@@ -10,6 +10,7 @@ import {liftCreases} from '../../resources/js/scanner/creases.js';
 import {formRules,ruleRow} from '../../resources/js/scanner/form-rules.js';
 import {projection} from '../../resources/js/scanner/geometry.js';
 import {cropFrame} from '../../resources/js/scanner/framing.js';
+import {cardRim} from '../../resources/js/scanner/card-rim.js';
 
 function raster(width,height,pixel) {
     const data=new Uint8ClampedArray(width*height*4);
@@ -138,6 +139,71 @@ test('a faint inner card edge on graph paper survives a stronger sleeve and cros
     }
     assert.equal(stillFrame(notebook({empty:true}),true),null);
     assert.equal(stillFrame(notebook({cut:true}),true),null);
+});
+
+function graphPaper({scale=1,angle=-.05,ratio=1.6,narrow=false,empty=false,cut=false}={}) {
+    const cos=Math.cos(angle),sin=Math.sin(angle),w=140,h=w/ratio;
+    const image=raster(480*scale,640*scale,(px,py)=>{
+        const u=(px+.5)/scale,v=(py+.5)/scale;
+        const x=(u-224)*cos+(v-317)*sin,y=(v-317)*cos-(u-224)*sin;
+        const grid=(u-.05*v+60)%26<1 || (v+.07*u)%6<.7;
+        let l=(grid ? 146 : 201)-u*.025;
+        if (!empty && Math.abs(x)<150 && y<h+8 && (cut || y>-h-7)) {
+            const rim=y<-h;
+            l=rim ? (narrow ? (y<-h-5.5 ? 146 : 177) : 150) : 110;
+            if (Math.abs(x)<w && y<h && (cut || !rim)) {
+                l=174+4*Math.cos(x*.17);
+                if (y<-h+21 && y>-h+6 && Math.abs(x)<120 && (x+140)%7<4) l=82;
+                if (Math.abs(y)<59 && (y+80)%11<3 && Math.abs(x)<110) l=68;
+            }
+        }
+        return [l,l,l+3,255];
+    });
+    const corners=(x,a,b)=>[[-x,-a],[x,-a],[x,b],[-x,b]].map(([u,v])=>[224+u*cos-v*sin,317+u*sin+v*cos]);
+    return {image,face:corners(w,h,h),rim:corners(w+10,h+7,h+8)};
+}
+
+test('a foreshortened card and a nearly transparent rim on graph paper keep the exterior corners',()=>{
+    for (const options of [{angle:.23,ratio:1.75},{narrow:true},{angle:.49,ratio:1.75,narrow:true}]) {
+        const {image,face,rim}=graphPaper(options);
+        const detail=graphPaper({...options,scale:2}).image;
+        const live=guidance(image,null,true,{width:960,height:1280,recover:true});
+        assert.ok(live.points && !live.tip);
+        const {frame,partial}=analyse(image,detail,null,null,true);
+        assert.ok(frame?.card && !partial && frame.rimOffsets);
+        const crop=cropFrame({found:frame,framing:'auto'});
+        for (const [points,expected] of [[live.points,face],[frame.corners,face],[crop.corners,rim]]) {
+            for (const [i,[x,y]] of points.entries()) {
+                const [u,v]=expected[i];
+                assert.ok(Math.hypot(x*480-u,y*640-v)<4,'corner '+i+' on graph paper');
+            }
+        }
+    }
+});
+
+test('a bare grid and a card cut above its printed header supply no complete outline',()=>{
+    for (const options of [{empty:true},{cut:true}]) {
+        const {image}=graphPaper(options);
+        const detail=graphPaper({...options,scale:2}).image;
+        assert.equal(guidance(image,null,true,{width:960,height:1280,recover:true}).points,undefined);
+        assert.equal(analyse(image,detail,null,null,true).frame,null);
+    }
+});
+
+test('a darker line beyond the sleeve is rejected only if a closer rim is actually measured',()=>{
+    const corners=[[80,80],[400,80],[400,280],[80,280]].map(([x,y])=>[x/479,y/359]);
+    for (const stripe of [true,false]) {
+        const bottom=stripe ? 8 : 15;
+        const image=raster(480,360,(x,y)=>{
+            let v=190;
+            if (x>=70 && x<=410 && y>=73 && y<280+bottom) v=169;
+            if (x>=80 && x<=400 && y>=80 && y<=280) v=185;
+            if (stripe && y>=292 && y<=294) v=92;
+            return [v,v,v,255];
+        });
+        const offsets=cardRim(image,corners,true);
+        assert.ok(offsets && Math.abs(offsets[3]*200-bottom)<=1.1);
+    }
 });
 
 test('a compact page needs enough saved pixels, four steady readings and unchanged content',()=>{
