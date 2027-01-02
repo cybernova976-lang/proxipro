@@ -157,8 +157,9 @@ async function check(browser, width, path, mode) {
     assert.equal((await channel('email')).searchParams.get('body'), message + '?via=email');
     assert.equal((await channel('facebook')).searchParams.get('u'), url + '?via=facebook');
     assert.equal((await channel('linkedin')).searchParams.get('url'), url + '?via=linkedin');
-    const imageName = isForm ? 'pdf-form.jpg' : 'index.jpg';
-    if (mode === 'mobile' && (path === '/outils' || isForm)) {
+    const imageName = isForm ? 'pdf-form.jpg' : path === '/outils/scanner-document' ? 'scanner.jpg'
+        : path === '/outils' ? 'index.jpg' : null;
+    if (mode === 'mobile' && imageName) {
         await shareImage.click();
         await dialog.waitFor({state: 'hidden'});
         const shared = await page.evaluate(() => window.sharedImage);
@@ -168,7 +169,7 @@ async function check(browser, width, path, mode) {
         assert.equal(shared.type, 'image/jpeg');
         assert.ok(Buffer.from(shared.bytes).equals(fs.readFileSync('public/images/outils/partage/' + imageName)));
         await trigger.click();
-    } else if (mode === 'desktop' && (path === '/outils' || isForm)) {
+    } else if (mode === 'desktop' && imageName) {
         const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
         assert.equal(file.suggestedFilename(), 'prokejem-' + imageName);
         assert.ok(fs.readFileSync(await file.path()).equals(fs.readFileSync('public/images/outils/partage/' + imageName)));
@@ -237,6 +238,7 @@ async function check(browser, width, path, mode) {
         await check(browser, 320, '/outils/modifier-pdf', 'mobile');
         await check(browser, 375, '/outils/modifier-photo', 'mobile');
         await check(browser, 375, '/outils/scanner-document', 'mobile');
+        await check(browser, 1366, '/outils/scanner-document', 'desktop');
         await check(browser, 320, '/outils/remplir-formulaire-pdf', 'blocked');
         await check(browser, 375, '/outils/remplir-formulaire-pdf', 'mobile');
         await check(browser, 1366, '/outils/remplir-formulaire-pdf', 'desktop');

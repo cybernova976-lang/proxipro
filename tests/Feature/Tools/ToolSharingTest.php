@@ -93,6 +93,21 @@ class ToolSharingTest extends TestCase
         }
     }
 
+    public function test_scanner_share_shows_the_two_sides_on_one_page(): void
+    {
+        $scanner = ToolCatalog::SHARE_PAGES['scanner'];
+        $this->assertSame('2 photos, 1 seule page', implode(' ', $scanner['card_lines']));
+        $this->assertStringContainsString('scanner magique', $scanner['share']);
+        $this->assertStringContainsString('sur une seule page PDF', $scanner['share']);
+        $this->get(route('tools.scanner').'?via=whatsapp&apercu=104883bf')->assertOk()
+            ->assertSee('property="og:title" content="Recto et verso sur une seule page"', false)
+            ->assertSee('property="og:description" content="On dirait un vrai scan… avec seulement deux photos !"', false)
+            ->assertSee('property="og:image:alt" content="'.$scanner['card_alt'].' | Prokejem Outils"', false)
+            ->assertSee('name="twitter:image:alt" content="'.$scanner['card_alt'].' | Prokejem Outils"', false)
+            ->assertSee('property="og:image" content="'.ToolCatalog::shareImage('scanner').'"', false)
+            ->assertDontSee('Bords redressés, ombres atténuées');
+    }
+
     public function test_form_promotes_both_pdf_tools_without_sharing_the_current_document_url(): void
     {
         $form = route('tools.pdf-form');

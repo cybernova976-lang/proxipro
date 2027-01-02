@@ -5,7 +5,7 @@
     $caption = isset($page['card_lines'])
         ? implode(' ', $page['card_lines'])
         : trim($page['card_title'].' '.($page['card_benefit'] ?? ''));
-    $imageAlt = $caption.' | Prokejem Outils';
+    $imageAlt = ($page['card_alt'] ?? $caption).' | Prokejem Outils';
 @endphp
 <meta property="og:url" content="{{ \App\Support\ToolCatalog::shareUrl($tool) }}">
 <meta property="og:type" content="{{ in_array($tool, ['e-invoicing', 'mayotte-invoicing'], true) ? 'article' : 'website' }}">

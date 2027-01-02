@@ -11,11 +11,25 @@ const pngFile = path => 'data:image/png;base64,' + fs.readFileSync(path).toStrin
 const png = path => pngFile('public/images/' + path + '.png');
 const illustration = name => fs.readFileSync('resources/views/tools/' + name + '.blade.php', 'utf8');
 const logo = png('brand/prokejem-logo-transparent');
+const specimen = side => 'data:image/jpeg;base64,' + fs.readFileSync('resources/design/scanner-' + side + '.jpg').toString('base64');
 const tools = illustration('illustration');
 const invoices = illustration('invoicing-illustration');
 const featured = {
     index: illustration('share-documents'),
-    scanner: illustration('scanner-illustration'),
+    scanner: `<div class="before">
+            <b>AVANT</b>
+            <img src="${specimen('recto')}" alt="Recto">
+            <img src="${specimen('verso')}" alt="Verso">
+        </div>
+        <svg class="arrow" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="47" fill="#5146eb" stroke="white" stroke-width="6"/>
+            <path d="M25 50h48M53 29l21 21-21 21" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <div class="after">
+            <b>APRES</b>
+            <img src="${specimen('a4')}" alt="Recto et verso sur la même feuille A4">
+            <span>PDF</span>
+        </div>`,
     'pdf-form': `<img alt="" src="${pngFile('resources/design/pdf-form-ocr.png')}">`,
 };
 
@@ -70,6 +84,31 @@ const styles = `
         content:""; position:absolute; width:62px; height:62px; right:48px; top:-10px;
         transform:rotate(-4deg); background:radial-gradient(#ffffffcf 2px,transparent 2.5px) 0 0/15px 15px;
     }
+    .scanner { background:linear-gradient(115deg,#fff 12%,#f0f2ff 50%,#d1d6ff); }
+    .scanner::before {
+        width:970px; height:970px; top:-170px; right:-444px;
+        background:linear-gradient(138deg,#867afa 10%,#5146e5 44%,#31239c 85%);
+    }
+    .scanner::after { width:1014px; height:1014px; top:-192px; right:-466px; border-color:#a6a8ff; }
+    .scanner header { left:48px; top:64px; gap:16px; font-size:32px; }
+    .scanner header img { width:238px; }
+    .scanner header span { padding-left:16px; }
+    .scanner h1 { left:48px; width:395px; font-size:70px; line-height:1.08; letter-spacing:-3px; }
+    .scanner h1 span { display:block; white-space:nowrap; }
+    .scanner h1 span:last-child { color:#493fde; }
+    .scanner footer { bottom:58px; left:48px; font-size:30px; }
+    .scanner footer svg { display:none; }
+    .scanner figure { top:0; transform:none; right:47px; height:100%; width:702px; }
+    .scanner figure div { position:absolute; top:49px; width:320px; text-align:center; }
+    .scanner figure b { display:block; font-size:38px; line-height:48px; letter-spacing:2px; margin-bottom:25px; }
+    .scanner figure img { width:100%; display:block; box-shadow:0 12px 30px #130e6240,0 2px 6px #21166729; }
+    .scanner .before img { border:7px solid white; border-radius:19px; }
+    .scanner .before img + img { margin-top:17px; }
+    .scanner .after { right:0; color:white; }
+    .scanner .after img { border-radius:7px; }
+    .scanner .after span { position:absolute; right:-16px; top:79px; background:#e52244; font-size:26px;
+        line-height:42px; padding:0 14px; border-radius:8px; box-shadow:0 4px 10px #6c182e33; }
+    .scanner .arrow { position:absolute; width:100px; left:301px; top:298px; z-index:1; filter:drop-shadow(0 6px 6px #1f126447); }
 `;
 
 async function render() {
@@ -122,7 +161,7 @@ async function render() {
                 p.textContent = text;
                 if (p.parentElement.offsetHeight > 332) throw new Error('Aperçu trop haut ' + text);
             }, entry.card_benefit);
-            await page.screenshot({path: `${out}/${key}.jpg`, quality: key === 'index' ? 82 : 90});
+            await page.screenshot({path: `${out}/${key}.jpg`, quality: ['index', 'scanner'].includes(key) ? 82 : 90});
         }
         console.log(count + ' aperçus créés');
     } finally {
