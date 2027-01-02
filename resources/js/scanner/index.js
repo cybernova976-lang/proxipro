@@ -2,7 +2,7 @@ import { ConversionError } from '../pdf-word/reader.js';
 import { fullPage, rotate, rotateFrame, usable } from './geometry.js';
 import { pageFrom, paint, exportPages, identify, previewSheet } from './images.js';
 import { example } from './example.js';
-import { cameraGuide } from './camera.js';
+import { manualCamera } from './camera.js';
 import { nativeCamera } from './native-camera.js';
 import { sortable, thumbnail } from './gallery.js';
 import { cropFrame, edgeIssue, includesBorder } from './framing.js';
@@ -35,7 +35,6 @@ function chooseLayout(card) {
     $('scan-identity').setAttribute('aria-pressed',String(card));
     $('scan-steps').hidden = $('scan-demo').hidden = card;
     $('scan-id-steps').hidden = !card;
-    all('[data-camera],[data-series]').forEach(button => button.hidden = card);
     $('scan-start').querySelector('[data-gallery] span').textContent = card ? 'Importer le recto' : 'Importer des photos';
     const settings = $('scan-settings');
     settings.open = !card;
@@ -43,7 +42,7 @@ function chooseLayout(card) {
     else $('file-save').before(settings);
     $('scan-name').placeholder = card ? 'recto-verso-a4' : 'document-scanne';
     $('scan-start').querySelector('[data-capture] span').textContent = card ? 'Photographier le recto' : 'Prendre une photo';
-    intro.textContent = card ? 'Importez le recto puis le verso, ou les deux photos ensemble. Téléchargez une seule feuille A4 en PDF ou en JPG.' : defaultIntro;
+    intro.textContent = card ? 'Photographiez ou importez le recto et le verso. Téléchargez les deux faces sur une seule feuille A4 en PDF ou en JPG.' : defaultIntro;
     $('scan-limits').textContent = 'JPG, PNG ou WebP · '+(card ? '2 photos' : '10 pages')+' · 20 Mo par photo';
 }
 $('scan-document').onclick = () => { if (!busy) { phone.cancel(); notice(); chooseLayout(false); } };
@@ -200,8 +199,6 @@ function updateStrip() {
     $('scan-instructions').hidden = demo || identity || pages.length < 2;
     $('scan-example-info').hidden = !demo;
     $('scan-more').querySelector('[data-gallery] span').textContent = demo ? 'Importer mes photos' : 'Ajouter des photos';
-    $('scan-more').querySelector('[data-series]').hidden = identity || pages.length > 8;
-    $('scan-more').querySelector('details').open = false;
     $('scan-jump').hidden = identity;
     faceControls(demo);
     strip.replaceChildren();
@@ -233,7 +230,6 @@ function updateStrip() {
     $('scan-prev').disabled = index === 0;
     $('scan-next').disabled = index === pages.length - 1;
     all('.scan-add button').forEach(button => button.disabled = pages.length >= 10);
-    $('scan-more').querySelector('details').hidden = pages.length >= 10;
 }
 async function prepareTiles() {
     const small = document.createElement('canvas');
@@ -301,11 +297,26 @@ async function selectPage(i, focus = 'gallery') {
         $('scan-position').focus({preventScroll:true});
     } else showGallery();
 }
-// A separate, single-file picker cannot turn a cancelled replacement into
-// a subsequent add. The original remains in place until the new scan is valid.
+const source = $('scan-source');
 function replaceFace(page) {
     if (busy || !identity) return;
     phone.cancel();
+    $('scan-source-title').textContent = 'Remplacer le '+page.face.toLowerCase();
+    source.dataset.face = page.face;
+    source.showModal();
+}
+$('scan-source-cancel').onclick = () => source.close();
+function chooseReplacement(action) {
+    const page = pages.find(p=>p.face===source.dataset.face);
+    source.close();
+    if (page && identity) action(page);
+}
+$('scan-replace-gallery').onclick = () => chooseReplacement(replaceFromGallery);
+$('scan-replace-camera').onclick = () => chooseReplacement(takePhoto);
+
+// A separate, single-file picker cannot turn a cancelled replacement into
+// a subsequent add. The original remains in place until the new scan is valid.
+function replaceFromGallery(page) {
     const picker = $('scan-replacement');
     picker.value = '';
     picker.oncancel = () => { picker.onchange = null; };
@@ -313,12 +324,12 @@ function replaceFace(page) {
         const files = Array.from(picker.files);
         picker.value = '';
         picker.onchange = null;
-        if (files.length && identity && pages.includes(page)) run(() => add(files,false,[],null,page));
+        if (files.length && identity && pages.includes(page)) run(() => add(files,false,null,page));
     };
     picker.click();
 }
-async function add(files, demo = false, hints = [], returnedFace = null, replacing = null) {
-    if (!files.length) return;
+async function add(files, demo = false, returnedFace = null, replacing = null) {
+    if (!files.length || (replacing && (!identity || !pages.includes(replacing)))) return;
     const existing = pages[0]?.example ? [] : pages;
     const slots = replacing ? [replacing.face] : missing();
     // The browser may have recreated the tab while the user was shooting
@@ -332,7 +343,7 @@ async function add(files, demo = false, hints = [], returnedFace = null, replaci
     const batch = [];
     for (const [i, file] of files.entries()) {
         progress(preparation);
-        try { batch.push({ ...await pageFrom(file,hints[i],identity), example:demo, face:identity ? slots[i] : null }); }
+        try { batch.push({ ...await pageFrom(file,null,identity), example:demo, face:identity ? slots[i] : null }); }
         catch (error) {
             const message = error instanceof ConversionError ? error.message : 'Impossible de lire la photo.';
             throw new ConversionError('Photo ' + (i + 1) + ' sur ' + files.length + '. ' + message + ' Aucun ajout effectué.');
@@ -354,8 +365,8 @@ async function add(files, demo = false, hints = [], returnedFace = null, replaci
 const phone = nativeCamera($('scan-camera'), {
     snapshot: () => ({ face:identity ? missing()[0] : null, previous:!!pages.length && !pages[0].example }),
     restore: face => chooseLayout(!!face),
-    available: () => !busy && !drag && !$('scan-guide').open,
-    accept: (file,face) => add([file],false,[],face),
+    available: () => !busy && !drag && !source.open && !$('scan-guide').open,
+    accept: (file,face,replacing) => add([file],false,face,replacing),
     notice, run,
 });
 function openGallery() {
@@ -365,26 +376,24 @@ function openGallery() {
         $('document-file').click();
     }
 }
-const openCamera = cameraGuide($('scan-guide'), {
-    native:phone.open, gallery:openGallery,
-    accept: (files,hints) => run(() => add(files,false,hints)),
-    capacity: () => {
-        const existing = pages[0]?.example ? [] : pages;
-        return { slots:(identity ? 2 : 10)-existing.length, faces:identity ? missing() : null,
-            bytes:80*1024*1024-existing.reduce((n,p) => n+p.file.size,0) };
-    },
-});
-all('[data-gallery]').forEach(button => button.onclick = openGallery);
-all('[data-capture],[data-camera],[data-series]').forEach(button => button.onclick = () => {
-    if (busy) return;
-    if (identity && (!button.hasAttribute('data-capture') || pages.length>=2)) return;
+const openCamera = manualCamera($('scan-guide'));
+function takePhoto(replacing = null) {
+    if (busy || (identity && !replacing && pages.length >= 2)) return;
     if (pages.length >= 10) return notice('Limite de 10 pages atteinte. Téléchargez votre PDF ou retirez une page.');
-    // A separate camera app can cause Android to discard the browser tab
-    // (including the pending photo and any pages already in memory).
     phone.cancel();
     notice();
-    openCamera(button.hasAttribute('data-capture'), button.hasAttribute('data-series'));
-});
+    const existing = pages.filter(p=>!p.example && p!==replacing);
+    openCamera({
+        face: replacing?.face || (identity ? missing()[0] : null),
+        slots: identity ? 1 : 10 - existing.length,
+        bytes: 80*1024*1024 - existing.reduce((n,p) => n+p.file.size,0),
+        native: () => phone.open(replacing),
+        gallery: () => replacing ? replaceFromGallery(replacing) : openGallery(),
+        accept: files => run(() => add(files,false,null,replacing)),
+    });
+}
+all('[data-gallery]').forEach(button => button.onclick = openGallery);
+all('[data-capture]').forEach(button => button.onclick = () => takePhoto());
 $('document-file').onchange = ({target}) => {
     const files = Array.from(target.files);
     target.value = '';

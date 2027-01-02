@@ -216,7 +216,9 @@ async function check(browser,width) {
         const [top,bottom]=await checkPdf(await save(),85.6,false);
         assert.ok(top.equals(verso) && bottom.equals(recto));
         const replace=async (face,file)=>{
-            const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('[aria-label="Remplacer le '+face+'"]')]);
+            await p.click('[aria-label="Remplacer le '+face+'"]');
+            assert.ok(await p.isVisible('#scan-replace-camera'));
+            const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-replace-gallery')]);
             assert.equal(chooser.isMultiple(),false);
             await chooser.setFiles(file);
             await p.locator('#scanner:not([aria-busy])').waitFor();

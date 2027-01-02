@@ -5,21 +5,24 @@ import { ConversionError } from '../pdf-word/reader.js';
 const key = 'prokejem.scanner.camera';
 
 export function nativeCamera(input, {snapshot,restore,available,accept,notice,run}) {
-    let pending, timer, reading = false;
+    let pending, timer, replacement, reading = false;
     function cancel() {
         clearTimeout(timer);
-        pending = null;
+        pending = replacement = null;
         try { sessionStorage.removeItem(key); } catch { /* Storage is optional. */ }
     }
-    function open() {
+    function open(page) {
+        // Keep the old photo only in this tab, never in session storage.
+        replacement = page;
         pending = {...snapshot(),time:Date.now()};
+        if (page) pending.face = page.face;
         try { sessionStorage.setItem(key,JSON.stringify(pending)); } catch { /* Private browsing. */ }
         input.click();
     }
     function receive() {
         const file = input.files?.[0];
         if (!file || reading || !available()) return;
-        const destination = pending, lostPrevious = destination?.previous && !snapshot().previous;
+        const destination = pending, replacing = replacement, lostPrevious = destination?.previous && !snapshot().previous;
         cancel();
         reading = true;
         run(async () => {
@@ -29,7 +32,7 @@ export function nativeCamera(input, {snapshot,restore,available,accept,notice,ru
                 // Own the bytes before clearing the input or exporting later.
                 const bytes = await file.arrayBuffer().catch(() => null);
                 if (!bytes?.byteLength) throw new ConversionError('Photo illisible. Reprenez-la dans le scanner ou importez-la depuis la galerie.');
-                await accept(new File([bytes],file.name,{type:file.type}),destination?.face);
+                await accept(new File([bytes],file.name,{type:file.type}),destination?.face,replacing);
                 if (lostPrevious) notice('Photo ajoutée. Le scanner a redémarré. Ajoutez de nouveau les photos précédentes.');
             } finally {
                 input.value = '';

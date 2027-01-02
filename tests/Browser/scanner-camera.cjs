@@ -14,7 +14,12 @@ function installCamera() {
     canvas.height=960;
     const g=canvas.getContext('2d');
     window.scene='recto';
-    window.liveReads=0;
+    window.liveReads=window.frames=window.analyses=0;
+    const drawImage=CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage=function(input,...args) {
+        if (input instanceof HTMLVideoElement) window.frames++;
+        return drawImage.call(this,input,...args);
+    };
     window.tracks=[];
     function draw() {
         const page=window.scene==='page', back=window.scene==='verso';
@@ -43,7 +48,8 @@ function installCamera() {
     };
     const send=Worker.prototype.postMessage;
     Worker.prototype.postMessage=function(data,transfer) {
-        if (data?.live) window.liveReads++;
+        if (data?.live || (data?.detail && document.querySelector('#scan-guide').open)) window.liveReads++;
+        if (data?.detail) window.analyses++;
         if (data?.detail && window.killWorker) {
             window.killWorker=false;
             structuredClone(data,{transfer});
@@ -73,7 +79,7 @@ async function check(browser) {
     p.setDefaultTimeout(30000);
     p.on('dialog',d=>d.accept());
     p.on('pageerror',e=>errors.push(e.message));
-    const manual='.scan-open [data-capture]', guided='.scan-open [data-camera]';
+    const manual='.scan-open [data-capture]';
     const press=async selector=>{ await p.locator(selector).tap(); };
     const ready=async()=>p.locator('#scan-guide[open] #scan-snap:enabled').waitFor();
     const imported=async()=>{
@@ -85,15 +91,25 @@ async function check(browser) {
     };
     const photo=async (button,side)=>{
         await p.evaluate(side=>{window.scene=side;},side);
+        const before=await p.evaluate(()=>[window.frames,window.analyses]);
         await press(button);
         await ready();
+        if (before[0]===0 || side==='page') await p.waitForTimeout(1400);
+        assert.deepEqual(await p.evaluate(()=>[window.frames,window.analyses]),before);
+        assert.ok(await p.isVisible('#scan-snap'));
+        assert.match(await p.textContent('#scan-advice'),/après la prise/);
         assert.ok(await p.isHidden('#scan-handsfree'));
         assert.ok(await p.isHidden('.scan-live svg'));
-        assert.ok(await p.isHidden('#scan-series'));
+        assert.equal(await p.isVisible('#scan-series'),side==='page');
+        assert.equal(await p.isChecked('#scan-series'),false);
         assert.equal(await p.evaluate(()=>window.options.audio),false);
         assert.equal(await p.evaluate(()=>window.options.video.facingMode.ideal),'environment');
         await press('#scan-snap');
         await imported();
+        const [frames,analyses,live]=await p.evaluate(()=>[window.frames,window.analyses,window.liveReads]);
+        assert.equal(frames,before[0]+1);
+        assert.ok(analyses>before[1]);
+        assert.equal(live,0);
     };
     try {
         await p.goto(origin+'/outils/scanner-document',{timeout:60000});
@@ -111,28 +127,31 @@ async function check(browser) {
         assert.equal(pdf.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,2);
         console.log('OK · Prise simple recto et verso, deux images sur une page A4');
 
-        await press('#scan-reset');
-        await p.evaluate(()=>{
-            window.scene='page';
-            const video=document.querySelector('#scan-guide video');
-            // Drop delivery of the callback while frames keep reaching
-            // the screen. A stopped stream is covered in scanner.cjs.
-            const request=video.requestVideoFrameCallback.bind(video);
-            video.requestVideoFrameCallback=()=>request(()=>{ window.callbackLost=true; });
-        });
-        await press(guided);
+        const previews=()=>p.locator('.scan-tile img').evaluateAll(imgs=>imgs.map(img=>img.src));
+        const [front,back]=await previews();
+        await press('[aria-label="Remplacer le recto"]');
+        await press('#scan-replace-camera');
         await ready();
-        assert.ok(await p.isVisible('#scan-handsfree'));
-        await imported();
-        assert.ok(await p.evaluate(()=>window.liveReads>0));
-        assert.ok(await p.evaluate(()=>window.callbackLost));
+        await press('#scan-close');
+        assert.deepEqual(await previews(),[front,back]);
+        await press('[aria-label="Remplacer le recto"]');
+        await photo('#scan-replace-camera','verso');
+        const replaced=await previews();
+        assert.equal(replaced.length,2);
+        assert.notEqual(replaced[0],front);
+        assert.equal(replaced[1],back);
+        assert.ok(await p.isVisible('#scan-sheet-canvas'));
+        assert.ok(await p.isHidden('#result'));
+        console.log('OK · Reprise du recto, annulation et conservation du verso');
+
+        await press('#scan-reset');
+        await photo(manual,'page');
         assert.match(await p.textContent('#scan-info'),/Bords détectés/);
         await p.evaluate(()=>{window.killWorker=true;});
-        await press('#scan-more summary');
         await photo('#scan-more [data-capture]','page');
         assert.ok(await p.evaluate(()=>window.detached),'the crashed worker owned the original buffers');
         assert.equal(await p.textContent('#scan-position'),'Page 2 sur 2');
-        console.log('OK · Prise guidée automatique, ajout manuel malgré la perte du worker');
+        console.log('OK · Analyse après chaque déclenchement manuel, y compris après perte du worker');
 
         await press('#scan-reset');
         await p.evaluate(()=>{
@@ -147,8 +166,8 @@ async function check(browser) {
                 window.dispatchEvent(new Event('pagehide'));
             };
         });
-        await press(guided);
-        await p.locator('#scan-advice').filter({hasText:'Guidage indisponible'}).waitFor();
+        await press(manual);
+        await ready();
         await press('#scan-snap');
         await imported();
         assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1');
@@ -207,6 +226,18 @@ async function check(browser) {
         await gallery.setFiles({name:'recto.jpg',mimeType:'image/jpeg',buffer:jpeg});
         await imported();
         assert.match(await p.textContent('#scan-face'),/Les deux faces/);
+        await press('[aria-label="Remplacer le verso"]');
+        await press('#scan-replace-camera');
+        await p.locator('#scan-advice').filter({hasText:'Caméra indisponible'}).waitFor();
+        const [retake]=await Promise.all([p.waitForEvent('filechooser'),press('#scan-native')]);
+        assert.equal(await p.evaluate(()=>JSON.parse(sessionStorage.getItem('prokejem.scanner.camera')).face),'Verso');
+        const old=await previews();
+        await retake.setFiles({name:'autre.jpg',mimeType:'image/jpeg',buffer:jpeg});
+        await imported();
+        const after=await previews();
+        assert.equal(after.length,2);
+        assert.equal(after[0],old[0]);
+        assert.notEqual(after[1],old[1]);
         console.log('OK · Autorisation tardive, refus, appli du téléphone, onglet recréé et retour tardif du verso');
         assert.deepEqual(errors,[]);
     } finally { await context.close(); }

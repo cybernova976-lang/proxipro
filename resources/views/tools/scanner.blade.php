@@ -26,31 +26,26 @@
     <input type="file" id="document-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
     <input type="file" id="scan-replacement" accept="image/jpeg,image/png,image/webp" hidden>
     <input type="file" id="scan-camera" accept="image/*" capture="environment" hidden>
+    <dialog id="scan-source" aria-labelledby="scan-source-title" class="card">
+        <h3 id="scan-source-title"></h3>
+        <button id="scan-replace-gallery" class="primary"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-import"/></svg>Importer une photo</button>
+        <button id="scan-replace-camera" class="secondary"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg>Prendre une photo</button>
+        <button id="scan-source-cancel">Annuler</button>
+    </dialog>
     <dialog id="scan-guide" aria-labelledby="scan-guide-title">
         <div class="scan-guide-head">
-            <strong id="scan-guide-title">Photo guidée</strong>
+            <strong id="scan-guide-title">Prendre une photo</strong>
             <label class="scan-stack"><input type="checkbox" id="scan-series">En série</label>
             <button type="button" id="scan-close" autofocus aria-label="Fermer la caméra">×</button>
         </div>
         <div class="scan-live">
             <video muted playsinline aria-label="Aperçu de la caméra"></video>
-            <canvas id="scan-check-image" aria-label="Photo prise à vérifier" hidden></canvas>
-            <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M.08 .2V.07H.2M.8 .07H.92V.2M.92 .8V.93H.8M.2 .93H.08V.8" vector-effect="non-scaling-stroke"/>
-                <polygon vector-effect="non-scaling-stroke"/>
-                <path id="scan-alert-corners" vector-effect="non-scaling-stroke"/>
-            </svg>
         </div>
         <p id="scan-advice" role="status"></p>
-        <div class="scan-check-actions" hidden>
-            <button type="button" id="scan-retake">Reprendre</button>
-            <button type="button" id="scan-keep">Garder la photo</button>
-        </div>
         <div class="scan-shutter">
-            <button type="button" id="scan-native"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg>Appli photo du téléphone</button>
+            <button type="button" id="scan-native"><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg>Appli photo</button>
             <button type="button" id="scan-finish" hidden>Terminer</button>
             <button type="button" id="scan-snap" aria-label="Prendre la photo" disabled></button>
-            <label><input id="scan-handsfree" type="checkbox" checked>Prise auto</label>
             <button type="button" id="scan-library" hidden><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-import"/></svg>Galerie</button>
         </div>
     </dialog>
@@ -62,7 +57,7 @@
             <div class="scan-intro">
                 <p class="category">Gratuit · Sans inscription</p>
                 <h1>Scanner un <span>document</span></h1>
-                <p id="scan-intro">Scannez plusieurs documents, vérifiez les pages côte à côte et réunissez-les dans un seul PDF.</p>
+                <p id="scan-intro">Prenez vos documents en photo ou importez-les. Le scanner détecte les bords après la prise et réunit les pages dans un seul PDF.</p>
             </div>
             <div class="scan-art">@include('tools.scanner-illustration')</div>
             <div class="scan-open">
@@ -71,11 +66,7 @@
                     <button id="scan-identity" aria-pressed="false"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-card"/></svg><span>Pièce d’identité<small>Recto et verso sur A4</small></span></button>
                 </div>
                 <button class="primary scan-gallery" data-gallery><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-import"/></svg><span>Importer des photos</span></button>
-                <div class="scan-camera-options">
-                    <button class="scan-camera" data-capture><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-camera"/></svg><span>Prendre une photo</span></button>
-                    <button data-series>Scanner en série</button>
-                    <button class="scan-camera" data-camera>Prise guidée</button>
-                </div>
+                <button class="secondary scan-camera" data-capture><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg><span>Prendre une photo</span></button>
                 <small class="scan-drop">Vous pouvez aussi glisser ou coller vos photos ici.</small>
                 <small id="scan-limits">JPG, PNG ou WebP · 10 pages · 20 Mo par photo</small>
                 <button id="scan-demo">Essayer avec un exemple <span aria-hidden="true">→</span></button>
@@ -88,7 +79,7 @@
             <div><b>3</b><h2>Téléchargez le PDF</h2><p>Donnez un nom au fichier et enregistrez toutes les pages en un seul PDF, sans filigrane.</p></div>
         </div>
         <div class="scan-steps" id="scan-id-steps" hidden>
-            <div><b>1</b><h2>Importez le recto</h2><p>Choisissez la première face ou sélectionnez les deux photos ensemble, recto en premier.</p></div>
+            <div><b>1</b><h2>Ajoutez le recto</h2><p>Photographiez la première face ou importez les deux photos ensemble, recto en premier.</p></div>
             <div><b>2</b><h2>Ajoutez le verso</h2><p>Vérifiez les deux faces. Vous pouvez les inverser ou remplacer une photo à tout moment.</p></div>
             <div><b>3</b><h2>Enregistrez la feuille</h2><p>Le recto et le verso sont réunis sur une feuille A4. Téléchargez-la en PDF ou en JPG.</p></div>
         </div>
@@ -103,14 +94,7 @@
             <div class="scan-pages card">
                 <div class="scan-add" id="scan-more">
                     <button data-gallery class="primary"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-import"/></svg><span>Ajouter des photos</span></button>
-                    <details class="scan-extra">
-                        <summary>Autres options</summary>
-                        <div>
-                            <button data-capture class="scan-camera">Prendre une photo</button>
-                            <button data-series>Scanner en série</button>
-                            <button data-camera class="scan-camera">Prise guidée</button>
-                        </div>
-                    </details>
+                    <button class="secondary scan-camera" data-capture><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg>Prendre une photo</button>
                 </div>
                 <div id="scan-faces" hidden>
                     <strong id="scan-face" role="status"></strong>

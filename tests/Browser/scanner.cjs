@@ -127,7 +127,7 @@ async function checkNotebook(p,click,sample,idle) {
     await click('#scan-reset');
 }
 
-async function guidedCamera(p,width,click) {
+async function manualCamera(p,width,click) {
     // Test a live stream locally with a synthetic frame. Never access a webcam.
     await p.evaluate(() => {
         const c = document.createElement('canvas');
@@ -137,9 +137,8 @@ async function guidedCamera(p,width,click) {
         window.drawSheet = () => {
             ctx.fillStyle = '#363342';
             ctx.fillRect(0,0,c.width,c.height);
-            if (window.hideSheet) return;
             ctx.fillStyle = '#fff9f3';
-            ctx.fillRect(68,80,window.cutRight ? 550 : 464,640);
+            ctx.fillRect(68,80,464,640);
             ctx.fillStyle = '#192c55';
             ctx.font = 'bold 42px Arial';
             ctx.fillText('Bon de livraison',108,165);
@@ -163,7 +162,7 @@ async function guidedCamera(p,width,click) {
             const track = window.testTrack;
             const paint = () => {
                 if (track.readyState==='ended') return;
-                if (!window.freezeStream) window.drawSheet();
+                window.drawSheet();
                 setTimeout(paint,80);
             };
             requestAnimationFrame(paint);
@@ -171,19 +170,12 @@ async function guidedCamera(p,width,click) {
         };
     });
     const open = async (series = false) => {
-        // Present the sheet after selecting manual mode. On slow test runners
-        // the automatic shutter can otherwise fire before the first tap.
-        await p.evaluate(()=>{ window.hideSheet=true; window.drawSheet(); });
-        await click(series ? '.scan-open [data-series]' : '.scan-open [data-camera]');
-        assert.equal(await p.isChecked('#scan-series'),series);
-        if (await p.evaluate(() => window.calls.length === 1)) assert.ok(await p.isChecked('#scan-handsfree'));
-        await p.uncheck('#scan-handsfree');
-        await p.evaluate(()=>{ window.hideSheet=false; window.drawSheet(); });
-        await p.locator('#scan-guide.ready').waitFor({timeout:8000});
-        assert.ok(await p.isVisible('#scan-snap'));
+        await click('.scan-open [data-capture]');
+        await p.locator('#scan-snap:enabled').waitFor();
+        assert.equal(await p.isChecked('#scan-series'),false);
+        if (series) await p.check('#scan-series');
+        assert.equal(await p.locator('.scan-live svg,#scan-handsfree').count(),0);
         assert.equal(await p.evaluate(() => window.calls.at(-1).audio),false);
-        const pts = await p.getAttribute('.scan-live polygon','points');
-        assert.equal(pts.split(' ').length,4);
     };
     const stopped = async () => {
         assert.equal(await p.isVisible('#scan-guide'),false);
@@ -191,15 +183,8 @@ async function guidedCamera(p,width,click) {
     };
     await open();
     if (width === 375) {
-        await p.evaluate(()=>{ window.cutRight=true; });
-        await p.locator('#scan-guide.partial #scan-alert-corners[d^=M]').waitFor({timeout:8000});
-        assert.match(await p.textContent('#scan-advice'),/Reculez/);
-        assert.equal(await p.isVisible('#scan-guide.ready'),false);
-        await p.evaluate(()=>{ window.cutRight=false; });
-        await p.locator('#scan-guide.ready').waitFor({timeout:8000});
-        assert.equal(await p.getAttribute('#scan-alert-corners','d'),'');
         await p.setViewportSize({width:840,height:375});
-        await p.waitForFunction(() => document.querySelector('.scan-live svg').clientHeight < 375);
+        await p.waitForFunction(() => document.querySelector('.scan-live video').clientHeight < 375);
         const shutter = await p.locator('#scan-snap').boundingBox();
         assert.ok(shutter.y >= 0 && shutter.y+shutter.height <= 375);
         await p.setViewportSize({width,height:840});
@@ -207,15 +192,9 @@ async function guidedCamera(p,width,click) {
     await click('#scan-close');
     await stopped();
     await open();
-    if (width===320) {
-        await p.evaluate(()=>{ window.freezeStream=true; });
-        await p.waitForTimeout(300);
-        await p.check('#scan-handsfree');
-        await p.waitForTimeout(1700);
-        assert.ok(await p.isVisible('#scan-guide'),'a stalled stream cannot trigger a burst');
-        await p.evaluate(()=>{ window.freezeStream=false; });
-    }
-    else await click('#scan-snap');
+    await p.waitForTimeout(1400);
+    assert.ok(await p.isVisible('#scan-guide'),'a steady page must wait for the user');
+    await click('#scan-snap');
     await p.locator('#scan-studio').waitFor({timeout:12000});
     await stopped();
     assert.equal(await p.textContent('#scan-position'),'Page 1 sur 1');
@@ -223,12 +202,13 @@ async function guidedCamera(p,width,click) {
     await click('#scan-reset');
     if (width === 320) {
         await open(true);
-        await p.check('#scan-handsfree');
+        await click('#scan-snap');
         await p.getByText('Terminer (1)',{exact:true}).waitFor({timeout:8000});
-        await p.getByText('Page déjà prise.',{exact:false}).waitFor({timeout:5000});
         await p.waitForTimeout(1300);
         assert.equal(await p.textContent('#scan-finish'),'Terminer (1)');
         await p.evaluate(() => { window.nextSheet = true; window.drawSheet(); });
+        await p.waitForTimeout(200);
+        await click('#scan-snap');
         await p.getByText('Terminer (2)',{exact:true}).waitFor({timeout:8000});
         await click('#scan-finish');
         await stopped();
@@ -269,8 +249,8 @@ async function guidedCamera(p,width,click) {
                 return stream;
             };
         });
-        await click('.scan-open [data-camera]');
-        await p.check('#scan-handsfree');
+        await click('.scan-open [data-capture]');
+        await click('#scan-snap');
         await p.locator('#scan-studio').waitFor({timeout:12000});
         await stopped();
         assert.match(await p.textContent('#scan-info'),/Zone imprimée détectée/);
@@ -278,18 +258,8 @@ async function guidedCamera(p,width,click) {
         await click('#scan-reset');
 
         // A coloured folder extends further than the four paper edges.
-        // Exercise the real video, countdown, frozen frame and JPEG import.
+        // Exercise the frozen frame and post-capture JPEG import.
         await p.evaluate(() => {
-            const button = document.querySelector('#scan-snap');
-            window.sawCountdown = false;
-            const watch = new MutationObserver(() => {
-                const progress = parseFloat(button.style.getPropertyValue('--scan-progress'));
-                if (progress>0 && progress<100) {
-                    window.sawCountdown = true;
-                    watch.disconnect();
-                }
-            });
-            watch.observe(button,{attributes:true,attributeFilter:['style']});
             const c = document.createElement('canvas');
             c.width = 840;
             c.height = 1120;
@@ -326,12 +296,11 @@ async function guidedCamera(p,width,click) {
                 return stream;
             };
         });
-        await click('.scan-open [data-camera]');
-        await p.check('#scan-handsfree');
+        await click('.scan-open [data-capture]');
+        await click('#scan-snap');
         await p.locator('#scan-studio').waitFor({timeout:12000});
         await stopped();
         await p.locator('#scanner:not([aria-busy])').waitFor();
-        assert.ok(await p.evaluate(()=>window.sawCountdown));
         assert.equal(await p.locator('#scan-snap').evaluate(b=>b.style.getPropertyValue('--scan-progress')),'');
         assert.match(await p.textContent('#scan-info'),/Bords détectés/);
         assert.ok(await p.isHidden('#scan-review'));
@@ -366,9 +335,15 @@ async function guidedCamera(p,width,click) {
     await p.evaluate(() => {
         navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied','NotAllowedError'); };
     });
-    await click('.scan-open [data-camera]');
+    await click('.scan-open [data-capture]');
     await p.getByText('Caméra indisponible.',{exact:false}).waitFor();
     assert.equal(await p.isDisabled('#scan-snap'),true);
+    if (width >= 600) {
+        assert.ok(await p.isHidden('#scan-native'));
+        assert.ok(await p.isVisible('#scan-library'));
+        await click('#scan-close');
+        return;
+    }
     const [chooser] = await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-native')]);
     assert.equal(await chooser.element().getAttribute('capture'),'environment');
     assert.equal(await p.isVisible('#scan-guide'),false);
@@ -526,8 +501,8 @@ async function check(browser, width) {
         const response = await p.goto(origin + '/outils/scanner-document', {timeout:60000});
         assert.equal(response.status(),200);
         assert.match(response.headers()['permissions-policy'],/camera=\(self\), microphone=\(\)/);
-        assert.equal(await p.isVisible('.scan-open [data-camera]'),mobile);
-        assert.equal(await p.isVisible('.scan-open [data-capture]'),mobile);
+        assert.equal(await p.locator('[data-camera]').count(),0);
+        assert.ok(await p.isVisible('.scan-open [data-capture]'));
         await fits();
         if (!mobile) {
             for (const w of [780,781,940,1024,1191,1200,1440,width]) {
@@ -608,7 +583,6 @@ async function check(browser, width) {
         await click('#scan-back');
         if (mobile) {
             await p.evaluate(()=>{ navigator.mediaDevices.getUserMedia=undefined; });
-            await click('#scan-more summary');
             const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-more [data-capture]')]);
             assert.equal(await chooser.element().getAttribute('capture'),'environment');
             await chooser.setFiles(await fixture(p));
@@ -687,7 +661,7 @@ async function check(browser, width) {
         await click('#scan-reset');
         if (width===375) await checkNotebook(p,click,sample,idle);
         if (width===375) await checkTextPage(p,click,sample,idle);
-        if (mobile) await guidedCamera(p,width,click);
+        await manualCamera(p,width,click);
         await checkBinding(p,click,sample,idle);
         await fits();
         assert.deepEqual(errors,[]);
