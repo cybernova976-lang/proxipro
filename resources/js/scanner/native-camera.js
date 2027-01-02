@@ -1,6 +1,15 @@
 import { ConversionError } from '../pdf-word/reader.js';
 
-// External camera fallback. Android may rebuild the tab while the camera
+// A narrow browser window alone does not make a desktop webcam a phone.
+// Include tablets and phones with an attached keyboard or mouse.
+export function prefersNativeCamera() {
+    return navigator.userAgentData?.mobile === true
+        || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+        || matchMedia('(pointer:coarse) and (hover:none) and (any-hover:none)').matches;
+}
+
+// Android may rebuild the tab while the camera
 // is open. Remember the destination, never the photo or its contents.
 const key = 'prokejem.scanner.camera';
 
@@ -13,6 +22,7 @@ export function nativeCamera(input, {snapshot,restore,available,accept,notice,ru
     }
     function open(page) {
         // Keep the old photo only in this tab, never in session storage.
+        input.value = '';
         replacement = page;
         pending = {...snapshot(),time:Date.now()};
         if (page) pending.face = page.face;
@@ -21,7 +31,7 @@ export function nativeCamera(input, {snapshot,restore,available,accept,notice,ru
     }
     function receive() {
         const file = input.files?.[0];
-        if (!file || reading || !available()) return;
+        if (!file || !pending || reading || !available()) return;
         const destination = pending, replacing = replacement, lostPrevious = destination?.previous && !snapshot().previous;
         cancel();
         reading = true;

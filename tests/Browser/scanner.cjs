@@ -169,10 +169,14 @@ async function manualCamera(p,width,click) {
             return stream;
         };
     });
-    const open = async (series = false) => {
-        await click('.scan-open [data-capture]');
+    const openViewfinder = async () => {
+        await click(width < 600 ? '#scan-batch' : '.scan-open [data-capture]');
         await p.locator('#scan-snap:enabled').waitFor();
-        assert.equal(await p.isChecked('#scan-series'),false);
+        assert.equal(await p.isChecked('#scan-series'),width < 600);
+        if (width < 600) await p.uncheck('#scan-series');
+    };
+    const open = async (series = false) => {
+        await openViewfinder();
         if (series) await p.check('#scan-series');
         assert.equal(await p.locator('.scan-live svg,#scan-handsfree').count(),0);
         assert.equal(await p.evaluate(() => window.calls.at(-1).audio),false);
@@ -249,7 +253,7 @@ async function manualCamera(p,width,click) {
                 return stream;
             };
         });
-        await click('.scan-open [data-capture]');
+        await openViewfinder();
         await click('#scan-snap');
         await p.locator('#scan-studio').waitFor({timeout:12000});
         await stopped();
@@ -296,7 +300,7 @@ async function manualCamera(p,width,click) {
                 return stream;
             };
         });
-        await click('.scan-open [data-capture]');
+        await openViewfinder();
         await click('#scan-snap');
         await p.locator('#scan-studio').waitFor({timeout:12000});
         await stopped();
@@ -335,7 +339,7 @@ async function manualCamera(p,width,click) {
     await p.evaluate(() => {
         navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied','NotAllowedError'); };
     });
-    await click('.scan-open [data-capture]');
+    await click(width < 600 ? '#scan-batch' : '.scan-open [data-capture]');
     await p.getByText('Caméra indisponible.',{exact:false}).waitFor();
     assert.equal(await p.isDisabled('#scan-snap'),true);
     if (width >= 600) {
@@ -582,11 +586,9 @@ async function check(browser, width) {
         await click('#process-file');
         await click('#scan-back');
         if (mobile) {
-            await p.evaluate(()=>{ navigator.mediaDevices.getUserMedia=undefined; });
             const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.click('#scan-more [data-capture]')]);
             assert.equal(await chooser.element().getAttribute('capture'),'environment');
             await chooser.setFiles(await fixture(p));
-            await p.evaluate(()=>{ delete navigator.mediaDevices.getUserMedia; });
             assert.ok(await p.isHidden('#scan-guide'));
         } else await p.setInputFiles('#document-file',await fixture(p));
         await idle();

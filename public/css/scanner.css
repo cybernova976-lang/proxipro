@@ -40,7 +40,10 @@
 #scan-source button { width:100%; min-height:48px; }
 #scan-source .secondary { margin-top:10px; }
 #scan-source-cancel { color:var(--text); font-size:15px; }
-#scanner #scan-demo { padding:4px 6px; margin-left:-6px; font-size:15px; }
+.scan-links { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 12px; }
+.scan-links button { padding:4px 0; font-size:14px; }
+.scan-links:has(#scan-batch:not([hidden])) button { font-size:13px; }
+.is-card .scan-links { display:none; }
 .scan-local { display:flex; align-items:center; justify-content:center; gap:9px; color:var(--green); margin:18px 0 32px; font-size:15px; font-weight:600; }
 .scan-steps { display:grid; grid-template-columns:repeat(3,1fr); gap:22px; }
 .scan-steps h2 { font-size:18px; margin-bottom:7px; }

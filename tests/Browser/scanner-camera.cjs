@@ -61,8 +61,8 @@ function installCamera() {
     };
 }
 
-async function check(browser) {
-    const context=await browser.newContext({viewport:{width:375,height:815},hasTouch:true,isMobile:true,
+async function check(browser,mobile) {
+    const context=await browser.newContext({viewport:{width:mobile ? 375 : 1280,height:815},hasTouch:mobile,isMobile:mobile,
         serviceWorkers:'block',locale:'fr-FR',extraHTTPHeaders:{DNT:'1'}});
     const errors=[];
     await context.addInitScript(installCamera);
@@ -80,7 +80,7 @@ async function check(browser) {
     p.on('dialog',d=>d.accept());
     p.on('pageerror',e=>errors.push(e.message));
     const manual='.scan-open [data-capture]';
-    const press=async selector=>{ await p.locator(selector).tap(); };
+    const press=selector=>mobile ? p.locator(selector).tap() : p.locator(selector).click();
     const ready=async()=>p.locator('#scan-guide[open] #scan-snap:enabled').waitFor();
     const imported=async()=>{
         await p.locator('#scan-guide').waitFor({state:'hidden'});
@@ -88,6 +88,17 @@ async function check(browser) {
         await p.locator('#scanner:not([aria-busy])').waitFor();
         assert.ok(await p.isHidden('#notice'),await p.textContent('#notice'));
         assert.ok(await p.evaluate(()=>window.tracks.every(t=>t.readyState==='ended')));
+    };
+    const previews=()=>p.locator('.scan-tile img').evaluateAll(imgs=>imgs.map(img=>img.src));
+    const native=async button=>{
+        const [picker]=await Promise.all([p.waitForEvent('filechooser'),press(button)]);
+        assert.equal(await picker.element().getAttribute('id'),'scan-camera');
+        assert.equal(await picker.element().getAttribute('capture'),'environment');
+        assert.equal(await picker.element().getAttribute('accept'),'image/*');
+        assert.ok(!picker.isMultiple());
+        assert.ok(await p.isHidden('#scan-guide'));
+        assert.equal(await p.evaluate(()=>window.options),undefined,'no webcam permission request');
+        return picker;
     };
     const photo=async (button,side)=>{
         await p.evaluate(side=>{window.scene=side;},side);
@@ -113,6 +124,55 @@ async function check(browser) {
     };
     try {
         await p.goto(origin+'/outils/scanner-document',{timeout:60000});
+        if (mobile) {
+            const file=async side=>({
+                name:'photo.jpg', mimeType:'image/jpeg',
+                buffer:Buffer.from(await p.evaluate(side=>{ window.scene=side; return window.sample(); },side),'base64'),
+            });
+            const shoot=async (button,side)=>{
+                const picker=await native(button);
+                const before=await p.evaluate(()=>window.analyses);
+                await picker.setFiles(await file(side));
+                await imported();
+                assert.ok(await p.evaluate(()=>window.analyses)>before);
+                assert.equal(await p.evaluate(()=>window.frames+window.liveReads),0);
+                assert.equal(await p.evaluate(()=>document.querySelector('#scan-camera').files.length),0);
+            };
+            await shoot(manual,'page');
+            assert.match(await p.textContent('#scan-info'),/Bords détectés/);
+            await shoot('#scan-more [data-capture]','autre page');
+            assert.equal((await previews()).length,2);
+            await press('#scan-reset');
+            await press('#scan-identity');
+            assert.ok(await p.isHidden('#scan-batch'));
+            await shoot(manual,'recto');
+            await shoot('#scan-second [data-capture]','verso');
+            assert.ok(await p.isVisible('#scan-sheet-canvas'));
+            const [download]=await Promise.all([p.waitForEvent('download'),press('#file-save')]);
+            const pdf=await PDFDocument.load(await fs.readFile(await download.path()));
+            assert.equal(pdf.getPageCount(),1);
+            assert.equal(pdf.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,2);
+            const faces=await previews();
+            await press('[aria-label="Remplacer le recto"]');
+            await native('#scan-replace-camera');
+            await p.dispatchEvent('#scan-camera','cancel');
+            assert.deepEqual(await previews(),faces);
+            assert.equal(await p.evaluate(()=>sessionStorage.getItem('prokejem.scanner.camera')),null);
+            await press('[aria-label="Remplacer le recto"]');
+            await shoot('#scan-replace-camera','nouveau recto');
+            const changed=await previews();
+            assert.notEqual(changed[0],faces[0]);
+            assert.equal(changed[1],faces[1]);
+            assert.equal(changed.length,2);
+            console.log('OK · Appareil du téléphone en premier, pages, recto, verso, PDF et reprise sans flux vidéo');
+            await press('#scan-reset');
+            await press('#scan-identity');
+            await shoot(manual,'recto');
+            await native('#scan-second [data-capture]');
+            await lateReturn(await file('recto'));
+            assert.deepEqual(errors,[]);
+            return;
+        }
         await press('#scan-identity');
         await photo(manual,'recto');
         assert.match(await p.textContent('#scan-face'),/Ajoutez le verso/);
@@ -127,7 +187,6 @@ async function check(browser) {
         assert.equal(pdf.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length,2);
         console.log('OK · Prise simple recto et verso, deux images sur une page A4');
 
-        const previews=()=>p.locator('.scan-tile img').evaluateAll(imgs=>imgs.map(img=>img.src));
         const [front,back]=await previews();
         await press('[aria-label="Remplacer le recto"]');
         await press('#scan-replace-camera');
@@ -186,16 +245,13 @@ async function check(browser) {
         await p.locator('#scan-advice').filter({hasText:'Caméra indisponible'}).waitFor();
         assert.ok(await p.isHidden('#scan-snap'));
         assert.ok(await p.isVisible('#scan-library'));
-        const [chooser]=await Promise.all([p.waitForEvent('filechooser'),press('#scan-native')]);
-        assert.equal(await chooser.element().getAttribute('capture'),'environment');
-        const jpeg=Buffer.from(await p.evaluate(()=>window.sample()),'base64');
-        await chooser.setFiles({name:'retour.jpg',mimeType:'image/jpeg',buffer:jpeg});
-        await imported();
-        assert.match(await p.textContent('#scan-face'),/Ajoutez le verso/);
-        assert.equal(await p.evaluate(()=>document.querySelector('#scan-camera').files.length),0);
-        await press('#scan-second [data-capture]');
-        await p.locator('#scan-advice').filter({hasText:'Caméra indisponible'}).waitFor();
-        await Promise.all([p.waitForEvent('filechooser'),press('#scan-native')]);
+        assert.ok(await p.isHidden('#scan-native'));
+        await press('#scan-close');
+        console.log('OK · Webcam sur ordinateur, autorisation tardive et refus');
+        assert.deepEqual(errors,[]);
+    } finally { await context.close(); }
+
+    async function lateReturn(recto) {
         const destination=await p.evaluate(()=>JSON.parse(sessionStorage.getItem('prokejem.scanner.camera')));
         assert.deepEqual(Object.keys(destination).sort(),['face','previous','time']);
         assert.equal(destination.face,'Verso');
@@ -217,34 +273,28 @@ async function check(browser) {
         await p.locator('#scanner:not([aria-busy])').waitFor();
         assert.match(await p.textContent('#scan-face'),/Ajoutez le recto/);
         assert.equal(await p.evaluate(()=>sessionStorage.getItem('prokejem.scanner.camera')),null);
-        await p.evaluate(()=>{window.deny=true;});
         assert.equal(await p.locator('[data-camera]:visible,[data-series]:visible').count(),0);
-        await press('#scan-second [data-capture]');
-        await p.locator('#scan-advice').filter({hasText:'Caméra indisponible'}).waitFor();
-        const [gallery]=await Promise.all([p.waitForEvent('filechooser'),press('#scan-library')]);
+        const [gallery]=await Promise.all([p.waitForEvent('filechooser'),press('#scan-second [data-gallery]')]);
         assert.equal(await gallery.element().getAttribute('capture'),null);
-        await gallery.setFiles({name:'recto.jpg',mimeType:'image/jpeg',buffer:jpeg});
+        await gallery.setFiles(recto);
         await imported();
         assert.match(await p.textContent('#scan-face'),/Les deux faces/);
         await press('[aria-label="Remplacer le verso"]');
-        await press('#scan-replace-camera');
-        await p.locator('#scan-advice').filter({hasText:'Caméra indisponible'}).waitFor();
-        const [retake]=await Promise.all([p.waitForEvent('filechooser'),press('#scan-native')]);
+        const retake=await native('#scan-replace-camera');
         assert.equal(await p.evaluate(()=>JSON.parse(sessionStorage.getItem('prokejem.scanner.camera')).face),'Verso');
         const old=await previews();
-        await retake.setFiles({name:'autre.jpg',mimeType:'image/jpeg',buffer:jpeg});
+        await retake.setFiles(recto);
         await imported();
         const after=await previews();
         assert.equal(after.length,2);
         assert.equal(after[0],old[0]);
         assert.notEqual(after[1],old[1]);
-        console.log('OK · Autorisation tardive, refus, appli du téléphone, onglet recréé et retour tardif du verso');
-        assert.deepEqual(errors,[]);
-    } finally { await context.close(); }
+        console.log('OK · Onglet recréé, retour tardif du verso et remplacement par une nouvelle photo');
+    }
 }
 
 (async()=>{
     const browser=await chromium.launch({channel:'chrome',headless:true});
-    try { await check(browser); }
+    try { await check(browser,true); await check(browser,false); }
     finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

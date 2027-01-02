@@ -69,7 +69,10 @@
                 <button class="secondary scan-camera" data-capture><svg viewBox="0 0 24 24" class="sc-i" aria-hidden="true"><use href="#sc-camera"/></svg><span>Prendre une photo</span></button>
                 <small class="scan-drop">Vous pouvez aussi glisser ou coller vos photos ici.</small>
                 <small id="scan-limits">JPG, PNG ou WebP · 10 pages · 20 Mo par photo</small>
-                <button id="scan-demo">Essayer avec un exemple <span aria-hidden="true">→</span></button>
+                <div class="scan-links">
+                    <button id="scan-batch" data-series hidden>Prise en série</button>
+                    <button id="scan-demo">Essayer avec un exemple <span aria-hidden="true">→</span></button>
+                </div>
             </div>
         </div>
         <p class="scan-local"><svg viewBox="0 0 24 24" class="sc-i"><use href="#sc-lock"/></svg>Vos photos restent sur votre appareil pendant la numérisation.</p>

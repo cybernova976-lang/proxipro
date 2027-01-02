@@ -113,7 +113,7 @@ export function manualCamera(dialog) {
         const session = active = {...options, files:[]};
         const stale = () => active !== session || session.unavailable;
         title.textContent = session.face ? 'Photographier le '+session.face.toLowerCase() : 'Prendre une photo';
-        series.checked = false;
+        series.checked = !!session.series && !session.face && session.slots > 1;
         series.closest('label').hidden = !!session.face || session.slots < 2;
         finish.hidden = true;
         phone.hidden = !mobile;

@@ -3,7 +3,7 @@ import { fullPage, rotate, rotateFrame, usable } from './geometry.js';
 import { pageFrom, paint, exportPages, identify, previewSheet } from './images.js';
 import { example } from './example.js';
 import { manualCamera } from './camera.js';
-import { nativeCamera } from './native-camera.js';
+import { nativeCamera, prefersNativeCamera } from './native-camera.js';
 import { sortable, thumbnail } from './gallery.js';
 import { cropFrame, edgeIssue, includesBorder } from './framing.js';
 import { availableProfile, profileLabels } from './profiles.js';
@@ -24,6 +24,9 @@ const intro = $('scan-intro');
 const defaultIntro = intro.textContent;
 const missing = () => faces.filter(face=>!pages.some(p=>p.face===face));
 let identity = false;
+const usePhone = prefersNativeCamera();
+const canShootSeries = usePhone && !!navigator.mediaDevices?.getUserMedia && !!$('scan-guide').showModal;
+$('scan-batch').hidden = !canShootSeries;
 
 function chooseLayout(card) {
     identity = card;
@@ -34,6 +37,7 @@ function chooseLayout(card) {
     $('scan-document').setAttribute('aria-pressed',String(!card));
     $('scan-identity').setAttribute('aria-pressed',String(card));
     $('scan-steps').hidden = $('scan-demo').hidden = card;
+    $('scan-batch').hidden = card || !canShootSeries;
     $('scan-id-steps').hidden = !card;
     $('scan-start').querySelector('[data-gallery] span').textContent = card ? 'Importer le recto' : 'Importer des photos';
     const settings = $('scan-settings');
@@ -377,13 +381,17 @@ function openGallery() {
     }
 }
 const openCamera = manualCamera($('scan-guide'));
-function takePhoto(replacing = null) {
+function takePhoto(replacing = null, series = false) {
     if (busy || (identity && !replacing && pages.length >= 2)) return;
     if (pages.length >= 10) return notice('Limite de 10 pages atteinte. Téléchargez votre PDF ou retirez une page.');
     phone.cancel();
     notice();
+    // Keep the native file input in the click handler's user activation.
+    // No browser camera permission or video stream is needed on this path.
+    if (usePhone && !series) return phone.open(replacing);
     const existing = pages.filter(p=>!p.example && p!==replacing);
     openCamera({
+        series,
         face: replacing?.face || (identity ? missing()[0] : null),
         slots: identity ? 1 : 10 - existing.length,
         bytes: 80*1024*1024 - existing.reduce((n,p) => n+p.file.size,0),
@@ -394,6 +402,9 @@ function takePhoto(replacing = null) {
 }
 all('[data-gallery]').forEach(button => button.onclick = openGallery);
 all('[data-capture]').forEach(button => button.onclick = () => takePhoto());
+$('scan-batch').onclick = () => {
+    if (!identity) takePhoto(null,true);
+};
 $('document-file').onchange = ({target}) => {
     const files = Array.from(target.files);
     target.value = '';
